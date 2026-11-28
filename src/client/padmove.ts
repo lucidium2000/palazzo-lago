@@ -17,13 +17,20 @@
  *    turn and turning never creeps forward.
  *  - Two touchpads: the left one walks (sideways strafes), the right one turns.
  *  - To the edge of the pad (beyond 0.85 of the radius, mostly forward): run.
- *  - Lifting the finger stops: while the pad reports "touched" we trust it,
- *    since some pads keep reporting the last position after release.
+ *  - Lifting the finger stops: once the pad has reported "touched" (on button
+ *    2, or any button past the trigger and squeeze that lights up while the
+ *    finger moves) we gate on it, since some pads keep reporting the last
+ *    position after release. A pad that never reports it counts off-centre
+ *    axes as the finger, until they freeze for PAD_STALE seconds.
+ *  - The finger's axes: 0/1 normally; a pad (known from its profile) whose
+ *    2/3 move instead is read there (whichever pair moved last).
  * A thumbstick controller that reports handedness 'none' works the same way
  * as a single pad (it is the only thing that can move you).
  *
  * Hands (hand tracking) are never read here; pinch / point-to-teleport are untouched.
  */
+
+import { asStickTurn, gaitFor, padToLoco, PAD_DEAD, PAD_RUN, type RunLatch } from './locofallback';
 
 export interface PadButton {
   pressed: boolean;
@@ -57,37 +64,46 @@ export interface LocoInput {
   padOnly: boolean;
 }
 
-/** Dead zone at the pad's centre (fraction of its radius). */
-export const PAD_DEAD = 0.15;
-/** Beyond this (fraction of the radius, mostly forward) you run... */
-export const PAD_RUN = 0.85;
-/** ...and keep running until you come back inside this. */
-export const PAD_RUN_OUT = 0.78;
-/** The cross-axis dead zone grows by this × the other axis. */
-const CROSS = 0.2;
+export { PAD_DEAD, PAD_RUN, PAD_RUN_OUT } from './locofallback';
 /** Smallest axis value that counts as activity (noise floor). */
 const NOISE = 0.05;
+/** The cross-axis dead zone grows by this × the other axis. */
+const CROSS = 0.2;
+/**
+ * A pad that never says "touched": its axes off centre count as the finger,
+ * unless they haven't changed at all for this long (s): some pads keep
+ * reporting the last position after the finger lifts.
+ */
+export const PAD_STALE = 0.6;
 
 interface PadState {
   /** Ever reported a thumbstick (axes 2/3 moved, or its button touched). */
   stick: boolean;
-  /** Ever reported touchpad activity (axes 0/1 moved, or its button touched/pressed). */
+  /** Ever reported touchpad activity (axes moved, or its button touched/pressed). */
   pad: boolean;
-  /** The pad reports "touched" (so we gate on it). */
-  touchInfo: boolean;
+  /** The profile says touchpad and no thumbstick: axes 2/3 moving don't make it a stick. */
+  padProfile: boolean;
+  /** The button that reports the finger on the pad ("touched"; -1 until one has). We gate on it. */
+  touchBtn: number;
+  /** Which axes pair the finger is on (0: axes 0/1, 1: axes 2/3), from whichever moved last. */
+  pair: 0 | 1;
+  /** Last axes values, and when the finger pair last changed (s). */
+  last: number[];
+  changedAt: number;
 }
 
 const mag = (x: number, y: number) => Math.hypot(x, y);
-/** A turn amount 0..1 written so the stick turning code (15% dead zone, snap past 0.7) reads it one to one. */
-const asStickTurn = (k: number, sign: number) => (k > 0 ? sign * (0.15 + 0.85 * Math.min(1, k)) : 0);
 
 export class PadLocomotion {
   private state = new WeakMap<object, PadState>();
-  private running = false;
+  private latch: RunLatch = { running: false };
+  private now = 0;
+  /** A thumbstick controller is (or was) connected: the fallbacks (xrlocoinput.ts) stand down. */
+  anyStick = false;
 
   private stateOf(gp: PadGamepad): PadState {
     let s = this.state.get(gp);
-    if (!s) this.state.set(gp, (s = { stick: false, pad: false, touchInfo: false }));
+    if (!s) this.state.set(gp, (s = { stick: false, pad: false, padProfile: false, touchBtn: -1, pair: 0, last: [], changedAt: 0 }));
     return s;
   }
 
@@ -100,18 +116,35 @@ export class PadLocomotion {
     // controller; a touchpad with no thumbstick is a pad from the start (so the hint can show).
     const prof = (src.profiles ?? []).join(' ');
     if (/thumbstick/i.test(prof)) s.stick = true;
-    else if (/touchpad/i.test(prof)) s.pad = true;
+    else if (/touchpad/i.test(prof)) s.pad = s.padProfile = true;
     const a = gp.axes;
     const b2 = gp.buttons[2];
     const b3 = gp.buttons[3];
-    if (a.length >= 4 && (Math.abs(a[2] ?? 0) > NOISE || Math.abs(a[3] ?? 0) > NOISE)) s.stick = true;
-    // A touched thumbstick button means a thumbstick (Quest's rests report it), unless its axes have never moved and the pad has.
-    if (b3?.touched && a.length >= 4 && !s.pad) s.stick = true;
+    const moved = (i: number) => Math.abs(a[i] ?? 0) > NOISE;
+    // Which pair the finger is on: whichever changed last (a pad may put its finger on axes 2/3).
+    const changed = (i: number) => Math.abs((a[i] ?? 0) - (s.last[i] ?? 0)) > 1e-6;
+    if (a.length >= 4 && (changed(2) || changed(3)) && (moved(2) || moved(3)) && !(changed(0) || changed(1))) s.pair = 1;
+    else if ((changed(0) || changed(1)) && (moved(0) || moved(1))) s.pair = 0;
+    const p0 = 2 * s.pair;
+    if (changed(p0) || changed(p0 + 1)) s.changedAt = this.now;
+    s.last = [...a];
+    if (!s.padProfile) {
+      if (a.length >= 4 && (moved(2) || moved(3))) s.stick = true;
+      // A touched thumbstick button means a thumbstick (Quest's rests report it), unless its axes have never moved and the pad has.
+      if (b3?.touched && a.length >= 4 && !s.pad) s.stick = true;
+    }
     if (b2?.touched || b2?.pressed) {
-      if (b2.touched) s.touchInfo = true;
+      if (b2.touched) s.touchBtn = 2;
       if (a.length >= 2) s.pad = true;
     }
-    if (a.length >= 2 && (Math.abs(a[0] ?? 0) > NOISE || Math.abs(a[1] ?? 0) > NOISE)) s.pad = true;
+    if (a.length >= 2 && (moved(0) || moved(1))) s.pad = true;
+    // A pad that reports touch on another button (not the trigger or squeeze) while the finger moves.
+    if (s.touchBtn < 0 && s.pad && !s.stick && (moved(p0) || moved(p0 + 1)))
+      for (let i = 2; i < gp.buttons.length; i++)
+        if (gp.buttons[i]?.touched) {
+          s.touchBtn = i;
+          break;
+        }
     return s.pad && !s.stick;
   }
 
@@ -119,11 +152,15 @@ export class PadLocomotion {
   private finger(src: PadSource): [number, number] {
     const gp = src.gamepad;
     const s = this.stateOf(gp);
-    const x = gp.axes[0] ?? 0,
-      y = gp.axes[1] ?? 0;
-    if (s.touchInfo) {
-      const b = gp.buttons[2];
+    const x = gp.axes[2 * s.pair] ?? 0,
+      y = gp.axes[2 * s.pair + 1] ?? 0;
+    if (s.touchBtn >= 0) {
+      const b = gp.buttons[s.touchBtn];
       if (!b || !(b.touched || b.pressed)) return [0, 0];
+    } else if (this.now - s.changedAt > PAD_STALE) {
+      // Never says "touched", and frozen: the finger has lifted and it's showing the last spot.
+      const b = gp.buttons[2];
+      if (!b?.pressed) return [0, 0];
     }
     return [x, y];
   }
@@ -135,14 +172,9 @@ export class PadLocomotion {
     return [ax ?? 0, ay ?? 0];
   }
 
-  /** Run past the edge (mostly forward), with a little hysteresis. */
-  private gaitFor(r: number, fwd: number, k: number): { gait: 'walk' | 'run'; walkK: number } {
-    const forwardish = fwd > 0.5 * r;
-    this.running = forwardish && r > (this.running ? PAD_RUN_OUT : PAD_RUN);
-    return this.running ? { gait: 'run', walkK: 1 } : { gait: 'walk', walkK: Math.max(0, Math.min(1, k)) };
-  }
-
-  read(sources: readonly PadSource[]): LocoInput {
+  /** `now`: seconds (for the stale-pad timeout); defaults to the clock. */
+  read(sources: readonly PadSource[], now = performance.now() / 1000): LocoInput {
+    this.now = now;
     const out: LocoInput = { moveX: 0, moveY: 0, turnX: 0, gait: null, walkK: 0, padOnly: false };
     const pads: { src: PadSource; xy: [number, number]; pad: boolean }[] = [];
     let anyStick = false,
@@ -168,31 +200,19 @@ export class PadLocomotion {
       }
     }
     out.padOnly = anyPad && !anyStick;
+    this.anyStick = anyStick;
     if (!pads.length) {
-      this.running = false;
+      this.latch.running = false;
       return out;
     }
     if (pads.length === 1) {
       const [x, y] = pads[0].xy;
-      const r = mag(x, y);
-      if (r < PAD_DEAD) {
-        this.running = false;
-        return out;
-      }
-      const ax = Math.abs(x),
-        ay = Math.abs(y);
-      const xDead = PAD_DEAD + CROSS * ay,
-        yDead = PAD_DEAD + CROSS * ax;
-      const turnK = ax > xDead ? (ax - xDead) / (1 - xDead) : 0;
-      const moveK = ay > yDead ? (ay - yDead) / (1 - yDead) : 0;
-      if (turnK > 0) out.turnX = asStickTurn(turnK, Math.sign(x));
-      if (moveK > 0) {
-        out.moveX = 0;
-        out.moveY = Math.sign(y);
-        const g = this.gaitFor(r, -y, moveK / ((PAD_RUN - yDead) / (1 - yDead)));
-        out.gait = g.gait;
-        out.walkK = g.walkK;
-      } else this.running = false;
+      const l = padToLoco(x, y, this.latch);
+      out.moveX = l.moveX;
+      out.moveY = l.moveY;
+      out.turnX = l.turnX;
+      out.gait = l.gait;
+      out.walkK = l.walkK;
       return out;
     }
     // Two (or more): the left one (or the one with no hand) walks, another one turns.
@@ -203,10 +223,10 @@ export class PadLocomotion {
     if (r >= PAD_DEAD) {
       out.moveX = mx;
       out.moveY = my;
-      const g = this.gaitFor(r, -my, (r - PAD_DEAD) / (PAD_RUN - PAD_DEAD));
+      const g = gaitFor(this.latch, r, -my, (r - PAD_DEAD) / (PAD_RUN - PAD_DEAD));
       out.gait = g.gait;
       out.walkK = g.walkK;
-    } else this.running = false;
+    } else this.latch.running = false;
     const [tx, ty] = turner.xy;
     const xDead = PAD_DEAD + CROSS * Math.abs(ty);
     if (Math.abs(tx) > xDead) out.turnX = asStickTurn((Math.abs(tx) - xDead) / (1 - xDead), Math.sign(tx));

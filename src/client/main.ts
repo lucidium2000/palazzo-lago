@@ -93,6 +93,8 @@ import { SlapDetector, sampleHands } from './fight/slap';
 import { avatarLook } from './net/avatars';
 import { Piano } from './piano';
 import { Hints, type HintArcade } from './hints';
+import { XrLocoInput } from './xrlocoinput';
+import { ControlsTest, REPORT_KEY } from './controlstest';
 import { PianoSync } from './net/pianosync';
 import { BowlSync } from './net/bowlsync';
 import { Stock } from './stock';
@@ -931,6 +933,7 @@ async function main() {
   };
 
   // --- Keyboard, entry screen, map --------------------------------------------------
+
   const enter = document.getElementById('enter')!;
   // A headset browser (Quest) can run immersive VR: there we never grab the mouse
   // pointer, which would swallow every click (including Enter VR).
@@ -940,6 +943,46 @@ async function main() {
   // (Headsets and glasses only: on a phone, AR would be a handheld camera view.)
   const xrMode: XRSessionMode | null = tier.signals.xrVR ? 'immersive-vr' : tier.standalone && tier.signals.xrAR ? 'immersive-ar' : null;
   const vrCapable = !!xr && !!xrMode;
+
+  // --- Walking without a thumbstick (a left fist with hand tracking, pointers, a DOM trackpad): xrlocoinput.ts.
+  const headTmp = new THREE.Vector3();
+  const xrLoco = new XrLocoInput({
+    renderer,
+    interaction,
+    hands,
+    rig: player.rig,
+    camera,
+    fighting: () => fights.active,
+    // Within reach of somebody's head: slaps, punches and fist bumps, not a walk.
+    nearHead: (p) => {
+      for (const person of crowd.people) {
+        const hb = person.rig?.bones.Head;
+        if (hb) hb.getWorldPosition(headTmp);
+        else headTmp.set(person.pos.x, person.pos.y + 1.6, person.pos.z);
+        if (headTmp.distanceToSquared(p) < 0.45 * 0.45) return true;
+      }
+      return false;
+    },
+  });
+  player.xrLoco = xrLoco;
+  // The controls test (wrist menu > Menu > Controls test): what the browser gives us as input in VR.
+  const controlsTest = new ControlsTest({ renderer, scene, interaction, xrLoco, standalone: tier.standalone, toast: (t) => hud.toast(t, 'info'), mode: () => xrMode ?? '' });
+  document.getElementById('controls-copy')?.addEventListener('click', () => {
+    let text = '';
+    try {
+      text = localStorage.getItem(REPORT_KEY) ?? '';
+    } catch {
+      /* private mode */
+    }
+    if (!text) return hud.toast('No controls report yet: open Controls test in VR first', 'info');
+    navigator.clipboard?.writeText(text).then(
+      () => hud.toast('Controls report copied', 'info'),
+      () => {
+        console.info(text);
+        hud.toast('Could not copy: the report is in the console', 'warn');
+      },
+    );
+  });
   // Embedded in another page (the claude.ai viewer frames it): browsers block VR and the
   // microphone there unless the frame allows them. Offer to open the game on its own page.
   const framed = (() => {
@@ -1615,6 +1658,7 @@ async function main() {
     watch,
     toast: (text) => hud.toast(text, 'info'),
     padOnly: () => player.padOnly,
+    locoHint: () => player.locoHint(),
   });
   const vrMenu = new VrMenu(hud.wrist, {
     hud,
@@ -1703,6 +1747,7 @@ async function main() {
     tableControls: () => stationControls(),
     tableStatus: () => stationStatus(),
     hints,
+    controlsTest: { open: () => controlsTest.isOpen, toggle: () => controlsTest.toggle() },
     quality: {
       label: () => `Quality: ${qualityPickLabel()}`,
       next: () => cycleQuality(),
@@ -2351,6 +2396,7 @@ async function main() {
     swim.update(dt, player.underwater);
     zoneCulling(feet);
     hud.update(camera);
+    controlsTest.update(dt);
     crew.update(dt);
     dialogue.update(dt);
     voices.update();
@@ -2468,7 +2514,7 @@ async function main() {
   });
 
   const colliders = new ColliderDebug(scene, world, renderer, [crowd.group, selfBody.root, player.rig]);
-  (window as unknown as { casino: unknown }).casino = { corner, piano, Drink, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler };
+  (window as unknown as { casino: unknown }).casino = { corner, piano, Drink, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, controlsTest, xrLoco };
   (window as unknown as { casino: Record<string, unknown> }).casino.promSound = promSound;
 }
 

@@ -5,6 +5,8 @@ import { Crouch } from './crouch';
 import { GRAVITY, MAX_SWIM_SPEED, StrokeHand, floatFeet, isDeep, newVState, strokeThrust, verticalStep, type VEvents } from './swimphys';
 import { replyPrompt } from './replyhud';
 import { PadLocomotion } from './padmove';
+import { controllerJump, keysLoco, locoActive, stickDir } from './locofallback';
+import type { XrLocoInput } from './xrlocoinput';
 
 /**
  * The player. Desktop: first-person walking (mouse-look with pointer lock, or
@@ -135,7 +137,6 @@ export class Player {
   private crouchBtn = false;
   /** Crouching on the button (lowers your view on land; see crouch.ts). */
   readonly crouch = new Crouch();
-  private aWas = false;
   private strokeT = 0;
   private swimT = 0;
   /** Water surface over you (null when dry), whether you're floating, and whether your head is under. */
@@ -833,20 +834,48 @@ export class Player {
   padOnly = false;
   private xrDir = new THREE.Vector2(0, -1);
 
+  /** Walking without a thumbstick (left fist, transient pointer, DOM trackpad, pinch drag): xrlocoinput.ts. */
+  xrLoco: XrLocoInput | null = null;
+  private jumpWas = false;
+
+  /** VR: how to walk on this device, for the one-time hint (null: sticks, nothing to say). */
+  locoHint(): { key: string; text: string } | null {
+    if (this.padOnly) return { key: 'touchpad', text: 'Slide up on the touchpad to walk, to the edge to run, sideways to turn' };
+    if (this.pad.anyStick) return null;
+    switch (this.xrLoco?.hintMethod()) {
+      case 'fist':
+        return { key: 'walk-fist', text: 'Make a fist with your left hand and hold it in view to walk; a quick squeeze jumps' };
+      case 'pointer':
+        return { key: 'walk-pointer', text: 'Touch and drag to walk: up walks, further runs, sideways turns (a quick tap still clicks)' };
+      case 'drag':
+        return { key: 'walk-drag', text: 'Press and drag on the touchpad to walk: up walks, further runs, sideways turns' };
+      case 'wheel':
+        return { key: 'walk-wheel', text: 'Scroll with two fingers on the touchpad to walk and turn' };
+      default:
+        return null;
+    }
+  }
+
   private updateXR(dt: number, interaction: Interaction) {
     // Sticks as always (left walks, right turns); a touchpad without a stick acts as the left stick (padmove.ts).
-    const loco = this.pad.read(interaction.gamepads());
+    // Sources straight from the session when we can (one three.js has no controller slot for still counts).
+    let loco = this.pad.read(this.xrLoco?.sources() ?? interaction.gamepads());
     this.padOnly = loco.padOnly;
+    // No thumbstick: the fallbacks (xrlocoinput.ts); arrow keys / WASD anywhere.
+    if (!locoActive(loco)) {
+      const fb = this.xrLoco?.read(dt, this.pad.anyStick) ?? null;
+      const keys = keysLoco(this.keys);
+      if (fb) loco = { ...loco, ...fb };
+      else if (locoActive(keys)) loco = { ...loco, ...keys };
+    } else this.xrLoco?.read(dt, true);
     const moveX = loco.moveX,
       moveY = loco.moveY,
       turnX = loco.turnX;
-    // Jump: A on the right controller (not while A answers a reply, see replyhud.ts).
-    for (const { handedness, gamepad } of interaction.gamepads()) {
-      if (handedness !== 'right') continue;
-      const a = !!gamepad.buttons[4]?.pressed;
-      if (a && !this.aWas && !replyPrompt.busy()) this.jump();
-      this.aWas = a;
-    }
+    // Jump: A on the right controller (not while A answers a reply, see replyhud.ts). Hand tracking:
+    // a quick left squeeze (xrlocoinput.ts / FistWalk); the right hand never jumps.
+    const a = controllerJump(interaction.gamepads());
+    if (((a && !this.jumpWas) || this.xrLoco?.fist.jumped) && !replyPrompt.busy()) this.jump();
+    this.jumpWas = a;
     // Turning on the right stick: snap (default) or smooth, as chosen in comfort settings.
     if (this.comfort.smoothTurn) {
       if (Math.abs(turnX) > 0.15) {
@@ -876,13 +905,8 @@ export class Player {
       else target = k < 0.8 ? 0.35 + (WALK - 0.35) * (k / 0.8) : WALK + (RUN - WALK) * ((k - 0.8) / 0.2);
       if (sprint) target = RUN * 1.25;
       const yaw = this.headYaw();
-      const nx = moveX / Math.max(mag, 1e-4),
-        ny = moveY / Math.max(mag, 1e-4);
-      const fwdX = -Math.sin(yaw),
-        fwdZ = -Math.cos(yaw);
-      const rightX = Math.cos(yaw),
-        rightZ = -Math.sin(yaw);
-      this.xrDir.set(fwdX * -ny + rightX * nx, fwdZ * -ny + rightZ * nx).normalize();
+      // Where you look is forward (a left fist walks straight ahead of your gaze).
+      this.xrDir.set(...stickDir(yaw, moveX / Math.max(mag, 1e-4), moveY / Math.max(mag, 1e-4)));
     }
     target *= this.waterDrag() * this.crouch.speedFactor;
     this.speedNow += (target - this.speedNow) * Math.min(1, dt * (target > this.speedNow ? 5 : 8));

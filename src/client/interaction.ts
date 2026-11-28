@@ -227,6 +227,7 @@ export class Interaction {
       ctrl.userData.gamepad = e.data?.gamepad;
       ctrl.userData.isHand = !!e.data?.hand;
       ctrl.userData.profiles = [...(e.data?.profiles ?? [])];
+      ctrl.userData.inputSource = e.data;
     });
     // A hand pinch while a reply prompt is up answers the reply (replyhud.ts): it doesn't also press
     // whatever the laser points at, even when it's let go after the prompt has closed.
@@ -240,8 +241,8 @@ export class Interaction {
       this.setHover(pointer, null);
     });
     ctrl.addEventListener('select', () => {
-      // A pinch/trigger that grabbed something is not also a laser select.
-      if (ctrl.userData.grabbing || ctrl.userData.suppressSelect) {
+      // A pinch/trigger that grabbed something is not also a laser select; nor is one that walked you (xrlocoinput.ts).
+      if (ctrl.userData.grabbing || ctrl.userData.suppressSelect || ctrl.userData.locoDrag) {
         ctrl.userData.suppressSelect = false;
         return;
       }
@@ -254,6 +255,12 @@ export class Interaction {
         this.pulse(ctrl, 0.4, 30);
       }
     });
+  }
+
+  /** What kind of thing this controller's laser is on right now (null: nothing, or no laser). */
+  pointedKind(ctrl: THREE.Group): Interactable['kind'] | null {
+    const c = this.controllers.find((x) => x.ctrl === ctrl);
+    return c?.pointer.hovered?.kind ?? null;
   }
 
   controller(handedness: 'left' | 'right'): THREE.Group | undefined {

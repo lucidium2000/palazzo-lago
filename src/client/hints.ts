@@ -57,6 +57,8 @@ export interface HintDeps {
   toast(text: string): void;
   /** VR: the only controller is a touchpad without a stick (padmove.ts): how to walk with it. */
   padOnly?(): boolean;
+  /** VR: how to walk on this device when there's no thumbstick (player.ts locoHint): a hint key and its text. */
+  locoHint?(): { key: string; text: string } | null;
   /** VR: the heads-up corner's info panel (hudcorner.ts). Tips show there instead of floating by the thing. */
   info?: { setTip(text: string | null, alpha?: number): void };
 }
@@ -197,8 +199,9 @@ export class Hints {
     const p = d.player;
     const ctl = this.controllers();
     const station = d.station() ?? '';
-    // A touchpad and no stick (XREAL Aura and the like): the pad is your left stick.
-    if (d.padOnly?.()) this.ask('touchpad', 'Slide up on the touchpad to walk, to the edge to run, sideways to turn', 'stick');
+    // No thumbstick: how to walk here (a left fist with hand tracking, a touchpad, a drag...).
+    const walk = d.locoHint?.() ?? (d.padOnly?.() ? { key: 'touchpad', text: 'Slide up on the touchpad to walk, to the edge to run, sideways to turn' } : null);
+    if (walk) this.ask(walk.key, walk.text, walk.key === 'walk-fist' ? 'fist' : 'stick');
     // The watch: when you look at it (or after a while, wherever your wrist is).
     if (d.watch.lookedAt || this.xrTime > 25) this.ask('watch', ctl ? 'Tap your watch (or press Y) for the menu' : 'Tap your watch for the menu', 'watch', () => (d.watch.group.visible ? d.watch.group.getWorldPosition(new THREE.Vector3()) : null), 0.05);
     // At a table: bet with a fingertip, the wallet on your palm.

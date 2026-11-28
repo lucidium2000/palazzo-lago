@@ -76,6 +76,8 @@ export interface VrMenuDeps {
   hints?: { enabled: boolean; reset(): void };
   /** Graphics quality (quality.ts): the button's label (what's running, and the picker's choice) and the next choice. */
   quality?: { label(): string; next(): void };
+  /** The controls test (controlstest.ts): what the headset gives us as input, live. */
+  controlsTest?: { open(): boolean; toggle(): void };
 }
 
 export class VrMenu {
@@ -200,12 +202,16 @@ export class VrMenu {
         ['camera', () => 'Get a camera', () => d.giveCamera()],
         ['stagemon', () => (d.stageMonitor() ? 'Stage mic monitor: on' : 'Stage mic monitor: off'), () => d.toggleStageMonitor()],
         ['voicereply', () => (d.voiceReplies() ? 'Answer by voice: on' : 'Answer by voice: off'), () => d.toggleVoiceReplies()],
+        ...(d.controlsTest ? ([['controls', () => (d.controlsTest!.open() ? 'Close controls test' : 'Controls test'), () => d.controlsTest!.toggle()]] as [string, () => string, () => void][]) : []),
         ['help', () => 'Help', () => this.toggleHelp()],
         ['reset', () => 'Reset chips', () => d.resetChips()],
         ['exit', () => 'Exit VR', () => d.exitVR()],
       ];
+      // Rows closer together when there are many (it all fits on the wrist).
+      const rows = Math.ceil(items.length / 2);
+      const step = rows > 8 ? Math.min(84, Math.floor((w.pxH - 230 - 16) / rows)) : 84;
       items.forEach(([id, label, fn], i) =>
-        w.add({ id, x: col(i), y: 218 + Math.floor(i / 2) * 84, w: cw(), h: 72, label, onPress: () => {
+        w.add({ id, x: col(i), y: 218 + Math.floor(i / 2) * step, w: cw(), h: step - 12, label, onPress: () => {
           fn();
           this.build();
         } }),
