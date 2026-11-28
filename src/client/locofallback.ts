@@ -319,7 +319,7 @@ export class PinchDrag {
 
 export const FIST = {
   /** The fist has to be within this of where you're looking (degrees). */
-  cone: 35,
+  cone: 45,
   /** Held (a fist, in view, still enough) this long before you walk (s). */
   hold: 0.25,
   /** A fist moving faster than this (m/s, relative to you) is a punch: no walking (bodies.ts PUNCH_SPEED). */
