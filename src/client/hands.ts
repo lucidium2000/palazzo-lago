@@ -174,9 +174,57 @@ export class Hands {
   }
 
   /** The tracked-hand space for a side (when hand tracking is active). */
+  /**
+   * Which slot holds this side's hand. A hand that leaves view can drop out as an input source and
+   * come back in the other slot, leaving its old slot disconnected but still labelled with its
+   * side: prefer the connected slot (and one actually tracked), never a stale one.
+   */
+  private sideIndex(side: 'left' | 'right'): number {
+    let best = -1;
+    for (let i = 0; i < this.hands.length; i++) {
+      const u = this.hands[i].ctrl.userData;
+      if (u.handedness !== side) continue;
+      if (u.connected === false) {
+        if (best < 0) best = i;
+        continue;
+      }
+      const hs = this.handSpaces[i] as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
+      if (hs?.joints?.['wrist']?.visible) return i;
+      best = i;
+    }
+    return best;
+  }
+
+  /** This side's hand (the connected one: see sideIndex). */
+  handFor(side: 'left' | 'right'): Hand | undefined {
+    const i = this.sideIndex(side);
+    return i >= 0 ? this.hands[i] : undefined;
+  }
+
   private handSpace(side: 'left' | 'right') {
-    const i = this.hands.findIndex((x) => x.ctrl.userData.handedness === side);
+    const i = this.sideIndex(side);
     return i >= 0 ? this.handSpaces[i] : undefined;
+  }
+
+  /**
+   * A thumbs-up (hand tracking): the thumb stretched out and pointing up (world), whatever the
+   * other fingers do. False when the hand isn't tracked.
+   */
+  thumbUp(side: 'left' | 'right'): boolean {
+    const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
+    const j = hs?.joints;
+    const base = j?.['thumb-phalanx-proximal'],
+      tip = j?.['thumb-tip'],
+      wr = j?.['wrist'];
+    if (!base?.visible || !tip?.visible || !wr?.visible) return false;
+    const b = base.getWorldPosition(_gp);
+    const d = tip.getWorldPosition(_hp).sub(b);
+    const len = d.length();
+    if (len < 0.025) return false;
+    // Pointing up, and out (not tucked across the fist: the tip well clear of the wrist).
+    const up = d.y / len;
+    const reach = _hp.add(b).distanceTo(wr.getWorldPosition(_gp));
+    return up > 0.55 && reach > 0.075;
   }
 
   /** Your finger pose for a side, from hand tracking or the controller's touch sensors. */
@@ -184,7 +232,7 @@ export class Hands {
     const hs = this.handSpace(side);
     const tracked = hs ? handTrackPose(hs as never) : null;
     if (tracked) return tracked;
-    const h = this.hands.find((x) => x.ctrl.userData.handedness === side);
+    const h = this.handFor(side);
     const pose = gamepad ? controllerPose(gamepad) : ([...OPEN] as FingerPose);
     // Holding something: the hand closes around it.
     if (h?.carried || h?.held) for (let i = 0; i < 5; i++) pose[i] = Math.max(pose[i], i === 0 ? 0.55 : 0.6);
@@ -367,6 +415,34 @@ export class Hands {
     }
   }
 
+  /**
+   * Hand tracking: closing your hand around something picks it up, and opening it lets go,
+   * like squeezing a controller's grip (some runtimes never send a squeeze for a hand, and a
+   * pinch isn't how you'd grab dice). Fingers past 0.55 average curl close it; under 0.35 opens.
+   */
+  private closeToGrab() {
+    for (const hand of this.hands) {
+      const u = hand.ctrl.userData;
+      const side = u.handedness;
+      if ((side !== 'left' && side !== 'right') || u.connected === false || !this.tracked(side) || this.handFor(side) !== hand) {
+        u.fistClosed = false;
+        continue;
+      }
+      const f = this.fingerPose(side, undefined);
+      const c = (f[1] + f[2] + f[3] + f[4]) / 4;
+      if (!u.fistClosed && c > 0.55) {
+        u.fistClosed = true;
+        if (!hand.held && !u.grabbedBySelect && this.nearest(hand)) u.grabbedByFist = this.tryGrab(hand);
+      } else if (u.fistClosed && c < 0.35) {
+        u.fistClosed = false;
+        if (u.grabbedByFist) {
+          u.grabbedByFist = false;
+          if (hand.held) this.release(hand);
+        }
+      }
+    }
+  }
+
   private tipBuf = [0, 1, 2, 3, 4].map(() => new THREE.Vector3());
   private tipHas = [false, false, false, false, false];
 
@@ -487,6 +563,7 @@ export class Hands {
   update() {
     if (!this.renderer.xr.isPresenting) return;
     this.gripsFromJoints();
+    this.closeToGrab();
     const now = performance.now() / 1000;
     for (const hand of this.hands) {
       const p = this.handPos(hand);

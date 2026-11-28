@@ -158,12 +158,15 @@ export class XrLocoInput {
   handsOnly(): boolean {
     const s = this.session;
     if (!s) return false;
+    if (this.d.hands.tracked('left')) return true;
     let hand = false;
     for (const src of s.inputSources) {
       if (src.hand) hand = true;
       else if (src.targetRayMode === 'tracked-pointer') return false;
     }
-    return hand || this.d.hands.tracked('left');
+    // A tracked left hand is enough: with one hand out of view some runtimes report the missing
+    // hand as a plain pointer, which must not switch fist-walking off.
+    return this.d.hands.tracked('left') || hand;
   }
 
   /** The hint's method: how you can walk here. */
@@ -181,7 +184,7 @@ export class XrLocoInput {
   }
 
   private leftHand() {
-    return this.d.hands.hands.find((h) => h.ctrl.userData.handedness === 'left') ?? null;
+    return this.d.hands.handFor('left') ?? null;
   }
 
   /** The left pinch point in the rig's frame. */
@@ -286,6 +289,7 @@ export class XrLocoInput {
     const look = new THREE.Vector3(0, 0, -1).applyQuaternion(d.camera.quaternion);
     return {
       fist: tracked && this.leftFist(),
+      thumbUp: tracked && this.d.hands.thumbUp('left'),
       at,
       head,
       look,

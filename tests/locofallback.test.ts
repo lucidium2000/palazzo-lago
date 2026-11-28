@@ -283,6 +283,13 @@ describe('left fist walks', () => {
     expect(z1).toBeCloseTo(0);
   });
 
+  it('thumb up out of the fist runs; thumb back in walks', () => {
+    const w = new FistWalk();
+    expect(run(w, 0.6).out.gait).toBe('walk');
+    expect(run(w, 0.2, { thumbUp: true }).out.gait).toBe('run');
+    expect(run(w, 0.2).out.gait).toBe('walk');
+  });
+
   it('push the fist further out to run', () => {
     const w = new FistWalk();
     run(w, 0.5);

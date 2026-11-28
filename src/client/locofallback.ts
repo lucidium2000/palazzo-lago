@@ -350,6 +350,8 @@ export interface FistFrame {
   holding: boolean;
   /** The fist is within reach of somebody's head (a slap, a punch, a fist bump). */
   nearHead: boolean;
+  /** The thumb sticks up out of the fist (a thumbs-up): run. */
+  thumbUp?: boolean;
 }
 
 /**
@@ -434,7 +436,7 @@ export class FistWalk {
     }
     if (this.walking) {
       const out = dist(f.at, f.head) - this.startDist;
-      this.running = out > (this.running ? FIST.runOut : FIST.run);
+      this.running = !!f.thumbUp || out > (this.running ? FIST.runOut : FIST.run);
     }
     this.level = this.walking ? Math.min(1, this.level + dt / FIST.easeIn) : Math.max(0, this.level - dt / FIST.easeOut);
     if (this.level <= 0) return { ...NO_LOCO };
