@@ -687,6 +687,8 @@ export class Party {
     const coming = this.liveReady || this.time - this.concertFailedAt > 60;
     const toWalk = coming ? toWalkOn(night, bar) : Infinity;
     this.countdown = coming ? countdownAt(night, bar, HEADLINER.name, this.stage.sinceWalkOn) : { on: false, secs: 0, label: '', big: null, now: false };
+    // (LIVE NOW only once she's really out: her music still loading, she isn't.)
+    if (this.countdown.now && this.stage.hidden) this.countdown = { on: false, secs: 0, label: '', big: null, now: false };
     this.board.update(dt, this.countdown, HEADLINER.name);
     const status = this.countdown.on && this.presence > 0.5 ? this.countdown.label : null;
     if (status !== this.statusText) {
