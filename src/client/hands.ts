@@ -47,6 +47,7 @@ export const TIPS = ['thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring
 
 const _hp = new THREE.Vector3();
 const _gp = new THREE.Vector3();
+const [_gw, _gm, _gi, _gk, _ga, _gf, _gx, _gy] = [0, 0, 0, 0, 0, 0, 0, 0].map(() => new THREE.Vector3());
 
 export class Hands {
   readonly hands: Hand[] = [];
@@ -350,6 +351,12 @@ export class Hands {
       this.hands.push(hand);
       ctrl.addEventListener('connected', (e: any) => (ctrl.userData.isHand = !!e.data?.hand));
       ctrl.addEventListener('squeezestart', () => this.tryGrab(hand));
+      // A hand (or controller) that goes away drops what it held.
+      ctrl.addEventListener('disconnected', () => {
+        ctrl.userData.grabbedByFist = false;
+        ctrl.userData.grabbedBySelect = false;
+        if (hand.held) this.release(hand);
+      });
       ctrl.addEventListener('squeezeend', () => this.release(hand));
       // Hand tracking has no grip button: a pinch near something grabs it.
       ctrl.addEventListener('selectstart', () => {
@@ -406,14 +413,34 @@ export class Hands {
       const grip = hand.grip;
       if (grip.visible) continue;
       const hs = this.handSpaces[i] as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
-      const w = hs?.joints?.['wrist'];
+      const j = hs?.joints;
+      const w = j?.['wrist'];
       if (!hs || !w?.visible) continue;
       hs.updateMatrix();
-      grip.matrix.multiplyMatrices(hs.matrix, w.matrix);
-      const m = hs.joints!['middle-finger-phalanx-proximal'];
-      if (m?.visible) {
-        _gp.setFromMatrixPosition(w.matrix).lerp(_hp.setFromMatrixPosition(m.matrix), 0.5).applyMatrix4(hs.matrix);
-        grip.matrix.setPosition(_gp);
+      const at = (n: string, out: THREE.Vector3) => {
+        const o = j![n];
+        return o?.visible ? out.setFromMatrixPosition(o.matrix).applyMatrix4(hs.matrix) : null;
+      };
+      const wr = at('wrist', _gw)!;
+      const mid = at('middle-finger-phalanx-proximal', _gm),
+        idx = at('index-finger-phalanx-proximal', _gi),
+        pin = at('pinky-finger-phalanx-proximal', _gk);
+      if (mid && idx && pin) {
+        // The same frame a controller's grip has (see handAim): -Z along the knuckles (pinky to
+        // index, like a handle in your fist), X the palm's normal (+X for a left palm, -X right),
+        // so whatever is put "in the hand" lands in the palm, not on its back.
+        const side = hand.ctrl.userData.handedness === 'left' ? 'L' : 'R';
+        const across = _ga.subVectors(idx, pin).normalize();
+        const fwd = _gf.subVectors(mid, wr).normalize();
+        const palm = _gx.crossVectors(fwd, across).normalize().multiplyScalar(PALM.sign[side]);
+        const z = across.negate();
+        const x = palm.multiplyScalar(side === 'L' ? 1 : -1);
+        x.addScaledVector(z, -x.dot(z)).normalize();
+        const y = _gy.crossVectors(z, x);
+        grip.matrix.makeBasis(x, y, z);
+        grip.matrix.setPosition(_gp.copy(wr).lerp(mid, 0.5));
+      } else {
+        grip.matrix.multiplyMatrices(hs.matrix, w.matrix);
       }
       grip.matrix.decompose(grip.position, grip.quaternion, grip.scale);
       grip.matrixWorldNeedsUpdate = true;
@@ -431,8 +458,14 @@ export class Hands {
     for (const hand of this.hands) {
       const u = hand.ctrl.userData;
       const side = u.handedness;
-      if ((side !== 'left' && side !== 'right') || u.connected === false || !this.tracked(side) || this.handFor(side) !== hand) {
+      const live = (side === 'left' || side === 'right') && u.connected !== false && this.tracked(side) && this.handFor(side) === hand;
+      if (!live) {
+        // Lost (out of view, dropped as a source): whatever a hand gesture was holding falls, rather
+        // than staying stuck to a hand that can no longer open.
         u.fistClosed = false;
+        if ((u.grabbedByFist || u.grabbedBySelect) && hand.held) this.release(hand);
+        u.grabbedByFist = false;
+        u.grabbedBySelect = false;
         continue;
       }
       const f = this.fingerPose(side, undefined);
@@ -440,14 +473,25 @@ export class Hands {
       if (!u.fistClosed && c > 0.55) {
         u.fistClosed = true;
         if (!hand.held && !u.grabbedBySelect && this.nearest(hand)) u.grabbedByFist = this.tryGrab(hand);
-      } else if (u.fistClosed && c < 0.35) {
+      } else if (c < 0.35) {
         u.fistClosed = false;
         if (u.grabbedByFist) {
           u.grabbedByFist = false;
           if (hand.held) this.release(hand);
         }
       }
+      // A pinch-grab whose pinch end never came (the runtime lost it): an open, unpinched hand lets go.
+      if (u.grabbedBySelect && hand.held && c < 0.35 && !this.pinching(side)) {
+        u.grabbedBySelect = false;
+        this.release(hand);
+      }
     }
+  }
+
+  /** Thumb and index tips together (hand tracking). */
+  private pinching(side: 'left' | 'right'): boolean {
+    if (!this.fingertips(side, this.tipBuf, this.tipHas) || !this.tipHas[0] || !this.tipHas[1]) return false;
+    return this.tipBuf[0].distanceTo(this.tipBuf[1]) < 0.03;
   }
 
   private tipBuf = [0, 1, 2, 3, 4].map(() => new THREE.Vector3());

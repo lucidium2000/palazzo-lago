@@ -1009,6 +1009,8 @@ export class Crowd {
 
   private propV = new THREE.Vector3();
   private propQ = new THREE.Quaternion();
+  private propA = new THREE.Vector3();
+  private propB = new THREE.Vector3();
   /** Where the drink in someone's hand is (world), or null (none, not drawn, no hand). */
   glassAt(p: Person, out = new THREE.Vector3()): THREE.Vector3 | null {
     if (p.prop !== 'glass' || !p.rig || p.culled) return null;
@@ -1022,7 +1024,20 @@ export class Crowd {
     const wrist = b['WristR'] ?? b['HandR'];
     if (!wrist) return null;
     wrist.updateWorldMatrix(true, false);
-    const pos = this.propV.set(0, 0.07, 0.03).applyMatrix4(wrist.matrixWorld);
+    // In the palm, whatever the model's bone axes (a fixed offset in the wrist's own axes put the
+    // drink on the back of the hand on some models): a little on along the forearm's line past the
+    // wrist, and toward the body's middle, where a right palm faces.
+    const pos = this.propV.setFromMatrixPosition(wrist.matrixWorld);
+    const elbow = b['LowerArmR'];
+    if (elbow) {
+      elbow.updateWorldMatrix(true, false);
+      const along = this.propA.copy(pos).sub(this.propB.setFromMatrixPosition(elbow.matrixWorld));
+      if (along.lengthSq() > 1e-6) pos.addScaledVector(along.normalize(), 0.06);
+    }
+    // Facing (sin yaw, 0, cos yaw), the body's left is (cos yaw, 0, -sin yaw): from the right hand,
+    // that's toward the middle.
+    pos.x += Math.cos(p.yaw) * 0.03;
+    pos.z -= Math.sin(p.yaw) * 0.03;
     if (p.prop === 'glass') {
       // Upright, tipped toward the mouth while sipping.
       const tip = p.sipT > 0 ? Math.sin(Math.min(1, (1.6 - p.sipT) / 1.6) * Math.PI) * 0.9 : 0;
