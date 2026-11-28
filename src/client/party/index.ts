@@ -139,7 +139,6 @@ export class Party {
   /** Where the night is (schedule.ts nightAt): for the curious, and the headless checks. */
   night: NightState = nightAt(0, null, { bar: 2, liveLen: 1, lead: 1, after: 0 }, NIGHT_TIMES);
   private calledRound = -1;
-  private toldRound = -1;
   private wasFade = false;
   private callUntil = -Infinity;
   private ducked = 1;
@@ -766,7 +765,7 @@ export class Party {
   private callHer(n: NightState, w: number) {
     const ctx = this.d.sound.listener.context;
     if (n.sinceCall >= 0 && n.sinceCall < 4 && this.calledRound !== n.round) {
-      this.calledRound = this.toldRound = n.round;
+      this.calledRound = n.round;
       const here = this.presence > 0.05;
       this.hype.called(here);
       this.note(`call (${n.party.toFixed(1)} s into the night)`, w);
@@ -791,10 +790,8 @@ export class Party {
           });
         }, CALL_AFTER_HORN * 1000);
       }
-    } else if (n.sinceCall >= 4 && n.toSet > 4 && this.toldRound !== n.round && this.presence > 0.5) {
-      this.toldRound = n.round;
-      this.d.toast(`${HEADLINER.name} takes the pool stage in ${Math.ceil(n.toSet)} s`);
     }
+    // (Arriving after the call: the countdown board and the live clock in the corner say how long.)
     // The music ducked under him.
     const duck = this.time < this.callUntil ? CALL_DUCK : 1;
     if (duck !== this.ducked && this.deck) {
