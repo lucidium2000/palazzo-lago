@@ -13,12 +13,12 @@ import { canvas } from './textures';
  * photographed or mirrored). Things you touch (menus, buttons, chips, signs)
  * stay in the world.
  *
- * Layout, in degrees from the centre of your view: the info panel's middle sits
- * CORNER.right° right and CORNER.infoUp° up; the reply strip (replyhud.ts) sits just below it.
+ * Layout, in degrees from the centre of your view: top middle. The info panel's middle sits
+ * CORNER.right° right (0: centred) and CORNER.infoUp° up; the reply strip (replyhud.ts) sits just below it.
  */
 
 /** Distance from the eyes (metres) and the corner's direction (degrees). */
-export const CORNER = { dist: 1.0, right: 21, infoUp: 14, replyUp: 0 };
+export const CORNER = { dist: 1.0, right: 0, infoUp: 14, replyUp: 3 };
 
 /** The corner's shared frame: level, following your gaze lazily, so both panels move as one. */
 export class CornerAnchor {
