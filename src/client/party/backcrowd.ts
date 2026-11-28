@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STAGE, POOL } from '../areas/pool';
 import type { Beat } from './beat';
+import type { DjPose } from './djcrowd';
 
 /**
  * The back of her crowd: dozens more concert-goers filling the deck behind
@@ -190,6 +191,10 @@ export interface BackCrowdUpdate {
   avoid: readonly { x: number; z: number }[];
   /** Draw them at all (you're out at the party). */
   show: boolean;
+  /** The DJ's working the crowd (djcrowd.ts): each fan's move, from where they stand and a seed of their own. */
+  dj?: ((x: number, z: number, yaw: number, seed: number) => DjPose | null) | null;
+  /** The last ten seconds before she walks on: hands up, counting her in. */
+  count?: boolean;
 }
 
 export class BackCrowd {
@@ -351,6 +356,15 @@ export class BackCrowd {
       let y = -0.035 * e * g;
       if (o.chorus && !walking && f.energy > 0.85) y = Math.max(0, -Math.cos(ph * Math.PI * 2)) * 0.13 * e;
       if (walking) y = Math.abs(Math.sin(this.time * 6 + f.go)) * 0.025;
+      // Following the DJ: jumping, down low, hands up and swaying with him, clapping, pumping.
+      const dp = o.dj && !walking ? o.dj(x, z, yaw, f.go * 13.7 + f.lag * 101) : null;
+      if (dp && dp.w > 0.05) {
+        if (dp.jump > 0) {
+          const j = Math.max(0, -Math.cos(ph * Math.PI * 2));
+          y = Math.max(y, j * j * 0.22 * dp.jump);
+        }
+        if (dp.crouch > 0) y -= 0.24 * Math.min(1, dp.crouch);
+      }
       const sway = walking ? 0 : 0.08 * e * Math.sin(ph * Math.PI);
       this.q.setFromAxisAngle(this.up, yaw + sway * 0.5);
       this.s.setScalar(f.height);
@@ -362,7 +376,11 @@ export class BackCrowd {
       for (const side of [1, -1] as const) {
         const d = this.dir;
         if (walking) d.set(0.1 * side, -1, 0.35 * Math.sin(this.time * 5.2 + f.go + (side > 0 ? 0 : Math.PI)));
+        else if (dp && dp.w > 0.3 && dp.clap >= 0) d.set((0.38 - 0.5 * Math.min(1, dp.clap)) * side, 1, 0.35);
+        else if (dp && dp.w > 0.3 && dp.pump > 0.5) d.set(0.1 * side, side > 0 ? 0.3 + 0.7 * g : -1, side > 0 ? 0.4 : 0.25);
+        else if (dp && dp.handsUp > 0.3) d.set(0.3 * side + 0.45 * dp.sway, 1, 0.1);
         else if (filming && side < 0) d.set(-0.15, 0.32, 1); // the phone held up, screen to them, at her
+        else if (o.count && f.eager > 0.35) d.set((0.3 + 0.08 * Math.sin(ph * Math.PI + side)) * side, 1, 0.12);
         else if (o.chorus && f.eager > 0.3) d.set((0.3 + 0.1 * Math.sin(ph * Math.PI + side)) * side, 1, 0.12);
         else if (o.clap) {
           const c = Math.pow(Math.abs(((((ph % 1) + 1) % 1) - 0.5) * 2), 3);

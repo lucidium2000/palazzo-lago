@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import type { Sound } from '../audio';
-import type { Crowd, Person } from '../people';
+import { cheerPlan, type Crowd, type Person } from '../people';
+import { elVoice } from '../cast';
+import { voices } from '../voices';
 import { STAGE } from '../areas/pool';
 import type { Audience } from './audience';
 import { BackCrowd, backCount } from './backcrowd';
 import type { Beat } from './beat';
-import type { PartyPhase } from './concertlines';
+import { COUNTDOWN, countLine, type PartyPhase } from './concertlines';
+import { anticipation } from './countdown';
+import type { DjPose } from './djcrowd';
 import { onStage, phaseAt } from './partytalk';
 
 /**
@@ -43,6 +47,8 @@ export interface HypeDeps {
   band: (Person | null)[];
   dj: Person | null;
   isFree?: (x: number, z: number) => boolean;
+  /** Where the crowd looks: her, or her mic while she's backstage. */
+  her?: () => THREE.Vector3;
 }
 
 export interface HypeUpdate {
@@ -62,6 +68,10 @@ export interface HypeUpdate {
   presence: number;
   /** Your feet (people step aside for you). */
   you: THREE.Vector3;
+  /** Seconds until she walks on (countdown.ts toWalkOn; Infinity / negative: not counting). */
+  toWalkOn?: number;
+  /** The DJ's crowd control (djcrowd.ts): how worked up he's got them, hushed ("get down"), and each back-row fan's move. */
+  dj?: { energy: number; quiet: number; fan: ((x: number, z: number, yaw: number, seed: number) => DjPose | null) | null } | null;
 }
 
 export class ConcertHype {
@@ -104,6 +114,16 @@ export class ConcertHype {
   /** A sound from the crowd, near `at` (or its middle). */
   private crowdSound(name: Parameters<Sound['play']>[0], volume: number, at?: THREE.Vector3, rate = 1) {
     return this.d.sound.play(name, (at ?? CROWD_AT).clone(), { volume, ref: 6, rolloff: 1, rate });
+  }
+
+  /** A crowd sound from the audience (the DJ's crowd control, the countdown). */
+  shout(name: Parameters<Sound['play']>[0], volume: number, at?: THREE.Vector3, rate = 1) {
+    return this.crowdSound(name, volume, at, rate);
+  }
+
+  /** A few whoops from around the crowd (or near `at`). */
+  whoops_(n: number, volume: number, spread = 140) {
+    for (let k = 0; k < n; k++) setTimeout(() => this.randomWhoop(volume), k * (spread * 0.6 + Math.random() * spread));
   }
 
   /** One person in the crowd whoops (a woman's or a man's voice), from where they stand. */
@@ -163,24 +183,38 @@ export class ConcertHype {
     else if (this.phase === 'after') want = 0.5 * Math.exp(-since / 20);
     else if (this.phase === 'soon') want = 0.3 + 0.4 * THREE.MathUtils.clamp(1 - o.toLive / 75, 0, 1);
     else want = 0.1;
+    // The DJ working the crowd, and the wait for her over the last seconds.
+    const dj = o.dj ?? null;
+    const ant = anticipation(o.toWalkOn ?? Infinity);
+    if (dj) want = Math.max(want, 0.15 + 0.8 * dj.energy);
+    want = Math.max(want, ant.level);
+    if (dj && dj.quiet > 0) want *= 1 - 0.85 * dj.quiet;
     want = Math.min(1, want);
-    this.energy += (want - this.energy) * Math.min(1, dt * (want > this.energy ? 2 : 0.5));
+    this.energy += (want - this.energy) * Math.min(1, dt * (want > this.energy ? 2 : dj && dj.quiet > 0.5 ? 3 : 0.5));
 
     // The bed: the crowd murmuring, louder with the energy (only out at the party).
     const here = o.presence > 0.05;
     if (!this.bed && here) this.bed = this.d.sound.ambientAt('crowdBed', this.bedAnchor, { volume: 0, ref: 7, rolloff: 1 });
     if (this.bed) {
       const ctx = this.d.sound.listener.context;
-      this.bed.gain.gain.setTargetAtTime((0.05 + 0.4 * this.energy) * Math.min(1, o.presence * 1.5), ctx.currentTime, 0.25);
+      const hush = dj ? 1 - 0.8 * dj.quiet : 1;
+      this.bed.gain.gain.setTargetAtTime((0.05 + 0.4 * this.energy) * hush * Math.min(1, o.presence * 1.5), ctx.currentTime, dj && dj.quiet > 0.5 ? 0.12 : 0.25);
     }
 
     // The big moments: she walks on, a song's music ends, her set's over.
     const walkOn = this.stage && !this.prevStage;
     if (walkOn && here) {
+      // She's on: the biggest roar of the night, a cheer wave rolling back through the whole crowd, the regulars screaming.
       this.crowdSound('crowdRoar', 1);
-      this.burst(10, 0.55);
+      this.crowdSound('crowdRoar', 0.8, this.v.copy(CROWD_AT).setZ(CROWD_AT.z + 4), 0.94);
+      this.d.sound.play('crowdCheer', CROWD_AT.clone(), { volume: 1, ref: 6, rolloff: 1 });
+      this.burst(14, 0.6);
+      this.d.crowd.react(CROWD_AT, 18, 'cheer');
+      this.chantWalkOn();
       this.note('walk-on');
     }
+    // The last ten seconds before she walks on: the crowd counts her in.
+    this.anticipate(ant, here);
     if (o.live && b.part === 'outro' && this.prevPart !== 'outro' && here) {
       this.crowdSound('crowdRoar', 0.85);
       this.burst(6, 0.5);
@@ -214,10 +248,13 @@ export class ConcertHype {
       if (pre && b.beatInBar === 3) this.crowdSound('crowdHey', 0.55);
     }
 
-    // Whoops all through it: more as the energy rises (a few even during the DJ's stretch).
+    // Whoops all through it: more as the energy rises (a few even during the DJ's stretch; none while he's got them hushed).
     this.whoopIn -= dt;
     if (this.whoopIn <= 0) {
-      const rate = here ? (o.live ? 0.4 + 2.4 * this.energy : this.phase === 'soon' ? 0.25 + 0.8 * this.energy : this.phase === 'after' ? 0.6 * this.energy : 0.08) : 0;
+      let rate = here ? (o.live ? 0.4 + 2.4 * this.energy : this.phase === 'soon' ? 0.25 + 0.8 * this.energy : this.phase === 'after' ? 0.6 * this.energy : 0.08) : 0;
+      if (here && dj) rate = Math.max(rate, 0.1 + 2 * dj.energy);
+      if (here && ant.count !== null) rate = Math.max(rate, 0.8 + 3 * ant.level);
+      if (dj && dj.quiet > 0.5) rate = 0;
       this.whoopIn = rate > 0 ? -Math.log(1 - Math.random()) / rate : 1;
       if (rate > 0) this.randomWhoop(0.25 + 0.3 * this.energy);
     }
@@ -229,7 +266,7 @@ export class ConcertHype {
       const p = this.audiencePerson();
       if (p && p.cheer < 0.3) p.cheer = 1.2 + Math.random() * 0.8;
     }
-    this.film(o.live, chorus || b.intensity > 0.6);
+    this.film(o.live || ant.phones, chorus || b.intensity > 0.6 || ant.count !== null);
 
     // The fans at the back.
     if (this.back) {
@@ -249,9 +286,11 @@ export class ConcertHype {
         energy: this.energy,
         clap,
         chorus,
-        her: this.d.singer?.pos ?? this.v.set(STAGE.spot.x, STAGE.y, STAGE.spot.z),
+        her: this.d.her?.() ?? this.d.singer?.pos ?? this.v.set(STAGE.spot.x, STAGE.y, STAGE.spot.z),
         avoid: this.avoid,
         show: here,
+        dj: dj?.fan ?? null,
+        count: ant.count !== null,
       });
     }
 
@@ -261,6 +300,97 @@ export class ConcertHype {
     this.prevSong = o.live ? o.song : -1;
   }
   private prevStage = false;
+
+  private lastCount: number | null = null;
+  private chanters: THREE.PositionalAudio[] = [];
+  private fetched = false;
+
+  /**
+   * The last ten seconds: each second the board flips, the crowd shouts the
+   * number (the regulars' recorded voices, layered from around the crowd, when
+   * the takes are in) and claps it, the whoops thicken, the hands go up (a
+   * bigger share each second), and the roar builds. No recorded voices yet:
+   * claps, rising whoops and the roar, under the board's huge numbers.
+   */
+  private anticipate(a: ReturnType<typeof anticipation>, here: boolean) {
+    if (a.count !== null && !this.fetched) {
+      this.fetched = true;
+      for (const id of COUNTDOWN.voices) {
+        for (let n = 1; n <= 10; n++) voices.prefetch(elVoice(id), countLine(n));
+        const w = COUNTDOWN.walkOn[id];
+        if (w) voices.prefetch(elVoice(id), w);
+      }
+    }
+    if (a.count === null) {
+      this.lastCount = null;
+      return;
+    }
+    if (a.count === this.lastCount) return;
+    this.lastCount = a.count;
+    if (!here) return;
+    const n = a.count;
+    this.chant(countLine(n), 0.55 + 0.04 * (10 - n));
+    // Clapping each number, louder as it goes.
+    const v = 0.4 + 0.035 * (10 - n);
+    this.crowdSound('crowdClap', v, this.v.copy(CROWD_AT).setX(CROWD_AT.x - 1.6));
+    this.crowdSound('crowdClap', v * 0.85, this.v.copy(CROWD_AT).setX(CROWD_AT.x + 1.6));
+    // Rising whoops, and the roar building over the last few.
+    this.whoops_(1 + Math.floor((10 - n) / 3), 0.35 + 0.025 * (10 - n), 90);
+    if (n === 3) this.crowdSound('crowdRoar', 0.55, undefined, 0.97);
+    if (n === 1) this.crowdSound('crowdRoar', 0.75);
+    // Hands up: a bigger share of the crowd each second (cheerPlan: never performers, staff, swimmers or friends).
+    for (const c of cheerPlan(this.d.crowd.people, CROWD_AT, 14, Math.random, 0.6 + a.hands)) {
+      c.p.cheerNext = Math.max(c.len, 1.2);
+      c.p.cheerWait = c.wait * 0.5;
+    }
+    this.note(`count ${n}`);
+  }
+
+  /** The regulars in the crowd shouting a take together, from around the crowd (the ones that are recorded). */
+  private chant(text: string, volume: number) {
+    let k = 0;
+    for (const id of COUNTDOWN.voices) {
+      const v = elVoice(id);
+      if (!voices.has(v, text)) continue;
+      this.say(k++, v, text, volume, Math.random() * 0.07);
+    }
+    return k;
+  }
+
+  private chantWalkOn() {
+    let k = 0;
+    for (const id of COUNTDOWN.voices) {
+      const t = COUNTDOWN.walkOn[id];
+      if (t && voices.has(elVoice(id), t) && Math.random() < 0.7) this.say(k++, elVoice(id), t, 0.6, 0.15 + Math.random() * 0.6);
+    }
+  }
+
+  private say(k: number, voice: string, text: string, volume: number, delay: number) {
+    const ctx = this.d.sound.listener.context;
+    if (ctx.state !== 'running') return;
+    let a = this.chanters[k];
+    if (!a) {
+      a = new THREE.PositionalAudio(this.d.sound.listener);
+      a.setRefDistance(6);
+      a.setRolloffFactor(1);
+      const anchor = new THREE.Object3D();
+      // Spread through her audience: front rows and further back, both sides.
+      anchor.position.set(CROWD_AT.x + ((k % 4) - 1.5) * 2.2, 1.6, CROWD_AT.z + (k < 4 ? -1.2 : 2.4));
+      anchor.add(a);
+      this.d.scene.add(anchor);
+      this.chanters[k] = a;
+    }
+    const player = a;
+    void voices.clip(voice, text).then((buf) => {
+      if (!buf) return;
+      setTimeout(() => {
+        if (player.isPlaying) player.stop();
+        player.setBuffer(buf);
+        player.setVolume(volume);
+        player.play();
+      }, delay * 1000);
+    });
+  }
 
   /**
    * Phones up: about a third of her audience film her while she's on (the

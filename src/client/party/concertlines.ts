@@ -413,6 +413,38 @@ export const MC = {
   call: '[excited] Ladies and gentlemen... in one minute... live on the pool stage... NIXIE VALE! Make some noise!',
 };
 
+/**
+ * The crowd counting her in: the last ten seconds before she walks on, the
+ * board on her stage's truss showing each number huge, and the regulars in the
+ * crowd shouting it together (each number a take of its own in each of these
+ * voices, layered from where they stand: a crowd of real voices, never a
+ * synthesized count). Then, as she walks on, a shout each. Until the takes are
+ * in, the count is the board's numbers over claps, rising whoops and a
+ * building roar (party/hype.ts).
+ */
+export const COUNTDOWN = {
+  /** Who counts (four men, four women: a mixed crowd). */
+  voices: ['vinnie', 'marcus', 'sal', 'tommy', 'priya', 'kayla', 'destiny', 'rosa'],
+  /** The count, from ten (index 0) down to one: shouted with the crowd. */
+  numbers: ['[shouting with the crowd] TEN!', '[shouting with the crowd] NINE!', '[shouting with the crowd] EIGHT!', '[shouting with the crowd] SEVEN!', '[shouting with the crowd] SIX!', '[shouting with the crowd] FIVE!', '[shouting louder] FOUR!', '[shouting louder] THREE!', '[screaming] TWO!', '[screaming] ONE!'],
+  /** As she walks on. */
+  walkOn: {
+    vinnie: '[screaming] Here she comes! NIXIE!',
+    marcus: "[screaming] THERE SHE IS! LET'S GOOO!",
+    sal: '[shouting] Here she comes! Here she comes!',
+    tommy: "[screaming] Oh my gosh, it's her! It's really her!",
+    priya: '[screaming] NIXIE! Here she comes!',
+    kayla: '[screaming] Oh my gosh! THERE SHE IS!',
+    destiny: '[screaming] Yes, girl! Here she comes!',
+    rosa: '[shouting] Ay, there she is! NIXIE!',
+  } as Record<string, string>,
+};
+
+/** The count's take for `n` (10..1). */
+export function countLine(n: number): string {
+  return COUNTDOWN.numbers[10 - n] ?? '';
+}
+
 /** Your crew out at the party (shared by Rocco, Dev and Mikey, each in his own voice). */
 export const CREW_PARTY: Record<PartyPhase, string[]> = {
   soon: ['One minute, boys! You heard the man!', '[shouting] Sixty seconds! Front row, let\'s go!', "Boys, she's on any minute. Get to the front!", "I heard she's opening with Chasing Dawn. Let's go!", 'Is she on yet? Come on, come on!'],

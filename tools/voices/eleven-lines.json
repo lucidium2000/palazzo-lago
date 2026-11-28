@@ -5808,6 +5808,12 @@
   "p": 2
  },
  {
+  "id": "054bb861",
+  "voice": "el_destiny",
+  "text": "[shouting with the crowd] SIX!",
+  "p": 1
+ },
+ {
   "id": "05cd2acb",
   "voice": "el_destiny",
   "text": "A dice man. Respect.",
@@ -5830,6 +5836,12 @@
   "voice": "el_destiny",
   "text": "Sorry, it's so loud in here! Anyway.",
   "p": 2
+ },
+ {
+  "id": "09474ace",
+  "voice": "el_destiny",
+  "text": "[screaming] Yes, girl! Here she comes!",
+  "p": 1
  },
  {
   "id": "0c232fcf",
@@ -5910,6 +5922,12 @@
   "p": 2
  },
  {
+  "id": "16bb2db7",
+  "voice": "el_destiny",
+  "text": "[screaming] TWO!",
+  "p": 1
+ },
+ {
   "id": "17aad566",
   "voice": "el_destiny",
   "text": "Yay! Okay, I'll find them. Don't move! Actually, move. Have fun!",
@@ -5955,6 +5973,12 @@
   "id": "1e141ae2",
   "voice": "el_destiny",
   "text": "Woo! Bachelorette!",
+  "p": 1
+ },
+ {
+  "id": "1f28c5d4",
+  "voice": "el_destiny",
+  "text": "[shouting with the crowd] EIGHT!",
   "p": 1
  },
  {
@@ -6180,6 +6204,12 @@
   "p": 1
  },
  {
+  "id": "446f8722",
+  "voice": "el_destiny",
+  "text": "[shouting with the crowd] SEVEN!",
+  "p": 1
+ },
+ {
   "id": "45d83c33",
   "voice": "el_destiny",
   "text": "It was twenty six dollars.",
@@ -6312,6 +6342,12 @@
   "p": 2
  },
  {
+  "id": "53ce30b9",
+  "voice": "el_destiny",
+  "text": "[shouting with the crowd] NINE!",
+  "p": 1
+ },
+ {
   "id": "54390c78",
   "voice": "el_destiny",
   "text": "Whoa! Watch it, babe!",
@@ -6322,6 +6358,12 @@
   "voice": "el_destiny",
   "text": "That's the guy from before!",
   "p": 2
+ },
+ {
+  "id": "585d9132",
+  "voice": "el_destiny",
+  "text": "[shouting louder] FOUR!",
+  "p": 1
  },
  {
   "id": "59883861",
@@ -6456,6 +6498,12 @@
   "p": 2
  },
  {
+  "id": "70a8c255",
+  "voice": "el_destiny",
+  "text": "[screaming] ONE!",
+  "p": 1
+ },
+ {
   "id": "7111cc76",
   "voice": "el_destiny",
   "text": "Happy anniversary, by the way.",
@@ -6472,6 +6520,12 @@
   "voice": "el_destiny",
   "text": "Take your time. This place is something else, isn't it?",
   "p": 2
+ },
+ {
+  "id": "72aa6369",
+  "voice": "el_destiny",
+  "text": "[shouting with the crowd] FIVE!",
+  "p": 1
  },
  {
   "id": "72b49749",
@@ -6651,6 +6705,12 @@
   "id": "84a9c756",
   "voice": "el_destiny",
   "text": "Thank you! Oh my gosh, you're so nice. Come to the wedding!",
+  "p": 1
+ },
+ {
+  "id": "8518d738",
+  "voice": "el_destiny",
+  "text": "[shouting with the crowd] TEN!",
   "p": 1
  },
  {
@@ -6873,6 +6933,12 @@
   "id": "ab258a25",
   "voice": "el_destiny",
   "text": "Oh my gosh, YES!",
+  "p": 1
+ },
+ {
+  "id": "ad345c50",
+  "voice": "el_destiny",
+  "text": "[shouting louder] THREE!",
   "p": 1
  },
  {
@@ -9072,6 +9138,12 @@
   "p": 2
  },
  {
+  "id": "1fa913cb",
+  "voice": "el_kayla",
+  "text": "[shouting with the crowd] NINE!",
+  "p": 1
+ },
+ {
   "id": "20df9b53",
   "voice": "el_kayla",
   "text": "Thanks, it's rented.",
@@ -9238,6 +9310,12 @@
   "voice": "el_kayla",
   "text": "Let's finish these first.",
   "p": 2
+ },
+ {
+  "id": "3c20d47e",
+  "voice": "el_kayla",
+  "text": "[shouting with the crowd] EIGHT!",
+  "p": 1
  },
  {
   "id": "3d708474",
@@ -9498,10 +9576,22 @@
   "p": 2
  },
  {
+  "id": "6be292c4",
+  "voice": "el_kayla",
+  "text": "[shouting with the crowd] SEVEN!",
+  "p": 1
+ },
+ {
   "id": "6c4189c3",
   "voice": "el_kayla",
   "text": "Don't say it like that.",
   "p": 2
+ },
+ {
+  "id": "6c7e91cb",
+  "voice": "el_kayla",
+  "text": "[shouting with the crowd] FIVE!",
+  "p": 1
  },
  {
   "id": "6d2b6e14",
@@ -9864,6 +9954,12 @@
   "p": 2
  },
  {
+  "id": "99b8c02b",
+  "voice": "el_kayla",
+  "text": "[screaming] ONE!",
+  "p": 1
+ },
+ {
   "id": "9a24548b",
   "voice": "el_kayla",
   "text": "[annoyed] Ugh. Grow up.",
@@ -10074,6 +10170,12 @@
   "p": 1
  },
  {
+  "id": "c18d8953",
+  "voice": "el_kayla",
+  "text": "[shouting with the crowd] SIX!",
+  "p": 1
+ },
+ {
   "id": "c2fd6cbd",
   "voice": "el_kayla",
   "text": "Oh my gosh, it's so warm in here, ya?",
@@ -10200,6 +10302,12 @@
   "p": 2
  },
  {
+  "id": "d880639d",
+  "voice": "el_kayla",
+  "text": "[screaming] TWO!",
+  "p": 1
+ },
+ {
   "id": "d9c7c3d7",
   "voice": "el_kayla",
   "text": "Two hours ago.",
@@ -10218,6 +10326,12 @@
   "p": 1
  },
  {
+  "id": "db6a465c",
+  "voice": "el_kayla",
+  "text": "[screaming] Oh my gosh! THERE SHE IS!",
+  "p": 1
+ },
+ {
   "id": "db6dd303",
   "voice": "el_kayla",
   "text": "He's playing all night. Grab a lounger before they're gone!",
@@ -10227,6 +10341,12 @@
   "id": "db71761a",
   "voice": "el_kayla",
   "text": "[shrieks] EW! It's in my hair!",
+  "p": 1
+ },
+ {
+  "id": "dbc430c4",
+  "voice": "el_kayla",
+  "text": "[shouting louder] FOUR!",
   "p": 1
  },
  {
@@ -10258,6 +10378,12 @@
   "voice": "el_kayla",
   "text": "Happy anniversary, by the way.",
   "p": 2
+ },
+ {
+  "id": "ddcd75ae",
+  "voice": "el_kayla",
+  "text": "[shouting louder] THREE!",
+  "p": 1
  },
  {
   "id": "e0d7196c",
@@ -10318,6 +10444,12 @@
   "voice": "el_kayla",
   "text": "I bought earplugs.",
   "p": 2
+ },
+ {
+  "id": "e8489f82",
+  "voice": "el_kayla",
+  "text": "[shouting with the crowd] TEN!",
+  "p": 1
  },
  {
   "id": "e9db2f1c",
@@ -10630,6 +10762,12 @@
   "voice": "el_marcus",
   "text": "Then it's not a budget, it's a suggestion.",
   "p": 2
+ },
+ {
+  "id": "1cadd043",
+  "voice": "el_marcus",
+  "text": "[shouting with the crowd] EIGHT!",
+  "p": 1
  },
  {
   "id": "1ce08e0c",
@@ -11022,6 +11160,12 @@
   "p": 2
  },
  {
+  "id": "4c26dbe4",
+  "voice": "el_marcus",
+  "text": "[screaming] TWO!",
+  "p": 1
+ },
+ {
   "id": "4e57a255",
   "voice": "el_marcus",
   "text": "That's the point, honey.",
@@ -11031,6 +11175,12 @@
   "id": "4eb1ec0f",
   "voice": "el_marcus",
   "text": "Catch you up front! Let's go!",
+  "p": 1
+ },
+ {
+  "id": "51113b5f",
+  "voice": "el_marcus",
+  "text": "[shouting louder] THREE!",
   "p": 1
  },
  {
@@ -11316,6 +11466,12 @@
   "p": 2
  },
  {
+  "id": "78cb3d06",
+  "voice": "el_marcus",
+  "text": "[screaming] ONE!",
+  "p": 1
+ },
+ {
   "id": "799135f1",
   "voice": "el_marcus",
   "text": "Lost both.",
@@ -11452,6 +11608,12 @@
   "voice": "el_marcus",
   "text": "It's Vegas. Everything's open.",
   "p": 2
+ },
+ {
+  "id": "8e8f015c",
+  "voice": "el_marcus",
+  "text": "[screaming] THERE SHE IS! LET'S GOOO!",
+  "p": 1
  },
  {
   "id": "8ec7ae23",
@@ -11694,6 +11856,12 @@
   "p": 2
  },
  {
+  "id": "b725a563",
+  "voice": "el_marcus",
+  "text": "[shouting louder] FOUR!",
+  "p": 1
+ },
+ {
   "id": "b72a50a8",
   "voice": "el_marcus",
   "text": "Enjoy it, seriously!",
@@ -11838,6 +12006,12 @@
   "p": 1
  },
  {
+  "id": "ccc298bc",
+  "voice": "el_marcus",
+  "text": "[shouting with the crowd] FIVE!",
+  "p": 1
+ },
+ {
   "id": "cd1afd19",
   "voice": "el_marcus",
   "text": "A very nice parking lot.",
@@ -11860,6 +12034,12 @@
   "voice": "el_marcus",
   "text": "Last year it was a waiter.",
   "p": 2
+ },
+ {
+  "id": "d124676f",
+  "voice": "el_marcus",
+  "text": "[shouting with the crowd] TEN!",
+  "p": 1
  },
  {
   "id": "d308b581",
@@ -11938,6 +12118,12 @@
   "voice": "el_marcus",
   "text": "Your loss! It's perfect.",
   "p": 2
+ },
+ {
+  "id": "dc35568d",
+  "voice": "el_marcus",
+  "text": "[shouting with the crowd] SEVEN!",
+  "p": 1
  },
  {
   "id": "dcaad63f",
@@ -12030,6 +12216,12 @@
   "p": 2
  },
  {
+  "id": "ed3cd33e",
+  "voice": "el_marcus",
+  "text": "[shouting with the crowd] SIX!",
+  "p": 1
+ },
+ {
   "id": "ed8e2c92",
   "voice": "el_marcus",
   "text": "Bro, I can't hear a thing in here. But yeah!",
@@ -12118,6 +12310,12 @@
   "voice": "el_marcus",
   "text": "I do love casinos.",
   "p": 2
+ },
+ {
+  "id": "fbf6623c",
+  "voice": "el_marcus",
+  "text": "[shouting with the crowd] NINE!",
+  "p": 1
  },
  {
   "id": "fc8f65fa",
@@ -14076,6 +14274,12 @@
   "p": 1
  },
  {
+  "id": "2baa5ed8",
+  "voice": "el_priya",
+  "text": "[shouting with the crowd] FIVE!",
+  "p": 1
+ },
+ {
   "id": "2c6a4e53",
   "voice": "el_priya",
   "text": "Forty dollars.",
@@ -14148,6 +14352,12 @@
   "p": 2
  },
  {
+  "id": "35e733d9",
+  "voice": "el_priya",
+  "text": "[screaming] NIXIE! Here she comes!",
+  "p": 1
+ },
+ {
   "id": "37027709",
   "voice": "el_priya",
   "text": "Cheers!",
@@ -14188,6 +14398,12 @@
   "voice": "el_priya",
   "text": "Is the pool open?",
   "p": 2
+ },
+ {
+  "id": "3c087987",
+  "voice": "el_priya",
+  "text": "[shouting with the crowd] EIGHT!",
+  "p": 1
  },
  {
   "id": "3d8880f4",
@@ -14550,6 +14766,12 @@
   "p": 2
  },
  {
+  "id": "787fdcd8",
+  "voice": "el_priya",
+  "text": "[shouting with the crowd] NINE!",
+  "p": 1
+ },
+ {
   "id": "788960c8",
   "voice": "el_priya",
   "text": "Thanks!",
@@ -14565,6 +14787,12 @@
   "id": "7d407655",
   "voice": "el_priya",
   "text": "[breathing hard] And that's the quarterly results.",
+  "p": 1
+ },
+ {
+  "id": "7dbff46a",
+  "voice": "el_priya",
+  "text": "[screaming] ONE!",
   "p": 1
  },
  {
@@ -14632,6 +14860,12 @@
   "voice": "el_priya",
   "text": "Somebody's having a night!",
   "p": 2
+ },
+ {
+  "id": "85bbd139",
+  "voice": "el_priya",
+  "text": "[shouting with the crowd] SEVEN!",
+  "p": 1
  },
  {
   "id": "86cfebbf",
@@ -14799,6 +15033,12 @@
   "id": "a0555249",
   "voice": "el_priya",
   "text": "[cracks neck] Let's make this quick, I have a table waiting.",
+  "p": 1
+ },
+ {
+  "id": "a18be203",
+  "voice": "el_priya",
+  "text": "[shouting with the crowd] TEN!",
   "p": 1
  },
  {
@@ -15060,6 +15300,12 @@
   "p": 2
  },
  {
+  "id": "c5690cb8",
+  "voice": "el_priya",
+  "text": "[screaming] TWO!",
+  "p": 1
+ },
+ {
   "id": "c5e25b72",
   "voice": "el_priya",
   "text": "Which one?",
@@ -15210,6 +15456,12 @@
   "p": 2
  },
  {
+  "id": "d5f7e5ca",
+  "voice": "el_priya",
+  "text": "[shouting with the crowd] SIX!",
+  "p": 1
+ },
+ {
   "id": "d638227f",
   "voice": "el_priya",
   "text": "[groans] Oh my god, that actually hurt!",
@@ -15256,6 +15508,12 @@
   "voice": "el_priya",
   "text": "Alright, enjoy your night!",
   "p": 2
+ },
+ {
+  "id": "dd7fbe3f",
+  "voice": "el_priya",
+  "text": "[shouting louder] FOUR!",
+  "p": 1
  },
  {
   "id": "de554e6a",
@@ -15460,6 +15718,12 @@
   "voice": "el_priya",
   "text": "And?",
   "p": 2
+ },
+ {
+  "id": "fc5d18c3",
+  "voice": "el_priya",
+  "text": "[shouting louder] THREE!",
+  "p": 1
  },
  {
   "id": "fc65f971",
@@ -17208,6 +17472,12 @@
   "p": 2
  },
  {
+  "id": "140288be",
+  "voice": "el_rosa",
+  "text": "[screaming] TWO!",
+  "p": 1
+ },
+ {
   "id": "14fbc851",
   "voice": "el_rosa",
   "text": "Mm. That's what they all say.",
@@ -17376,6 +17646,12 @@
   "p": 2
  },
  {
+  "id": "352572f9",
+  "voice": "el_rosa",
+  "text": "[shouting louder] THREE!",
+  "p": 1
+ },
+ {
   "id": "357d4f81",
   "voice": "el_rosa",
   "text": "Did you see that guy at roulette?",
@@ -17466,6 +17742,12 @@
   "p": 2
  },
  {
+  "id": "44647d8d",
+  "voice": "el_rosa",
+  "text": "[shouting with the crowd] TEN!",
+  "p": 1
+ },
+ {
   "id": "451dbdc6",
   "voice": "el_rosa",
   "text": "Go closer. The sound is better up front.",
@@ -17487,6 +17769,12 @@
   "id": "49d4399e",
   "voice": "el_rosa",
   "text": "Not bad.",
+  "p": 1
+ },
+ {
+  "id": "4a5c6c09",
+  "voice": "el_rosa",
+  "text": "[shouting with the crowd] EIGHT!",
   "p": 1
  },
  {
@@ -17584,6 +17872,12 @@
   "voice": "el_rosa",
   "text": "Which bar? There are five.",
   "p": 2
+ },
+ {
+  "id": "5795f572",
+  "voice": "el_rosa",
+  "text": "[shouting with the crowd] NINE!",
+  "p": 1
  },
  {
   "id": "57d01058",
@@ -17709,6 +18003,12 @@
   "id": "6acdcd2d",
   "voice": "el_rosa",
   "text": "[smiles] I don't bluff.",
+  "p": 1
+ },
+ {
+  "id": "6b2475cb",
+  "voice": "el_rosa",
+  "text": "[shouting with the crowd] SEVEN!",
   "p": 1
  },
  {
@@ -18126,6 +18426,18 @@
   "p": 2
  },
  {
+  "id": "a8f4da99",
+  "voice": "el_rosa",
+  "text": "[shouting louder] FOUR!",
+  "p": 1
+ },
+ {
+  "id": "a993121c",
+  "voice": "el_rosa",
+  "text": "[shouting with the crowd] SIX!",
+  "p": 1
+ },
+ {
   "id": "aa05950b",
   "voice": "el_rosa",
   "text": "No worries. Have a good one!",
@@ -18183,6 +18495,12 @@
   "id": "b05f7f0d",
   "voice": "el_rosa",
   "text": "Ciao. Enjoy the show.",
+  "p": 1
+ },
+ {
+  "id": "b0786aa0",
+  "voice": "el_rosa",
+  "text": "[screaming] ONE!",
   "p": 1
  },
  {
@@ -18468,6 +18786,12 @@
   "p": 1
  },
  {
+  "id": "e0060cae",
+  "voice": "el_rosa",
+  "text": "[shouting] Ay, there she is! NIXIE!",
+  "p": 1
+ },
+ {
   "id": "e083defe",
   "voice": "el_rosa",
   "text": "[grunts] Ay! Okay. Now I am awake.",
@@ -18543,6 +18867,12 @@
   "id": "ea168e7b",
   "voice": "el_rosa",
   "text": "Mm. See you around.",
+  "p": 1
+ },
+ {
+  "id": "ea393682",
+  "voice": "el_rosa",
+  "text": "[shouting with the crowd] FIVE!",
   "p": 1
  },
  {
@@ -18780,6 +19110,12 @@
   "p": 2
  },
  {
+  "id": "009f4983",
+  "voice": "el_sal",
+  "text": "[shouting with the crowd] FIVE!",
+  "p": 1
+ },
+ {
   "id": "0116ae77",
   "voice": "el_sal",
   "text": "Through the hotel lobby, past the elevators.",
@@ -18798,6 +19134,12 @@
   "p": 1
  },
  {
+  "id": "02de6f35",
+  "voice": "el_sal",
+  "text": "[screaming] TWO!",
+  "p": 1
+ },
+ {
   "id": "02f1676d",
   "voice": "el_sal",
   "text": "[pained laugh] Ain't the first time I closed a show on the floor.",
@@ -18813,6 +19155,12 @@
   "id": "049147d0",
   "voice": "el_sal",
   "text": "[grunts] Oof. Lucky shot.",
+  "p": 1
+ },
+ {
+  "id": "0593d5fc",
+  "voice": "el_sal",
+  "text": "[shouting louder] FOUR!",
   "p": 1
  },
  {
@@ -18916,6 +19264,12 @@
   "voice": "el_sal",
   "text": "Have you seen the bathrooms?",
   "p": 2
+ },
+ {
+  "id": "1aeeee30",
+  "voice": "el_sal",
+  "text": "[shouting] Here she comes! Here she comes!",
+  "p": 1
  },
  {
   "id": "1bb3b4de",
@@ -19108,6 +19462,12 @@
   "voice": "el_sal",
   "text": "Again?",
   "p": 2
+ },
+ {
+  "id": "32d74e2b",
+  "voice": "el_sal",
+  "text": "[shouting with the crowd] SIX!",
+  "p": 1
  },
  {
   "id": "335cc820",
@@ -19314,6 +19674,12 @@
   "p": 1
  },
  {
+  "id": "526083b3",
+  "voice": "el_sal",
+  "text": "[screaming] ONE!",
+  "p": 1
+ },
+ {
   "id": "5312d7d4",
   "voice": "el_sal",
   "text": "No worries. Have a good one!",
@@ -19371,6 +19737,12 @@
   "id": "6376995a",
   "voice": "el_sal",
   "text": "Sal. I sang in every lounge on this Strip, kid.",
+  "p": 1
+ },
+ {
+  "id": "63945003",
+  "voice": "el_sal",
+  "text": "[shouting with the crowd] NINE!",
   "p": 1
  },
  {
@@ -19626,6 +19998,12 @@
   "p": 2
  },
  {
+  "id": "875e9a0a",
+  "voice": "el_sal",
+  "text": "[shouting with the crowd] TEN!",
+  "p": 1
+ },
+ {
   "id": "87d3bd1e",
   "voice": "el_sal",
   "text": "[grunting] Up. Up. Not done yet.",
@@ -19878,6 +20256,12 @@
   "p": 2
  },
  {
+  "id": "a7fc0c76",
+  "voice": "el_sal",
+  "text": "[shouting louder] THREE!",
+  "p": 1
+ },
+ {
   "id": "a8086138",
   "voice": "el_sal",
   "text": "Rough night at the tables? Happens to all of us.",
@@ -19990,6 +20374,12 @@
   "voice": "el_sal",
   "text": "Did you see that guy at roulette?",
   "p": 2
+ },
+ {
+  "id": "be2addf6",
+  "voice": "el_sal",
+  "text": "[shouting with the crowd] EIGHT!",
+  "p": 1
  },
  {
   "id": "be5e4c41",
@@ -20200,6 +20590,12 @@
   "voice": "el_sal",
   "text": "Whoa! Did you see that?",
   "p": 2
+ },
+ {
+  "id": "dbed7a8c",
+  "voice": "el_sal",
+  "text": "[shouting with the crowd] SEVEN!",
+  "p": 1
  },
  {
   "id": "dcc12229",
@@ -21516,6 +21912,12 @@
   "p": 2
  },
  {
+  "id": "153fabe5",
+  "voice": "el_tommy",
+  "text": "[shouting with the crowd] SIX!",
+  "p": 1
+ },
+ {
   "id": "155bc34d",
   "voice": "el_tommy",
   "text": "Did you get tickets for the concert?",
@@ -21636,6 +22038,12 @@
   "p": 2
  },
  {
+  "id": "2c413b81",
+  "voice": "el_tommy",
+  "text": "[screaming] ONE!",
+  "p": 1
+ },
+ {
   "id": "2c54ca54",
   "voice": "el_tommy",
   "text": "[yelling] Yo, SECURITY! Security, help!",
@@ -21682,6 +22090,12 @@
   "voice": "el_tommy",
   "text": "Over by the entrance. Cashing out?",
   "p": 2
+ },
+ {
+  "id": "324ec9f3",
+  "voice": "el_tommy",
+  "text": "[screaming] TWO!",
+  "p": 1
  },
  {
   "id": "32b62355",
@@ -21960,6 +22374,12 @@
   "p": 1
  },
  {
+  "id": "5b2456fd",
+  "voice": "el_tommy",
+  "text": "[shouting with the crowd] FIVE!",
+  "p": 1
+ },
+ {
   "id": "5b85a3a3",
   "voice": "el_tommy",
   "text": "Sold out. We'll find something better.",
@@ -21976,6 +22396,12 @@
   "voice": "el_tommy",
   "text": "Exactly. The night's just starting.",
   "p": 2
+ },
+ {
+  "id": "5f335e5c",
+  "voice": "el_tommy",
+  "text": "[shouting louder] THREE!",
+  "p": 1
  },
  {
   "id": "60387a0d",
@@ -22356,6 +22782,12 @@
   "p": 1
  },
  {
+  "id": "97ceaa70",
+  "voice": "el_tommy",
+  "text": "[shouting with the crowd] EIGHT!",
+  "p": 1
+ },
+ {
   "id": "993e9a82",
   "voice": "el_tommy",
   "text": "That's what I like to hear. Where's the action?",
@@ -22536,6 +22968,12 @@
   "p": 2
  },
  {
+  "id": "bac9c246",
+  "voice": "el_tommy",
+  "text": "[shouting with the crowd] SEVEN!",
+  "p": 1
+ },
+ {
   "id": "bbdb730b",
   "voice": "el_tommy",
   "text": "At night? Is the pool even open?",
@@ -22588,6 +23026,12 @@
   "voice": "el_tommy",
   "text": "Where is that machine?",
   "p": 2
+ },
+ {
+  "id": "c285cb46",
+  "voice": "el_tommy",
+  "text": "[shouting louder] FOUR!",
+  "p": 1
  },
  {
   "id": "c3415c47",
@@ -22794,6 +23238,18 @@
   "p": 1
  },
  {
+  "id": "dfe33f8d",
+  "voice": "el_tommy",
+  "text": "[shouting with the crowd] NINE!",
+  "p": 1
+ },
+ {
+  "id": "dff9a534",
+  "voice": "el_tommy",
+  "text": "[shouting with the crowd] TEN!",
+  "p": 1
+ },
+ {
   "id": "e20aef7e",
   "voice": "el_tommy",
   "text": "What's your system for craps?",
@@ -22858,6 +23314,12 @@
   "voice": "el_tommy",
   "text": "You look like you're on a heater. Up big tonight?",
   "p": 2
+ },
+ {
+  "id": "ee4fa3f3",
+  "voice": "el_tommy",
+  "text": "[screaming] Oh my gosh, it's her! It's really her!",
+  "p": 1
  },
  {
   "id": "ef0d8ef4",
@@ -22992,6 +23454,12 @@
   "p": 2
  },
  {
+  "id": "0323f16e",
+  "voice": "el_vinnie",
+  "text": "[shouting with the crowd] NINE!",
+  "p": 1
+ },
+ {
   "id": "04f2a9d4",
   "voice": "el_vinnie",
   "text": "A very famous-looking waiter.",
@@ -23002,6 +23470,12 @@
   "voice": "el_vinnie",
   "text": "The one with the piano.",
   "p": 2
+ },
+ {
+  "id": "05e1c27d",
+  "voice": "el_vinnie",
+  "text": "[shouting with the crowd] EIGHT!",
+  "p": 1
  },
  {
   "id": "05e8381d",
@@ -23022,10 +23496,22 @@
   "p": 2
  },
  {
+  "id": "09f61768",
+  "voice": "el_vinnie",
+  "text": "[shouting with the crowd] SIX!",
+  "p": 1
+ },
+ {
   "id": "0a08e2ee",
   "voice": "el_vinnie",
   "text": "Is this your first time in Vegas?",
   "p": 2
+ },
+ {
+  "id": "0b2c3b12",
+  "voice": "el_vinnie",
+  "text": "[screaming] TWO!",
+  "p": 1
  },
  {
   "id": "0dc7eb8a",
@@ -23202,6 +23688,12 @@
   "p": 1
  },
  {
+  "id": "30ebccc1",
+  "voice": "el_vinnie",
+  "text": "[shouting with the crowd] TEN!",
+  "p": 1
+ },
+ {
   "id": "310c541c",
   "voice": "el_vinnie",
   "text": "We should go out on the terrace for the fountains.",
@@ -23223,6 +23715,12 @@
   "id": "32f2ee10",
   "voice": "el_vinnie",
   "text": "You did not just throw a drink on me. You did NOT.",
+  "p": 1
+ },
+ {
+  "id": "335de775",
+  "voice": "el_vinnie",
+  "text": "[shouting louder] FOUR!",
   "p": 1
  },
  {
@@ -23592,6 +24090,12 @@
   "p": 2
  },
  {
+  "id": "692874c4",
+  "voice": "el_vinnie",
+  "text": "[screaming] ONE!",
+  "p": 1
+ },
+ {
   "id": "69399bbb",
   "voice": "el_vinnie",
   "text": "[fired up] Alright, alright! Everybody back up! Give us room!",
@@ -23812,6 +24316,12 @@
   "voice": "el_vinnie",
   "text": "Lucky!",
   "p": 2
+ },
+ {
+  "id": "857efbef",
+  "voice": "el_vinnie",
+  "text": "[screaming] Here she comes! NIXIE!",
+  "p": 1
  },
  {
   "id": "8584eb00",
@@ -24306,6 +24816,12 @@
   "p": 2
  },
  {
+  "id": "c5ce6f67",
+  "voice": "el_vinnie",
+  "text": "[shouting with the crowd] SEVEN!",
+  "p": 1
+ },
+ {
   "id": "c71e029c",
   "voice": "el_vinnie",
   "text": "They're all tall.",
@@ -24546,6 +25062,12 @@
   "p": 2
  },
  {
+  "id": "f0c6f60e",
+  "voice": "el_vinnie",
+  "text": "[shouting with the crowd] FIVE!",
+  "p": 1
+ },
+ {
   "id": "f0fc7c37",
   "voice": "el_vinnie",
   "text": "[groans] Oh! Oh, you did NOT just do that!",
@@ -24628,6 +25150,12 @@
   "voice": "el_vinnie",
   "text": "Every fifteen minutes, I think.",
   "p": 2
+ },
+ {
+  "id": "fd05585d",
+  "voice": "el_vinnie",
+  "text": "[shouting louder] THREE!",
+  "p": 1
  },
  {
   "id": "ff75bc70",

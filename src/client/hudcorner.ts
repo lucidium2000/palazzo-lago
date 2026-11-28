@@ -144,6 +144,12 @@ export class InfoHud {
     this.tip = text ? { text, alpha } : null;
   }
 
+  private status: string | null = null;
+  /** A quiet status line under the messages (the countdown to her walk-on); null clears it. */
+  setStatus(text: string | null) {
+    this.status = text;
+  }
+
   /** Clears everything (VR ended). */
   clear() {
     this.entries.length = 0;
@@ -162,7 +168,7 @@ export class InfoHud {
       return;
     }
     this.active = true;
-    const any = this.entries.length > 0 || (this.tip && this.tip.alpha > 0.01);
+    const any = this.entries.length > 0 || (this.tip && this.tip.alpha > 0.01) || !!this.status;
     this.mesh.visible = !!any;
     if (!any) return;
     corner.place(this.mesh, CORNER.right, CORNER.infoUp);
@@ -171,7 +177,7 @@ export class InfoHud {
 
   private draw(now: number) {
     const fade = (e: Entry) => Math.min(1, (now - e.born) / 200, Math.max(0, (e.until + FADE - now) / FADE));
-    const sig = [this.tip ? `${this.tip.text}@${Math.round(this.tip.alpha * 8)}` : '', ...this.entries.map((e) => `${e.id}@${Math.round(fade(e) * 8)}`)].join('|');
+    const sig = [this.status ?? '', this.tip ? `${this.tip.text}@${Math.round(this.tip.alpha * 8)}` : '', ...this.entries.map((e) => `${e.id}@${Math.round(fade(e) * 8)}`)].join('|');
     if (sig === this.sig) return;
     this.sig = sig;
     const g = this.ctx;
@@ -205,6 +211,18 @@ export class InfoHud {
     };
     if (this.tip && this.tip.alpha > 0.01) block(this.tip.text, 'tip', this.tip.alpha);
     for (const e of this.entries) block(e.text, e.kind, fade(e));
+    if (this.status && y + LINE < H) {
+      // The quiet line: small, dim, no box.
+      g.globalAlpha = 0.85;
+      g.font = `600 ${Math.round(FONT * 0.8)}px ${SERIF}`;
+      g.textAlign = 'right';
+      g.fillStyle = 'rgba(14,10,8,0.6)';
+      roundRect(g, W - PAD - g.measureText(this.status).width - 36, y, g.measureText(this.status).width + 36, LINE, 18);
+      g.fill();
+      g.fillStyle = '#d9c7ff';
+      g.fillText(this.status, W - PAD - 18, y + LINE / 2 + 2);
+      g.globalAlpha = 1;
+    }
     this.tex.needsUpdate = true;
   }
 }

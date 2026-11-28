@@ -100,6 +100,26 @@ export class Hud {
   private goalsEl = document.getElementById('goals')!;
   private goalsSig = '';
 
+  private statusEl: HTMLElement | null = null;
+  /**
+   * A quiet line in the top-right corner (the countdown to her walk-on while
+   * you're out at the pool): on a screen under the top bar, in VR at the foot
+   * of the corner's info panel. null clears it.
+   */
+  setStatus(text: string | null) {
+    if (!this.statusEl && text) {
+      this.statusEl = document.createElement('div');
+      this.statusEl.id = 'showclock';
+      this.statusEl.setAttribute('aria-live', 'off');
+      this.root.appendChild(this.statusEl);
+    }
+    if (this.statusEl) {
+      this.statusEl.textContent = text ?? '';
+      this.statusEl.classList.toggle('on', !!text);
+    }
+    this.info.setStatus(text);
+  }
+
   /** On-screen controls for the game you are at (re-rendered only when they change). */
   setControls(list: Control[] | null) {
     const sig = list ? JSON.stringify(list.map((c) => [c.id, c.label, c.sub, c.active, c.disabled, c.min, c.max])) : '';

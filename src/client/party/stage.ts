@@ -6,7 +6,9 @@ import { STAGE } from '../areas/pool';
 import type { Beat } from './beat';
 import { Dancer } from './dance';
 import { Burst } from './lights';
-import { HEADLINER, LOOK_HEADLINER, SINGER_BACK, dressStar } from './performers';
+import { HEADLINER, LOOK_HEADLINER, SINGER_WING, dressStar } from './performers';
+import { backstage } from './countdown';
+import { onStage } from './partytalk';
 import { fitToVocals, micFree, routineFor, songEndBar, stepAt, type At, type Step } from './routine';
 import { frameAt, lastAt, type SongMaps } from './songmaps';
 import { reachArm, turnWorld, type ShowPose } from './showanim';
@@ -22,8 +24,11 @@ export { HEADLINER };
  * party's schedule (schedule.ts: a minute or two after you arrive, then every
  * few minutes), and plays the concert's song(s) (concert_*.mp3: setlist.ts).
  *
- * Two bars before her set she walks from the back of the stage to the mic and
- * grooves there while the crowd cheers her on. Then the show (routine.ts:
+ * Between her sets she's out of sight (backstage: `away`, not drawn at all,
+ * from the crowd, the booth or anywhere). Two bars before her set she walks
+ * on from the wing (the stage's west end) to the mic and grooves there while
+ * the crowd cheers her on; after it she waves goodbye, walks off into the
+ * wing and is gone again. Then the show (routine.ts:
  * which move on which beat, read from the song's sections; showanim.ts and
  * scripts/build-show-anims.mjs: the moves, clips played by the beat clock):
  * verses at the mic stand, a hand on the mic as she sings (sways, hip rolls,
@@ -77,7 +82,8 @@ export interface StageDeps {
 }
 
 const SING = new THREE.Vector3(STAGE.spot.x, STAGE.y, STAGE.spot.z);
-const BACK = SINGER_BACK;
+/** The wing she walks on from: out of sight (away) there until her walk-on. */
+const BACK = SINGER_WING;
 /** The stand's base, and the mic on it (in the stand's frame: pointing up at her mouth). */
 const STAND = new THREE.Vector3(STAGE.mic.x, STAGE.y, STAGE.mic.z);
 const MIC_IN_STAND = new THREE.Vector3(0, 1.52, -0.07);
@@ -306,9 +312,53 @@ export class Stage {
     if (this.singer) {
       const p = this.singer;
       p.curious = false;
+      // Backstage until her walk-on.
+      p.away = true;
+      p.pos.copy(BACK);
       p.onUpdate = (q, dt) => this.walk(q, dt);
       p.onPose = (q) => this.pose(q);
     }
+  }
+
+  /** When she last walked on (s, this stage's clock), for the board's "LIVE NOW". */
+  walkedOnAt = -Infinity;
+  private clock = 0;
+
+  /** Seconds since she last walked on (-1: she hasn't). */
+  get sinceWalkOn(): number {
+    return Number.isFinite(this.walkedOnAt) ? this.clock - this.walkedOnAt : -1;
+  }
+
+  /** Where the crowd looks: her, or the mic while she's backstage. */
+  get herAt(): THREE.Vector3 {
+    return this.singer && !this.singer.away ? this.singer.pos : SING;
+  }
+
+  /** She's out of sight (backstage). */
+  get hidden(): boolean {
+    return !this.singer || this.singer.away;
+  }
+
+  /**
+   * Out of sight until she walks on: she appears in the wing as the walk-on
+   * starts (at the mic, if you've only just got here and her set's on), and
+   * once she's walked back off into the wing after it, she's gone again.
+   */
+  private showHer(show: ShowState) {
+    const p = this.singer;
+    this.clock += this.dt;
+    if (!p) return;
+    const atWing = Math.hypot(p.pos.x - BACK.x, p.pos.z - BACK.z) < 0.1;
+    const was = p.away;
+    const next = backstage({ away: p.away, atWing, waving: p.waveT >= 0.2 }, this.onStage, show.live && show.toLive <= 0);
+    p.away = next.away;
+    if (next.place) {
+      const mid = next.place === 'mic';
+      p.pos.copy(mid ? SING : BACK);
+      p.yaw = p.homeYaw = mid ? 0 : Math.atan2(SING.x - BACK.x, SING.z - BACK.z);
+      p.moving = 0;
+    }
+    if (was && !p.away) this.walkedOnAt = this.clock;
   }
 
   /** Where the mic's head is (world): on its stand, in her hand or in yours. */
@@ -355,7 +405,8 @@ export class Stage {
     this.beat = b;
     const ready = show.ready;
     // Walk on two bars before her set; off when it's over.
-    this.onStage = ready && (show.live || show.toLive <= 2 * show.bar);
+    this.onStage = onStage({ ready, live: show.live, toLive: show.toLive, bar: show.bar });
+    this.showHer(show);
     if (!this.onStage) this.arrived = false;
     else if (this.singer && this.singer.pos.distanceTo(SING) < 0.12) this.arrived = true;
     this.goal = this.onStage ? SING : BACK;
@@ -655,11 +706,17 @@ export class Stage {
       p.homeYaw = p.yaw;
       return;
     }
+    // Backstage: nothing to do. Waving goodbye: in place, then off.
+    if (p.away) return;
+    if (!this.onStage && p.waveT > 0.3) {
+      p.moving = 0;
+      return;
+    }
     const dx = this.goal.x - p.pos.x,
       dz = this.goal.z - p.pos.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.04) {
-      const sp = Math.min(1.1, dist * 2.5);
+      const sp = Math.min(this.onStage ? 1.35 : 1.1, dist * 2.5);
       p.pos.x += (dx / dist) * Math.min(dist, sp * dt);
       p.pos.z += (dz / dist) * Math.min(dist, sp * dt);
       p.moving = sp;
