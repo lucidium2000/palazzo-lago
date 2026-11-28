@@ -90,8 +90,18 @@ export class Person {
   speed = 1;
   walkPhase = Math.random() * 10;
   moving = 0;
-  /** Seconds left in a cheer / reaction. */
+  /**
+   * Seconds left in a cheer: both hands up, briefly (a win, a chorus, a high
+   * five). Never the Wave clip: that's `waveT`.
+   */
   cheer = 0;
+  /** How far the hands are up for the cheer (0..1, eased in and out: no snapping). */
+  cheerW = 0;
+  /** A cheer that starts in `cheerWait` seconds (a crowd's cheers ripple, they don't fire on one frame). */
+  cheerNext = 0;
+  cheerWait = 0;
+  /** Seconds left in a real wave hello (the Wave clip: one arm out, the hand waving), e.g. a friend waving at you. */
+  waveT = 0;
   /** Seconds left in a dab (a friend's avatar dabbing with you: dab.ts). */
   dabT = 0;
   gaspT = 0;
@@ -760,10 +770,17 @@ export class Crowd {
 
   /** Makes everyone near a point react: cheer (big win) or gasp. */
   react(at: THREE.Vector3, radius: number, kind: 'cheer' | 'gasp') {
+    if (kind === 'cheer') {
+      // Not everyone, not all at once: some of the guests around, their hands up a moment, one after another.
+      for (const c of cheerPlan(this.people, at, radius, Math.random)) {
+        c.p.cheerNext = c.len;
+        c.p.cheerWait = c.wait;
+      }
+      return;
+    }
     for (const p of this.people) {
-      if (p.role === 'croupier' || p.pos.distanceTo(at) > radius) continue;
-      if (kind === 'cheer') p.cheer = 1.6 + Math.random() * 0.6;
-      else p.gaspT = 1.0;
+      if (p.role === 'croupier' || p.away || p.pos.distanceTo(at) > radius) continue;
+      p.gaspT = 1.0;
     }
   }
 
@@ -804,7 +821,16 @@ export class Crowd {
         p.snapX = Math.abs(p.snapX) < 0.003 ? 0 : p.snapX * k;
         p.snapY = Math.abs(p.snapY) < 0.003 ? 0 : p.snapY * k;
       }
+      if (p.cheerNext > 0) {
+        p.cheerWait -= dt;
+        if (p.cheerWait <= 0) {
+          p.cheer = Math.max(p.cheer, p.cheerNext);
+          p.cheerNext = 0;
+        }
+      }
       p.cheer = Math.max(0, p.cheer - dt);
+      p.cheerW = cheerEase(p.cheerW, p.cheer, dt);
+      p.waveT = Math.max(0, p.waveT - dt);
       p.dabT = Math.max(0, p.dabT - dt);
       p.gaspT = Math.max(0, p.gaspT - dt);
       p.laughT = Math.max(0, p.laughT - dt);
@@ -1150,7 +1176,9 @@ export class Crowd {
     const mv = p.seated ? 0 : p.swimHead !== null ? Math.max(p.moving, 0.9) : p.moving;
     const run = THREE.MathUtils.clamp((mv - 1.9) / 0.6, 0, 1);
     const walk = THREE.MathUtils.clamp(mv / 0.6, 0, 1) * (1 - run);
-    const cheer = p.cheer > 0 ? Math.min(1, p.cheer * 3) : 0;
+    // The cheer is the hands-up pose below (cheerArms), on top of the clips; the Wave clip is only for a real wave.
+    const cheer = p.cheerW;
+    const wave = waveWeight(p.waveT);
     const gasp = p.gaspT > 0 ? Math.min(1, p.gaspT * 3) : 0;
     const busy =
       (p.role === 'pianist' && p.seated) || (p.role !== 'slots' && p.action > 0 && p.actionKind !== 'none' && p.actionKind !== 'offer') ? 1 : 0;
@@ -1159,16 +1187,8 @@ export class Crowd {
     // As do the headliner's stage moves (party/showanim.ts).
     const showW = this.lib && !p.seated && (p.show || rig.root.userData.showAnim) ? showMix(p, rig, this.lib.clips, step) : 0;
     const fw = Math.min(1, fightW + showW);
-    const over = Math.max(cheer, gasp * (1 - fw), busy * 0.9) * (1 - fw);
-    const baseW = (1 - over) * (1 - fw);
-    const w = (name: string, v: number) => a[name]?.setEffectiveWeight(v);
-    w('Idle_Neutral', baseW * (1 - walk - run) * 0.7);
-    w('Idle', baseW * (1 - walk - run) * 0.3);
-    w('Walk', baseW * walk);
-    w('Run', baseW * run);
-    w('Wave', cheer * (1 - fw));
-    w('HitRecieve', gasp * (1 - cheer) * (1 - fw));
-    w('Interact', busy * (1 - cheer) * 0.9 * (1 - fw));
+    const mix = clipMix({ walk, run, wave, gasp, busy, fw });
+    for (const name of CLIP_MIX) a[name]?.setEffectiveWeight(mix[name]);
     if (a.Walk) a.Walk.timeScale = THREE.MathUtils.clamp(mv / (1.15 * sc), 0.5, 1.6);
     if (a.Run) a.Run.timeScale = THREE.MathUtils.clamp(mv / (3.2 * sc), 0.6, 1.4);
     if (a.Interact) a.Interact.timeScale = p.role === 'pianist' ? 1.6 : 1;
@@ -1189,32 +1209,38 @@ export class Crowd {
       // A rig that sat before (pooled rigs) gets its feet back under it.
       standLegs(b);
     }
+    // A cheer: hands up (not lying on a lounger, not swimming).
+    if (cheer > 0.01 && fw < 0.5 && down === 0 && p.lie === 0 && p.swimHead === null) this.cheerArms(p, cheer);
     // Social overlays: talking hands, a drink or phone in hand, laughing.
-    if (!p.seated && walk + run < 0.5 && cheer < 0.3 && fw < 0.05 && down === 0) {
+    if (!p.seated && walk + run < 0.5 && cheer < 0.3 && wave < 0.3 && fw < 0.05 && down === 0) {
       const t = this.time + p.seed;
       const still = 1 - Math.min(1, (walk + run) * 2);
+      // (Arm moves are swings in the body's own frame, forward about its side-to-side axis: the bones'
+      // local axes differ between the character models, and on most of them a local X turn swings
+      // the arm out to the side, which made every talking guest flap their arms.)
+      const side = this.sideAxis.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
       if (p.talking > 0.05) {
         // Hands that talk: the free hand (and both when no drink) move with the words.
         const k = p.talking * still;
         const gl = (0.35 + 0.3 * Math.sin(t * 3.1)) * k,
           gr = (0.3 + 0.35 * Math.sin(t * 2.3 + 1.7)) * k;
-        b['UpperArmL']?.rotateX(gl * 0.9);
-        b['LowerArmL']?.rotateX(0.6 * k + gl * 0.8);
+        swingForward(b['UpperArmL'], side, gl * 0.9);
+        swingForward(b['LowerArmL'], side, 0.6 * k + gl * 0.8);
         if (p.prop === 'none') {
-          b['UpperArmR']?.rotateX(gr * 0.9);
-          b['LowerArmR']?.rotateX(0.6 * k + gr * 0.8);
+          swingForward(b['UpperArmR'], side, gr * 0.9);
+          swingForward(b['LowerArmR'], side, 0.6 * k + gr * 0.8);
         }
         b.Head?.rotateX(Math.sin(t * 4.2) * 0.05 * k);
       }
       if (p.prop === 'glass') {
         const sip = p.sipT > 0 ? Math.sin(Math.min(1, (1.6 - p.sipT) / 1.6) * Math.PI) : 0;
-        b['UpperArmR']?.rotateX((POSE.trayUpper * 0.45 + sip * 0.55) * still);
-        b['LowerArmR']?.rotateX((POSE.trayLower * 0.95 + sip * 0.75) * still);
+        swingForward(b['UpperArmR'], side, (POSE.trayUpper * 0.45 + sip * 0.55) * still);
+        swingForward(b['LowerArmR'], side, (POSE.trayLower * 0.95 + sip * 0.75) * still);
         if (sip > 0.1) b.Head?.rotateX(-sip * 0.18);
       } else if (p.prop === 'phone') {
         const up = p.photo ? 1 : 0.55;
-        b['UpperArmR']?.rotateX((0.9 + 0.5 * up) * still);
-        b['LowerArmR']?.rotateX((1.0 - 0.3 * up) * still);
+        swingForward(b['UpperArmR'], side, (0.9 + 0.5 * up) * still);
+        swingForward(b['LowerArmR'], side, (1.0 - 0.3 * up) * still);
       }
       if (p.laughT > 0) {
         const l = Math.min(1, p.laughT * 2) * still;
@@ -1277,6 +1303,44 @@ export class Crowd {
     lieLegs(b, p.yaw, p.pos.y + p.seatY - 0.1);
     // Chin down a little: looking along the body at the pool, not at the stars.
     b.Head?.rotateX(p.lie * 0.45);
+  }
+
+  private sideAxis = new THREE.Vector3();
+  private cheerV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  /**
+   * A cheer: both hands go up over the head, a little apart and forward, the
+   * elbows out, with a slow small pump (never a flap), blended in by `k` over
+   * whatever the clips did. Two-bone IK, so it fits every character model.
+   */
+  private cheerArms(p: Person, k: number) {
+    const rig = p.rig!,
+      b = rig.bones;
+    rig.root.updateMatrixWorld(true);
+    const [S, E, W, T, P, U] = this.cheerV;
+    U.set(0, 1, 0);
+    const left = this.tv[0].set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+    const fwd = this.tv[1].set(Math.sin(p.yaw), 0, Math.cos(p.yaw));
+    for (const [side, dir] of [
+      ['L', 1],
+      ['R', -1],
+    ] as const) {
+      const upper = b[`UpperArm${side}`],
+        lower = b[`LowerArm${side}`],
+        end = b[`Wrist${side}`] ?? b[`Hand${side}`];
+      if (!upper || !lower || !end) continue;
+      upper.getWorldPosition(S);
+      lower.getWorldPosition(E);
+      end.getWorldPosition(W);
+      const len = S.distanceTo(E) + E.distanceTo(W);
+      if (len < 0.1) continue;
+      const pump = cheerPump(this.time, p.seed, dir);
+      T.copy(S)
+        .addScaledVector(left, CHEER_POSE.out * dir * len)
+        .addScaledVector(fwd, CHEER_POSE.fwd * len)
+        .addScaledVector(U, (CHEER_POSE.up + pump) * len);
+      P.copy(S).addScaledVector(left, 0.5 * dir).addScaledVector(fwd, -0.15).addScaledVector(U, -0.2);
+      reach(upper, lower, end, T, P, k);
+    }
   }
 
   private tv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -1487,7 +1551,7 @@ export class Crowd {
     const swing = Math.sin(ph) * 0.48 * walk;
     const breathe = Math.sin(time * 1.6 + p.seed) * 0.01;
     const bounce = Math.abs(Math.cos(ph)) * 0.025 * walk;
-    const cheer = p.cheer > 0 ? Math.min(1, p.cheer * 3, (2.2 - p.cheer) * 4) : 0;
+    const cheer = p.cheerW;
 
     // --- Hips & legs
     const hipY = (p.seated ? p.seatY / sc : HIP_Y) + bounce;
@@ -1619,7 +1683,8 @@ export class Crowd {
           break;
       }
       if (cheer > 0) {
-        ua = THREE.MathUtils.lerp(ua, -2.7 + Math.sin(time * 14 + side) * 0.15, cheer);
+        // Hands up, with the same slow pump as the rigged guests (cheerPump): never a flap.
+        ua = THREE.MathUtils.lerp(ua, -2.7 - cheerPump(time, p.seed, side) * 2, cheer);
         fa = THREE.MathUtils.lerp(fa, -0.3, cheer);
         roll = THREE.MathUtils.lerp(roll, 0.35 * side, cheer);
       }
@@ -1682,4 +1747,105 @@ function mergeAll(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   return out;
+}
+
+// --- Cheers ------------------------------------------------------------------------------------
+
+/** Where the hands go in a cheer, from each shoulder, in arm lengths: up, a little out and forward. */
+export const CHEER_POSE = { up: 0.92, out: 0.17, fwd: 0.12 };
+
+/** The cheer's pump: a slow, small rise and fall of the hands (arm lengths), under one beat a second. */
+export function cheerPump(time: number, seed: number, side: number): number {
+  return 0.035 * Math.sin(time * CHEER_PUMP + seed + (side > 0 ? 0 : 0.7));
+}
+/** The pump's rate (rad/s): about 0.65 Hz. A flutter is several times faster. */
+export const CHEER_PUMP = 4.1;
+
+/** Eases the hands up (quick) and down (a little slower) for a cheer with `cheer` seconds left. */
+export function cheerEase(w: number, cheer: number, dt: number): number {
+  const want = cheer > 0.25 ? 1 : cheer > 0 ? cheer / 0.25 : 0;
+  return w + (want - w) * Math.min(1, dt * (want > w ? 7 : 5));
+}
+
+/** The Wave clip's weight for a wave hello with `t` seconds left (in, then out: from 1.6 s). */
+export function waveWeight(t: number): number {
+  return t > 0 ? Math.max(0, Math.min(1, t * 3, (1.75 - t) * 5)) : 0;
+}
+
+/** The clips that make up a guest's body language, in the order they're mixed. */
+export const CLIP_MIX = ['Idle_Neutral', 'Idle', 'Walk', 'Run', 'Wave', 'HitRecieve', 'Interact'] as const;
+
+/**
+ * The ordinary clips' weights. `wave` is a real wave hello (the Wave clip); a
+ * cheer isn't a clip at all (Crowd.cheerArms puts the hands up on top). `fw`
+ * is how much a fight's or a show's own clips own the body.
+ */
+export function clipMix(o: { walk: number; run: number; wave: number; gasp: number; busy: number; fw: number }): Record<(typeof CLIP_MIX)[number], number> {
+  const { walk, run, wave, gasp, busy, fw } = o;
+  const over = Math.max(wave, gasp * (1 - fw), busy * 0.9) * (1 - fw);
+  const baseW = (1 - over) * (1 - fw);
+  return {
+    Idle_Neutral: baseW * (1 - walk - run) * 0.7,
+    Idle: baseW * (1 - walk - run) * 0.3,
+    Walk: baseW * walk,
+    Run: baseW * run,
+    Wave: wave * (1 - fw),
+    HitRecieve: gasp * (1 - wave) * (1 - fw),
+    Interact: busy * (1 - wave) * 0.9 * (1 - fw),
+  };
+}
+
+/** Who joins in when the people around cheer: guests, not the show, nor staff at work, nor your friends (their own players). */
+export function cheersAlong(p: Pick<Person, 'role' | 'away' | 'driven' | 'performer' | 'hush' | 'swimHead' | 'fight' | 'lie'>): boolean {
+  if (p.away || p.driven || p.performer || p.hush || p.swimHead !== null || p.fight || p.lie > 0) return false;
+  return p.role !== 'croupier' && p.role !== 'bartender' && p.role !== 'waiter' && p.role !== 'guard' && p.role !== 'pianist';
+}
+
+/**
+ * A cheer around `at`: who puts their hands up, after how long, for how long.
+ * Some of the guests within `radius` (the nearer, the likelier), never one who's
+ * already cheering, each a moment after the last (it ripples through), and
+ * briefly. Never the whole crowd on one frame.
+ */
+export function cheerPlan<P extends Pick<Person, 'role' | 'away' | 'driven' | 'performer' | 'hush' | 'swimHead' | 'fight' | 'lie' | 'cheer' | 'cheerNext'> & { pos: THREE.Vector3 }>(
+  people: readonly P[],
+  at: THREE.Vector3,
+  radius: number,
+  rnd: () => number,
+): { p: P; wait: number; len: number }[] {
+  const out: { p: P; wait: number; len: number }[] = [];
+  for (const p of people) {
+    const d = p.pos.distanceTo(at);
+    if (d > radius || !cheersAlong(p) || p.cheer > 0.3 || p.cheerNext > 0) continue;
+    const near = radius > 0 ? d / radius : 0;
+    if (rnd() > CHEER_JOIN.near - (CHEER_JOIN.near - CHEER_JOIN.far) * near) continue;
+    out.push({ p, wait: CHEER_JOIN.lag * near + rnd() * CHEER_JOIN.spread, len: CHEER_JOIN.len[0] + rnd() * (CHEER_JOIN.len[1] - CHEER_JOIN.len[0]) });
+  }
+  return out;
+}
+
+/**
+ * How a crowd cheers: the chance to join in right by it and at the edge, the
+ * ripple (s) out to the edge, the random spread on top (s), and how long the
+ * hands stay up (s).
+ */
+export const CHEER_JOIN = { near: 0.75, far: 0.3, lag: 0.5, spread: 0.6, len: [0.9, 1.7] as [number, number] };
+
+const _swR = new THREE.Quaternion(),
+  _swP = new THREE.Quaternion(),
+  _swI = new THREE.Quaternion();
+/**
+ * Swings a bone forward (up in front) by `a` radians about the body's
+ * side-to-side axis `side` (world, unit: toward the person's left), from
+ * wherever the clips put it. Works the same on every character model, whatever
+ * its bones' own local axes (a local rotateX swings the arm sideways on most).
+ */
+export function swingForward(bone: THREE.Object3D | undefined, side: THREE.Vector3, a: number) {
+  if (!bone?.parent || a === 0) return;
+  bone.parent.getWorldQuaternion(_swP);
+  _swI.copy(_swP).invert();
+  // world' = R * world  =>  local' = parent^-1 * R * parent * local.
+  _swR.setFromAxisAngle(side, -a);
+  bone.quaternion.premultiply(_swI.multiply(_swR).multiply(_swP)).normalize();
+  bone.updateMatrixWorld(true);
 }

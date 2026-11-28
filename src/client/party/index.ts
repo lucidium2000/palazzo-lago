@@ -220,7 +220,7 @@ export class Party {
       p.onPose = (q) => {
         if (!q.rig || q.moving > 0.2) return;
         const b = this.clock.now;
-        dancer.pose(q.rig, { beat: b, dt: this.dt, amount: 1, move: dancer.moveFor(b), arms: true, handsUp: q.cheer > 0 ? Math.min(1, q.cheer * 2) : 0, scale: q.rig.root.scale.x, film: q.prop === 'phone' && q.photo ? 1 : 0 });
+        dancer.pose(q.rig, { beat: b, dt: this.dt, amount: 1, move: dancer.moveFor(b), arms: true, handsUp: q.cheerW, scale: q.rig.root.scale.x, film: q.prop === 'phone' && q.photo ? 1 : 0 });
       };
     };
     for (const [k, p] of [...d.dancers, ...extras].entries()) {

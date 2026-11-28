@@ -756,7 +756,7 @@ export class Session {
       case 'emote':
         if (r.person) {
           const k = String(d.k);
-          if (k === 'wave') r.person.cheer = 1.6;
+          if (k === 'wave') r.person.waveT = 1.6;
           else r.emote = { k, t0: this.time };
           // Both offered the same thing within a few seconds and close by: it happens.
           if (this.offered && this.offered.k === k && this.time - this.offered.t < 4 && r.person.pos.distanceTo(this.d.player.feet()) < 2.6) {

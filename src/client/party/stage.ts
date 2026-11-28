@@ -410,7 +410,7 @@ export class Stage {
     }
     // What she's doing, for the mixer (people.ts plays it).
     if (this.singer) {
-      const groove = !this.performing && this.movesReady && this.arrived && this.onStage && this.singer.moving < 0.1 && this.singer.cheer < 0.3;
+      const groove = !this.performing && this.movesReady && this.arrived && this.onStage && this.singer.moving < 0.1 && this.singer.waveT < 0.3;
       if (this.performing || groove) {
         const sp = this.pose_;
         sp.move = this.performing ? this.at.step.move : 'Show_Groove';
@@ -578,7 +578,7 @@ export class Stage {
     this.reacted.push(what);
     if (this.reacted.length > 16) this.reacted.shift();
     if (!this.singer) return;
-    if (what === 'off') this.singer.cheer = 2.2;
+    if (what === 'off') this.singer.waveT = 1.6;
     else if (what === 'song') this.point = 2.5;
   }
   /** What the crowd has done (for the curious: window.casino.party.stage). */
@@ -688,7 +688,7 @@ export class Stage {
       this.hands.init = false;
       return;
     }
-    if (p.cheer > 0.3) return; // waving goodbye (the clip's wave)
+    if (p.waveT > 0.3) return; // waving goodbye (the clip's wave)
     rig.root.updateMatrixWorld(true);
     const bones = rig.bones;
     const yaw = rig.root.rotation.y;
