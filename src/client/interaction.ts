@@ -226,6 +226,7 @@ export class Interaction {
       ctrl.userData.handedness = e.data?.handedness;
       ctrl.userData.gamepad = e.data?.gamepad;
       ctrl.userData.isHand = !!e.data?.hand;
+      ctrl.userData.profiles = [...(e.data?.profiles ?? [])];
     });
     // A hand pinch while a reply prompt is up answers the reply (replyhud.ts): it doesn't also press
     // whatever the laser points at, even when it's let go after the prompt has closed.
@@ -259,11 +260,11 @@ export class Interaction {
     return this.controllers.find((c) => c.ctrl.userData.handedness === handedness)?.ctrl;
   }
 
-  gamepads(): { handedness: string; gamepad: Gamepad }[] {
-    const out: { handedness: string; gamepad: Gamepad }[] = [];
+  gamepads(): { handedness: string; gamepad: Gamepad; isHand: boolean; profiles: string[] }[] {
+    const out: { handedness: string; gamepad: Gamepad; isHand: boolean; profiles: string[] }[] = [];
     for (const c of this.controllers) {
       if (c.ctrl.userData.connected && c.ctrl.userData.gamepad) {
-        out.push({ handedness: c.ctrl.userData.handedness, gamepad: c.ctrl.userData.gamepad });
+        out.push({ handedness: c.ctrl.userData.handedness ?? 'none', gamepad: c.ctrl.userData.gamepad, isHand: !!c.ctrl.userData.isHand, profiles: c.ctrl.userData.profiles ?? [] });
       }
     }
     return out;

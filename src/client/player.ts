@@ -4,13 +4,15 @@ import type { Seat, Surface, World } from './world';
 import { Crouch } from './crouch';
 import { GRAVITY, MAX_SWIM_SPEED, StrokeHand, floatFeet, isDeep, newVState, strokeThrust, verticalStep, type VEvents } from './swimphys';
 import { replyPrompt } from './replyhud';
+import { PadLocomotion } from './padmove';
 
 /**
  * The player. Desktop: first-person walking (mouse-look with pointer lock, or
  * drag to look), WASD, Shift to hurry, collisions, footsteps and a little head
  * bob; sit down at a game for a framed view. VR: the headset drives the camera
  * inside the rig; the left stick walks (with a comfort vignette), the right
- * stick snap-turns, and pointing at the floor still teleports. Hold the right
+ * stick snap-turns (a touchpad without a stick works as the left stick:
+ * padmove.ts), and pointing at the floor still teleports. Hold the right
  * stick in (desktop: C) to crouch, or in deep water to swim down.
  */
 
@@ -826,22 +828,18 @@ export class Player {
   }
 
   private lastDir = new THREE.Vector2();
+  private pad = new PadLocomotion();
+  /** VR: the only controller is a touchpad (no thumbstick): for the how-to-walk hint. */
+  padOnly = false;
   private xrDir = new THREE.Vector2(0, -1);
 
   private updateXR(dt: number, interaction: Interaction) {
-    let moveX = 0,
-      moveY = 0,
-      turnX = 0;
-    for (const { handedness, gamepad } of interaction.gamepads()) {
-      const ax = gamepad.axes.length >= 4 ? gamepad.axes[2] : gamepad.axes[0] ?? 0;
-      const ay = gamepad.axes.length >= 4 ? gamepad.axes[3] : gamepad.axes[1] ?? 0;
-      if (handedness === 'left') {
-        moveX = ax;
-        moveY = ay;
-      } else {
-        turnX = ax;
-      }
-    }
+    // Sticks as always (left walks, right turns); a touchpad without a stick acts as the left stick (padmove.ts).
+    const loco = this.pad.read(interaction.gamepads());
+    this.padOnly = loco.padOnly;
+    const moveX = loco.moveX,
+      moveY = loco.moveY,
+      turnX = loco.turnX;
     // Jump: A on the right controller (not while A answers a reply, see replyhud.ts).
     for (const { handedness, gamepad } of interaction.gamepads()) {
       if (handedness !== 'right') continue;
@@ -871,9 +869,11 @@ export class Player {
     let sprint = false;
     for (const { handedness, gamepad } of interaction.gamepads()) if (handedness === 'left' && gamepad.buttons[3]?.pressed) sprint = true;
     let target = 0;
-    if (mag > dead) {
+    if (loco.gait || mag > dead) {
       const k = (mag - dead) / (1 - dead);
-      target = k < 0.8 ? 0.35 + (WALK - 0.35) * (k / 0.8) : WALK + (RUN - WALK) * ((k - 0.8) / 0.2);
+      // A touchpad: any slide walks (a short one a little slower), to the edge runs.
+      if (loco.gait) target = loco.gait === 'run' ? RUN : WALK * (0.55 + 0.45 * loco.walkK);
+      else target = k < 0.8 ? 0.35 + (WALK - 0.35) * (k / 0.8) : WALK + (RUN - WALK) * ((k - 0.8) / 0.2);
       if (sprint) target = RUN * 1.25;
       const yaw = this.headYaw();
       const nx = moveX / Math.max(mag, 1e-4),

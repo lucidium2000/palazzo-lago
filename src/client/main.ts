@@ -52,7 +52,9 @@ import { showVersion } from './version';
 import { BAR as POOL_BAR } from './areas/pool';
 import { Crowd, POSE, randomLook, staffLook, type Person } from './people';
 import { saveComfort, Player, type Viewpoint } from './player';
-import { detectTier } from './quality';
+import { chooseTier, saveQuality, savedQuality, TIER_NAMES, type TierName } from './quality';
+import { FrameGovernor } from './governor';
+import { fitFramebufferScale, ViewportScaler } from './xrperf';
 import { WHEEL_CENTER } from './roulette/layout';
 import { RouletteTable } from './roulette/table';
 import { SlotMachineView } from './slots/machine';
@@ -122,7 +124,9 @@ function saveBankroll(b: Bankroll) {
 }
 
 async function main() {
-  const quality = detectTier();
+  // The quality tier: detected (Quest, other standalone headsets and Android XR glasses, phones, desktop), or picked.
+  const tier = await chooseTier();
+  const quality = tier.quality;
   const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: 'high-performance' });
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.setSize(innerWidth, innerHeight);
@@ -134,7 +138,9 @@ async function main() {
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local-floor');
   renderer.xr.setFramebufferScaleFactor(quality.xrFramebufferScale);
-  renderer.xr.setFoveation(1);
+  renderer.xr.setFoveation(quality.xrFoveation);
+  // Dynamic VR resolution (the governor below turns it down when frames are missed).
+  const viewportScaler = new ViewportScaler(renderer);
   // We update the XR camera ourselves at the top of each frame, so everything
   // that follows the head (vignette, held drinks, toasts) uses this frame's pose.
   renderer.xr.cameraAutoUpdate = false;
@@ -929,7 +935,11 @@ async function main() {
   // A headset browser (Quest) can run immersive VR: there we never grab the mouse
   // pointer, which would swallow every click (including Enter VR).
   const xr = (navigator as Navigator & { xr?: XRSystem }).xr;
-  const vrCapable = !!xr && (await xr.isSessionSupported('immersive-vr').catch(() => false));
+  // VR where the browser offers it; otherwise immersive AR (Android XR glasses can offer only that):
+  // the casino is a closed room, so it fills the view the same way.
+  // (Headsets and glasses only: on a phone, AR would be a handheld camera view.)
+  const xrMode: XRSessionMode | null = tier.signals.xrVR ? 'immersive-vr' : tier.standalone && tier.signals.xrAR ? 'immersive-ar' : null;
+  const vrCapable = !!xr && !!xrMode;
   // Embedded in another page (the claude.ai viewer frames it): browsers block VR and the
   // microphone there unless the frame allows them. Offer to open the game on its own page.
   const framed = (() => {
@@ -1559,6 +1569,34 @@ async function main() {
   let stationStatus: () => string = () => '';
   // --- Everything in the screen menus, in VR (left wrist) ----------------------------------
   // First-time hints: each gesture taught once, when it applies (hints.ts).
+  // The quality picker (Help on a screen, the wrist menu in VR): Auto, or a tier; kept on this device.
+  // The tier shapes how the resort is built, so a new choice applies when the game next loads.
+  const qualityPickLabel = () => {
+    const pick = savedQuality();
+    const running = quality.label;
+    if (pick === 'auto') return tier.source === 'auto' ? `Auto (${running})` : `Auto (next load; now ${running})`;
+    const pickLabel = { quest3: 'Quest 3', quest2: 'Quest 2', desktop: 'Desktop', mobile: 'Mobile' }[pick];
+    return pick === quality.name && tier.source === 'saved' ? pickLabel : `${pickLabel} (next load)`;
+  };
+  const qualityBtn = document.getElementById('quality-toggle');
+  const qualityWhy = document.getElementById('quality-why');
+  const showQuality = () => {
+    if (qualityBtn) qualityBtn.textContent = qualityPickLabel();
+    if (qualityWhy) qualityWhy.textContent = `Running ${quality.label}: ${tier.reason}`;
+  };
+  const cycleQuality = () => {
+    const order: (TierName | 'auto')[] = ['auto', ...TIER_NAMES];
+    const next = order[(order.indexOf(savedQuality()) + 1) % order.length];
+    saveQuality(next);
+    showQuality();
+    hud.toast(`Graphics quality: ${qualityPickLabel()}. Reload the page to apply it.`, 'info');
+  };
+  showQuality();
+  qualityBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    cycleQuality();
+  });
+  if (new URLSearchParams(location.search).get('quality')) qualityWhy && (qualityWhy.textContent += ' (the address overrides the picker)');
   const hints = new Hints({
     scene,
     camera,
@@ -1576,6 +1614,7 @@ async function main() {
     fighting: () => fights.active,
     watch,
     toast: (text) => hud.toast(text, 'info'),
+    padOnly: () => player.padOnly,
   });
   const vrMenu = new VrMenu(hud.wrist, {
     hud,
@@ -1664,6 +1703,10 @@ async function main() {
     tableControls: () => stationControls(),
     tableStatus: () => stationStatus(),
     hints,
+    quality: {
+      label: () => `Quality: ${qualityPickLabel()}`,
+      next: () => cycleQuality(),
+    },
   });
   vrMenu.redraw();
   renderer.xr.addEventListener('sessionend', () => vrMenu.close());
@@ -1766,7 +1809,7 @@ async function main() {
     enter.classList.add('done');
     if (document.pointerLockElement) document.exitPointerLock();
     try {
-      xrSession = await xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
+      xrSession = await xr.requestSession(xrMode!, { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
     } catch (e) {
       hud.toast(`Couldn't start VR: ${(e as Error).message}`, 'warn');
       return;
@@ -1775,7 +1818,23 @@ async function main() {
       xrSession = null;
       vrBtn.textContent = 'Enter VR';
     });
+    // In AR the casino still fills the view: clear to the room's own (opaque) background,
+    // not to see-through (three.js clears to transparent for passthrough by default).
+    if (xrMode === 'immersive-ar') (renderer.xr as unknown as { getEnvironmentBlendMode: () => string }).getEnvironmentBlendMode = () => 'opaque';
+    // The framebuffer is sized once per session: the tier's scale, held to its pixel budget.
+    const fit = await fitFramebufferScale(renderer, xrSession, quality);
+    renderer.xr.setFramebufferScaleFactor(fit.scale);
     await renderer.xr.setSession(xrSession);
+    const fr = (xrSession as XRSession & { frameRate?: number }).frameRate;
+    governor.reset(fr ? 1000 / fr : undefined);
+    applyGov();
+    const layer = renderer.xr.getBaseLayer() as (XRWebGLLayer & { textureWidth?: number; textureHeight?: number }) | null;
+    console.info(
+      `[quality] ${xrMode} session: framebuffer scale ${fit.scale}` +
+        (fit.w1 ? ` (runtime recommends ${fit.w1}×${fit.h1})` : '') +
+        (layer ? `, ${layer.framebufferWidth ?? layer.textureWidth}×${layer.framebufferHeight ?? layer.textureHeight}` : '') +
+        `, foveation ${renderer.xr.getFoveation() ?? 'n/a'}, ${fr ? `${fr} Hz` : 'frame rate unknown'}, blend ${xrSession.environmentBlendMode ?? 'opaque'}`,
+    );
     vrBtn.textContent = 'Exit VR';
     // Head pose is known after the first XR frame; then put the player where they were.
     const where: Viewpoint = { ...lobby, position: player.feet(), yaw: player.rig.rotation.y };
@@ -1803,6 +1862,41 @@ async function main() {
   };
   addEventListener('resize', fitCamera);
   fitCamera();
+
+  // VR: the frame-time governor (governor.ts) steps the cost down when the headset keeps
+  // missing frames: viewport scale, shadow map updates, far small details.
+  const governor = new FrameGovernor();
+  const baseDetail = { k: 0, far: 0 };
+  let govLast = 0;
+  function applyGov() {
+    const st = governor.step;
+    viewportScaler.scale = st.viewport;
+    if (quality.shadows) {
+      renderer.shadowMap.autoUpdate = st.shadows;
+      if (!st.shadows) renderer.shadowMap.needsUpdate = true;
+    }
+    if (baseDetail.k) {
+      culler.detailK = baseDetail.k * st.detail;
+      culler.detailKFar = baseDetail.far * st.detail;
+    }
+  }
+  const governXR = (nowMs: number) => {
+    const ms = govLast ? nowMs - govLast : 0;
+    govLast = nowMs;
+    if (!renderer.xr.isPresenting) {
+      if (governor.level) {
+        governor.reset();
+        applyGov();
+      }
+      govLast = 0;
+      return;
+    }
+    const lv = governor.sample(ms);
+    if (lv !== null) {
+      applyGov();
+      console.info(`[quality] VR frame governor: level ${lv}/${governor.maxLevel} (viewport ${governor.step.viewport}${viewportScaler.supported === false ? ', not supported here' : ''}, display ~${Math.round(1000 / governor.periodMs)} Hz)`);
+    }
+  };
 
   // Adaptive resolution: drop the render scale if the frame rate sags, raise it when there's room.
   let pixelRatio = quality.pixelRatio;
@@ -1974,6 +2068,8 @@ async function main() {
   // Tiny far detail: a little more of it on the lighter tiers (fewer pixels per degree anyway).
   culler.detailK = quality.name === 'desktop' ? 0.005 : quality.name === 'quest3' ? 0.01 : 0.011;
   culler.detailKFar = quality.name === 'desktop' ? 0.008 : quality.name === 'quest3' ? 0.015 : 0.018;
+  baseDetail.k = culler.detailK;
+  baseDetail.far = culler.detailKFar;
   crowd.occluded = (p) => !culler.sees(p.x, p.y + 1, p.z, 1.1);
   // Things three never frustum culls (their extent moves about) get a world sphere they stay within:
   // the pool party's beams, lasers and records, and the fountain show out on the lake.
@@ -2058,6 +2154,7 @@ async function main() {
     }
     const dt = Math.min(timer.getDelta(), 0.05);
     const t = timer.getElapsed();
+    governXR(performance.now());
     if (renderer.xr.isPresenting) renderer.xr.updateCamera(camera);
     interaction.update();
     player.update(dt, interaction);

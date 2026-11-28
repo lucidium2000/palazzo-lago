@@ -18,7 +18,7 @@ import type { Session } from './net/session';
  *          room, tonight's scoreboard with where each friend is and a Go
  *          button to jump to them, voice chat on/mute, quick chat phrases,
  *          change your character, leave the room.
- *  - Menu: music, sound, help, reset chips, exit VR.
+ *  - Menu: music, sound, comfort, graphics quality, help, reset chips, exit VR.
  *  - Chips: your wallet. What you have, broken into chips; touch one to pick
  *          it, then point at a betting spot and press to put that chip down
  *          (an open hand on the felt bets nothing). The quicker way is the
@@ -74,6 +74,8 @@ export interface VrMenuDeps {
   tableStatus(): string;
   /** First-time hints (hints.ts): the Show hints setting and Reset hints. */
   hints?: { enabled: boolean; reset(): void };
+  /** Graphics quality (quality.ts): the button's label (what's running, and the picker's choice) and the next choice. */
+  quality?: { label(): string; next(): void };
 }
 
 export class VrMenu {
@@ -194,6 +196,7 @@ export class VrMenu {
               ['hintsreset', () => 'Reset hints', () => d.hints!.reset()],
             ] as [string, () => string, () => void][])
           : []),
+        ...(d.quality ? ([['quality', () => d.quality!.label(), () => d.quality!.next()]] as [string, () => string, () => void][]) : []),
         ['camera', () => 'Get a camera', () => d.giveCamera()],
         ['stagemon', () => (d.stageMonitor() ? 'Stage mic monitor: on' : 'Stage mic monitor: off'), () => d.toggleStageMonitor()],
         ['voicereply', () => (d.voiceReplies() ? 'Answer by voice: on' : 'Answer by voice: off'), () => d.toggleVoiceReplies()],
