@@ -16,7 +16,6 @@ import {
   WheelStick,
   type FistFrame,
 } from '../src/client/locofallback';
-import { InputDiag, type DiagSource } from '../src/client/inputdiag';
 
 const btn = (touched = false, pressed = false) => ({ pressed, touched, value: pressed ? 1 : 0 });
 const pad = (n = 4, b = 4) => ({ axes: new Array(n).fill(0) as number[], buttons: Array.from({ length: b }, () => btn()) });
@@ -335,24 +334,5 @@ describe('left squeeze jumps (hand tracking)', () => {
     expect(controllerJump([{ handedness: 'right', isHand: true, gamepad: b(true) }])).toBe(false);
     expect(controllerJump([{ handedness: 'right', isHand: false, gamepad: b(true) }])).toBe(true);
     expect(controllerJump([{ handedness: 'left', isHand: false, gamepad: b(true) }])).toBe(false);
-  });
-});
-
-describe('controls test summary', () => {
-  it('a short code per source, then the event counts', () => {
-    const d = new InputDiag();
-    const s: DiagSource = { targetRayMode: 'tracked-pointer', handedness: 'none', profiles: ['generic-trigger-touchpad'], hand: false, gamepad: { mapping: 'xr-standard', axes: [0, -0.5, 0, 0], buttons: [btn(), btn(), btn(true)] } };
-    const h: DiagSource = { targetRayMode: 'tracked-pointer', handedness: 'left', profiles: ['generic-hand'], hand: true, gamepad: null };
-    d.session.mode = 'immersive-vr';
-    d.sources([s, h]);
-    d.xrEvent('selectstart');
-    d.xrEvent('select');
-    d.domEvent('wheel', 'wheel dx0 dy12 mode0', 'win:body');
-    expect(d.summary()).toEqual([
-      'src0 tracked-pointer none [generic-trigger-touchpad] axes4 btn3 mv1 t2',
-      'src1 tracked-pointer left [generic-hand] nogp hand',
-      'sel1 sq0 ptr0 mm0 wh1 tch0 key0 vr',
-    ]);
-    expect(d.report()).toContain('axes: +0.00 -0.50 +0.00 +0.00');
   });
 });

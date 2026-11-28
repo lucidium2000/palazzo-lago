@@ -94,7 +94,6 @@ import { avatarLook } from './net/avatars';
 import { Piano } from './piano';
 import { Hints, type HintArcade } from './hints';
 import { XrLocoInput } from './xrlocoinput';
-import { ControlsTest, REPORT_KEY } from './controlstest';
 import { PianoSync } from './net/pianosync';
 import { BowlSync } from './net/bowlsync';
 import { Stock } from './stock';
@@ -965,24 +964,6 @@ async function main() {
     },
   });
   player.xrLoco = xrLoco;
-  // The controls test (wrist menu > Menu > Controls test): what the browser gives us as input in VR.
-  const controlsTest = new ControlsTest({ renderer, scene, interaction, xrLoco, standalone: tier.standalone, toast: (t) => hud.toast(t, 'info'), mode: () => xrMode ?? '' });
-  document.getElementById('controls-copy')?.addEventListener('click', () => {
-    let text = '';
-    try {
-      text = localStorage.getItem(REPORT_KEY) ?? '';
-    } catch {
-      /* private mode */
-    }
-    if (!text) return hud.toast('No controls report yet: open Controls test in VR first', 'info');
-    navigator.clipboard?.writeText(text).then(
-      () => hud.toast('Controls report copied', 'info'),
-      () => {
-        console.info(text);
-        hud.toast('Could not copy: the report is in the console', 'warn');
-      },
-    );
-  });
   // Embedded in another page (the claude.ai viewer frames it): browsers block VR and the
   // microphone there unless the frame allows them. Offer to open the game on its own page.
   const framed = (() => {
@@ -1747,7 +1728,6 @@ async function main() {
     tableControls: () => stationControls(),
     tableStatus: () => stationStatus(),
     hints,
-    controlsTest: { open: () => controlsTest.isOpen, toggle: () => controlsTest.toggle() },
     quality: {
       label: () => `Quality: ${qualityPickLabel()}`,
       next: () => cycleQuality(),
@@ -2396,7 +2376,6 @@ async function main() {
     swim.update(dt, player.underwater);
     zoneCulling(feet);
     hud.update(camera);
-    controlsTest.update(dt);
     crew.update(dt);
     dialogue.update(dt);
     voices.update();
@@ -2514,7 +2493,7 @@ async function main() {
   });
 
   const colliders = new ColliderDebug(scene, world, renderer, [crowd.group, selfBody.root, player.rig]);
-  (window as unknown as { casino: unknown }).casino = { corner, piano, Drink, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, controlsTest, xrLoco };
+  (window as unknown as { casino: unknown }).casino = { corner, piano, Drink, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco };
   (window as unknown as { casino: Record<string, unknown> }).casino.promSound = promSound;
 }
 
