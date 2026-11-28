@@ -225,10 +225,17 @@ export interface Performers {
   extras: Person[];
 }
 
-/** Where the DJ stands behind the decks, and where the headliner waits between sets. */
+/** Where the DJ stands behind the decks. */
 export const DJ_SPOT = new THREE.Vector3(DJ.x, STAGE.y, DJ.z - 0.13);
-// (Stage left, in front of the keys rig: clear of the band.)
-export const SINGER_BACK = new THREE.Vector3(STAGE.x0 + 0.65, STAGE.y, STAGE.z1 - 0.85);
+/**
+ * The wing she walks on from (and off to): the stage's west end, in front of
+ * the keys rig. Between her sets she's out of sight altogether (`away`: not
+ * drawn, not posed, nobody can talk to her), backstage: nobody in the crowd or
+ * at the booth sees her until she walks on (stage.ts).
+ */
+export const SINGER_WING = new THREE.Vector3(STAGE.x0 + 0.12, STAGE.y, STAGE.z1 - 1.0);
+/** (The old name: she waits in the wing now, out of sight.) */
+export const SINGER_BACK = SINGER_WING;
 
 export function addPerformers(crowd: Crowd, into: Performers) {
   into.dj = crowd.add('watch', LOOK_DJ, DJ_SPOT, 0);
@@ -238,7 +245,11 @@ export function addPerformers(crowd: Crowd, into: Performers) {
   for (const p of [into.dj, into.singer, ...into.band]) if (p) p.curious = false;
   // They're working: the DJ and the band never chat; she only talks about the show, and not a word while she's on.
   if (into.dj) into.dj.performer = 'dj';
-  if (into.singer) into.singer.performer = 'singer';
+  if (into.singer) {
+    into.singer.performer = 'singer';
+    // Backstage until her walk-on (stage.ts brings her out).
+    into.singer.away = true;
+  }
   for (const b of into.band) if (b) b.performer = 'band';
 }
 

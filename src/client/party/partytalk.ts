@@ -1,4 +1,5 @@
 import { CONCERT, CREW_PARTY, GAMBLING, NIXIE, type ConcertSet, type PartyPhase, type PartyReact } from './concertlines';
+import { WALK_ON_BARS } from './countdown';
 
 /**
  * Who may say what at the pool party (pure: no three.js, no audio; the tests
@@ -26,7 +27,7 @@ export function silent(p: Speaker): boolean {
 
 /** She's on stage: from two bars before her set (she walks on) to its end. */
 export function onStage(o: { ready: boolean; live: boolean; toLive: number; bar: number }): boolean {
-  return o.ready && (o.live || o.toLive <= 2 * o.bar);
+  return o.ready && (o.live || o.toLive <= WALK_ON_BARS * o.bar);
 }
 
 /** Her set is this close (s) when the DJ calls her ("in one minute"), unless told (`called`). */

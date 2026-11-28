@@ -1805,20 +1805,22 @@ export function cheersAlong(p: Pick<Person, 'role' | 'away' | 'driven' | 'perfor
  * A cheer around `at`: who puts their hands up, after how long, for how long.
  * Some of the guests within `radius` (the nearer, the likelier), never one who's
  * already cheering, each a moment after the last (it ripples through), and
- * briefly. Never the whole crowd on one frame.
+ * briefly. Never the whole crowd on one frame. `boost` scales the chance to
+ * join (a bigger share: the countdown's last seconds, the DJ working them).
  */
 export function cheerPlan<P extends Pick<Person, 'role' | 'away' | 'driven' | 'performer' | 'hush' | 'swimHead' | 'fight' | 'lie' | 'cheer' | 'cheerNext'> & { pos: THREE.Vector3 }>(
   people: readonly P[],
   at: THREE.Vector3,
   radius: number,
   rnd: () => number,
+  boost = 1,
 ): { p: P; wait: number; len: number }[] {
   const out: { p: P; wait: number; len: number }[] = [];
   for (const p of people) {
     const d = p.pos.distanceTo(at);
     if (d > radius || !cheersAlong(p) || p.cheer > 0.3 || p.cheerNext > 0) continue;
     const near = radius > 0 ? d / radius : 0;
-    if (rnd() > CHEER_JOIN.near - (CHEER_JOIN.near - CHEER_JOIN.far) * near) continue;
+    if (rnd() > Math.min(0.97, (CHEER_JOIN.near - (CHEER_JOIN.near - CHEER_JOIN.far) * near) * boost)) continue;
     out.push({ p, wait: CHEER_JOIN.lag * near + rnd() * CHEER_JOIN.spread, len: CHEER_JOIN.len[0] + rnd() * (CHEER_JOIN.len[1] - CHEER_JOIN.len[0]) });
   }
   return out;

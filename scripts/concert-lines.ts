@@ -11,7 +11,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { GUESTS, SPEAKERS, elVoice } from '../src/client/cast';
-import { CONCERT, CREW_PARTY, MC, NIXIE, concertReplyLabels, treeLines, type ConcertSet } from '../src/client/party/concertlines';
+import { CONCERT, COUNTDOWN, CREW_PARTY, MC, NIXIE, concertReplyLabels, treeLines, type ConcertSet } from '../src/client/party/concertlines';
 import { PLAYER_VOICES, replyLabels } from '../src/client/reactlines';
 import { lineId } from '../src/client/speech';
 
@@ -65,6 +65,14 @@ for (const ch of GUESTS) {
 
 // The DJ on the mic: the call, a minute before her set (over the booth's speaker stacks, the music ducked under it).
 add(elVoice(MC.id), MC.name, MC.gender, "the pool party DJ on the mic over the PA, hyping the crowd: the headliner's on in one minute (a club MC's announcement, big and rhythmic, long pauses at the dots)", MC.call, MC.voiceHint);
+
+// The crowd counting her in (the last ten seconds before she walks on), and a shout each as she does.
+for (const id of COUNTDOWN.voices) {
+  const ch = GUESTS.find((g) => g.id === id)!;
+  for (const t of COUNTDOWN.numbers) add(elVoice(id), ch.name, ch.gender, 'in the crowd at the pool concert, counting down the last ten seconds with everyone before the headliner walks on: one number, shouted together with a big crowd (short, punchy, on the beat)', t, ch.voiceHint);
+  const w = COUNTDOWN.walkOn[id];
+  if (w) add(elVoice(id), ch.name, ch.gender, 'in the crowd at the pool concert: the headliner has just walked on stage after the countdown, screaming with excitement', w, ch.voiceHint);
+}
 
 for (const name of ['rocco', 'dev', 'mikey']) {
   const sp = SPEAKERS.find((x) => x.id === 'crew_' + name)!;

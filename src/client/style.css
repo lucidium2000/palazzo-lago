@@ -1161,3 +1161,61 @@ body.listening #replies::before {
   margin: 8px 0;
   font-size: 14px;
 }
+
+/* The countdown to her walk-on (party/countdown.ts): a quiet line in the top-right corner while you're at the pool. */
+#showclock {
+  position: absolute;
+  top: 64px;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(14, 10, 8, 0.55);
+  border: 1px solid rgba(154, 108, 255, 0.45);
+  color: #dccbff;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+#showclock.on {
+  opacity: 1;
+}
+
+/* You're the DJ (party/djcontrol.ts): the crowd gestures, on a screen (keys 1-7). */
+#djbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 118px);
+  transform: translateX(-50%);
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: min(96vw, 640px);
+  padding: 6px 8px;
+  border-radius: 18px;
+  background: rgba(10, 6, 18, 0.72);
+  border: 1px solid rgba(154, 108, 255, 0.5);
+  pointer-events: auto;
+}
+#djbar.on {
+  display: flex;
+}
+#djbar button {
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  touch-action: manipulation;
+}
+#djbar button small {
+  opacity: 0.6;
+  margin-right: 5px;
+  font-size: 11px;
+}
+#djbar button.active {
+  background: rgba(154, 108, 255, 0.55);
+  border-color: #d9c7ff;
+  color: #fff;
+}

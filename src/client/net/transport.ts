@@ -84,6 +84,8 @@ export interface PlayerState {
   /** At the pool's decks: [crossfader, vol A, vol B (×1000), offsets A, B (ms), platter rates (×100), holds] (party/index.ts). */
   dk?: number[];
   dn?: number;
+  /** At the DJ booth: your crowd control (party/deckwire.ts packDj: the gesture, energy, sway...). */
+  dj?: number[];
   /** Fights you're driving (fight/fights.ts): per guest, [index, x, z, yaw, phase, hp, max hp, fist, head] (×100 for x/z/yaw). */
   fx?: number[] | null;
   /** Your health while in a fight (0-100). */

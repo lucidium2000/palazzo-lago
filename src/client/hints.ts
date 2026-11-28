@@ -216,7 +216,10 @@ export class Hints {
     else if (ctl && !p.seated && !p.stool && this.somethingOnFloor()) this.ask('crouch', 'Hold the right stick in to crouch', 'crouch', rightAt, 0.07);
     // The piano, the DJ's decks, an arcade cabinet.
     if (d.piano && !d.piano.mine() && this.near(d.piano.position, 2.2)) this.ask('piano', 'Sit on the bench and play', 'keys', () => d.piano!.position.clone().setY(d.piano!.position.y + 0.9), 0);
-    if (d.decks?.atDecks) this.ask('decks', 'Grab a record to scratch', 'record', () => d.decks!.a.spindle.clone(), 0.12);
+    if (d.decks?.atDecks) {
+      this.ask('djcrowd', "You're the DJ: wave your arms and the crowd follows", 'palm');
+      this.ask('decks', 'Grab a record to scratch', 'record', () => d.decks!.a.spindle.clone(), 0.12);
+    }
     const at = d.arcade?.at;
     if (at) {
       const s = d.arcade!.cabinets[at.cab]?.sets[at.set];
@@ -241,7 +244,10 @@ export class Hints {
       if (p.seated?.id === 'piano') this.ask('pianokeys', 'Play with A S D F… (W E T… black keys) · Z / X octave · Space pedal', 'keys');
       else if (this.near(d.piano.position, 1.8)) this.ask('piano', 'Press E to sit and play', 'keys');
     }
-    if (d.decks?.atDecks) this.ask('decks', 'Drag a record to scratch, or slide the crossfader to mix in deck B', 'record');
+    if (d.decks?.atDecks) {
+      this.ask('djcrowd', "You're the DJ: wave your arms and the crowd follows (keys 1-7 or the gesture bar)", 'palm');
+      this.ask('decks', 'Drag a record to scratch, or slide the crossfader to mix in deck B', 'record');
+    }
     const use = d.loose.deskUse();
     if (use === 'Bite') this.ask('eat', 'Press F to take a bite', 'mouth');
     else if (use === 'Wear') this.ask('tryon', 'Press F to try it on (U takes it off)', 'wear');

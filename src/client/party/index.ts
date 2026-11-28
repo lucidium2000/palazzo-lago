@@ -28,6 +28,9 @@ import { AFTER_PLAN, DECK_B_PLAN, DJ_SET, HOUSE_PLAN, INDEX_SONGS, beatMatch, co
 import { HEADLINER, Stage, type ShowState } from './stage';
 import type { SongMaps } from './songmaps';
 import { StageMic } from './stagemic';
+import { DjControl } from './djcontrol';
+import { CountBoard } from './countboard';
+import { countdownAt, toWalkOn, type Countdown } from './countdown';
 import { renderPartyRaw } from './track';
 
 /**
@@ -110,6 +113,8 @@ export interface PartyDeps {
   isFree?: (x: number, z: number) => boolean;
   /** A spoken line's caption (the screen's subtitle, and in VR): the DJ's call until its take is in. */
   say?: (who: string, text: string) => void;
+  /** The corner's quiet status line (the countdown to her walk-on while you're at the pool); null clears it. */
+  status?: (text: string | null) => void;
 }
 
 export class Party {
@@ -191,6 +196,12 @@ export class Party {
   readonly hype: ConcertHype;
   /** The party as the guests' chatter sees it (partytalk.ts: dialogue.ts and crew.ts). */
   readonly talk: PartyTalk;
+  /** You're the DJ: your arms drive the crowd from the booth (djcontrol.ts). */
+  readonly dj: DjControl;
+  /** The countdown to her walk-on (countdown.ts), and its LED board on her stage's truss. */
+  readonly board: CountBoard;
+  countdown: Countdown = { on: false, secs: 0, label: '', big: null, now: false };
+  private statusText: string | null = null;
   /** Each of her songs' maps (songmaps.ts), once they're worked out (kept: they're small). */
   readonly maps: (SongMaps | null)[] = [];
 
@@ -220,7 +231,8 @@ export class Party {
       p.onPose = (q) => {
         if (!q.rig || q.moving > 0.2) return;
         const b = this.clock.now;
-        dancer.pose(q.rig, { beat: b, dt: this.dt, amount: 1, move: dancer.moveFor(b), arms: true, handsUp: q.cheerW, scale: q.rig.root.scale.x, film: q.prop === 'phone' && q.photo ? 1 : 0 });
+        // (Following the DJ when someone's working the crowd from the booth: djcontrol.ts.)
+        dancer.pose(q.rig, { beat: b, dt: this.dt, amount: 1, move: dancer.moveFor(b), arms: true, handsUp: q.cheerW, scale: q.rig.root.scale.x, film: q.prop === 'phone' && q.photo ? 1 : 0, dj: this.dj?.poseFor(q) ?? null });
       };
     };
     for (const [k, p] of [...d.dancers, ...extras].entries()) {
@@ -229,7 +241,9 @@ export class Party {
       dance(p, dancer);
     }
     this.audience = d.dancers.length || extras.length ? new Audience(d.dancers, extras, d.isFree ?? (() => true), Math.PI) : null;
-    this.hype = new ConcertHype({ scene: d.scene, sound: d.sound, crowd: d.crowd, audience: this.audience, singer: this.stage.singer, band: d.performers?.band ?? [], dj: d.performers?.dj ?? null, isFree: d.isFree });
+    this.hype = new ConcertHype({ scene: d.scene, sound: d.sound, crowd: d.crowd, audience: this.audience, singer: this.stage.singer, band: d.performers?.band ?? [], dj: d.performers?.dj ?? null, isFree: d.isFree, her: () => this.stage.herAt });
+    this.dj = new DjControl({ camera: d.camera, sound: d.sound, crowd: d.crowd, hype: this.hype, lights: this.lights, hands: d.hands, interaction: d.interaction });
+    this.board = new CountBoard(d.scene);
     const at = new THREE.Vector3();
     this.talk = { phase: () => this.hype.phase, at: (x, z) => d.where(at.set(x, 0, z)) === 'pool' };
     // The DJ booth's two stacks (the decks), and the two line arrays at her stage (her set): the same
@@ -337,6 +351,8 @@ export class Party {
       dn: this.netState(),
       pz: packPlan(this.plan),
       ...(this.decks.atDecks ? { dk: packDecks({ ...this.decks.params, offA: this.off[0], offB: this.off[1] }) } : {}),
+      // Up on the booth: your crowd control (the room's crowd follows whoever's the DJ: djcontrol.ts).
+      ...(this.dj.wire ? { dj: this.dj.wire } : {}),
       // On the stage mic: friends route your voice through the PA (and see your mouth move even without voice chat).
       ...(this.mic.onMic ? { onMic: true, ...(session.voice.enabled ? {} : { mo: Math.round(this.mic.level * 9) }) } : {}),
     });
@@ -662,10 +678,23 @@ export class Party {
       const show = this.liveReady || this.time - this.concertFailedAt > 60;
       this.friendsAt.length = 0;
       for (const q of this.d.crowd.people) if (q.driven && !q.away) this.friendsAt.push(q.pos);
-      this.audience.update(dt, { gather: show ? night.gather : -1, since: night.since }, this.stage.singer?.pos ?? this.v3.set(43.3, 0.6, -32.4), you.feet, this.friendsAt);
+      this.audience.update(dt, { gather: show ? night.gather : -1, since: night.since }, this.stage.herAt, you.feet, this.friendsAt);
+    }
+    // You're the DJ (up on the booth): the crowd follows your arms; or a friend's up there and it follows theirs.
+    this.dj.update(dt, { beat: b, bpm: this.clock.bpm, feet: you.feet, xr: you.xr, atDecks: this.decks.atDecks, deskMove: this.deskMove, presence: this.presence, friends: this.session?.friendStates() ?? [], selfId: this.session?.selfId ?? null });
+    // The countdown to her walk-on (once her music's coming: if it failed, the DJ plays on and there's nothing to count to).
+    const bar = 240 / this.clock.bpm;
+    const coming = this.liveReady || this.time - this.concertFailedAt > 60;
+    const toWalk = coming ? toWalkOn(night, bar) : Infinity;
+    this.countdown = coming ? countdownAt(night, bar, HEADLINER.name, this.stage.sinceWalkOn) : { on: false, secs: 0, label: '', big: null, now: false };
+    this.board.update(dt, this.countdown, HEADLINER.name);
+    const status = this.countdown.on && this.presence > 0.5 ? this.countdown.label : null;
+    if (status !== this.statusText) {
+      this.statusText = status;
+      this.d.status?.(status);
     }
     const called = night.phase === 'called' || night.phase === 'fade' || night.phase === 'walkon';
-    this.hype.update(dt, { beat: b, onBeat: this.clock.onBeat, onBar: this.clock.onBar, ready: this.liveReady, live, song, into: prog.into, toLive: prog.next, bar: 240 / this.clock.bpm, called, presence: this.presence, you: you.feet });
+    this.hype.update(dt, { beat: b, onBeat: this.clock.onBeat, onBar: this.clock.onBar, ready: this.liveReady, live, song, into: prog.into, toLive: prog.next, bar: 240 / this.clock.bpm, called, presence: this.presence, you: you.feet, toWalkOn: toWalk, dj: this.dj.hypeIn });
     if (this.stage.live && this.presence > 0.5 && this.announced !== prog.set) {
       this.announced = prog.set;
       this.d.toast(`Live on the pool stage: ${HEADLINER.name}`);
@@ -725,7 +754,6 @@ export class Party {
     this.lights.update(dt, b, scale);
   }
   private v2 = new THREE.Vector2();
-  private v3 = new THREE.Vector3();
 
   /**
    * The DJ calls her (once a round, as the moment comes: everyone at the same

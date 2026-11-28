@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { reach } from '../net/embody';
 import type { Beat } from './beat';
+import type { DjPose } from './djcrowd';
 
 /**
  * Procedural dancing layered on the characters' rigs (after their idle clip):
@@ -98,6 +99,8 @@ export interface PoseOpts {
   still?: boolean;
   /** 0..1: filming on a phone in the right hand (held up in front at eye level, the other arm still dancing). */
   film?: number;
+  /** You're the DJ and they're following you (djcrowd.ts): hands up and swaying, pumps, claps, crouching, jumping. */
+  dj?: DjPose | null;
 }
 
 export class Dancer {
@@ -178,8 +181,19 @@ export class Dancer {
         spin = st.dir * Math.PI * 2 * ease(k);
       }
     }
+    const dj = o.dj && o.dj.w > 0.001 ? o.dj : null;
+    if (dj && !still) {
+      // Following the DJ: down low ("get down"), jumping (up between the beats, landing on the kick), the hips with the sway.
+      if (dj.crouch > 0) dip += 0.3 * Math.min(1, dj.crouch) * o.scale;
+      if (dj.jump > 0) {
+        const up = Math.max(0, -Math.cos(ph * Math.PI * 2));
+        hop = Math.max(hop, up * up * 0.2 * dj.jump * o.scale);
+        dip *= 1 - 0.5 * Math.min(1, dj.jump);
+      }
+      lateral -= 0.04 * dj.sway * o.scale; // (lateral is to their right; the sway toward their left)
+    }
     const twist = 0.13 * e * Math.sin(ph * Math.PI + 0.6) * (still ? 0.5 : 1);
-    const handsUp = clamp01(o.handsUp ?? 0);
+    const handsUp = Math.max(clamp01(o.handsUp ?? 0), dj ? clamp01(dj.handsUp) : 0);
     root.position.addScaledVector(right0, lateral).addScaledVector(UP, hop - dip);
     root.rotation.y = yaw0 + twist + spin;
     root.updateMatrixWorld(true);
@@ -226,7 +240,7 @@ export class Dancer {
 
     // --- Nod and lean into the beat.
     const spine = b.Spine ?? b.Abdomen ?? b.Torso;
-    nudgeX(spine, 0.06 * e * g);
+    nudgeX(spine, 0.06 * e * g + (dj ? 0.3 * Math.min(1, dj.crouch) : 0));
     nudgeX(b.Head, 0.12 * e * g - 0.1 * handsUp);
     root.updateMatrixWorld(true);
 
@@ -245,8 +259,21 @@ export class Dancer {
         end = b[`Wrist${S}`] ?? b[`Hand${S}`];
       if (!upper || !lower || !end) continue;
       const want = this.tmp[2];
-      armTarget(want, move, side === 'l', beat, ph, e, this.style);
-      if (handsUp > 0) want.lerp(this.tmp[3].set(0.16 + 0.08 * Math.sin(ph * Math.PI + (side === 'l' ? 0 : 1)), 0.58, 0.06), handsUp);
+      armTarget(want, dj && dj.pump > 0.5 ? 'pump' : move, side === 'l', beat, ph, e, this.style);
+      if (handsUp > 0) {
+        want.lerp(this.tmp[3].set(0.16 + 0.08 * Math.sin(ph * Math.PI + (side === 'l' ? 0 : 1)) * (dj ? 1 - dj.w : 1), 0.58, 0.06), handsUp);
+        // Swaying with the DJ: both hands across toward their left (or right), the outer one a little lower.
+        if (dj && dj.sway !== 0) {
+          const sw = Math.max(-1.4, Math.min(1.4, dj.sway));
+          want.x += sw * 0.24 * dir * handsUp;
+          want.y -= Math.max(0, sw * dir) * 0.08 * handsUp;
+        }
+      }
+      if (dj && dj.clap >= 0) {
+        // Clapping along over their heads: the hands meet when the DJ's do.
+        const c = Math.min(1, dj.clap);
+        want.lerp(this.tmp[3].set(0.22 - 0.34 * c, 0.4, 0.2 + 0.05 * c), Math.min(1, dj.w));
+      }
       const film = side === 'r' ? clamp01(o.film ?? 0) : 0;
       if (film > 0) want.lerp(this.tmp[3].set(-0.06, 0.16 + 0.015 * Math.sin(ph * Math.PI), 0.44), film);
       const h = this.hands[side];
@@ -268,7 +295,7 @@ export class Dancer {
         .addScaledVector(UP, -0.6 + 0.3 * high)
         .addScaledVector(fw, -0.3)
         .addScaledVector(left, (0.45 + 0.3 * high) * dir);
-      reach(upper, lower, end, target, pole, Math.min(1, e * 1.6 + handsUp + film));
+      reach(upper, lower, end, target, pole, Math.min(1, e * 1.6 + handsUp + film + (dj ? dj.w : 0)));
     }
   }
 }
