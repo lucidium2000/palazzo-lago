@@ -10,6 +10,7 @@ import type { Seat } from './world';
 import { bodyYaw as facing, neckPivot } from './bodyframe';
 import { DAB_SECONDS, dabWeight, poseDab } from './dab';
 import { leanChest } from './dap';
+import { tuckStride } from './stride';
 
 /**
  * Your own body in VR: the character you picked, standing under your headset
@@ -116,6 +117,8 @@ export class SelfBody {
     const eye = Math.max(0.9, (o.eyeY ?? o.head.y) + crouch - o.floorY);
     // Sitting on a stool: your size stays what it was standing (your real head may be anywhere).
     if (o.seat) this.sitOn = o.seat;
+    // Gone from the stool in a jump (a teleport, a viewpoint): no easing up from it over there.
+    if (!o.seat && this.sitOn && Math.hypot(o.head.x - this.sitOn.x, o.head.z - this.sitOn.z) > 1) this.sitBlend = 0;
     this.sitBlend += ((o.seat ? 1 : 0) - this.sitBlend) * Math.min(1, dt * 5);
     if (this.sitBlend < 0.005 && !o.seat) this.sitBlend = 0;
     const sit = this.sitOn ? this.sitBlend : 0;
@@ -174,6 +177,11 @@ export class SelfBody {
     // (The neck too: with the body set back you'd look down into it.)
     b.Neck?.scale.setScalar(0.001);
     rig.root.updateMatrixWorld(true);
+    // Walking: your feet step under you, never out ahead of your eyes (stride.ts).
+    if (this.swimBlend < 0.05) {
+      tuckStride(b, new THREE.Vector3(neckAt.x, neckAt.y, neckAt.z), fwd, sc, Math.min(1, (walk + run * (1 - sit)) * 4));
+      rig.root.updateMatrixWorld(true);
+    }
     if (sit > 0) {
       // Seated: thighs along the seat, shins down to the floor; the torso leans
       // from the hips toward your real head (under and a little behind your eyes).

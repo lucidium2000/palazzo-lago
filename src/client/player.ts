@@ -53,6 +53,13 @@ const WALK = 1.45;
 const RUN = 3.0;
 /** Your body's radius on the floor (walls, furniture, people). */
 export const RADIUS = 0.25;
+/**
+ * Against waist-high furniture (tables, bars, counters, the DJ's console:
+ * world.ts WAIST_HIGH) your head, which is what moves you, comes this close to
+ * the edge: your eyes are about over your belly, so you stand with your body
+ * against the rail, as in real life, instead of a body's width back.
+ */
+export const REACH_RADIUS = 0.06;
 /** Take-off speed for a ~0.45 m jump. */
 const JUMP_V = Math.sqrt(2 * GRAVITY * 0.45);
 /** Highest ledge you can walk up (a stair, a curb). */
@@ -336,8 +343,11 @@ export class Player {
       [dx, 0],
       [0, dz],
     ];
+    // Up against a table you stand at its rail; on one of its stools you stay sat (the table keeps its old
+    // distance, so walking in over a stool you stop on it rather than slide through it to the rail).
+    const lowR = this.stool ? RADIUS : REACH_RADIUS;
     for (const [ax, az] of tries) {
-      const [nx, nz] = this.world.move(x, z, ax, az, RADIUS);
+      const [nx, nz] = this.world.move(x, z, ax, az, RADIUS, false, lowR);
       if (ok(nx, nz)) return [nx, nz];
     }
     return [x, z];
@@ -427,7 +437,7 @@ export class Player {
         let edge = at.clone().addScaledVector(fwd, 0.55);
         if (this.world.waterAt(edge.x, edge.z) !== null && deep) edge = at.clone().addScaledVector(fwd, 0.8);
         const top = this.world.groundAt(edge.x, edge.z);
-        if (top > this.feetY + STEP_UP && top <= (water ?? 0) + 0.4 && this.world.isFree(edge.x, edge.z, RADIUS)) {
+        if (top > this.feetY + STEP_UP && top <= (water ?? 0) + 0.4 && this.world.isFree(edge.x, edge.z, RADIUS, false, REACH_RADIUS)) {
           this.moveBodyTo(edge);
           this.feetY = top;
           this.velY = 0;
@@ -644,7 +654,7 @@ export class Player {
 
   /** Teleport so the player's head ends up over the given floor point. */
   teleportTo(point: THREE.Vector3) {
-    const spot = this.world.settle(point.x, point.z, RADIUS);
+    const spot = this.world.settle(point.x, point.z, RADIUS, false, REACH_RADIUS);
     if (!spot) return;
     const p = new THREE.Vector3(spot[0], 0, spot[1]);
     this.current = null;

@@ -121,6 +121,10 @@ export function registerPromenade(world: World) {
   world.addSurface('carpet', ARCADE.x0, ARCADE.x1, ARCADE.z0, ARCADE.z1);
   // Food counters (their fronts are the walk's edge, but guests mustn't clip them either).
   for (const c of COUNTERS) world.addBox(c.x, COUNTER.z, COUNTER.width, COUNTER.depth, 0, 'counter');
+  // The floor runs a little way on under each counter (the counter itself still stops you; the kitchen
+  // stays out of bounds), so you walk up with your body against its front, as at any waist-high counter
+  // (world.ts WAIST_HIGH), not a body's width back: the walls' margin (0.25 m) fits under the top.
+  for (const c of COUNTERS) world.addWalkable(c.x - COUNTER.width / 2, c.x + COUNTER.width / 2, COUNTER_FRONT - 0.25, COUNTER_FRONT);
   // Food court tables, and the stools round them (walk onto one and you sit, facing the table).
   for (const [x, z] of TABLES) {
     world.addCircle(x, z, TABLE_R + 0.04, 'table');

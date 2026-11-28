@@ -20,7 +20,18 @@ interface Circle {
   r: number;
   /** What it is (for the debug overlay and counts). */
   kind: string;
+  /** Waist-high (see WAIST_HIGH): you can walk right up to it. */
+  low?: boolean;
 }
+
+/**
+ * Obstacles no higher than your waist: tables, bar counters, shop counters,
+ * the DJ's console. Your head is above them, so walking up to one you stop
+ * with your body against its edge (move's `lowR`, a few centimetres from
+ * your eyes), not a body's width away; walls, columns, cabinets and
+ * everything taller keep the full radius so the camera stays out of them.
+ */
+export const WAIST_HIGH: ReadonlySet<string> = new Set(['table', 'cocktail table', 'bar', 'counter', 'shoe counter', 'credenza', 'podium', 'dj booth']);
 
 export interface Box {
   x: number;
@@ -29,6 +40,8 @@ export interface Box {
   hd: number;
   yaw: number;
   kind: string;
+  /** Waist-high (see WAIST_HIGH): you can walk right up to it. */
+  low?: boolean;
   /** Furniture you can climb onto (a bed, a lounger), or a ledge you can step off: solid for walking guests, passable for you. */
   soft?: boolean;
 }
@@ -62,12 +75,12 @@ export class World {
   }
 
   addCircle(x: number, z: number, r: number, kind = 'misc') {
-    this.circles.push({ x, z, r, kind });
+    this.circles.push({ x, z, r, kind, low: WAIST_HIGH.has(kind) });
   }
 
   /** An obstacle box centred at (x, z), half-sizes along its own axes, rotated by yaw. */
   addBox(x: number, z: number, w: number, d: number, yaw = 0, kind = 'misc'): Box {
-    const b: Box = { x, z, hw: w / 2, hd: d / 2, yaw, kind };
+    const b: Box = { x, z, hw: w / 2, hd: d / 2, yaw, kind, low: WAIST_HIGH.has(kind) };
     this.boxes.push(b);
     // (Returned so a moving thing, a parked car, can move its box.)
     return b;
@@ -218,13 +231,14 @@ export class World {
     return pts.every(([px, pz]) => this.walk.some((w) => px >= w.x0 && px <= w.x1 && pz >= w.z0 && pz <= w.z1));
   }
 
-  /** Pushes a circle of radius r out of obstacles. Returns the corrected point. */
-  private pushOut(x: number, z: number, r: number, seats = false): [number, number] {
+  /** Pushes a circle of radius r (lowR against waist-high obstacles) out of obstacles. Returns the corrected point. */
+  private pushOut(x: number, z: number, r0: number, seats = false, lowR = r0): [number, number] {
     for (let iter = 0; iter < 3; iter++) {
-      for (const c of this.circles) [x, z] = pushCircle(x, z, r, c.x, c.z, c.r);
-      if (seats) for (const c of this.seatList) [x, z] = pushCircle(x, z, r, c.x, c.z, SEAT_SOLID);
+      for (const c of this.circles) [x, z] = pushCircle(x, z, c.low ? lowR : r0, c.x, c.z, c.r);
+      if (seats) for (const c of this.seatList) [x, z] = pushCircle(x, z, r0, c.x, c.z, SEAT_SOLID);
       for (const b of this.boxes) {
         if (b.soft && !seats) continue;
+        const r = b.low ? lowR : r0;
         const cos = Math.cos(b.yaw),
           sin = Math.sin(b.yaw);
         // World -> box local (box yaw rotates local +X to (cos, -sin)).
@@ -266,22 +280,23 @@ export class World {
 
   /**
    * Moves from (x, z) by (dx, dz) for a body of radius r, sliding along walls
-   * and around obstacles.
+   * and around obstacles. `lowR`: the radius against waist-high ones (WAIST_HIGH;
+   * your head, measured from your eyes, goes over them).
    */
-  move(x: number, z: number, dx: number, dz: number, r = 0.25, seats = false): [number, number] {
-    let [nx, nz] = this.pushOut(x + dx, z + dz, r, seats);
+  move(x: number, z: number, dx: number, dz: number, r = 0.25, seats = false, lowR = r): [number, number] {
+    let [nx, nz] = this.pushOut(x + dx, z + dz, r, seats, lowR);
     if (this.inWalkable(nx, nz, r)) return [nx, nz];
     // Slide along one axis.
-    [nx, nz] = this.pushOut(x + dx, z, r, seats);
+    [nx, nz] = this.pushOut(x + dx, z, r, seats, lowR);
     if (this.inWalkable(nx, nz, r)) return [nx, nz];
-    [nx, nz] = this.pushOut(x, z + dz, r, seats);
+    [nx, nz] = this.pushOut(x, z + dz, r, seats, lowR);
     if (this.inWalkable(nx, nz, r)) return [nx, nz];
     return [x, z];
   }
 
   /** Nearest free spot to (x, z), for teleports. */
-  settle(x: number, z: number, r = 0.25, seats = false): [number, number] | null {
-    const [nx, nz] = this.pushOut(x, z, r, seats);
+  settle(x: number, z: number, r = 0.25, seats = false, lowR = r): [number, number] | null {
+    const [nx, nz] = this.pushOut(x, z, r, seats, lowR);
     return this.inWalkable(nx, nz, r) ? [nx, nz] : null;
   }
 
@@ -294,8 +309,8 @@ export class World {
    * Is a body of radius r clear of walls and obstacles at (x, z)? With `seats`,
    * stools count as obstacles too (walking guests go around them; you don't).
    */
-  isFree(x: number, z: number, r = 0.25, seats = false): boolean {
-    const [nx, nz] = this.pushOut(x, z, r, seats);
+  isFree(x: number, z: number, r = 0.25, seats = false, lowR = r): boolean {
+    const [nx, nz] = this.pushOut(x, z, r, seats, lowR);
     return Math.hypot(nx - x, nz - z) < 1e-3 && this.inWalkable(x, z, r);
   }
 }

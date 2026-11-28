@@ -612,7 +612,7 @@ export class Lounge {
 
     // Colliders: the counter, and the space behind it is staff only.
     world.addBox(x + 0.05, zc, 0.9, len + 0.2, 0, 'bar');
-    world.addBox(-16.5, zc, 2.6, len + 0.2, 0, 'bar');
+    world.addBox(-16.5, zc, 2.6, len + 0.2, 0, 'bar back');
 
     // Bartender and a few regulars.
     const lago = this.lago;

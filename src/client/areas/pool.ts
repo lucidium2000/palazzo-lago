@@ -146,7 +146,8 @@ export function registerPool(world: World) {
   world.addLedge(STAGE.x0 - 0.05, (STAGE.z0 + STAGE.z1) / 2, 0.1, STAGE.z1 - STAGE.z0 + 0.2, 0, 'stage edge');
   world.addLedge(sx1 + 0.05, (STAGE.z0 + STAGE_STEPS.z0) / 2, 0.1, STAGE_STEPS.z0 - STAGE.z0, 0, 'stage edge');
   world.addBox(DJ.x, DJ.z + 0.5, 2.4, 0.7, 0, 'dj booth');
-  for (const s of [-1, 1]) world.addBox(DJ.x + s * 2.6, DJ.z - 0.5, 0.9, 0.8, 0, 'dj booth');
+  // (The speaker stacks are tall: the full body radius, not the console's waist-high one, world.ts.)
+  for (const s of [-1, 1]) world.addBox(DJ.x + s * 2.6, DJ.z - 0.5, 0.9, 0.8, 0, 'dj speaker');
   world.addCircle(STAGE.mic.x, STAGE.mic.z, 0.1, 'stage');
   // Her band: the risers (step up onto them), the keyboard rig, the drum kit, the bassist.
   for (const b of BAND) {
