@@ -746,9 +746,13 @@ export class Bodies {
   /** A VR hand moving into someone's body pushes them a step back that way; a fast one punches (faces: faceStep). */
   private handPush(h: Hand) {
     if (h.ctrl.userData.connected === false) return;
-    h.grip.updateMatrixWorld(true);
-    const hp = this.hp.setFromMatrixPosition(h.grip.matrixWorld);
-    if (hp.lengthSq() === 0) return;
+    const hp = this.hp;
+    if (typeof this.d.hands.palmPos === 'function') {
+      if (!this.d.hands.palmPos(h, hp)) return;
+    } else {
+      h.grip.updateMatrixWorld(true);
+      if (hp.setFromMatrixPosition(h.grip.matrixWorld).lengthSq() === 0) return;
+    }
     const people = this.d.crowd.people;
     for (const p of people) {
       if (p.culled) continue;

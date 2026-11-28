@@ -273,10 +273,7 @@ export class XrLocoInput {
     const h = this.leftHand();
     const tracked = d.hands.tracked('left');
     const at = new THREE.Vector3();
-    if (h) {
-      h.grip.updateMatrixWorld(true);
-      at.setFromMatrixPosition(h.grip.matrixWorld);
-    }
+    if (h) d.hands.palmPos(h, at);
     const world = at.clone();
     d.rig.worldToLocal(at);
     // Speed relative to you (the rig's frame: walking doesn't count), smoothed over a few frames.

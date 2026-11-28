@@ -416,9 +416,8 @@ export function sampleHands(det: SlapDetector, hands: Hands, isFist: (h: Hand) =
       det.dropHand(side);
       continue;
     }
-    h.grip.updateMatrixWorld(true);
-    pts[0].setFromMatrixPosition(h.grip.matrixWorld);
-    if (pts[0].lengthSq() === 0) {
+    const placed = typeof hands.palmPos === 'function' ? hands.palmPos(h, pts[0]) : (h.grip.updateMatrixWorld(true), pts[0].setFromMatrixPosition(h.grip.matrixWorld).lengthSq() > 0);
+    if (!placed) {
       det.dropHand(side);
       continue;
     }

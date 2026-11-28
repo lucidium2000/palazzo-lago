@@ -45,6 +45,9 @@ export interface Grabbable {
 /** WebXR joint names of the five fingertips, thumb first (the order of a FingerPose). */
 export const TIPS = ['thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip'] as const;
 
+const _hp = new THREE.Vector3();
+const _gp = new THREE.Vector3();
+
 export class Hands {
   readonly hands: Hand[] = [];
   private models: THREE.Object3D[] = [];
@@ -75,6 +78,27 @@ export class Hands {
   tracked(side: 'left' | 'right') {
     const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
     return !!hs?.joints?.['wrist']?.visible;
+  }
+
+  /**
+   * Where a hand is (world) into `out`: the middle of the palm from hand-tracking joints when
+   * tracked (some runtimes give hands no grip pose at all), else the controller's grip.
+   * False if the hand isn't anywhere.
+   */
+  palmPos(h: Hand, out: THREE.Vector3): boolean {
+    const side = h.ctrl.userData.handedness === 'left' ? 'left' : 'right';
+    const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
+    const j = hs?.joints;
+    const w = j?.['wrist'];
+    if (w?.visible) {
+      w.getWorldPosition(out);
+      const m = j!['middle-finger-phalanx-proximal'];
+      if (m?.visible) out.lerp(m.getWorldPosition(_hp), 0.5);
+      return true;
+    }
+    h.grip.updateMatrixWorld(true);
+    out.setFromMatrixPosition(h.grip.matrixWorld);
+    return out.lengthSq() > 0;
   }
 
   /** Your index fingertip (world), from hand tracking or the hand on the controller. */
@@ -310,9 +334,37 @@ export class Hands {
   }
 
   private handPos(hand: Hand) {
-    // Grip space is the palm; tracked hands report it too.
-    hand.grip.updateMatrixWorld(true);
-    return hand.pos.setFromMatrixPosition(hand.grip.matrixWorld);
+    // The palm: from the tracked joints (not every runtime gives hands a grip pose), else the grip.
+    this.palmPos(hand, hand.pos);
+    return hand.pos;
+  }
+
+  /**
+   * Some runtimes (Android XR) track hands without giving them a grip pose, so the grip
+   * (where everything that reads "your hand" looks: punches, slaps, pushing, grabbing, the
+   * beach ball, your avatar's hands for friends) would sit dead at the origin. Then it follows
+   * the tracked palm instead: the wrist joint's frame, moved halfway to the middle knuckle.
+   */
+  private gripsFromJoints() {
+    for (let i = 0; i < this.hands.length; i++) {
+      const hand = this.hands[i];
+      const grip = hand.grip;
+      if (grip.visible) continue;
+      const hs = this.handSpaces[i] as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
+      const w = hs?.joints?.['wrist'];
+      if (!hs || !w?.visible) continue;
+      hs.updateMatrix();
+      grip.matrix.multiplyMatrices(hs.matrix, w.matrix);
+      const m = hs.joints!['middle-finger-phalanx-proximal'];
+      if (m?.visible) {
+        _gp.setFromMatrixPosition(w.matrix).lerp(_hp.setFromMatrixPosition(m.matrix), 0.5).applyMatrix4(hs.matrix);
+        grip.matrix.setPosition(_gp);
+      }
+      grip.matrix.decompose(grip.position, grip.quaternion, grip.scale);
+      grip.matrixWorldNeedsUpdate = true;
+      grip.visible = true;
+      grip.userData.fromJoints = true;
+    }
   }
 
   private tipBuf = [0, 1, 2, 3, 4].map(() => new THREE.Vector3());
@@ -434,6 +486,7 @@ export class Hands {
 
   update() {
     if (!this.renderer.xr.isPresenting) return;
+    this.gripsFromJoints();
     const now = performance.now() / 1000;
     for (const hand of this.hands) {
       const p = this.handPos(hand);

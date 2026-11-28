@@ -81,6 +81,23 @@ function chainCurl(joints: Record<string, THREE.Object3D | undefined>, names: st
   return THREE.MathUtils.clamp(sum / full, 0, 1);
 }
 
+/**
+ * Curl from distances alone: fingertip-to-wrist over knuckle-to-wrist. Straight fingers reach
+ * about 1.9× as far from the wrist as their knuckle; curled into a fist the tip comes back to
+ * about the knuckle's distance (1.0–1.15×).
+ */
+function reachCurl(joints: Record<string, THREE.Object3D | undefined>, f: string): number | null {
+  const w = joints['wrist'],
+    k = joints[`${f}-phalanx-proximal`],
+    t = joints[`${f}-tip`];
+  if (!w?.visible || !k?.visible || !t?.visible) return null;
+  const wp = w.getWorldPosition(_a);
+  const kd = k.getWorldPosition(_b).distanceTo(wp);
+  if (kd < 1e-4) return null;
+  const td = t.getWorldPosition(_b).distanceTo(wp);
+  return THREE.MathUtils.clamp((1.85 - td / kd) / (1.85 - 1.15), 0, 1);
+}
+
 /** Pose from a tracked hand (three's XRHandSpace: a Group with `.joints`). Null if not tracked. */
 export function handTrackPose(hand: THREE.Object3D & { joints?: Record<string, THREE.Object3D> }): FingerPose | null {
   const j = hand.joints;
@@ -89,8 +106,12 @@ export function handTrackPose(hand: THREE.Object3D & { joints?: Record<string, T
   const thumb = chainCurl(j, ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'], 1.4);
   out.push(thumb ?? 0.2);
   for (const f of FINGERS) {
+    // Bend angles along the finger, where every joint is reported; and (any runtime, even one that
+    // leaves out joints or reports them stiffly) how far the tip has come back toward the wrist.
+    // The larger: a fist reads as a fist either way.
     const c = chainCurl(j, [`${f}-metacarpal`, `${f}-phalanx-proximal`, `${f}-phalanx-intermediate`, `${f}-phalanx-distal`, `${f}-tip`], 4.0);
-    out.push(c ?? 0.2);
+    const r = reachCurl(j, f);
+    out.push(c === null && r === null ? 0.2 : Math.max(c ?? 0, r ?? 0));
   }
   return out as FingerPose;
 }
