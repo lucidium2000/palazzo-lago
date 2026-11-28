@@ -289,7 +289,7 @@ export class XrLocoInput {
     const look = new THREE.Vector3(0, 0, -1).applyQuaternion(d.camera.quaternion);
     return {
       fist: tracked && this.leftFist(),
-      thumbUp: tracked && this.d.hands.thumbUp('left'),
+      thumb: tracked ? this.d.hands.thumbPose('left') : 'in',
       at,
       head,
       look,

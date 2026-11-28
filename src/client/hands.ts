@@ -207,24 +207,31 @@ export class Hands {
   }
 
   /**
-   * A thumbs-up (hand tracking): the thumb stretched out and pointing up (world), whatever the
-   * other fingers do. False when the hand isn't tracked.
+   * Where the thumb is (hand tracking): 'in' tucked against the fist (or not tracked), 'side'
+   * stuck out roughly level, 'up' stuck out pointing up (a thumbs-up). Out means its tip is
+   * well clear of the index finger (over 4.5 cm from its knuckle and middle joint).
    */
-  thumbUp(side: 'left' | 'right'): boolean {
+  thumbPose(side: 'left' | 'right'): 'in' | 'side' | 'up' {
     const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
     const j = hs?.joints;
     const base = j?.['thumb-phalanx-proximal'],
       tip = j?.['thumb-tip'],
-      wr = j?.['wrist'];
-    if (!base?.visible || !tip?.visible || !wr?.visible) return false;
-    const b = base.getWorldPosition(_gp);
-    const d = tip.getWorldPosition(_hp).sub(b);
+      k1 = j?.['index-finger-phalanx-proximal'],
+      k2 = j?.['index-finger-phalanx-intermediate'];
+    if (!base?.visible || !tip?.visible || !k1?.visible) return 'in';
+    const t = tip.getWorldPosition(new THREE.Vector3());
+    let clear = t.distanceTo(k1.getWorldPosition(_gp));
+    if (k2?.visible) clear = Math.min(clear, t.distanceTo(k2.getWorldPosition(_gp)));
+    if (clear < 0.045) return 'in';
+    const d = t.sub(base.getWorldPosition(_hp));
     const len = d.length();
-    if (len < 0.025) return false;
-    // Pointing up, and out (not tucked across the fist: the tip well clear of the wrist).
-    const up = d.y / len;
-    const reach = _hp.add(b).distanceTo(wr.getWorldPosition(_gp));
-    return up > 0.55 && reach > 0.075;
+    if (len < 0.02) return 'in';
+    return d.y / len > 0.6 ? 'up' : 'side';
+  }
+
+  /** A thumbs-up (hand tracking). */
+  thumbUp(side: 'left' | 'right'): boolean {
+    return this.thumbPose(side) === 'up';
   }
 
   /** Your finger pose for a side, from hand tracking or the controller's touch sensors. */

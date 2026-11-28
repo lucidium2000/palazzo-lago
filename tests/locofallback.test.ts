@@ -207,6 +207,7 @@ const frame = (over: Partial<FistFrame> = {}): FistFrame => ({
   fighting: false,
   holding: false,
   nearHead: false,
+  thumb: 'side',
   ...over,
 });
 const DT = 1 / 60;
@@ -221,15 +222,16 @@ function run(w: FistWalk, seconds: number, f: Partial<FistFrame> = {}) {
 }
 
 describe('left fist walks', () => {
-  it('in view: about 35° from where you look', () => {
+  it('in view: about 60° from where you look', () => {
     expect(inView(frame())).toBe(true);
     expect(inView(frame({ at: { x: -0.5, y: 1.0, z: 0.1 } }))).toBe(false); // down by your side
-    expect(inView(frame({ at: { x: -0.4, y: 1.6, z: -0.4 } }))).toBe(false); // 45° off
+    expect(inView(frame({ at: { x: -0.4, y: 1.6, z: -0.4 } }))).toBe(true); // 45° off
+    expect(inView(frame({ at: { x: -0.4, y: 1.6, z: 0.1 } }))).toBe(false); // beside you
   });
 
-  it('walks after it has been held a quarter second, eases in, stops when opened', () => {
+  it('walks after it has been held a moment, eases in, stops when opened', () => {
     const w = new FistWalk();
-    expect(run(w, 0.2).out.gait).toBeNull();
+    expect(run(w, 0.1).out.gait).toBeNull();
     let r = run(w, 0.1).out;
     expect(r.gait).toBe('walk');
     expect(r.moveY).toBe(-1);
@@ -283,18 +285,20 @@ describe('left fist walks', () => {
     expect(z1).toBeCloseTo(0);
   });
 
-  it('thumb up out of the fist runs; thumb back in walks', () => {
+  it('thumb level walks, thumb up runs, thumb back level walks', () => {
     const w = new FistWalk();
     expect(run(w, 0.6).out.gait).toBe('walk');
-    expect(run(w, 0.2, { thumbUp: true }).out.gait).toBe('run');
+    expect(run(w, 0.2, { thumb: 'up' }).out.gait).toBe('run');
     expect(run(w, 0.2).out.gait).toBe('walk');
   });
 
-  it('push the fist further out to run', () => {
+  it('a fist with the thumb tucked in does not walk, and tucking it stops a walk', () => {
     const w = new FistWalk();
-    run(w, 0.5);
-    expect(run(w, 0.1, { at: { x: -0.1, y: 1.4, z: -0.6 } }).out.gait).toBe('run');
-    expect(run(w, 0.1).out.gait).toBe('walk');
+    expect(run(w, 1, { thumb: 'in' }).out.walkK ?? 0).toBe(0);
+    const w2 = new FistWalk();
+    expect(run(w2, 0.6).out.gait).toBe('walk');
+    run(w2, 0.5, { thumb: 'in' });
+    expect(w2.walkingNow).toBe(false);
   });
 });
 

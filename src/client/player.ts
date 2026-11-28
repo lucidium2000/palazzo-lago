@@ -844,7 +844,7 @@ export class Player {
     if (this.pad.anyStick) return null;
     switch (this.xrLoco?.hintMethod()) {
       case 'fist':
-        return { key: 'walk-fist', text: 'Hold a left fist in view to walk, thumb up to run; a quick squeeze jumps' };
+        return { key: 'walk-fist', text: 'Left fist, thumb out sideways: walk. Thumb up: run. Quick squeeze: jump' };
       case 'pointer':
         return { key: 'walk-pointer', text: 'Touch and drag to walk: up walks, further runs, sideways turns (a quick tap still clicks)' };
       case 'drag':

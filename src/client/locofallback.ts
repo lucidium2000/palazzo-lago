@@ -319,9 +319,11 @@ export class PinchDrag {
 
 export const FIST = {
   /** The fist has to be within this of where you're looking (degrees). */
-  cone: 45,
-  /** Held (a fist, in view, still enough) this long before you walk (s). */
-  hold: 0.25,
+  cone: 60,
+  /** Held (a fist with the thumb out, in view, still enough) this long before you walk (s). */
+  hold: 0.15,
+  /** A squeeze (fist closed then opened, not walking) shorter than this jumps (s). */
+  squeeze: 0.4,
   /** A fist moving faster than this (m/s, relative to you) is a punch: no walking (bodies.ts PUNCH_SPEED). */
   punch: 1.9,
   /** While walking, opening the hand and closing it again within this (s) jumps and walks on. */
@@ -350,8 +352,8 @@ export interface FistFrame {
   holding: boolean;
   /** The fist is within reach of somebody's head (a slap, a punch, a fist bump). */
   nearHead: boolean;
-  /** The thumb sticks up out of the fist (a thumbs-up): run. */
-  thumbUp?: boolean;
+  /** The thumb: tucked in, stuck out level (walk) or up (run). Missing = tucked. */
+  thumb?: 'in' | 'side' | 'up';
 }
 
 /**
@@ -378,7 +380,6 @@ export class FistWalk {
   private walking = false;
   /** When the hand opened while walking (for the re-grip jump); -1 none. */
   private openedAt = -1;
-  private startDist = 0;
   private running = false;
   /** 0..1: how much of a walk (eased). */
   level = 0;
@@ -402,6 +403,7 @@ export class FistWalk {
     this.t += dt;
     this.jumped = false;
     const ok = this.gate(f);
+    const thumbOut = f.thumb === 'side' || f.thumb === 'up';
     if (ok) {
       if (this.held < 0) {
         // A new squeeze. Re-gripping straight after letting go of a walk: jump and walk on.
@@ -414,14 +416,18 @@ export class FistWalk {
         }
         this.openedAt = -1;
       } else this.held += dt;
-      if (!this.walking && this.held >= FIST.hold) {
+      // Walk on a fist with the thumb stuck out (level: walk; up: run). A fist with the thumb
+      // tucked in doesn't walk (and stops a walk): it's just a fist.
+      if (!this.walking && thumbOut && this.held >= FIST.hold) {
         this.walking = true;
-        this.startDist = dist(f.at, f.head);
+      } else if (this.walking && !thumbOut) {
+        this.walking = false;
+        this.spoiled = true;
       }
-      if (!this.walking) this.why = 'holding fist…';
+      if (!this.walking) this.why = thumbOut ? 'holding…' : 'thumb in';
     } else {
       // Opened cleanly (nothing else wrong) before the walk started: a quick squeeze jumps.
-      if (this.held >= 0 && !this.walking && !this.spoiled && !f.fist && this.blocker(f) === '') this.jumped = true;
+      if (this.held >= 0 && this.held < FIST.squeeze && !this.walking && !this.spoiled && !f.fist && this.blocker(f) === '') this.jumped = true;
       if (this.held >= 0 && this.walking && !f.fist && this.blocker(f) === '') this.openedAt = this.t;
       if (f.fist && this.held >= 0 && !this.walking) {
         // Still a fist, but out of view / too fast: it has to be held again, and won't jump.
@@ -434,10 +440,7 @@ export class FistWalk {
       }
       this.running = false;
     }
-    if (this.walking) {
-      const out = dist(f.at, f.head) - this.startDist;
-      this.running = !!f.thumbUp || out > (this.running ? FIST.runOut : FIST.run);
-    }
+    if (this.walking) this.running = f.thumb === 'up';
     this.level = this.walking ? Math.min(1, this.level + dt / FIST.easeIn) : Math.max(0, this.level - dt / FIST.easeOut);
     if (this.level <= 0) return { ...NO_LOCO };
     return { moveX: 0, moveY: -1, turnX: 0, gait: this.running ? 'run' : 'walk', walkK: this.level };
@@ -465,8 +468,6 @@ export class FistWalk {
 export function controllerJump(sources: readonly { handedness: string; isHand?: boolean; gamepad: { buttons: readonly ({ pressed: boolean } | null | undefined)[] } }[]): boolean {
   return sources.some((s) => s.handedness === 'right' && !s.isHand && !!s.gamepad.buttons[4]?.pressed);
 }
-
-const dist = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /** Is the point within FIST.cone° of the look direction? */
 export function inView(f: Pick<FistFrame, 'at' | 'head' | 'look'>, coneDeg: number = FIST.cone): boolean {
