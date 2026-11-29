@@ -95,8 +95,8 @@ export function provocation(kind: Provocation, power = 0.5): number {
   }
 }
 
-/** Anger past this: they act. */
-export const FIGHT_AT = 1;
+/** Anger past this: they act (20% more provocation than it used to take). */
+export const FIGHT_AT = 1.2;
 /** Anger past this: they let you know they're annoyed. */
 export const ANNOYED_AT = 0.3;
 /** Seconds after the last provocation before they start to cool off. */

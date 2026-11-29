@@ -314,8 +314,14 @@ export class Boxing {
     let hurt: Parameters<You['hurt']>[0] = { zone, power, blocked, slap };
     if (!slap) {
       const guard = blocked || !!this.guardUp?.();
-      const imp = punchImpact({ speed: Number(data.sp) || speedOf(power), spot: guard ? 'guard' : zone });
+      const dd = Array.isArray(data.d) ? data.d.map(Number) : [];
+      const imp = punchImpact({ speed: Number(data.sp) || speedOf(power), spot: guard ? 'guard' : zone, dir: { x: dd[0] || 0, y: dd[1] || 0, z: dd[2] || 0 } });
       hurt = { zone, power: imp.power, blocked: guard, amount: imp.damage, crit: imp.crit };
+      // An uppercut: you hear the crack right in your head.
+      if (imp.uppercut) {
+        this.d.sound.playLocal('crack', 1.4, 0.9);
+        this.d.sound.playLocal('crack', 1.0, 0.62);
+      }
       if (!guard) this.onImpact?.(imp.crit ? 0.9 : imp.power * 0.8);
       if (!guard) this.onExchange?.(f.id, f.name);
     }

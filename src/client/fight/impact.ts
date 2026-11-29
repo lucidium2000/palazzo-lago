@@ -29,6 +29,18 @@ export const WIND_SPEED = 6;
 export const BLOCK_THROUGH = 0.15;
 /** A crit's damage multiplier. */
 export const CRIT_X = 1.5;
+/** An uppercut (a fist driving up into the head) does this much more than a straight shot... */
+export const UPPERCUT_X = 2;
+/** ...when it's at least this fast (m/s) and mostly upward (the rising part of its direction). */
+export const UPPERCUT_SPEED = 3;
+export const UPPERCUT_RISE = 0.55;
+
+/** Is a punch with this velocity direction and speed an uppercut? */
+export function isUppercut(dir: { x: number; y: number; z: number } | undefined, speed: number): boolean {
+  if (!dir || speed < UPPERCUT_SPEED) return false;
+  const len = Math.hypot(dir.x, dir.y, dir.z);
+  return len > 1e-6 && dir.y / len >= UPPERCUT_RISE;
+}
 
 export interface Punch {
   /** Fist speed at contact (m/s). */
@@ -39,6 +51,8 @@ export interface Punch {
   spot: Spot;
   /** The thrower's strength (temperament), 1 = average. */
   strength?: number;
+  /** Which way the fist was moving (any length): mostly up into the head is an uppercut. */
+  dir?: { x: number; y: number; z: number };
 }
 
 export interface Impact {
@@ -47,6 +61,8 @@ export interface Impact {
   /** Health points out of 100. */
   damage: number;
   crit: boolean;
+  /** An uppercut: double damage, a crack, a big stagger. */
+  uppercut: boolean;
   /** Rocks them back (a stagger clip, a stumble). */
   stagger: boolean;
   blocked: boolean;
@@ -70,14 +86,17 @@ export function punchImpact(p: Punch): Impact {
   const power = clamp((v - MIN_SPEED) / (REF_SPEED + 1 - MIN_SPEED), 0, 1) * clamp(Math.sqrt(m / FIST_MASS), 0.5, 1.3);
   const zone = p.spot === 'body' ? 'body' : 'head';
   let damage = v < MIN_SPEED ? 0 : zone === 'head' ? 5 + 17 * energy : 3.5 + 11 * energy;
-  const crit = !blocked && zone === 'head' && v >= CRIT_SPEED;
+  const uppercut = !blocked && zone === 'head' && isUppercut(p.dir, v);
+  const crit = uppercut || (!blocked && zone === 'head' && v >= CRIT_SPEED);
   const stagger = !blocked && (crit || (zone === 'body' && v >= WIND_SPEED));
-  if (crit) damage *= CRIT_X;
+  // An uppercut doubles it (instead of a crit's bonus, not on top of it).
+  if (uppercut) damage *= UPPERCUT_X;
+  else if (crit) damage *= CRIT_X;
   damage *= p.strength ?? 1;
   if (blocked) damage *= BLOCK_THROUGH;
   // Momentum knocks them back: a little through the gloves, more on a crit.
-  const push = v < MIN_SPEED ? 0 : (blocked ? 0.03 + 0.06 * energy : 0.06 + 0.16 * energy) * (crit ? 1.4 : 1);
-  return { power: clamp(power, 0, 1), damage: Math.round(damage * 10) / 10, crit, stagger, blocked, push: Math.min(0.45, push), energy };
+  const push = v < MIN_SPEED ? 0 : (blocked ? 0.03 + 0.06 * energy : 0.06 + 0.16 * energy) * (uppercut ? 1.8 : crit ? 1.4 : 1);
+  return { power: clamp(uppercut ? Math.max(power, 0.85) : power, 0, 1), damage: Math.round(damage * 10) / 10, crit, uppercut, stagger, blocked, push: Math.min(0.45, push), energy };
 }
 
 /** A fist speed for a 0..1 power (the old power scale: a friend's machine, a screen punch). */

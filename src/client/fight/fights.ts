@@ -397,7 +397,7 @@ export class Fights {
     const blow: Blow = { zone, power, slap };
     if (!slap) {
       const spot: Spot = opts.at && this.onGloves(p, opts.at) ? 'guard' : zone;
-      imp = punchImpact({ speed: opts.speed ?? speedOf(power), spot });
+      imp = punchImpact({ speed: opts.speed ?? speedOf(power), spot, dir: v });
       blow.power = Math.max(imp.power, 0.1);
       blow.amount = imp.damage;
       blow.stagger = imp.stagger;
@@ -422,7 +422,15 @@ export class Fights {
     if (imp && lf) {
       // Big ones: a freeze of a couple of frames, the bars shake, a crack on a crit, a rumble in your hands.
       if (!blocked) this.mode.impact(imp.crit ? 1 : imp.power);
-      if (imp.crit && !blocked) {
+      if (imp.uppercut && !blocked) {
+        // An uppercut: a loud crack (two layered, the second lower), a hard rumble.
+        const at = this.headOf(p, this.v1);
+        this.d.sound.play('crack', at, { volume: 1.4, rate: 0.9 });
+        this.d.sound.play('crack', at, { volume: 1.0, rate: 0.62 });
+        this.d.haptic('left', 1, 140);
+        this.d.haptic('right', 1, 140);
+        if (lf.match) this.d.hud.toast('UPPERCUT!', 'win');
+      } else if (imp.crit && !blocked) {
         this.d.sound.play('crack', this.headOf(p, this.v1), { volume: 0.9 });
         this.d.haptic('left', 0.9, 90);
         this.d.haptic('right', 0.9, 90);
