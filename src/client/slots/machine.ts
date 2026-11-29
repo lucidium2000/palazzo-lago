@@ -1,7 +1,7 @@
 import { assets } from '../assets';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { outcomeForStops, SlotGame, symbolMap, type Machine, type SpinOutcome } from '../../rules/slots';
+import { outcomeForStops, SlotGame, symbolMap, type Machine, type PickState, type SpinOutcome } from '../../rules/slots';
 import { money, Tweens, type GameContext } from '../game';
 import { CanvasPanel, GOLD, GOLD_LIGHT, roundRect, SERIF } from '../panel';
 import type { Viewpoint } from '../player';
@@ -73,6 +73,10 @@ export class SlotMachineView {
   private remoteBet = 0;
   /** Every spin you make here (two-player games show it on your friend's screen). */
   onSpin: ((s: { stops: number[]; bet: number; mult: number }) => void) | null = null;
+  /** Your pick bonus as it opens and as each tile turns (friends watch it on their copy). */
+  onPickState: ((st: PickState) => void) | null = null;
+  /** A friend's pick bonus shown here (their tiles), or null. */
+  private remotePick: PickState | null = null;
 
   constructor(
     private ctx: GameContext,
@@ -511,6 +515,11 @@ export class SlotMachineView {
 
   private endRemote() {
     this.remote = null;
+    if (this.remotePick) {
+      this.remotePick = null;
+      this.pickRevealAt.clear();
+      if (this.mode === 'pick') this.mode = 'idle';
+    }
     if (this.mode === 'spinning') {
       for (const r of this.reels) r.stopped = true;
       this.reelLoop.stop();
@@ -594,6 +603,7 @@ export class SlotMachineView {
         this.mode = 'pick';
         this.dirty = true;
         this.deck.redraw();
+        if (this.game.pickState) this.onPickState?.(this.game.pickState);
       }, 1600);
     } else if (this.game.phase === 'freeSpins') {
       this.freeSpinTimer = out.win > 0 ? 1.8 : 0.9;
@@ -648,13 +658,41 @@ export class SlotMachineView {
     return Array.from({ length: 12 }, (_, i) => ({ x: x0 + (i % cols) * tw + 8, y: y0 + Math.floor(i / cols) * th + 8, w: tw - 16, h: th - 16 }));
   }
 
+  /**
+   * A friend's pick bonus on their copy of this machine: the same tiles, turned
+   * as they pick them (nothing touches your game). False if you're busy here.
+   */
+  showRemotePick(st: PickState, who: string): boolean {
+    if (this.busy) return false;
+    const was = this.remotePick;
+    this.remote = who;
+    this.remotePick = { ...st, prizes: [...st.prizes], revealed: [...st.revealed] };
+    for (const i of st.revealed)
+      if (!was?.revealed.includes(i)) {
+        this.pickRevealAt.set(i, this.time);
+        this.ctx.sound.play(st.prizes[i] >= 20 ? 'jackpot' : 'winSmall', this.screen.mesh, { volume: 0.6 });
+      }
+    this.mode = 'pick';
+    this.dirty = true;
+    if (st.picksLeft === 0) {
+      const shown = this.remotePick;
+      setTimeout(() => {
+        if (this.remotePick !== shown) return;
+        this.endRemote();
+      }, 3200);
+    }
+    return true;
+  }
+
   private pickAt(x: number, y: number) {
+    if (this.remotePick) return;
     const st = this.game.pickState;
     if (!st || st.picksLeft === 0) return;
     const i = this.pickTiles().findIndex((t) => x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h);
     if (i < 0 || st.revealed.includes(i)) return;
     const won = this.game.pick(i);
     this.onPick?.(won, st.picksLeft === 0, st.won);
+    this.onPickState?.(st);
     this.pickRevealAt.set(i, this.time);
     this.ctx.sound.play(won >= st.totalBet * 20 ? 'jackpot' : 'winSmall', this.screen.mesh);
     this.dirty = true;
@@ -826,7 +864,7 @@ export class SlotMachineView {
   private drawPick() {
     const s = this.screen;
     const ctx = s.ctx;
-    const st = this.game.pickState;
+    const st = this.remotePick ?? this.game.pickState;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = GOLD_LIGHT;

@@ -12,6 +12,7 @@ import type { Friend, Session } from './session';
 import { FriendChips } from './friendChips';
 import { PLAYER_COLORS } from './party';
 import { makeChipStack } from '../chips';
+import type { FriendBetResult } from './mirrorCodec';
 import { decodeCraps, decodePiggySpin, decodeRoulette, decodeSlotSpin, encodeCraps, encodePiggySpin, encodeRoulette, resolveCraps, resolveRoulette } from './mirrorCodec';
 
 export interface MirrorDeps {
@@ -24,6 +25,10 @@ export interface MirrorDeps {
   shadows: boolean;
   /** A chip clicks down at a point (friend's bets landing). */
   chip?(at: THREE.Object3D): void;
+  /** Chips in your hand off the wallet tray (VR), when not off a table rail. */
+  inHand?(): { amount: number; side: 'l' | 'r' } | null;
+  /** A friend won well at a table (their winnings slide to them): the crowd there cheers. */
+  cheer?(at: THREE.Vector3, big: boolean): void;
 }
 
 /** Friend colours for their chip markers (first friend teal, then pink, lime). */
@@ -51,6 +56,7 @@ interface Layer {
  *  - `mr` {b: [spotIndex, amount, …]}  your roulette layout
  *  - `mc` {b: [betId, amount, …]}      your craps layout
  *  - `ms` {i, s, b, x}                 a spin on classic/video machine i
+ *  - `msk` {i, p, r, n, b, w}          your pick bonus on machine i (prizes, tiles turned, picks left, bet, won)
  *  - `mp` PiggySpinMsg                 a Porkbelly spin
  */
 export class Mirror {
@@ -71,7 +77,7 @@ export class Mirror {
     // The chips in your hand (VR rails at roulette and craps) ride along with your state.
     const prevExtra = s.extraState;
     s.extraState = () => {
-      const h = d.roulette.rail.inHand() ?? d.craps.rail.inHand();
+      const h = d.roulette.rail.inHand() ?? d.craps.rail.inHand() ?? d.inHand?.() ?? null;
       return { ...(prevExtra?.() ?? {}), hc: h ? [Math.round(h.amount * 100) / 100, h.side === 'l' ? 0 : 1] : undefined };
     };
     this.restore.push(() => (s.extraState = prevExtra));
@@ -89,6 +95,17 @@ export class Mirror {
       // Shown unless you're mid-spin or in a bonus on that machine yourself (standing at it
       // watching your friend play is exactly when you want to see it).
       d.machines[m.i].showRemoteSpin(m.s, m.b, m.x, f.name);
+    });
+    s.on('msk', (f, data) => {
+      const i = Number(data.i);
+      const m = d.machines[i];
+      const prizes = data.p,
+        revealed = data.r;
+      if (!m || !Array.isArray(prizes) || !Array.isArray(revealed) || prizes.length > 30) return;
+      const ps = prizes.map(Number),
+        rv = revealed.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x < ps.length);
+      if (ps.some((x) => !Number.isFinite(x))) return;
+      m.showRemotePick({ prizes: ps, revealed: rv, picksLeft: Math.max(0, Number(data.n) || 0), totalBet: Number(data.b) || 0, won: Number(data.w) || 0 }, f.name);
     });
     s.on('mp', (f, data) => {
       const spin = decodePiggySpin(data);
@@ -114,10 +131,14 @@ export class Mirror {
     // Your spins go to your friend.
     d.machines.forEach((m, i) => {
       m.onSpin = (x) => s.emit('ms', { i, s: x.stops, b: x.bet, x: x.mult });
+      m.onPickState = (st) => s.emit('msk', { i, p: st.prizes, r: st.revealed, n: st.picksLeft, b: st.totalBet, w: st.won });
     });
     d.piggy.onSpin = (out, bonus) => s.emit('mp', encodePiggySpin(out, bonus));
     this.restore.push(() => {
-      for (const m of d.machines) m.onSpin = null;
+      for (const m of d.machines) {
+        m.onSpin = null;
+        m.onPickState = null;
+      }
       d.piggy.onSpin = null;
     });
   }
@@ -273,12 +294,31 @@ export class Mirror {
   }
 
   private rouletteResult(pocket: Pocket) {
-    for (const l of this.layers.values()) l.roulette.resolve(resolveRoulette(l.roulette.bets, pocket));
+    for (const l of this.layers.values()) {
+      const res = resolveRoulette(l.roulette.bets, pocket);
+      l.roulette.resolve(res);
+      this.cheerFor(res, this.d.roulette.group.position);
+    }
     this.rHoldUntil = this.time + ROULETTE_HOLD;
   }
 
+  /** A friend's good win: the crowd round the table cheers for them (a big one louder). */
+  private cheerFor(res: FriendBetResult[], at: THREE.Vector3) {
+    let staked = 0,
+      won = 0;
+    for (const r of res) {
+      staked += r.stake;
+      won += r.won;
+    }
+    if (won >= Math.max(50, staked * 2)) this.d.cheer?.(at, won >= Math.max(250, staked * 8));
+  }
+
   private crapsResult(r: RollResult) {
-    for (const l of this.layers.values()) l.craps.resolve(resolveCraps(l.craps.bets, r.dice, r.pointBefore).results);
+    for (const l of this.layers.values()) {
+      const res = resolveCraps(l.craps.bets, r.dice, r.pointBefore).results;
+      l.craps.resolve(res);
+      this.cheerFor(res, this.d.craps.group.position);
+    }
     // The table stays in 'paying' while the dealers work; a short extra beat after.
     this.cHoldUntil = this.time + 0.4;
   }

@@ -9,6 +9,7 @@ import { envelope, handTo } from './gestures';
 import { randomLook } from './people';
 import { symbolAtlas } from './slots/symbols';
 import { SEAT_R, type World } from './world';
+import { rowRandom, rowSpinAt, rowSpinIndex } from './slots/rowsched';
 
 /**
  * Rows of slot machines that fill out the floor. They are scenery, but the
@@ -72,7 +73,8 @@ interface Cabinet {
   reels: Reel[];
   spinning: boolean;
   /** When the guest next presses spin, and when they last did. */
-  nextSpin: number;
+  /** The last spin of this cabinet's schedule handled (slots/rowsched.ts). */
+  spun: number;
   pressT: number;
   outcome: 'lose' | 'win' | 'big';
 }
@@ -145,7 +147,7 @@ export class SlotRows {
       seat: new THREE.Vector3(),
       reels,
       spinning: false,
-      nextSpin: 3 + Math.random() * 12,
+      spun: -2,
       pressT: -10,
       outcome: 'lose',
     };
@@ -448,20 +450,27 @@ export class SlotRows {
     this.screenTex.needsUpdate = true;
   }
 
-  /** The guest at `c` presses spin: pick the result and set the reels going. */
-  private spin(c: Cabinet, time: number, live: boolean) {
+  /**
+   * The room clock (net/authority.ts): the regulars' spins follow a schedule on
+   * it (slots/rowsched.ts), so everyone in the room sees the same machine spin
+   * to the same symbols. Unset (solo): the local clock.
+   */
+  roomTime: (() => number) | null = null;
+
+  /** The guest at `c` presses spin (its `k`-th on the schedule): the result, seeded, and the reels going. */
+  private spin(c: Cabinet, time: number, live: boolean, rand: () => number) {
     const strip = this.strips[c.cell % this.strips.length];
-    const roll = Math.random();
+    const roll = rand();
     c.outcome = roll < 0.025 ? 'big' : roll < 0.17 ? 'win' : 'lose';
     // Strip rows to land on the pay line, one per reel.
     const rowsOf = (sym: number) => strip.map((s, r) => (s === sym ? r : -1)).filter((r) => r >= 0);
     let rows: number[];
     if (c.outcome !== 'lose') {
-      const sym = strip[Math.floor(Math.random() * STRIP)];
+      const sym = strip[Math.floor(rand() * STRIP)];
       const opts = rowsOf(sym);
-      rows = [0, 1, 2].map(() => opts[Math.floor(Math.random() * opts.length)]);
+      rows = [0, 1, 2].map(() => opts[Math.floor(rand() * opts.length)]);
     } else {
-      do rows = [0, 1, 2].map(() => Math.floor(Math.random() * STRIP));
+      do rows = [0, 1, 2].map(() => Math.floor(rand() * STRIP));
       while (strip[rows[0]] === strip[rows[1]] && strip[rows[1]] === strip[rows[2]]);
     }
     c.pressT = time;
@@ -506,17 +515,21 @@ export class SlotRows {
     }
     let reelsDirty = false,
       colorsDirty = false;
+    const room = this.roomTime?.() ?? time;
     const { flashA, flashB, idle } = COLORS;
     this.cabinets.forEach((c, i) => {
       // Only machines near you and in view animate their reels and make noise.
       this.sphere.center.set(c.pos.x, 1.4, c.pos.z);
       const near = c.pos.distanceTo(playerPos) < LIVE_DIST;
       const live = near && (!camera || this.frustum.intersectsSphere(this.sphere));
-      if (c.person && c.person.seated && !c.spinning && time > c.nextSpin) {
-        c.nextSpin = time + 6 + Math.random() * 9;
+      // The schedule: a spin due now (one long past, after a jump of the room clock, is skipped).
+      const k = rowSpinIndex(i, room);
+      if (k !== c.spun) {
+        const fresh = c.spun >= -1 && k === c.spun + 1 && room - rowSpinAt(i, k) < 2;
+        c.spun = k;
         // Not while you're sitting on that stool.
         const sitting = Math.hypot(playerPos.x - c.seat.x, playerPos.z - c.seat.z) < 0.45;
-        if (!sitting) this.spin(c, time, live);
+        if (fresh && k >= 0 && c.person && c.person.seated && !c.spinning && !sitting) this.spin(c, time, live, rowRandom(i, k));
       }
       if (c.spinning) {
         let done = true;
@@ -592,6 +605,6 @@ export class SlotRows {
     if (c.person) c.person.cheer = big ? 2.2 : 1.2;
     // Neighbours look over at a big one (and sometimes a small one).
     if (big) this.crowd.react(c.pos, 2.5, 'cheer');
-    else if (Math.random() < 0.2) this.crowd.react(c.pos, 1.3, 'cheer');
+    else if (c.reels[0].to % 1 < 0.2) this.crowd.react(c.pos, 1.3, 'cheer');
   }
 }

@@ -37,10 +37,9 @@ import { bakeStatic } from './merge';
 import { resortCuller } from './resortcull';
 import { buildBlackjack } from './pit';
 import { BlackjackPlay } from './blackjackplay';
-import { BlackjackSync } from './net/bjsync';
+import { CasinoNet } from './net/casinonet';
 import { buildPokerRoom, registerPokerRoom } from './pokerroom';
 import { PokerPlay } from './pokerplay';
-import { PokerSync } from './net/pokersync';
 import { SlotRows } from './decor';
 import { money, type GameContext } from './game';
 import { Hands, type Hand } from './hands';
@@ -369,12 +368,13 @@ async function main() {
       stick.rotateY(Math.atan2(fwd.x, fwd.z));
     };
   }
-  for (const w of light ? cs.players.slice(0, 3) : cs.players) crowd.add('watch', randomLook(), w.pos, w.yaw);
+  // (The first few take their turn with the dice in a shared room: net/tablesync.ts.)
+  const crapsRegulars = (light ? cs.players.slice(0, 3) : cs.players).map((w) => crowd.add('watch', randomLook(), w.pos, w.yaw));
   // Blackjack tables in the pit, each with a dealer and a few players.
   const blackjacks: BlackjackPlay[] = [];
   /** Free stools at the blackjack tables: sit down (or walk onto one) and play. */
   const bjSeats: { table: number; k: number; vp: Viewpoint }[] = [];
-  let bjSync: BlackjackSync | null = null;
+  let casinoNet: CasinoNet | null = null;
   for (const spec of [
     { x: -11.1, z: -4.4, yaw: 0, felt: '#1d5a3a', min: 25, max: 5000 },
     { x: -3.95, z: -4.4, yaw: 0, felt: '#123f6a', min: 100, max: 10000 },
@@ -475,7 +475,6 @@ async function main() {
     pokerDealer ?? null,
     pokerGuests,
   );
-  let pokerSync: PokerSync | null = null;
   /** Chairs at the poker table: sit down (or walk onto one) and play. */
   const pkSeats: { k: number; vp: Viewpoint }[] = pokerRoom.seats.map((st, k) => ({
     k,
@@ -1282,8 +1281,6 @@ async function main() {
       hud,
       scene,
       bankroll,
-      roulette,
-      craps,
       listener: sound.listener,
       hands: () => (player.inXR ? { l: hands.wrist('left'), r: hands.wrist('right') } : null),
       wrists: () => (player.inXR ? { l: hands.wristPose('left'), r: hands.wristPose('right') } : null),
@@ -1379,12 +1376,33 @@ async function main() {
     photoSync = new PhotoSync(session, photoCams);
     (window as unknown as { casino: Record<string, unknown> }).casino.photoSync = photoSync;
     party.connect(session);
-    bjSync?.dispose();
-    bjSync = new BlackjackSync(session, blackjacks);
-    (window as unknown as { casino: Record<string, unknown> }).casino.bjSync = bjSync;
-    pokerSync?.dispose();
-    pokerSync = new PokerSync(session, poker);
-    (window as unknown as { casino: Record<string, unknown> }).casino.pokerSync = pokerSync;
+    // The casino's games, shared: whoever runs them (the host, or who took over), the wheel, the dice and the shooter, the card tables, the slot banks.
+    casinoNet?.dispose();
+    casinoNet = new CasinoNet({
+      session,
+      roulette,
+      craps,
+      blackjacks,
+      poker,
+      slotRows,
+      feet: () => player.feet(),
+      toast: (t) => hud.toast(t, 'info'),
+      crapsPlacing: () => (hud.station === 'craps' && ((chips?.tray.carried ?? 0) > 0 || craps.rail.held > 0)) || !!session?.friendList().some((f) => Array.isArray(f.state.hc) && Number(f.state.hc[0]) > 0),
+      npcThrow: (k) => {
+        const p = crapsRegulars[k];
+        if (p) {
+          p.actionKind = 'reach';
+          p.action = 1.0;
+        }
+      },
+      onShooter: (name, mine) => {
+        if (near(craps.group.position, 7)) stickSays(mine ? 'New shooter! Your dice, shooter: bet the line and let them fly.' : `New shooter coming out: ${name} has the dice!`);
+        if (mine) visit.again('dice');
+      },
+    });
+    (window as unknown as { casino: Record<string, unknown> }).casino.casinoNet = casinoNet;
+    (window as unknown as { casino: Record<string, unknown> }).casino.bjSync = casinoNet.bj;
+    (window as unknown as { casino: Record<string, unknown> }).casino.pokerSync = casinoNet.poker;
     boxing?.dispose();
     boxing = new Boxing({
       session,
@@ -1437,6 +1455,11 @@ async function main() {
       hud,
       shadows: quality.shadows,
       chip: (at) => sound.play('chip', at, { volume: 0.5, rate: 0.95 + Math.random() * 0.1 }),
+      inHand: () => chips?.tray.inHand() ?? null,
+      cheer: (at, big) => {
+        crowd.react(at, big ? 4 : 3, 'cheer');
+        if (near(at, 8)) sound.play('cheer', at, { volume: big ? 0.8 : 0.5 });
+      },
     });
     (window as unknown as { casino: Record<string, unknown> }).casino.mirror = mirror;
     showRoom([]);
@@ -1714,10 +1737,8 @@ async function main() {
       bowlSync = null;
       photoSync?.dispose();
       photoSync = null;
-      bjSync?.dispose();
-      bjSync = null;
-      pokerSync?.dispose();
-      pokerSync = null;
+      casinoNet?.dispose();
+      casinoNet = null;
       drinkSync?.dispose();
       drinkSync = null;
       boxing?.dispose();
@@ -2273,8 +2294,7 @@ async function main() {
     watch.update(dt, player.inXR);
     looseSync?.update();
     if (session) wearView.update(session.friendList());
-    bjSync?.update(dt);
-    pokerSync?.update(dt);
+    casinoNet?.update(dt);
     boxing?.update(dt);
     mirror?.update(dt);
     // Walk up to craps in VR and the stickman slides you the dice.

@@ -586,6 +586,7 @@ export class CrapsTable {
   status(): string {
     if (this.phase !== 'betting') return 'Dice are out';
     if (this.hover) return this.describe(this.hover);
+    if (this.shooterLabel) return `${this.shooterLabel}${this.game.point ? ` · the point is ${this.game.point}` : ' · coming out'}`;
     if (this.last) return `${this.last.call}  ${this.last.totalWon > 0 ? '· won ' + money(this.last.totalWon) : ''}`;
     return this.game.point ? `The point is ${this.game.point}` : 'Coming out! Bet the Pass Line, then roll';
   }
@@ -657,7 +658,53 @@ export class CrapsTable {
     return this.phase === 'betting' && [...this.game.bets.keys()].some((id) => this.game.canRemove(id));
   }
   get canRoll() {
-    return this.phase === 'betting' && !this.diceInHand;
+    return this.phase === 'betting' && !this.diceInHand && !this.shooterGate?.();
+  }
+
+  /** You're holding the dice (VR), about to throw. */
+  get diceHeld(): boolean {
+    return this.diceInHand;
+  }
+
+  /**
+   * A friend shooting is holding the dice (their hand, world), or null. Shown
+   * in their hand until they let go and the roll comes in.
+   */
+  showDiceHeld(at: THREE.Vector3 | null) {
+    if (this.phase !== 'betting' || this.diceInHand) return;
+    if (!at) {
+      if (this.heldRemote) {
+        this.heldRemote = false;
+        this.homeDice(true);
+      }
+      return;
+    }
+    this.heldRemote = true;
+    const l = this.group.worldToLocal(at.clone());
+    this.dice[0].position.copy(l).add(new THREE.Vector3(-0.012, 0, 0));
+    this.dice[1].position.copy(l).add(new THREE.Vector3(0.012, 0, 0.004));
+  }
+  private heldRemote = false;
+
+  /** How far into the roll the dice are (s), or null when they're not out. */
+  get rollAge(): number | null {
+    return this.roll ? this.roll.t : null;
+  }
+
+  /** Jump the roll ahead to `t` seconds in (joined while the dice were already flying). */
+  catchUp(t: number) {
+    const r = this.roll;
+    if (!r || t <= r.t) return;
+    r.t = Math.min(t, r.plan.duration);
+    while (r.hit < r.plan.hits.length && r.plan.hits[r.hit].t <= r.t) r.hit++;
+  }
+
+  /** Who's shooting, when it isn't you (shared room): shown on the panel. */
+  private shooterLabel: string | null = null;
+  setShooterLabel(label: string | null) {
+    if (label === this.shooterLabel) return;
+    this.shooterLabel = label;
+    this.panel.redraw();
   }
   get canOdds() {
     return this.phase === 'betting' && this.oddsTargets().length > 0;
@@ -772,12 +819,27 @@ export class CrapsTable {
    * pair of dice; a guest's throw asks the host to roll for them.
    */
   net: {
-    role: 'host' | 'guest';
+    readonly role: 'host' | 'guest';
     request(t: { from: number[] | null; v: number[] | null }): void;
     announce(r: { dice: [number, number]; seed: number; from: number[]; v: number[] | null; point: number | null }): void;
   } | null = null;
 
+  /**
+   * Shared room: why you can't shoot now (another player or a regular has the
+   * dice), or null when they're yours. Set by net/tablesync.ts.
+   */
+  shooterGate: (() => string | null) | null = null;
+
   throwDice(from?: THREE.Vector3, velocity?: THREE.Vector3) {
+    if (this.phase === 'betting' && this.shooterGate) {
+      const no = this.shooterGate();
+      if (no) {
+        this.ctx.hud.toast(no, 'info');
+        this.diceInHand = false;
+        this.homeDice(true);
+        return;
+      }
+    }
     if (!this.canRoll && !(from && this.phase === 'betting')) return;
     const g = this.game;
     if (g.comeOut && !g.bets.has('pass') && !g.bets.has('dontPass')) {
@@ -859,6 +921,7 @@ export class CrapsTable {
     }
     const fix = [faceFix(plan!.upLocal[0], result.dice[0]), faceFix(plan!.upLocal[1], result.dice[1])];
     this.roll = { plan: plan!, t: 0, result, hit: 0, fix };
+    this.heldRemote = false;
     this.phase = 'rolling';
     this.ghost.visible = false;
     this.undoStack = [];

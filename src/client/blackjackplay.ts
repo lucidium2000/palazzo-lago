@@ -208,7 +208,7 @@ export interface TableRequest {
 
 /** Network hooks (two-player rooms), set by net/bjsync.ts. */
 export interface TableNet {
-  role: 'host' | 'guest';
+  readonly role: 'host' | 'guest';
   /** Guest: send a request to the host. */
   request(d: TableRequest & { me: string; name: string }): void;
   /** Host: the table changed; publish a snapshot soon. */
@@ -275,6 +275,11 @@ export class BlackjackPlay {
   /** Guest: following the host's table (else the guests play a round of their own). */
   mirror = false;
   net: TableNet | null = null;
+  /** Shared room: a friend is watching or playing here (the table runs for them even when you're away). */
+  watched = false;
+  /** Guest: when the last snapshot came (table clock). */
+  private snapAt = -Infinity;
+  private sitAskedAt = -Infinity;
 
   // --- You ---
   readonly me = Math.random().toString(36).slice(2, 10);
@@ -925,9 +930,10 @@ export class BlackjackPlay {
     };
   }
 
-  /** Guest: the host's table, as of now. */
+  /** Guest: the host's table, as of now. (`lv`: the runner is dealing it for someone watching.) */
   applySnapshot(d: Record<string, unknown>) {
     if (this.authority) return;
+    this.snapAt = this.clock;
     this.owners.clear();
     if (Array.isArray(d.o))
       for (const r of d.o as unknown[][]) {
@@ -935,7 +941,12 @@ export class BlackjackPlay {
         if (!Number.isInteger(k) || k < 0 || k > 6) continue;
         this.owners.set(k, { token: String(r[1]), name: String(r[2]).slice(0, 20), friend: null, betTotal: Number(r[3]) || 0, consumed: Number(r[4]) || 0, refunded: Number(r[5]) || 0 });
       }
-    const want = this.mySeat !== null || this.owners.size > 0 || this.myRoundSeat !== null;
+    const want = this.mySeat !== null || this.owners.size > 0 || this.myRoundSeat !== null || !!d.lv;
+    // Our seat isn't on the runner's table (it took over, or our sit got lost): ask again.
+    if (this.mySeat !== null && ![...this.owners.values()].some((o) => o.token === this.me) && this.clock - this.sitAskedAt > 1.5) {
+      this.sitAskedAt = this.clock;
+      this.request({ a: 'sit', k: this.mySeat });
+    }
     if (want && !this.mirror) this.enterMirror();
     if (!this.mirror) return;
     const id = Number(d.id) || 0;
@@ -981,6 +992,51 @@ export class BlackjackPlay {
     this.phase = 'betting';
     this.waiting = null;
     this.nextAuto = this.clock + 3;
+  }
+
+  /** Is a friend near enough to watch this table (world point)? */
+  near(p: THREE.Vector3): boolean {
+    return p.distanceTo(this.center) < LIVE_DIST;
+  }
+
+  /**
+   * The machine running the shared tables changed (the one that did left the
+   * room). A round it was dealing can't be finished without its shoe: it's
+   * called off, and every bet in it goes back to its player (a round already
+   * settled pays as it was). Then everyone sits down again at the new runner's
+   * table with a clean slate. `mine`: this machine runs it now.
+   */
+  handover(mine: boolean) {
+    const settled = this.log.some((s) => s.kind === 'settle');
+    let back = this.myStaked;
+    if (this.myRoundSeat !== null && this.phase === 'round') {
+      if (settled) for (const c of this.cues.splice(0)) c.fn();
+      else back += this.staked;
+    }
+    if (back > 0) {
+      this.ctx.bankroll?.credit(Math.round(back * 100) / 100, 'refund', 'blackjack');
+      this.ctx.toast?.(`The dealer called that round off · ${money(back)} back to you`, 'info');
+    }
+    this.mirror = false;
+    this.resetVisuals();
+    this.round = null;
+    this.owners.clear();
+    this.phase = 'betting';
+    this.waiting = null;
+    this.staked = this.returned = 0;
+    this.betTotal = 0;
+    this.creditedRefund = 0;
+    this.applied = 0;
+    this.snapAt = -Infinity;
+    this.bettingSince = this.clock;
+    this.nextAuto = this.clock + 4;
+    // (A guest takes whatever round number the new runner deals next as a new round.)
+    if (!mine) this.roundId = -1;
+    if (this.mySeat !== null) {
+      this.sitAskedAt = this.clock;
+      this.request({ a: 'sit', k: this.mySeat });
+    }
+    this.net?.changed();
   }
 
   /** Back to the table's own game (left the room). */
@@ -1527,14 +1583,14 @@ export class BlackjackPlay {
   }
 
   update(dt: number, playerPos: THREE.Vector3) {
-    this.live = playerPos.distanceTo(this.center) < LIVE_DIST || this.owners.size > 0 || this.myRoundSeat !== null || this.mySeat !== null;
+    this.live = playerPos.distanceTo(this.center) < LIVE_DIST || this.owners.size > 0 || this.myRoundSeat !== null || this.mySeat !== null || (this.watched && this.authority);
     this.rail.update(dt);
     if (!this.live) return;
     this.clock += Math.min(dt, 0.1);
     const t = this.clock;
     if (this.authority) this.tick();
     else if (!this.mirror && this.mySeat === null) this.tickLocal();
-    else if (this.mirror && this.phase === 'betting' && this.mySeat === null && this.owners.size === 0 && this.myRoundSeat === null) this.leaveMirror();
+    else if (this.mirror && this.phase === 'betting' && this.mySeat === null && this.owners.size === 0 && this.myRoundSeat === null && this.clock - this.snapAt > 8) this.leaveMirror();
     if (this.phase === 'round' && !this.round && t >= this.sweepEnd && (this.authority || this.mirror ? this.log.some((s) => s.kind === 'settle') : true)) {
       this.phase = 'betting';
       this.bettingSince = t;

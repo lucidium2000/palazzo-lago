@@ -127,7 +127,7 @@ export interface PokerRequest {
 
 /** Network hooks, set by net/pokersync.ts. */
 export interface PokerNet {
-  role: 'host' | 'guest';
+  readonly role: 'host' | 'guest';
   request(d: PokerRequest & { me: string; name: string }): void;
   /** Host: the table changed. */
   changed(): void;
@@ -242,6 +242,9 @@ export class PokerPlay {
   private remoteWaiting: number | null = null;
   /** Guest: following the host's table (else the NPCs here play on their own). */
   mirror = false;
+  /** Shared room: a friend is watching or playing here (the runner deals for them even when it's away). */
+  watched = false;
+  private sitAskedAt = -Infinity;
   net: PokerNet | null = null;
 
   // --- What the table shows ---
@@ -771,7 +774,7 @@ export class PokerPlay {
     if (Array.isArray(d.n)) (d.n as unknown[]).forEach((v, i) => i < SEATS && (this.npcStacks[i] = Math.max(0, Number(v) || 0)));
     const mineThere = [...this.owners.values()].some((o) => o.token === this.me);
     if (mineThere) this.pendingBuy = null;
-    const want = this.mySeat !== null || this.owners.size > 0;
+    const want = this.mySeat !== null || this.owners.size > 0 || !!d.lv;
     if (want && !this.mirror) {
       this.mirror = true;
       this.hand = null;
@@ -810,6 +813,43 @@ export class PokerPlay {
   holeCards(): { seat: number; token: string; ids: number[] }[] {
     if (!this.hand) return [];
     return [...this.humansInHand].map(([seat, token]) => ({ seat, token, ids: (this.hand!.player(seat)?.hole ?? []).map(cardId) }));
+  }
+
+  /** Is a friend near enough to watch this table (world point)? */
+  near(p: THREE.Vector3): boolean {
+    return p.distanceTo(this.center) < LIVE_DIST;
+  }
+
+  /**
+   * The machine running the shared tables changed (the one that did left the
+   * room). The hand it was dealing is called off: nobody can finish it without
+   * its deck, so every stack goes back to what it was before the deal (each
+   * player's chips in the pot come back to them). Everyone sits down again at
+   * the new runner's table with those stacks. `mine`: this machine runs it now.
+   */
+  handover(mine: boolean) {
+    const k = this.mySeat;
+    const o = k !== null ? this.owners.get(k) : undefined;
+    // My chips at the table as of the last deal (or a buy-in still on its way).
+    const stack = o && o.token === this.me ? o.stack : this.pendingBuy && this.pendingBuy.k === k ? this.pendingBuy.amount : 0;
+    if (this.hand || this.log.length) this.ctx.toast?.('The dealer called that hand off · the pot goes back', 'info');
+    this.owners.clear();
+    this.keys.clear();
+    this.mirror = false;
+    this.resetHand();
+    this.pendingBuy = null;
+    if (!mine) this.handId = -1;
+    if (k !== null && stack >= MIN_BUY) {
+      // Not a new buy-in: the same chips, carried over to the new table.
+      this.pendingBuy = { k, amount: stack, t: this.clock };
+      this.sitAskedAt = this.clock;
+      this.request({ a: 'sit', k, buy: stack });
+    } else if (k !== null) {
+      // Too short to carry over: the chips go back to your wallet, and you buy in again as you sit.
+      if (stack > 0) this.ctx.bankroll?.credit(stack, 'refund', 'poker');
+      this.mySeat = null;
+    }
+    this.net?.changed();
   }
 
   /** Back to the table's own game (left the room). */
@@ -1478,7 +1518,7 @@ export class PokerPlay {
   }
 
   update(dt: number, playerPos: THREE.Vector3, camera?: THREE.Camera) {
-    this.live = playerPos.distanceTo(this.center) < LIVE_DIST || this.mySeat !== null || this.owners.size > 0;
+    this.live = playerPos.distanceTo(this.center) < LIVE_DIST || this.mySeat !== null || this.owners.size > 0 || (this.watched && this.authority);
     if (!this.live) {
       this.labels.mesh.visible = false;
       return;
@@ -1486,6 +1526,11 @@ export class PokerPlay {
     this.labels.mesh.visible = true;
     this.clock += Math.min(dt, 0.1);
     const t = this.clock;
+    // A seat on its way: ask again now and then (the runner may have just changed hands).
+    if (this.pendingBuy && !this.authority && t - this.sitAskedAt > 1.5) {
+      this.sitAskedAt = t;
+      this.request({ a: 'sit', k: this.pendingBuy.k, buy: this.pendingBuy.amount });
+    }
     // A seat that never came through: the chips go back.
     if (this.pendingBuy && !this.authority && t - this.pendingBuy.t > 6) {
       if (this.mySeat === this.pendingBuy.k) {

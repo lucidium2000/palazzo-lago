@@ -25,6 +25,15 @@ const POCKETS = WHEEL_ORDER.length;
 const SECTOR = (Math.PI * 2) / POCKETS;
 const R = { bowl: 0.43, track: 0.372, pocket: 0.218, numbersIn: 0.248, numbersOut: 0.288 };
 
+/** One spin as the table running it announces it (net/tablesync.ts). */
+export interface RouletteSpin {
+  pocket: Pocket;
+  seed: number;
+  rotor: number;
+  /** The rotor's angle as the ball went in. */
+  a0: number;
+}
+
 export class RouletteTable {
   readonly group = new THREE.Group();
   readonly game: RouletteGame;
@@ -747,7 +756,7 @@ export class RouletteTable {
    * Shared-table hooks (two-player games). The host's machine decides every
    * spin; a guest's SPIN asks the host to spin.
    */
-  net: { role: 'host' | 'guest'; request(): void; announce(s: { pocket: Pocket; seed: number; rotor: number }): void; call?(): void } | null = null;
+  net: { readonly role: 'host' | 'guest'; request(): void; announce(s: RouletteSpin): void; call?(): void } | null = null;
 
   /** You're done betting (READY, Space): the croupier calls and spins now. A guest tells the host's croupier. */
   ready() {
@@ -866,12 +875,16 @@ export class RouletteTable {
     }
     const seed = (Math.random() * 2 ** 31) | 0;
     const rotor = 2.0 + Math.random() * 0.8;
-    this.net?.announce({ pocket: target, seed, rotor });
+    this.net?.announce({ pocket: target, seed, rotor, a0: Math.round(this.rotorAngle * 1000) / 1000 });
     this.beginSpin(target, seed, rotor);
   }
 
-  /** A spin decided by the host's machine arrives (guest side). */
-  applyRemoteSpin(pocket: Pocket, seed: number, rotor: number): boolean {
+  /**
+   * A spin decided by the machine running the table arrives (guest side). `a0`:
+   * where its rotor stood as the ball went in, so the wheel turns the same
+   * way on every machine (not just the same number).
+   */
+  applyRemoteSpin(pocket: Pocket, seed: number, rotor: number, a0?: number): boolean {
     // Still finishing the last spin here: the caller holds this one until the wheel is free.
     if (this.game.phase !== 'betting') return false;
     try {
@@ -883,8 +896,33 @@ export class RouletteTable {
       this.ctx.hud.toast('Your bets were under the minimum and came back to you', 'warn');
       this.game.spinTo(pocket, { allowEmpty: true });
     }
+    if (Number.isFinite(a0)) this.rotorAngle = a0!;
     this.beginSpin(pocket, seed, rotor);
     return true;
+  }
+
+  /** How far into the current spin the wheel is (s), or null between spins. */
+  get spinAge(): number | null {
+    return this.spin ? this.spin.t : null;
+  }
+
+  /**
+   * Jump the spin ahead to `t` seconds in (you walked up, or joined the room,
+   * while the ball was already rolling): the clicks it already made stay unsaid.
+   */
+  catchUp(t: number) {
+    const sp = this.spin;
+    if (!sp || t <= sp.t) return;
+    sp.t = Math.min(t, sp.plan.duration - 0.05);
+    while (sp.hit < sp.plan.hits.length && sp.plan.hits[sp.hit].t <= sp.t) sp.hit++;
+  }
+
+  /**
+   * This machine now runs the table (the one that did left the room). If the
+   * croupier there had already called "No more bets", the spin follows here.
+   */
+  takeover() {
+    if (this.closed && this.game.phase === 'betting') this.dealer.called(this.time);
   }
 
   private beginSpin(target: Pocket, seed: number, rotorSpeed: number) {

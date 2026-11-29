@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RelayHub, RELAY_TICK } from '../../src/client/net/scale';
 import type { Wire } from '../../src/client/net/transport';
-import type { Session } from '../../src/client/net/session';
+import type { Session, SessionDeps } from '../../src/client/net/session';
 
 /**
  * Real Sessions (net/session.ts) on a simulated network, with stand-in crowd,
@@ -38,6 +38,8 @@ export interface Machine {
   deliver(id: string, w: Wire | null): void;
   /** Move them (feet on the floor). */
   moveTo(x: number, z: number): void;
+  /** Run after their session each frame (their games, syncs): `fn(dt)`. */
+  tick: ((dt: number) => void)[];
 }
 
 export interface Opts {
@@ -45,11 +47,13 @@ export interface Opts {
   where?: (p: THREE.Vector3) => string;
   /** VR players (tracked hands and fingers), by index. */
   vr?: number[];
+  /** Extra or replaced session deps for player i (a real bankroll, say). */
+  deps?: (i: number) => Partial<SessionDeps>;
 }
 
 const AREA = (p: THREE.Vector3) => (p.x > 100 ? 'pool' : 'casino');
 
-export async function machine(id: string, name: string, at: THREE.Vector3, host: boolean, publish: (w: Wire) => void, opts: Opts = {}, vr = false): Promise<Machine> {
+export async function machine(id: string, name: string, at: THREE.Vector3, host: boolean, publish: (w: Wire) => void, opts: Opts = {}, vr = false, index = 0): Promise<Machine> {
   const { Session } = await import('../../src/client/net/session');
   const camera = new THREE.PerspectiveCamera();
   const rig = new THREE.Group();
@@ -84,8 +88,6 @@ export async function machine(id: string, name: string, at: THREE.Vector3, host:
     hud: { toast: (t: string) => log.toasts.push(t), say: (who: string, t: string) => log.said.push(`${who}: ${t}`) } as never,
     scene: new THREE.Scene(),
     bankroll: { balance: 1000, onChange() {} } as never,
-    roulette: { net: null, game: { phase: 'betting' } } as never,
-    craps: { net: null, phase: 'betting', game: { point: null }, syncPoint() {} } as never,
     cheer() {},
     listener: {} as never,
     onRoster() {},
@@ -94,6 +96,7 @@ export async function machine(id: string, name: string, at: THREE.Vector3, host:
     grip: () => ({ l: 0.3, r: 0.6 }),
     fingers: vr ? () => ({ l: [0.1, 0.2, 0.3, 0.4, 0.5], r: [0.5, 0.4, 0.3, 0.2, 0.1] }) : undefined,
     wrists: vr ? () => ({ l: { p: rig.position.clone().setY(1.1), q: new THREE.Quaternion() }, r: { p: rig.position.clone().setY(1.1), q: new THREE.Quaternion() } }) : undefined,
+    ...(opts.deps?.(index) ?? {}),
   });
   return {
     id,
@@ -103,6 +106,7 @@ export async function machine(id: string, name: string, at: THREE.Vector3, host:
     log,
     hands,
     deliver: (from, w) => onRemote?.(from, w),
+    tick: [],
     moveTo(x, z) {
       rig.position.set(x, 0, z);
       rig.updateMatrixWorld(true);
@@ -122,6 +126,10 @@ export interface Room {
   received: Map<string, string[]>;
   /** Host → guest sends (batches in a star, one per packet in a mesh). */
   sends: { n: number };
+  /** A new player walks in (machine index = ms.length). */
+  join(spot: { x: number; z: number }): Promise<Machine>;
+  /** Player `id` leaves the room (closes the tab): everyone hears so a few frames later. */
+  leave(id: string): void;
 }
 
 /** `n` players: machine 0 hosts. `spots[i]` is where player i stands. */
@@ -146,16 +154,22 @@ export async function room(spots: { x: number; z: number }[], shape: 'mesh' | 's
     if (from !== ids[0]) send(from, ids[0], w);
     hub.inbound(from, w);
   };
-  for (let i = 0; i < spots.length; i++) {
-    const m = await machine(ids[i], `P${i}`, new THREE.Vector3(spots[i].x, 0, spots[i].z), i === 0, publish(ids[i]), opts, opts.vr?.includes(i) ?? false);
+  const add = async (i: number, spot: { x: number; z: number }) => {
+    ids[i] = `p${i}`;
+    const m = await machine(ids[i], `P${i}`, new THREE.Vector3(spot.x, 0, spot.z), i === 0, publish(ids[i]), opts, opts.vr?.includes(i) ?? false, i);
     ms.push(m);
     if (i > 0) hub?.add(ids[i]);
-  }
+    return m;
+  };
+  for (let i = 0; i < spots.length; i++) await add(i, spots[i]);
   let nextTick = 0;
   const step = (n = 1) => {
     for (let k = 0; k < n; k++) {
       frame++;
-      for (const m of ms) m.session.update(dt);
+      for (const m of ms) {
+        m.session.update(dt);
+        for (const fn of m.tick) fn(dt);
+      }
       if (hub && frame * dt >= nextTick) {
         nextTick = frame * dt + RELAY_TICK;
         for (const [to, batch] of hub.tick(frame * dt)) {
@@ -175,5 +189,18 @@ export async function room(spots: { x: number; z: number }[], shape: 'mesh' | 's
   };
   for (const m of ms) m.session.say('hi');
   step(60);
-  return { ms, step, time: () => frame * dt, hub, received, sends };
+  const join = (spot: { x: number; z: number }) => add(ms.length + gone.length, spot);
+  const gone: string[] = [];
+  const leave = (id: string) => {
+    const m = ms.find((x) => x.id === id);
+    if (!m) return;
+    ms.splice(ms.indexOf(m), 1);
+    gone.push(id);
+    for (let k = inFlight.length - 1; k >= 0; k--) if (inFlight[k].from === id || inFlight[k].to === id) inFlight.splice(k, 1);
+    if (hub) {
+      hub.remove(id);
+      // (The star's hub is the host's machine: with the host gone there's no room left to relay.)
+    } else for (const to of ms) send(id, to.id, null);
+  };
+  return { ms, step, time: () => frame * dt, hub, received, sends, join, leave };
 }
