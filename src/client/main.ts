@@ -1367,10 +1367,14 @@ async function main() {
       session.extraState = () => ({ ...(prev?.() ?? {}), wa: wardrobe.state() });
     }
     // A glass off a waiter's tray: it's gone from her tray for everyone.
-    waiterTrays.onTaken = (p) => session?.emit('tray', { u: p.uid });
+    // (With how many are left on it, so her tray shows the same count everywhere.)
+    waiterTrays.onTaken = (p) => session?.emit('tray', { u: p.uid, n: waiterTrays.glasses(p) });
     session.on('tray', (_f, d) => {
       const w = crowd.people.find((p) => p.role === 'waiter' && p.uid === Number(d.u));
-      if (w) waiterTrays.takeRemote(w);
+      if (!w) return;
+      const n = Number(d.n);
+      if (!Number.isInteger(n)) waiterTrays.takeRemote(w);
+      else while (waiterTrays.glasses(w) > Math.max(0, n) && waiterTrays.takeRemote(w));
     });
     liftSync?.dispose();
     liftSync = new LiftSync(session, areas.elevators);

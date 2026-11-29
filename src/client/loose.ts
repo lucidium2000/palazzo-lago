@@ -1137,7 +1137,7 @@ export class LooseObjects {
     this.knocks();
     this.sim.update(dt);
     // Tell your friend about things you set moving.
-    if (this.onNet && this.woken.size) {
+    if (this.woken.size) {
       for (const b of this.woken) {
         if (!b.awake || b.gone) continue;
         const it = b.data.item as Item | undefined;
@@ -1763,8 +1763,14 @@ export class LooseObjects {
     return [it.kind.index, it.color.getHex(), side, Math.round(this.scaleOf(it) * 100)];
   }
 
-  /** Your id in the room (net/loosesync.ts sets it): what your moves are signed with. */
+  /** Your id in the room (net/loosesync.ts sets it with setMe): what your moves are signed with. */
   me = 'me';
+
+  /** You're `id` in a room now: what you moved before is signed with it. */
+  setMe(id: string) {
+    for (const it of this.items.values()) if (it.claim.by === this.me) it.claim = { ...it.claim, by: id };
+    this.me = id;
+  }
   /** A friend's name by id (for "Sam got it first"). */
   nameOf: (id: string) => string = () => 'Your friend';
 
@@ -1774,9 +1780,9 @@ export class LooseObjects {
    * throw landed, a bite, paid) comes after a move of yours and keeps it.
    */
   private send(it: Item, e: LooseNet, kind: 'take' | 'move' | 'follow') {
-    if (!this.onNet) return;
+    // (Counted alone too: what you moved before friends came is in the snapshot they get.)
     if (kind !== 'follow') it.claim = nextClaim(it.claim, this.me, kind === 'take');
-    this.onNet({ ...e, g: it.claim.g } as LooseNet);
+    this.onNet?.({ ...e, g: it.claim.g } as LooseNet);
   }
 
   /** A bottle's level and a napkin's stain, for where it lands. */

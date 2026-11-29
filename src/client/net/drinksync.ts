@@ -38,7 +38,7 @@ export class DrinkSync {
   ) {
     session.on('doused', (_f, d) => this.onSoaked(Math.floor(Number(d.c)) || 0xffaa44));
     lounge.onDrinkEvent = (e) => session.emit('drink', e);
-    lounge.me = session.selfId;
+    lounge.setMe(session.selfId);
     lounge.nameOf = (id) => session.friendList().find((f) => f.id === id)?.name ?? 'Your friend';
     session.on('drink', (f, d) => this.receive(f, d as unknown as DrinkEvent));
     session.on('drsnap', (_f, d) => {
@@ -173,7 +173,7 @@ export class DrinkSync {
     for (const s of this.shown.values()) s.drink.group.removeFromParent();
     this.shown.clear();
     this.lounge.onDrinkEvent = null;
-    this.lounge.me = 'me';
+    this.lounge.setMe('me');
     this.session.extraState = this.prevExtra;
   }
 }

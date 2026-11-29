@@ -1181,8 +1181,15 @@ export class Lounge {
     }
   }
 
-  /** Your id in the room (net/drinksync.ts sets it): what your moves are signed with. */
+  /** Your id in the room (net/drinksync.ts sets it with setMe): what your moves are signed with. */
   me = 'me';
+
+  /** You're `id` in a room now: the glasses you moved before are signed with it. */
+  setMe(id: string) {
+    for (const d of Drink.all) if (d.claim.by === this.me) d.claim = { ...d.claim, by: id };
+    for (const [k, c] of this.goneIds) if (c.by === this.me) this.goneIds.set(k, { ...c, by: id });
+    this.me = id;
+  }
   /** A friend's name by id. */
   nameOf: (id: string) => string = () => 'Your friend';
   /** Shared glasses smashed or cleared away (with their last claim): a late joiner hears they're gone. */
@@ -1192,9 +1199,10 @@ export class Lounge {
 
   /** Tells your friends about a drink: a 'take' or 'move' makes a glass yours one generation on; a 'follow' keeps it. */
   private dsend(drink: Drink, e: DrinkEvent, kind: 'take' | 'move' | 'follow') {
-    if (!this.onDrinkEvent) return;
+    // (Counted alone too: a glass you moved before friends came is in the snapshot they get.)
     if (kind !== 'follow') drink.claim = nextClaim(drink.claim, this.me, kind === 'take');
     if (kind === 'take') drink.heldBy = null;
+    if (!this.onDrinkEvent) return;
     this.onDrinkEvent(drink.id ? ({ ...e, g: drink.claim.g } as DrinkEvent) : e);
     if (drink.id && (e.k === 'put' || e.k === 'spawn')) this.told.set(drink.id, fillKey(drink));
   }

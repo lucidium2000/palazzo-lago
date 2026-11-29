@@ -36,7 +36,7 @@ export class LooseSync {
     private wipe: ((at: THREE.Vector3, r: number, k: number) => void) | null = null,
   ) {
     loose.onNet = (e) => session.emit('loose', e);
-    loose.me = session.selfId;
+    loose.setMe(session.selfId);
     loose.nameOf = (id) => session.friendList().find((f) => f.id === id)?.name ?? 'Your friend';
     session.on('loose', (f, d) => loose.remote(d as unknown as LooseNet, f.id));
     session.on('losnap', (_f, d) => {
@@ -138,7 +138,7 @@ export class LooseSync {
     for (const s of this.shown.values()) s.mesh.removeFromParent();
     this.shown.clear();
     this.loose.onNet = null;
-    this.loose.me = 'me';
+    this.loose.setMe('me');
     this.session.extraState = this.prevExtra;
   }
 }
