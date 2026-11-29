@@ -70,13 +70,13 @@ export const STAR = {
   /** A dropped friend is held this long (reconnecting) before everyone's told they left. */
   grace: 15000,
   /** How long one attempt to reach a host may take (an id nobody holds fails at once). */
-  attempt: 3500,
+  attempt: 6000,
   /** ...and the very first, joining (slow phones and headsets take a while to set up a channel). */
   firstAttempt: 15000,
   /** How long registering an id with the broker may take. */
   open: 12000,
   /** Each successor in line gets this long to re-open the room before the next one tries. */
-  elect: 9000,
+  elect: 20000,
   /** How often a host that might be one of two looks for the other. */
   probe: 4000,
 };
@@ -535,13 +535,22 @@ export class Star implements Transport {
 
   /** Every room id at once: the first host that answers. */
   private sweep(timeout: number): Promise<{ c: ConnLike; env: Env } | null> {
-    // All at once (a broker tells you an id is free only after a few seconds): the lowest id that answers wins.
+    // All at once (a broker tells you an id is free only after a few seconds, and one held by a host
+    // that vanished never answers): the first host that answers.
     if (this.left) return Promise.resolve(null);
-    const tries = Array.from({ length: ROOM_IDS }, (_, k) => this.reach(k, timeout).catch(() => null));
-    return Promise.all(tries).then((got) => {
-      const first = got.find((g) => g) ?? null;
-      for (const g of got) if (g && g !== first) g.c.close();
-      return first;
+    return new Promise((resolve) => {
+      let left = ROOM_IDS;
+      let first: { c: ConnLike; env: Env } | null = null;
+      for (let k = 0; k < ROOM_IDS; k++)
+        void this.reach(k, timeout)
+          .catch(() => null)
+          .then((got) => {
+            if (got && !first) {
+              first = got;
+              resolve(got);
+            } else if (got) got.c.close();
+            if (--left === 0 && !first) resolve(null);
+          });
     });
   }
 
@@ -554,6 +563,12 @@ export class Star implements Transport {
       } catch (e) {
         console.warn('[net] could not re-open the room on', roomPeerId(this.code, k), (e as { type?: string }).type);
         p.destroy();
+        // Taken: by someone who already re-opened the room (join them), or by a host that vanished (try the next id).
+        const there = await this.reach(k, STAR.attempt / 2).catch(() => null);
+        if (there?.env.ok && !this.left) {
+          this.attach(there.c, there.env);
+          return true;
+        }
         continue;
       }
       console.warn('[net] re-opened the room on', roomPeerId(this.code, k));
