@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Sound } from '../audio';
 import type { Hands } from '../hands';
 import type { Interaction } from '../interaction';
-import { cheerPlan, cheersAlong, type Crowd, type Person } from '../people';
+import { cheersAlong, type Crowd, type Person } from '../people';
+import { hashKey, seededCheer } from './crowdseed';
 import { DJ, STAGE } from '../areas/pool';
 import { replyPrompt } from '../replyhud';
 import type { Beat } from './beat';
@@ -24,7 +25,7 @@ import type { PartyLights } from './lights';
  *
  * Who follows: the dancers on the DJ's floor and her audience (party/index.ts
  * poses them with poseFor), the fans at the back of her crowd, and anyone
- * else around cheering along (cheerPlan: never the performers, staff at work,
+ * else around cheering along (crowdseed.ts, seeded: never the performers, staff at work,
  * swimmers or your friends' avatars).
  */
 
@@ -43,6 +44,8 @@ export interface DjControlDeps {
   lights: PartyLights;
   hands?: Hands;
   interaction?: Interaction;
+  /** The room's wall clock (s: roomclock.ts), so gesture times mean the same on every machine. */
+  now?: () => number;
 }
 
 export interface DjFrame {
@@ -129,7 +132,7 @@ export class DjControl {
 
   update(dt: number, f: DjFrame) {
     this.time += dt;
-    const wall = (this.now = Date.now() / 1000);
+    const wall = (this.now = this.d.now?.() ?? Date.now() / 1000);
     const booth = f.atDecks || onBooth(f.feet);
     if (!booth && this.booth) {
       this.reader.reset();
@@ -276,14 +279,14 @@ export class DjControl {
       hype.shout('crowdRoar', 0.7);
       hype.whoops_(8, 0.6, 80);
       this.d.lights.drop(true);
-      this.cheer(1.6);
+      this.cheer(1.6, hashKey(s.jumpAt, 12));
       this.note('jump');
     }
     if (s.g !== p.g) {
       this.swellIn = 1.2;
       if (s.g === 'up') {
         this.d.sound.play('crowdCheer', floor(), { volume: 0.5, ref: 6, rolloff: 1 });
-        this.cheer(1.2);
+        this.cheer(1.2, hashKey(s.since, 13));
       } else if (s.g === 'wave') hype.whoops_(3, 0.45);
       else if (s.g === 'ear' && now - this.roarAt > 2) {
         this.roarAt = now;
@@ -300,10 +303,8 @@ export class DjControl {
         const at = this.v.set(DJ.x + Math.sin(s.point) * 9, 1.5, DJ.z + Math.cos(s.point) * 9);
         this.d.sound.play('crowdCheer', at.clone(), { volume: 0.85, ref: 5, rolloff: 1 });
         hype.whoops_(4, 0.55, 80);
-        for (const c of cheerPlan(this.d.crowd.people, at, 5, Math.random, 1.4)) {
-          c.p.cheerNext = c.len;
-          c.p.cheerWait = c.wait * 0.5;
-        }
+        // (The same people there jump on every machine: seeded from the gesture and the section.)
+        seededCheer(this.d.crowd.people, at, 5, hashKey(s.since, sec, 11), 1.4, 0.5);
       }
     } else this.prevSection = NaN;
     // Holding it: the cheer swells (hands up), the roar comes again (ear), the whoops keep coming (wave).
@@ -312,7 +313,7 @@ export class DjControl {
       this.swellIn = s.g === 'ear' ? 2.6 : 1.4;
       const held = now - s.since;
       if (s.g === 'up') {
-        this.cheer(1 + Math.min(1, held / 4));
+        this.cheer(1 + Math.min(1, held / 4), hashKey(s.since, Math.round(held / 1.4), 14));
         hype.whoops_(1 + Math.floor(Math.min(3, held)), 0.4 + 0.1 * Math.min(2, held / 2));
         if (held > 2.5 && now - this.roarAt > 4) {
           this.roarAt = now;
@@ -327,11 +328,9 @@ export class DjControl {
   }
 
   /** Everyone else around (not the dancers: they're posed) puts their hands up: a bigger share as it builds. */
-  private cheer(boost: number) {
-    for (const c of cheerPlan(this.d.crowd.people, FLOOR_AT, 12, Math.random, boost)) {
-      c.p.cheerNext = c.len;
-      c.p.cheerWait = c.wait * 0.6;
-    }
+  private cheer(boost: number, key: number) {
+    // (Seeded from the DJ's gesture times: the same people on every machine, crowdseed.ts.)
+    seededCheer(this.d.crowd.people, FLOOR_AT, 12, key, boost, 0.6);
   }
 
   /** The screen's gesture bar along the bottom while you're the DJ (tap one; again to stop). */

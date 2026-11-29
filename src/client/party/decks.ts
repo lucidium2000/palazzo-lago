@@ -9,7 +9,8 @@ import type { Viewpoint } from '../player';
 import type { Beat } from './beat';
 import { Dancer } from './dance';
 import { DJ_SPOT, LOOK_DJ } from './performers';
-import { Platter, type DeckParams } from './scratch';
+import { OMEGA, Platter, type DeckParams } from './scratch';
+import type { Ctl, PlatterNow } from './deckshare';
 
 /**
  * The DJ's turntables on the booth's console: two decks with vinyl and a
@@ -61,7 +62,11 @@ export interface DecksDeps {
   interaction?: Interaction;
   /** Screen: take you to the decks (clicked from across the deck). */
   travel?: (v: Viewpoint) => void;
+  /** Friends' feet (step up beside one already at the decks, not into them). */
+  othersAt?: () => THREE.Vector3[];
 }
+
+type Input = 'left' | 'right' | 'mouse';
 
 /** A fader on the mixer: which control, which way it slides, where its cap is at 0 and which way is up. */
 interface Fader {
@@ -104,6 +109,16 @@ export class Decks {
   /** You're at the decks (0..1, eased). */
   here = 0;
   atDecks = false;
+  /** A friend's at the decks (deckshare.ts): the resident DJ stands aside for them too. */
+  occupied = false;
+  /**
+   * Controls a friend took off you (deckshare.ts: the latest touch wins): the
+   * hand (or the mouse) that had it can't take it back until it's lifted off.
+   */
+  private blocked = new Map<Ctl, Input>();
+  /** Per deck: a friend's platter being followed, and where their hand is on it (radians round the spindle, minus the record's angle). */
+  private followed: [boolean, boolean] = [false, false];
+  private grip = [0, 0];
   /** The resident DJ (null when the crowd was full). */
   readonly dj: Person | null;
   readonly params: DeckParams = { rateA: 1, rateB: 1, holdA: 0, holdB: 0, xf: 0, volA: 1, volB: 1 };
@@ -193,9 +208,85 @@ export class Decks {
       enabled: () => !d.renderer.xr.isPresenting || !this.atDecks,
       onSelect: () => {
         if (this.atDecks || !d.travel) return;
-        d.travel({ id: 'decks', label: 'The decks', position: this.spot.clone(), yaw: Math.PI, pitch: -0.62, eye: 1.62 });
+        d.travel({ id: 'decks', label: 'The decks', position: this.freeSpot(), yaw: Math.PI, pitch: -0.62, eye: 1.62 });
       },
     });
+  }
+
+  /**
+   * Where to stand to play: the DJ's spot, or beside a friend already there
+   * (behind the other deck: back-to-back DJing).
+   */
+  freeSpot(): THREE.Vector3 {
+    const others = this.d.othersAt?.() ?? [];
+    const taken = (p: THREE.Vector3) => others.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.4 && Math.abs(o.y - p.y) < 1);
+    for (const dx of [0, DECK_SPACING / 2, -DECK_SPACING / 2]) {
+      const p = this.spot.clone();
+      p.x += dx;
+      if (!taken(p)) return p;
+    }
+    return this.spot.clone();
+  }
+
+  /** Which controls your hands (or the mouse) are on. */
+  holding(): Record<Ctl, boolean> {
+    const f = (id: string) => !!this.faders.find((x) => x.id === id)?.by;
+    return { xf: f('xf'), volA: f('volA'), volB: f('volB'), pA: !!this.a.by, pB: !!this.b.by };
+  }
+
+  /** A friend took this control (the latest touch wins): let go, and don't take it back until the hand's lifted. */
+  drop(c: Ctl) {
+    if (c === 'pA' || c === 'pB') {
+      const deck = c === 'pA' ? this.a : this.b;
+      if (deck.by) this.blocked.set(c, deck.by);
+      deck.by = null;
+      deck.platter.release();
+      return;
+    }
+    const f = this.faders.find((x) => x.id === c);
+    if (f?.by) this.blocked.set(c, f.by);
+    if (f) f.by = null;
+  }
+
+  /** A fader as the room has it (a friend's on it). */
+  setFader(id: 'xf' | 'volA' | 'volB', v: number) {
+    const f = this.faders.find((x) => x.id === id);
+    if (f && !f.by) this.setValue(f, v);
+  }
+
+  /** Deck `k`'s record as a friend's running it (their platter, a beat behind), or null: its own physics again. */
+  follow(k: number, s: PlatterNow | null) {
+    const deck = this.both[k];
+    if (!s) {
+      if (this.followed[k] && !deck.by) deck.platter.release();
+      this.followed[k] = false;
+      return;
+    }
+    // (Their hand lands: it stays where it landed on the record, which turns under it.)
+    if (s.held && !deck.platter.held) this.grip[k] = -s.angle;
+    this.followed[k] = true;
+    deck.platter.angle = s.angle;
+    deck.platter.omega = s.rate * OMEGA;
+    deck.platter.held = s.held;
+  }
+
+  /** Where a friend's hand is on deck `k`'s record (world), for their avatar's arm. */
+  handOn(k: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const deck = this.both[k];
+    const a = deck.platter.angle + this.grip[k];
+    return out.set(deck.spindle.x + Math.sin(a) * RECORD_R * 0.75, deck.spindle.y + 0.03, deck.spindle.z - Math.cos(a) * RECORD_R * 0.75);
+  }
+
+  /** A fader's cap (world), for a friend's arm. */
+  capOf(id: 'xf' | 'volA' | 'volB', out = new THREE.Vector3()): THREE.Vector3 {
+    const f = this.faders.find((x) => x.id === id)!;
+    return this.capAt(f, out).setY(CONSOLE_TOP + 0.08);
+  }
+
+  /** The records and the fader caps where they are now (after a friend's moved them). */
+  redraw() {
+    this.placeRecords();
+    this.placeCaps();
   }
 
   /**
@@ -220,12 +311,15 @@ export class Decks {
     this.updateHere(you.feet, dt, you.held);
     if (you.xr) this.handsOn();
     else if (this.mouse.id >= 0) this.mouseDrag();
-    for (const deck of this.both) {
+    for (let k = 0; k < 2; k++) {
+      const deck = this.both[k];
+      // (A friend's platter: it turns as theirs does, set from the room each frame.)
+      if (this.followed[k] && !deck.by) continue;
       if (!deck.by) deck.platter.release();
       deck.platter.update(dt);
     }
     // Nobody at the decks: the mixer comes back to rest (deck A only, both channels up).
-    if (!this.atDecks) {
+    if (!this.atDecks && !this.occupied) {
       const k = Math.min(1, dt * 1.5);
       this.xf += (0 - this.xf) * k;
       if (this.xf < 0.002) this.xf = 0;
@@ -259,7 +353,7 @@ export class Decks {
 
   /** Where a fader's cap is now (world x, z). */
   capAt(f: Fader, out = this.t[3]): THREE.Vector3 {
-    const v = f.id === 'volA' && !this.atDecks ? this.value(f) * this.djFade : this.value(f);
+    const v = f.id === 'volA' && !this.atDecks && !this.occupied ? this.value(f) * this.djFade : this.value(f);
     const d = v * f.travel * f.dir;
     return out.set(f.x0 + (f.axis === 'x' ? d : 0), CONSOLE_TOP + 0.06, f.z0 + (f.axis === 'z' ? d : 0));
   }
@@ -304,6 +398,7 @@ export class Decks {
     if (!H || this.here < 0.05) {
       for (const deck of this.both) if (deck.by === 'left' || deck.by === 'right') deck.by = null;
       for (const f of this.faders) if (f.by !== 'mouse') f.by = null;
+      for (const [c, by] of this.blocked) if (by !== 'mouse') this.blocked.delete(c);
       return;
     }
     for (const side of ['left', 'right'] as const) {
@@ -317,6 +412,12 @@ export class Decks {
         if (deck.by && !mine) continue;
         // The contact point: the palm if it's on the record, else the fingertip.
         const p = palm && this.onRecord(deck, palm, mine) ? palm : tip && this.onRecord(deck, tip, mine) ? tip : null;
+        // (Taken off you by a friend: this hand gets it back only once it's been lifted.)
+        const c: Ctl = deck === this.a ? 'pA' : 'pB';
+        if (this.blocked.get(c) === side) {
+          if (!p) this.blocked.delete(c);
+          continue;
+        }
         if (p) {
           const ang = this.angleAt(deck, p);
           const r = Math.hypot(p.x - deck.spindle.x, p.z - deck.spindle.z);
@@ -337,6 +438,10 @@ export class Decks {
         const along = f.axis === 'x' ? Math.abs(tip.x - cap.x) : Math.abs(tip.z - cap.z);
         const across = f.axis === 'x' ? Math.abs(tip.z - cap.z) : Math.abs(tip.x - cap.x);
         const over = across < (held ? 0.03 : 0.02) && tip.y - cap.y < (held ? 0.05 : 0.025) && tip.y > CONSOLE_TOP + 0.02;
+        if (this.blocked.get(f.id) === side) {
+          if (!(over && along < 0.06)) this.blocked.delete(f.id);
+          continue;
+        }
         if (over && along < (held ? 0.06 : 0.02)) {
           f.by = side;
           this.setValue(f, this.valueAt(f, tip.x, tip.z));
@@ -415,6 +520,7 @@ export class Decks {
   private pointerUp(e: PointerEvent) {
     if (e.pointerId !== this.mouse.id) return;
     this.mouse.id = -1;
+    for (const [c, by] of this.blocked) if (by === 'mouse') this.blocked.delete(c);
     for (const deck of this.both) if (deck.by === 'mouse') deck.by = null;
     for (const f of this.faders) if (f.by === 'mouse') f.by = null;
     e.stopImmediatePropagation();
@@ -435,7 +541,8 @@ export class Decks {
 
   /** He steps aside while you're at the decks, and back when you leave. */
   private walkDJ(p: Person, dt: number) {
-    const target = this.atDecks ? this.aside : this.spot;
+    const busy = this.atDecks || this.occupied;
+    const target = busy ? this.aside : this.spot;
     const dx = target.x - p.pos.x,
       dz = target.z - p.pos.z;
     const dist = Math.hypot(dx, dz);
@@ -449,8 +556,8 @@ export class Decks {
       turn(p, Math.atan2(dx, dz), dt * 6);
     } else {
       p.moving = 0;
-      // At the decks: facing the crowd. Aside: watching you play.
-      const want = this.atDecks ? Math.atan2(this.feet.x - p.pos.x, this.feet.z - p.pos.z) : 0;
+      // At the decks: facing the crowd. Aside: watching you (or whoever's up there) play.
+      const want = busy ? Math.atan2(this.spot.x - p.pos.x, this.spot.z - p.pos.z) : 0;
       turn(p, want, dt * 4);
     }
     p.homeYaw = p.yaw;
@@ -461,7 +568,7 @@ export class Decks {
     const beat = this.beat;
     if (!rig || !beat) return;
     // (Faded right out for her set: he stands back, watching her, dancing a little.)
-    const playing = !this.atDecks && p.moving < 0.1 && p.pos.distanceTo(this.spot) < 0.15 && (this.djFade > 0.001 || this.onFader);
+    const playing = !this.atDecks && !this.occupied && p.moving < 0.1 && p.pos.distanceTo(this.spot) < 0.15 && (this.djFade > 0.001 || this.onFader);
     const sc = rig.root.scale.x;
     this.dancer.pose(rig, { beat, dt: this.dt, amount: playing ? 0.55 : 0.8, move: 'groove', arms: !playing, scale: sc, still: true });
     if (!playing) return;

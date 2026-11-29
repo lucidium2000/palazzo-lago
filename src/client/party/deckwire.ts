@@ -4,16 +4,40 @@
  * scratches roughly included). Pure: tests/schedule.test.ts.
  */
 
-/** A friend's decks on the wire (`dk`): faders ×1000, offsets in ms, platter rates ×100, holds as bits. */
-export function packDecks(v: { xf: number; volA: number; volB: number; offA: number; offB: number; rateA: number; rateB: number; holdA: number; holdB: number }): number[] {
-  return [Math.round(v.xf * 1000), Math.round(v.volA * 1000), Math.round(v.volB * 1000), Math.round(v.offA * 1000), Math.round(v.offB * 1000), Math.round(v.rateA * 100), Math.round(v.rateB * 100), (v.holdA > 0.5 ? 1 : 0) | (v.holdB > 0.5 ? 2 : 0)];
+/**
+ * A friend's decks on the wire (`dk`): faders ×1000, offsets in ms, platter rates ×100, holds as bits
+ * (1 deck A, 2 deck B, 4 crossfader, 8 channel A, 16 channel B), then (deckshare.ts) when each
+ * control was last touched: [crossfader, channel A, channel B, platter A, platter B] (the room's
+ * touch counter: the latest touch wins a control).
+ */
+export function packDecks(v: { xf: number; volA: number; volB: number; offA: number; offB: number; rateA: number; rateB: number; holdA: number; holdB: number; holdXf?: number; holdVA?: number; holdVB?: number; stamps?: readonly number[] }): number[] {
+  const bits = (v.holdA > 0.5 ? 1 : 0) | (v.holdB > 0.5 ? 2 : 0) | ((v.holdXf ?? 0) > 0.5 ? 4 : 0) | ((v.holdVA ?? 0) > 0.5 ? 8 : 0) | ((v.holdVB ?? 0) > 0.5 ? 16 : 0);
+  const out = [Math.round(v.xf * 1000), Math.round(v.volA * 1000), Math.round(v.volB * 1000), Math.round(v.offA * 1000), Math.round(v.offB * 1000), Math.round(v.rateA * 100), Math.round(v.rateB * 100), bits];
+  if (v.stamps && v.stamps.length === 5) out.push(...v.stamps.map((x) => Math.max(0, Math.floor(x))));
+  return out;
 }
 
 export function unpackDecks(a: unknown) {
   if (!Array.isArray(a) || a.length < 8 || !a.every((x) => Number.isFinite(Number(x)))) return null;
   const n = a.map(Number);
   const c = (x: number) => Math.max(0, Math.min(1, x));
-  return { xf: c(n[0] / 1000), volA: c(n[1] / 1000), volB: c(n[2] / 1000), offA: n[3] / 1000, offB: n[4] / 1000, rateA: Math.max(-4, Math.min(4, n[5] / 100)), rateB: Math.max(-4, Math.min(4, n[6] / 100)), holdA: n[7] & 1 ? 1 : 0, holdB: n[7] & 2 ? 1 : 0 };
+  const b = n[7];
+  return {
+    xf: c(n[0] / 1000),
+    volA: c(n[1] / 1000),
+    volB: c(n[2] / 1000),
+    offA: n[3] / 1000,
+    offB: n[4] / 1000,
+    rateA: Math.max(-4, Math.min(4, n[5] / 100)),
+    rateB: Math.max(-4, Math.min(4, n[6] / 100)),
+    holdA: b & 1 ? 1 : 0,
+    holdB: b & 2 ? 1 : 0,
+    holdXf: b & 4 ? 1 : 0,
+    holdVA: b & 8 ? 1 : 0,
+    holdVB: b & 16 ? 1 : 0,
+    /** When each control was last touched ([xf, volA, volB, platter A, platter B]; zeros from an older build). */
+    stamps: n.length >= 13 ? n.slice(8, 13).map((x) => Math.max(0, Math.floor(x))) : [0, 0, 0, 0, 0],
+  };
 }
 
 /**

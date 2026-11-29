@@ -88,8 +88,13 @@ export interface PlayerState {
   /** Dancing: move × 10 + how much (1-9); move 0 = legs only (a VR player's real hands do the arms). */
   /** The pool party's running order: [her first set's start (ms), when the plan was made (ms), its tag] (party/schedule.ts). */
   pz?: number[];
-  /** At the pool's decks: [crossfader, vol A, vol B (×1000), offsets A, B (ms), platter rates (×100), holds] (party/index.ts). */
+  /** At the pool's decks: [crossfader, vol A, vol B (×1000), offsets A, B (ms), platter rates (×100), holds, then when each control was last touched] (party/deckshare.ts). */
   dk?: number[];
+  /** The platters you're running at the decks, sampled per frame for friends' scratch audio (party/deckshare.ts packStream). */
+  dp?: number[];
+  /** The room's clock (party/roomclock.ts): your wall clock (ms) while sampling; the host's echoes of guests' times. */
+  wc?: number;
+  ce?: Record<string, [number, number]>;
   dn?: number;
   /** At the DJ booth: your crowd control (party/deckwire.ts packDj: the gesture, energy, sway...). */
   dj?: number[];

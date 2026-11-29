@@ -19,7 +19,7 @@ export class DeckAudio {
   readonly kind: 'worklet' | 'script';
   private node: AudioWorkletNode | null = null;
   private dsp: DeckDSP | null = null;
-  private p: Record<keyof DeckParams, AudioParam | null> = { rateA: null, rateB: null, holdA: null, holdB: null, xf: null, volA: null, volB: null };
+  private p: Record<keyof DeckParams, AudioParam | null> = { rateA: null, rateB: null, holdA: null, holdB: null, xf: null, volA: null, volB: null, lagA: null, lagB: null };
   /** Each record's offset as the audio thread last reported it (a record let go somewhere new). */
   readonly reported: number[] = [0, 0];
   /** Called when a record's offset changes on the audio thread (you let go of it). */
@@ -75,7 +75,7 @@ export class DeckAudio {
     try {
       if (!ctx.audioWorklet) throw new Error('no AudioWorklet');
       const src = `const DeckDSP = (${DeckDSP.toString()});
-const PARAMS = ['rateA', 'rateB', 'holdA', 'holdB', 'xf', 'volA', 'volB'];
+const PARAMS = ['rateA', 'rateB', 'holdA', 'holdB', 'xf', 'volA', 'volB', 'lagA', 'lagB'];
 class PalazzoDecks extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return PARAMS.map((name) => ({ name, defaultValue: name.startsWith('rate') || name.startsWith('vol') ? 1 : 0, automationRate: 'k-rate' }));
@@ -194,9 +194,10 @@ registerProcessor('palazzo-decks', PalazzoDecks);
     }
     const now = this.ctx.currentTime;
     for (const k of ['rateA', 'rateB'] as const) this.p[k]?.setTargetAtTime(v[k], now, 0.008);
-    for (const k of ['holdA', 'holdB', 'xf', 'volA', 'volB'] as const) {
+    for (const k of ['holdA', 'holdB', 'xf', 'volA', 'volB', 'lagA', 'lagB'] as const) {
       const p = this.p[k];
-      if (p && p.value !== v[k]) p.value = v[k];
+      const x = v[k] ?? 0;
+      if (p && p.value !== x) p.value = x;
     }
   }
 }

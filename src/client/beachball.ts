@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BALL, BallSim, lobVelocity, newBall, type BallBody, type BallWorld } from './ballphys';
+import { BallNet, type BallMsg, type BallNetSession } from './ballnet';
 import type { Sound } from './audio';
 import type { Grabbable, Hand, Hands } from './hands';
 import type { Interaction } from './interaction';
@@ -13,15 +14,15 @@ import { canvas, radial, toTexture } from './textures';
  * (desktop). They float and drift on the pool, bounce off the deck, walls,
  * furniture and people, and guests bat them back to you or to each other.
  *
- * Two players: whoever touched a ball last owns it and sends its state
- * (`ball` events) when they touch it and every so often while it moves; the
- * other side runs the same physics in between and takes each update as it comes.
+ * The room (up to eight): whoever touched a ball last owns it and sends its
+ * state (`ball` events) when they touch it and every so often while it moves;
+ * everyone else runs the same physics in between and takes each update as it
+ * comes, eased in so a correction never jumps (ballnet.ts: who owns which
+ * ball, two hits at once, hand-overs, newcomers).
  */
 
-export interface BallSession {
-  emit(k: string, data?: unknown): void;
-  on(kind: string, fn: (friend: unknown, d: Record<string, unknown>) => void): void;
-  readonly host: boolean;
+export interface BallSession extends BallNetSession {
+  on(kind: string, fn: (friend: { id: string }, d: Record<string, unknown>) => void): void;
 }
 
 export interface BeachBallDeps {
@@ -47,11 +48,10 @@ interface Ball {
   /** Your hand holding it (VR). */
   held: Hand | null;
   heldOff: THREE.Vector3;
-  /** Who moves it: you, your friend, or nobody yet (the host's game runs it). */
-  owner: 'me' | 'them' | null;
-  /** Your friend is holding it: follow their updates, don't simulate. */
+  /** A friend is holding it: follow their updates, don't simulate. */
   remoteHeld: boolean;
-  sendT: number;
+  /** Where it's drawn minus where it is (a friend's update moved it): eased away. */
+  err: THREE.Vector3;
   wasAsleep: boolean;
   /** Seconds sitting outside the deck. */
   lost: number;
@@ -67,13 +67,15 @@ interface Ball {
 const HAND_R = 0.06;
 const ARM_R = 0.05;
 const FOREARM = 0.28;
-/** How often an owner re-sends a moving ball (s); a held one goes a little faster. */
-const SYNC_EVERY = 0.5;
-const HELD_EVERY = 0.25;
+/** A friend's correction is eased in over this long (s); further than this (m) and it just goes there. */
+const EASE = 0.12;
+const SNAP = 3;
 
 export class BeachBalls {
   readonly balls: Ball[] = [];
   private session: BallSession | null = null;
+  /** Who owns which ball (ballnet.ts). */
+  net: BallNet;
   private bodies: BallBody[] = [];
   private guestCd = new WeakMap<Person, number>();
   private lastFeet = new THREE.Vector3();
@@ -103,7 +105,7 @@ export class BeachBalls {
       shadow.renderOrder = 3;
       d.scene.add(mesh, shadow);
       const sim = new BallSim(d.world, newBall(at.x, at.y, at.z));
-      const ball: Ball = { i, sim, mesh, shadow, held: null, heldOff: new THREE.Vector3(), owner: null, remoteHeld: false, sendT: 0, wasAsleep: false, lost: 0, guestCool: 0, lastGuest: null, kickCool: 0, handCool: 0 };
+      const ball: Ball = { i, sim, mesh, shadow, held: null, heldOff: new THREE.Vector3(), remoteHeld: false, err: new THREE.Vector3(), wasAsleep: false, lost: 0, guestCool: 0, lastGuest: null, kickCool: 0, handCool: 0 };
       sim.onImpact = (kind, speed) => this.impact(ball, kind, speed);
       this.balls.push(ball);
       d.hands.register(this.grabbable(ball));
@@ -114,14 +116,15 @@ export class BeachBalls {
         onSelect: () => this.punt(ball),
       });
     });
+    this.net = new BallNet(this.balls.length);
     this.lastFeet.copy(d.player.feet());
   }
 
-  /** Two players: share the balls over the session. */
+  /** The room: share the balls over the session (null: on your own again). */
   connect(session: BallSession | null) {
     this.session = session;
-    for (const b of this.balls) b.owner = null;
-    session?.on('ball', (_f, m) => this.receive(m));
+    this.net = new BallNet(this.balls.length);
+    session?.on('ball', (f, m) => this.receive(f.id, m));
   }
 
   // --- Touches ------------------------------------------------------------------
@@ -145,9 +148,15 @@ export class BeachBalls {
   /** You (or a guest, on your machine) sent the ball off with this velocity. */
   private touch(b: Ball, vx: number, vy: number, vz: number) {
     b.sim.hit(vx, vy, vz);
-    b.owner = 'me';
+    this.claim(b);
+  }
+
+  /** It's mine now (a new touch: ballnet.ts), and the room hears so. */
+  private claim(b: Ball) {
     b.remoteHeld = false;
-    this.send(b);
+    b.err.set(0, 0, 0);
+    const m = this.net.touch(b.i, this.session, this.stateOf(b));
+    this.session?.emit('ball', m);
   }
 
   private grabbable(b: Ball): Grabbable {
@@ -161,22 +170,23 @@ export class BeachBalls {
         b.heldOff.copy(b.mesh.position).sub(hand.pos);
         if (b.heldOff.lengthSq() < 1e-6) b.heldOff.set(0, 0, -1);
         b.heldOff.setLength(BALL.r + 0.03);
-        b.owner = 'me';
-        b.remoteHeld = false;
+        this.claim(b);
         return 'drag';
       },
-      drag: (_hand, pos) => {
+      drag: (hand, pos) => {
+        if (b.held !== hand) return;
         const at = this.v.copy(pos).add(b.heldOff);
         b.sim.set(at.x, at.y, at.z, 0, 0, 0);
       },
       release: (hand, pos) => {
+        if (b.held !== hand) return;
         const v = this.d.hands.velocity(hand).multiplyScalar(1.1);
         const at = this.v.copy(pos).add(b.heldOff);
         b.held = null;
         b.sim.set(at.x, at.y, at.z, v.x, v.y, v.z);
         b.handCool = 0.25;
-        b.owner = 'me';
-        this.send(b);
+        // (A throw is a new touch: it beats any hit heard of while you held it.)
+        this.claim(b);
       },
     };
   }
@@ -245,8 +255,7 @@ export class BeachBalls {
 
   /** May the guests on this machine bat this ball? (The owner's game decides; nobody yet: the host's.) */
   private guestsPlay(b: Ball) {
-    if (!this.session) return true;
-    return b.owner === 'me' || (b.owner === null && this.session.host);
+    return this.net.mine(b.i, this.session);
   }
 
   /** A guest within arm's reach of the ball bats it (to you, or to another guest). */
@@ -301,25 +310,41 @@ export class BeachBalls {
 
   // --- Network ------------------------------------------------------------------
 
-  private send(b: Ball) {
-    b.sendT = b.held ? HELD_EVERY : SYNC_EVERY;
-    if (!this.session) return;
+  private stateOf(b: Ball): Omit<BallMsg, 'i' | 's'> {
     const s = b.sim.s;
     const r = (x: number) => Math.round(x * 100) / 100;
-    this.session.emit('ball', { i: b.i, p: [r(s.x), r(s.y), r(s.z)], v: [r(s.vx), r(s.vy), r(s.vz)], h: b.held ? 1 : 0 });
+    return { p: [r(s.x), r(s.y), r(s.z)], v: [r(s.vx), r(s.vy), r(s.vz)], h: b.held ? 1 : 0 };
   }
 
-  /** Your friend touched a ball (or is holding it, or it's still moving on their side). */
-  receive(m: Record<string, unknown>) {
+  /** The owner's update (same touch). */
+  private send(b: Ball) {
+    const m = this.net.msg(b.i, this.stateOf(b));
+    this.session?.emit('ball', m);
+  }
+
+  /** A friend touched a ball (or is holding it, or it's still moving on their side). */
+  receive(from: string, m: Record<string, unknown>) {
     const b = this.balls[Number(m.i)];
     const p = m.p as number[] | undefined,
       v = m.v as number[] | undefined;
     if (!b || !Array.isArray(p) || !Array.isArray(v) || p.length !== 3 || v.length !== 3 || ![...p, ...v].every(Number.isFinite)) return;
-    // Their touch wins over a ball held in your hand only if you've let go.
-    if (b.held) return;
-    b.owner = 'them';
+    // In your hand and they only hit it: you keep it, and say so (a touch after theirs). They
+    // grabbed it out of your hand (a later touch, held): it's theirs.
+    if (b.held) {
+      if (!m.h) {
+        this.net.bump(b.i, Number(m.s));
+        this.claim(b);
+        return;
+      }
+      b.held = null;
+    }
+    const msg: BallMsg = { i: b.i, p: [p[0], p[1], p[2]], v: [v[0], v[1], v[2]], h: m.h ? 1 : 0, s: Number(m.s) || 0 };
+    if (!this.net.receive(from, msg, this.session)) return;
     b.remoteHeld = !!m.h;
     const clamp = (x: number) => THREE.MathUtils.clamp(x, -30, 30);
+    // (Drawn where it was, easing to where it is: no jump.)
+    b.err.copy(b.mesh.position).sub(this.v.set(p[0], p[1], p[2]));
+    if (b.err.length() > SNAP || b.remoteHeld) b.err.set(0, 0, 0);
     b.sim.set(p[0], p[1], p[2], clamp(v[0]), clamp(v[1]), clamp(v[2]));
   }
 
@@ -348,25 +373,27 @@ export class BeachBalls {
         b.lost = away && s.asleep ? b.lost + dt : 0;
         if (b.lost > 20 || !this.d.world.isInside(s.x, s.z) || s.y < -5) this.respawn(b);
       }
-      // The owner keeps the other side in step while it moves (and once when it stops).
-      if (b.owner === 'me' && this.session) {
-        b.sendT -= dt;
-        const moving = !s.asleep || b.held;
-        if ((moving && b.sendT <= 0) || (s.asleep && !b.wasAsleep)) this.send(b);
-      }
-      b.wasAsleep = s.asleep;
       this.place(b, dt);
     }
+    // The owner keeps the room in step while it moves (and once when it stops); newcomers get every
+    // ball that's been moved; the host takes on balls whose owner has left (ballnet.ts).
+    const { send, take } = this.net.due(
+      dt,
+      this.session,
+      (i) => !this.balls[i].sim.s.asleep || !!this.balls[i].held,
+      (i) => this.balls[i].sim.s.asleep && !this.balls[i].wasAsleep,
+    );
+    for (const i of send) this.send(this.balls[i]);
+    for (const i of take) this.claim(this.balls[i]);
+    for (const b of this.balls) b.wasAsleep = b.sim.s.asleep;
   }
 
   private respawn(b: Ball) {
     const at = this.d.spawns[b.i];
     b.sim.set(at.x, at.y, at.z, 0, 0, 0);
     b.lost = 0;
-    if (this.session && this.guestsPlay(b)) {
-      b.owner = 'me';
-      this.send(b);
-    }
+    b.err.set(0, 0, 0);
+    if (this.session && this.guestsPlay(b)) this.claim(b);
   }
 
   /** People near the ball, as capsules (you included). */
@@ -397,7 +424,9 @@ export class BeachBalls {
   private place(b: Ball, dt: number) {
     const s = b.sim.s;
     const m = b.mesh;
-    m.position.set(s.x, s.y, s.z);
+    b.err.multiplyScalar(Math.exp(-dt / EASE));
+    if (b.err.lengthSq() < 1e-6) b.err.set(0, 0, 0);
+    m.position.set(s.x + b.err.x, s.y + b.err.y, s.z + b.err.z);
     if (!s.asleep) {
       m.quaternion.premultiply(this.q.setFromAxisAngle(BeachBalls.X, s.spinX * dt));
       m.quaternion.premultiply(this.q.setFromAxisAngle(BeachBalls.Z, s.spinZ * dt));
