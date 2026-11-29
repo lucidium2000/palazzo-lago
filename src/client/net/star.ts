@@ -344,7 +344,13 @@ export class Star implements Transport {
         if (err) reject(err);
         else resolve(r);
       };
-      const timer = setTimeout(() => finish(null), timeout);
+      let timer = setTimeout(() => finish(null), timeout);
+      // The channel is open: someone's there, just slow to answer (a busy phone or headset): give them as long again.
+      c.on('open', () => {
+        if (done) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(null), timeout);
+      });
       c.on('data', (d: Env) => {
         if (done || !d || typeof d !== 'object') return;
         if (d.full) finish(null, new Error(ROOM_FULL_MSG));
