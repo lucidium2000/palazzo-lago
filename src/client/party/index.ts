@@ -580,10 +580,11 @@ export class Party {
   }
 
   /**
-   * One frame. `you`: your feet and head, VR hands (null on a screen), and
+   * One frame. `you`: your feet and head, VR hands (null on a screen), whether
+   * you're engaged at the DJ's console (station.ts: `atConsole`), and
    * whether you're in VR; `selfDancing` set from here for your own body.
    */
-  update(dt: number, you: { feet: THREE.Vector3; head: THREE.Vector3; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null } | null; xr: boolean; dancingAllowed: boolean }) {
+  update(dt: number, you: { feet: THREE.Vector3; head: THREE.Vector3; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null } | null; xr: boolean; dancingAllowed: boolean; atConsole?: boolean }) {
     this.dt = dt;
     this.time += dt;
     this.lastFeet.copy(you.feet);
@@ -707,7 +708,7 @@ export class Party {
     this.decks.onFader = fading && (night.phase === 'fade' || (night.phase === 'called' && night.party > NIGHT_TIMES.fadeAt - 1.2));
     if (fading && night.phase === 'fade' && !this.wasFade && this.decks.atDecks) this.d.toast(`The DJ's fading out: ${HEADLINER.name} is on next`);
     this.wasFade = night.phase === 'fade';
-    const params = this.decks.update(dt, b, { feet: you.feet, xr: you.xr });
+    const params = this.decks.update(dt, b, { feet: you.feet, xr: you.xr, held: you.atConsole });
     this.mixDecks(params, local, remote, W);
 
     // The drop lands (where the measured drums jump), and the lights kick again half a phrase in.

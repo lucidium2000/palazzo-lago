@@ -7,6 +7,7 @@ import { replyPrompt } from './replyhud';
 import { PadLocomotion } from './padmove';
 import { controllerJump, keysLoco, locoActive, stickDir } from './locofallback';
 import type { XrLocoInput } from './xrlocoinput';
+import { IntentGate, StationLock, type Engaged, type StationEvent } from './station';
 
 /**
  * The player. Desktop: first-person walking (mouse-look with pointer lock, or
@@ -70,6 +71,8 @@ const MANTLE = 0.15;
 const SEATED_EYE = 0.52;
 /** Once on a stool, you stay on it until your feet are this much further out. */
 const SEAT_STAY = 0.08;
+/** ...or this much while you're engaged there (station.ts): getting up takes a real step, not a lean. */
+const SEAT_HOLD = 0.3;
 /** Eye height while sitting on a stool (desktop). */
 export const stoolEye = (seat: Seat) => THREE.MathUtils.clamp(seat.y + SEATED_EYE, 1.1, 1.45);
 
@@ -180,6 +183,15 @@ export class Player {
    */
   bodies: ((x: number, z: number, dx: number, dz: number, out: { dx: number; dz: number }) => void) | null = null;
   private bodyStep = { dx: 0, dz: 0 };
+  /**
+   * The station you're playing at (station.ts): engaged when you stop at a
+   * table, bar, counter, the decks, a cabinet or on a stool. Nothing pushes you
+   * back there, and small walking input is ignored (`gate`) until you mean it.
+   */
+  readonly station = new StationLock();
+  private gate = new IntentGate();
+  /** You locked in at a station ('engage'), moved to the next one along ('move') or left ('release'). */
+  onStation: ((ev: Exclude<StationEvent, null>, at: Engaged | null) => void) | null = null;
   /** A push from outside (a friend shoving you), still to be applied. */
   private nudgeLeft = new THREE.Vector2();
   private nudgeT = 0;
@@ -345,12 +357,39 @@ export class Player {
     ];
     // Up against a table you stand at its rail; on one of its stools you stay sat (the table keeps its old
     // distance, so walking in over a stool you stop on it rather than slide through it to the rail).
-    const lowR = this.stool ? RADIUS : REACH_RADIUS;
+    const lowR = this.lowR();
     for (const [ax, az] of tries) {
       const [nx, nz] = this.world.move(x, z, ax, az, RADIUS, false, lowR);
       if (ok(nx, nz)) return [nx, nz];
     }
     return [x, z];
+  }
+
+  /** Your head's distance from waist-high things (on a stool you keep a seated distance, see walkMove). */
+  private lowR() {
+    return this.stool ? RADIUS : REACH_RADIUS;
+  }
+
+  /**
+   * Where your body stands under a head at `p` (VR): the head pushed back out
+   * of anything you lean in over or into (a table, a bar, a cabinet: world.ts
+   * leanOut), walls and everything else untouched. Steps are measured from
+   * here and the rig moves by the difference, so walking (or a nudge) never
+   * undoes a lean with a push back.
+   */
+  private bodyAt(p: THREE.Vector3): THREE.Vector3 {
+    const [x, z] = this.world.leanOut(p.x, p.z, RADIUS, this.lowR());
+    return new THREE.Vector3(x, this.feetY, z);
+  }
+
+  /**
+   * Where you stand (floor point, at your feet's height): your body, not your
+   * leaning head (VR), or the rig (desktop). What the games use to decide which
+   * table you're at.
+   */
+  standPoint(): THREE.Vector3 {
+    if (!this.inXR) return this.rig.position.clone().setY(this.feetY);
+    return this.bodyAt(this.headWorld());
   }
 
   /**
@@ -593,6 +632,7 @@ export class Player {
     const v = this.inXR ? v0 : framed(v0, this.camera.aspect);
     this.tween = null;
     this.current = v0;
+    this.leaveStation();
     if (this.inXR) {
       this.teleportHeadTo(v.position, v.yaw);
     } else {
@@ -658,6 +698,8 @@ export class Player {
     if (!spot) return;
     const p = new THREE.Vector3(spot[0], 0, spot[1]);
     this.current = null;
+    // A teleport away releases you from the station at once.
+    this.leaveStation();
     if (this.inXR) {
       this.teleportHeadTo(p);
     } else {
@@ -785,6 +827,7 @@ export class Player {
       if (this.eye !== EYE && !this.stool && !this.stoolEyeT) this.eye += (EYE - this.eye) * Math.min(1, dt * 4);
     }
     this.updateStool(this.rig.position);
+    this.updateStation(dt, this.rig.position, this.rig.rotation.y);
     // Sitting on a stool: ease your eyes down to seated height, and back up as you get off.
     if (!this.seated && !this.tween && (this.stool || this.stoolEyeT)) {
       const want = this.stool ? stoolEye(this.stool) : EYE;
@@ -805,8 +848,35 @@ export class Player {
       this.stool = null;
       return;
     }
-    const s = this.world.seatAt(at.x, at.z, this.stool ? SEAT_STAY : 0);
+    const cur = this.stool;
+    const hold = cur && this.station.engaged?.seat ? SEAT_HOLD : SEAT_STAY;
+    // The stool you're on keeps you while you're within its reach (leaning toward a neighbour's doesn't swap you over).
+    const s = cur && Math.hypot(at.x - cur.x, at.z - cur.z) <= cur.r + hold ? cur : this.world.seatAt(at.x, at.z, cur ? hold : 0);
     this.stool = s && Math.abs(this.feetY - this.world.groundAt(s.x, s.z)) < 0.1 ? s : null;
+  }
+
+  /** Engaging at, staying at and leaving a station (station.ts). `at` is your body's floor point. */
+  private updateStation(dt: number, at: THREE.Vector3, yaw: number) {
+    if (this.seated || this.tween || this.water !== null || this.stunned) {
+      this.leaveStation();
+      return;
+    }
+    const s = this.stool;
+    const ev = this.station.update(dt, {
+      x: at.x,
+      z: at.z,
+      lookX: -Math.sin(yaw),
+      lookZ: -Math.cos(yaw),
+      speed: this.speedNow,
+      contact: this.world.stationContact(at.x, at.z, RADIUS, this.lowR(), 0.6),
+      seat: s ? { key: `seat:${s.kind}@${s.x.toFixed(2)},${s.z.toFixed(2)}`, kind: s.kind } : null,
+    });
+    if (ev) this.onStation?.(ev, this.station.engaged);
+  }
+
+  private leaveStation() {
+    if (this.station.release()) this.onStation?.('release', null);
+    this.gate.reset();
   }
 
   /**
@@ -814,6 +884,8 @@ export class Player {
    * stopped by walls like walking is. Stands you up if you were sitting.
    */
   nudge(dx: number, dz: number, seconds = 0.25) {
+    // Playing at a station: people don't shove you away from it.
+    if (this.station.engaged) return;
     if (this.seated) this.stand();
     this.tween = null;
     this.nudgeLeft.set(this.nudgeLeft.x + dx, this.nudgeLeft.y + dz);
@@ -831,7 +903,7 @@ export class Player {
       this.nudgeT = 0;
       this.nudgeLeft.set(0, 0);
     }
-    const at = this.inXR ? this.headWorld() : this.rig.position;
+    const at = this.inXR ? this.bodyAt(this.headWorld()) : this.rig.position.clone();
     const [nx, nz] = this.walkMove(at.x, at.z, sx, sz);
     this.rig.position.x += nx - at.x;
     this.rig.position.z += nz - at.z;
@@ -884,7 +956,8 @@ export class Player {
     // Jump: A on the right controller (not while A answers a reply, see replyhud.ts). Hand tracking:
     // a quick left squeeze (xrlocoinput.ts / FistWalk); the right hand never jumps.
     const a = controllerJump(interaction.gamepads());
-    if (((a && !this.jumpWas) || this.xrLoco?.fist.jumped) && !replyPrompt.busy()) this.jump();
+    // (A quick squeeze while you play at a station is handling chips, not a jump.)
+    if (((a && !this.jumpWas) || (this.xrLoco?.fist.jumped && !this.station.engaged)) && !replyPrompt.busy()) this.jump();
     this.jumpWas = a;
     // Turning on the right stick: snap (default) or smooth, as chosen in comfort settings.
     if (this.comfort.smoothTurn) {
@@ -916,19 +989,33 @@ export class Player {
       if (sprint) target = RUN * 1.25;
       const yaw = this.headYaw();
       // Where you look is forward (a left fist walks straight ahead of your gaze).
-      this.xrDir.set(...stickDir(yaw, moveX / Math.max(mag, 1e-4), moveY / Math.max(mag, 1e-4)));
-    }
+      const [dx, dz] = stickDir(yaw, moveX / Math.max(mag, 1e-4), moveY / Math.max(mag, 1e-4));
+      // Playing at a station: only a clear push (or one held a moment) walks you; along the rail a
+      // short one does; the walk eases in (station.ts IntentGate). Stick drift and stray gestures stay put.
+      const e = this.station.engaged;
+      if (e || this.gate.open) {
+        const across = e && !e.seat ? Math.abs(dx * e.nx + dz * e.nz) : 1;
+        target *= this.gate.filter(dt, mag, across, !!loco.gait);
+      }
+      if (target > 0) this.xrDir.set(dx, dz);
+    } else this.gate.reset();
     target *= this.waterDrag() * this.crouch.speedFactor;
     this.speedNow += (target - this.speedNow) * Math.min(1, dt * (target > this.speedNow ? 5 : 8));
     let speed = 0;
     if (this.speedNow > 0.03) {
-      const head = this.headWorld();
+      // From your body, not your head: leaning in over a table and then stepping isn't a push back.
+      const head = this.bodyAt(this.headWorld());
       let dx = this.xrDir.x * this.speedNow * dt,
         dz = this.xrDir.y * this.speedNow * dt;
       if (this.bodies) {
+        const wx = dx,
+          wz = dz;
         this.bodies(head.x, head.z, dx, dz, this.bodyStep);
         dx = this.bodyStep.dx;
         dz = this.bodyStep.dz;
+        // At a station the people beside you slow you, but never push you back.
+        const e = this.station.engaged;
+        if (e) [dx, dz] = noPushBack(wx, wz, dx, dz, e.nx, e.nz);
       }
       const [hx, hz] = this.walkMove(head.x, head.z, dx, dz);
       this.rig.position.x += hx - head.x;
@@ -939,13 +1026,40 @@ export class Player {
       if (this.water === null || this.water - this.feetY < 0.25) this.step(speed * dt, this.speedNow > WALK * 1.2, new THREE.Vector3(hx, 0, hz));
       this.current = null;
     }
-    this.updateStool(this.headWorld());
+    const body = this.bodyAt(this.headWorld());
+    this.updateStool(body);
+    this.updateStation(dt, body, this.headYaw());
     this.turnFlash = Math.max(0, this.turnFlash - dt);
     const want = this.comfort.vignette ? Math.min(0.8, (speed / WALK) * 0.6 + this.turnFlash * 3) : 0;
     const op = (this.vignette.material as THREE.ShaderMaterial).uniforms.opacity;
     op.value += (want - op.value) * Math.min(1, dt * 8);
     this.vignette.visible = op.value > 0.02;
   }
+}
+
+/**
+ * A step (wx, wz) after the people around you adjusted it to (dx, dz), at a
+ * station whose outward normal is (nx, nz): they may slow you or slide you
+ * along, but never push you backwards (against the way you walk) or away from
+ * the table further than you asked to go.
+ */
+export function noPushBack(wx: number, wz: number, dx: number, dz: number, nx = 0, nz = 0): [number, number] {
+  const l = Math.hypot(wx, wz);
+  if (l < 1e-9) return [0, 0];
+  const ux = wx / l,
+    uz = wz / l;
+  const along = dx * ux + dz * uz;
+  if (along < 0) {
+    dx -= ux * along;
+    dz -= uz * along;
+  }
+  const out = dx * nx + dz * nz,
+    asked = Math.max(0, wx * nx + wz * nz);
+  if (out > asked) {
+    dx -= nx * (out - asked);
+    dz -= nz * (out - asked);
+  }
+  return [dx, dz];
 }
 
 export interface Comfort {

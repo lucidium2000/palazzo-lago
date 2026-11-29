@@ -22,6 +22,8 @@ interface Circle {
   kind: string;
   /** Waist-high (see WAIST_HIGH): you can walk right up to it. */
   low?: boolean;
+  /** Something you play or are served at (STATION_KINDS). */
+  station?: boolean;
 }
 
 /**
@@ -32,6 +34,26 @@ interface Circle {
  * everything taller keep the full radius so the camera stays out of them.
  */
 export const WAIST_HIGH: ReadonlySet<string> = new Set(['table', 'cocktail table', 'bar', 'counter', 'shoe counter', 'credenza', 'podium', 'dj booth']);
+
+/**
+ * Things you stand right up against to play or be served (station.ts): every
+ * waist-high one, plus the slot machines, the arcade's cabinets and tables, the
+ * piano and the bowling approach. Leaning in over (or into) one of these never
+ * pushes your body back, and stopping at one engages you there.
+ */
+export const STATION_KINDS: ReadonlySet<string> = new Set([...WAIST_HIGH, 'slot machine', 'arcade cabinet', 'arcade hoops', 'arcade hockey', 'arcade claw', 'piano', 'lane', 'ball return', 'console']);
+
+/** The obstacle nearest a body (station.ts): how far its edge is and which way is out. */
+export interface StationContact {
+  /** Stable per obstacle ("table#3"): the station you're at. */
+  key: string;
+  kind: string;
+  /** Distance from the point to the obstacle's edge, less the radius you keep from it (0: right up against it; < 0: leaning in). */
+  gap: number;
+  /** Unit vector from the obstacle's nearest point out toward you. */
+  nx: number;
+  nz: number;
+}
 
 export interface Box {
   x: number;
@@ -44,6 +66,8 @@ export interface Box {
   low?: boolean;
   /** Furniture you can climb onto (a bed, a lounger), or a ledge you can step off: solid for walking guests, passable for you. */
   soft?: boolean;
+  /** Something you play or are served at (STATION_KINDS). */
+  station?: boolean;
 }
 
 /**
@@ -75,12 +99,12 @@ export class World {
   }
 
   addCircle(x: number, z: number, r: number, kind = 'misc') {
-    this.circles.push({ x, z, r, kind, low: WAIST_HIGH.has(kind) });
+    this.circles.push({ x, z, r, kind, low: WAIST_HIGH.has(kind), station: STATION_KINDS.has(kind) });
   }
 
   /** An obstacle box centred at (x, z), half-sizes along its own axes, rotated by yaw. */
   addBox(x: number, z: number, w: number, d: number, yaw = 0, kind = 'misc'): Box {
-    const b: Box = { x, z, hw: w / 2, hd: d / 2, yaw, kind, low: WAIST_HIGH.has(kind) };
+    const b: Box = { x, z, hw: w / 2, hd: d / 2, yaw, kind, low: WAIST_HIGH.has(kind), station: STATION_KINDS.has(kind) };
     this.boxes.push(b);
     // (Returned so a moving thing, a parked car, can move its box.)
     return b;
@@ -232,12 +256,13 @@ export class World {
   }
 
   /** Pushes a circle of radius r (lowR against waist-high obstacles) out of obstacles. Returns the corrected point. */
-  private pushOut(x: number, z: number, r0: number, seats = false, lowR = r0): [number, number] {
+  private pushOut(x: number, z: number, r0: number, seats = false, lowR = r0, onlyStations = false): [number, number] {
     for (let iter = 0; iter < 3; iter++) {
-      for (const c of this.circles) [x, z] = pushCircle(x, z, c.low ? lowR : r0, c.x, c.z, c.r);
+      for (const c of this.circles) if (!onlyStations || c.station) [x, z] = pushCircle(x, z, c.low ? lowR : r0, c.x, c.z, c.r);
       if (seats) for (const c of this.seatList) [x, z] = pushCircle(x, z, r0, c.x, c.z, SEAT_SOLID);
       for (const b of this.boxes) {
         if (b.soft && !seats) continue;
+        if (onlyStations && !b.station) continue;
         const r = b.low ? lowR : r0;
         const cos = Math.cos(b.yaw),
           sin = Math.sin(b.yaw);
@@ -298,6 +323,67 @@ export class World {
   settle(x: number, z: number, r = 0.25, seats = false, lowR = r): [number, number] | null {
     const [nx, nz] = this.pushOut(x, z, r, seats, lowR);
     return this.inWalkable(nx, nz, r) ? [nx, nz] : null;
+  }
+
+  /**
+   * Where your body is when your head (x, z) leans in over or into a station
+   * (STATION_KINDS): the head pushed back out of those alone (walls and
+   * everything else untouched). In VR you lean over the felt with your real
+   * body; walking measures its steps from here and moves you by the
+   * difference, so a lean is never undone by a push back (player.ts).
+   */
+  leanOut(x: number, z: number, r = 0.25, lowR = r): [number, number] {
+    return this.pushOut(x, z, r, false, lowR, true);
+  }
+
+  /**
+   * The station obstacle (STATION_KINDS) whose edge is nearest (x, z), within
+   * `reach` of the radius you keep from it (r, or lowR for waist-high ones).
+   */
+  stationContact(x: number, z: number, r = 0.25, lowR = r, reach = 0.6): StationContact | null {
+    let best: StationContact | null = null;
+    const consider = (key: string, kind: string, gap: number, nx: number, nz: number) => {
+      if (gap > reach || (best && gap >= best.gap)) return;
+      best = { key, kind, gap, nx, nz };
+    };
+    this.circles.forEach((c, i) => {
+      if (!c.station) return;
+      const dx = x - c.x,
+        dz = z - c.z;
+      const d = Math.hypot(dx, dz) || 1e-6;
+      consider(`${c.kind}#c${i}`, c.kind, d - c.r - (c.low ? lowR : r), dx / d, dz / d);
+    });
+    this.boxes.forEach((b, i) => {
+      if (!b.station || b.soft) return;
+      const cos = Math.cos(b.yaw),
+        sin = Math.sin(b.yaw);
+      const dx = x - b.x,
+        dz = z - b.z;
+      const lx = dx * cos - dz * sin,
+        lz = dx * sin + dz * cos;
+      const ex = Math.abs(lx) - b.hw,
+        ez = Math.abs(lz) - b.hd;
+      let d: number, nlx: number, nlz: number;
+      if (ex > 0 || ez > 0) {
+        const ox = Math.max(ex, 0) * Math.sign(lx || 1),
+          oz = Math.max(ez, 0) * Math.sign(lz || 1);
+        d = Math.hypot(ox, oz);
+        nlx = ox / d;
+        nlz = oz / d;
+      } else if (ex > ez) {
+        // Inside (leaning over it): the nearest face.
+        d = ex;
+        nlx = Math.sign(lx || 1);
+        nlz = 0;
+      } else {
+        d = ez;
+        nlx = 0;
+        nlz = Math.sign(lz || 1);
+      }
+      // Local -> world (as pushOut).
+      consider(`${b.kind}#b${i}`, b.kind, d - (b.low ? lowR : r), nlx * cos + nlz * sin, -nlx * sin + nlz * cos);
+    });
+    return best;
   }
 
   /** Inside the walls (anywhere you could stand, obstacles aside)? */
