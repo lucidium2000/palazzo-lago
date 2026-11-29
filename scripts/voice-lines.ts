@@ -223,7 +223,7 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
   // The pool party (party/concertlines.ts; scripts/concert-lines.json): the show's lines in each regular's voice,
   // NIXIE VALE between her sets, the crew out there, and your replies in those conversations.
   {
-    const { CONCERT, COUNTDOWN, CREW_PARTY, MC, NIXIE, concertLinesOf, concertReplyLabels, nixieLines } = await import('../src/client/party/concertlines');
+    const { CALLBACK, CONCERT, COUNTDOWN, CREW_PARTY, MC, NIXIE, concertLinesOf, concertReplyLabels, nixieLines } = await import('../src/client/party/concertlines');
     // The DJ on the mic, calling her a minute before her set.
     addEl(elVoice(MC.id), MC.call);
     for (const [id, set] of Object.entries(CONCERT)) for (const t of concertLinesOf(set)) addEl(elVoice(id), t);
@@ -233,6 +233,8 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
       for (const t of COUNTDOWN.numbers) addEl(elVoice(id), t);
       if (COUNTDOWN.walkOn[id]) addEl(elVoice(id), COUNTDOWN.walkOn[id]);
     }
+    // The crowd shouting back to whoever's on the stage mic.
+    for (const id of CALLBACK.voices) for (const t of [CALLBACK.yeah, CALLBACK.hey]) addEl(elVoice(id), t);
     for (const name of ['rocco', 'dev', 'mikey']) for (const list of Object.values(CREW_PARTY)) for (const t of list) addEl(elVoice('crew_' + name), t);
     for (const pv of Object.values(PLAYER_VOICES)) for (const t of concertReplyLabels()) addEl(elVoice(pv), t);
   }

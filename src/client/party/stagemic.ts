@@ -19,8 +19,12 @@ import type { Stage } from './stage';
  * one the first time you step up and keeps it only while you're near the
  * stage (released past MIC_KEEP metres).
  *
- * You hear yourself a little quieter than your friends hear you
- * (SELF_MONITOR), and not at all with "Stage mic monitor" off.
+ * You hear yourself quieter than your friends hear you (SELF_MONITOR, and
+ * your own chain's slapback turned down: pachain.ts), and not at all with
+ * "Stage mic monitor" off.
+ *
+ * The crowd answers you on the mic (michype.ts, party/index.ts micHype):
+ * `talking` and `inLevel` feed it.
  */
 
 const MONITOR_KEY = 'palazzo-lago.stageMonitor';
@@ -51,6 +55,8 @@ export class StageMic {
   monitor = loadMonitor();
   /** How loud you are on the mic (0..1, for your avatar's mouth when voice chat isn't on). */
   level = 0;
+  /** Your voice's level into the mic (RMS at the chain's voice-activity tap; 0 off the mic or muted): michype.ts. */
+  inLevel = 0;
   private prox = new MicProximity();
   private vad = new VoiceActivity();
   private ducker = new Ducker();
@@ -161,8 +167,12 @@ export class StageMic {
       lv = rms(this.buf);
       const live = this.onMic && !this.voice?.muted;
       this.vad.update(dt, live ? lv : 0);
+      this.inLevel = live ? lv : 0;
       this.self.out.gain.setTargetAtTime(live ? (this.monitor ? SELF_MONITOR : 0) : 0, now, 0.03);
-    } else this.vad.reset();
+    } else {
+      this.vad.reset();
+      this.inLevel = 0;
+    }
     this.talking = this.onMic && this.vad.active;
     this.level += (Math.min(1, Math.max(0, (lv - 0.012) * 9)) * (this.onMic ? 1 : 0) - this.level) * Math.min(1, dt * 12);
 
@@ -251,7 +261,7 @@ export class StageMic {
   }
 
   private buildSelf(stream: MediaStream) {
-    const chain = buildPaChain(this.ctx);
+    const chain = buildPaChain(this.ctx, { self: true });
     const src = this.ctx.createMediaStreamSource(stream);
     src.connect(chain.input);
     const out = this.ctx.createGain();

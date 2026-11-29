@@ -11,7 +11,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { GUESTS, SPEAKERS, elVoice } from '../src/client/cast';
-import { CONCERT, COUNTDOWN, CREW_PARTY, MC, NIXIE, concertReplyLabels, treeLines, type ConcertSet } from '../src/client/party/concertlines';
+import { CALLBACK, CONCERT, COUNTDOWN, CREW_PARTY, MC, NIXIE, concertReplyLabels, treeLines, type ConcertSet } from '../src/client/party/concertlines';
 import { PLAYER_VOICES, replyLabels } from '../src/client/reactlines';
 import { lineId } from '../src/client/speech';
 
@@ -72,6 +72,12 @@ for (const id of COUNTDOWN.voices) {
   for (const t of COUNTDOWN.numbers) add(elVoice(id), ch.name, ch.gender, 'in the crowd at the pool concert, counting down the last ten seconds with everyone before the headliner walks on: one number, shouted together with a big crowd (short, punchy, on the beat)', t, ch.voiceHint);
   const w = COUNTDOWN.walkOn[id];
   if (w) add(elVoice(id), ch.name, ch.gender, 'in the crowd at the pool concert: the headliner has just walked on stage after the countdown, screaming with excitement', w, ch.voiceHint);
+}
+
+// The crowd shouting back to whoever's on the stage mic ("Say yeah!" ... "YEAH!").
+for (const id of CALLBACK.voices) {
+  const ch = GUESTS.find((g) => g.id === id)!;
+  for (const t of [CALLBACK.yeah, CALLBACK.hey]) add(elVoice(id), ch.name, ch.gender, 'in the crowd at the pool concert: someone on the stage mic just called "say yeah!" / "say hey!" and the whole crowd shouts it straight back, together (one word, short, punchy, loud)', t, ch.voiceHint);
 }
 
 for (const name of ['rocco', 'dev', 'mikey']) {
