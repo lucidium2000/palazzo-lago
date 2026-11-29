@@ -386,3 +386,37 @@ describe('the elevators never stay "busy" for want of a host', () => {
     expect(rides(ls[1].e)[0].id).toBeLessThan(1e6);
   });
 });
+
+describe("the party's clock through a change of host (party/roomclock.ts)", () => {
+  it('a guest who takes over keeps the room on the old host\'s time, and the others stay on it', async () => {
+    const { RoomClock } = await import('../src/client/party/roomclock');
+    // Wall clocks: the old host's is the room's; B runs 5 s ahead of it, C 2 s behind.
+    let t = 1_000_000;
+    const host = new RoomClock(() => t);
+    const b = new RoomClock(() => t + 5000);
+    const c = new RoomClock(() => t - 2000);
+    /** One packet each way between a host clock and a guest clock (instant network). */
+    const exchange = (h: InstanceType<typeof RoomClock>, hid: string, g: InstanceType<typeof RoomClock>, gid: string) => {
+      for (let i = 0; i < 4; i++) {
+        g.tick(0.5);
+        h.tick(0.5);
+        const gs = { ...g.fields(false) };
+        h.hear([{ id: gid, state: gs }], hid, true);
+        t += 20;
+        const hs = { host: true, ...h.fields(true) };
+        g.hear([{ id: hid, state: hs }], gid, false);
+      }
+    };
+    for (let k = 0; k < 4; k++) {
+      exchange(host, 'A', b, 'B');
+      exchange(host, 'A', c, 'C');
+    }
+    expect(b.now()).toBeCloseTo(host.now(), -2);
+    expect(c.now()).toBeCloseTo(host.now(), -2);
+    // A leaves; B hosts. C keeps sampling, now against B: still the same room time.
+    const before = c.offset;
+    for (let k = 0; k < 6; k++) exchange(b, 'B', c, 'C');
+    expect(Math.abs(c.offset - before)).toBeLessThan(100);
+    expect(c.now()).toBeCloseTo(t, -2);
+  });
+});

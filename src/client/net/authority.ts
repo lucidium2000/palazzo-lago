@@ -6,9 +6,10 @@ import type { PlayerState } from './transport';
  * everyone else plays what it decides.
  *
  *  - The host, while they're in the room.
- *  - Without the host (they left; the room carries on, e.g. a claude.ai room
- *    or same-browser tabs): whoever already claimed it (`ta` in their state)
- *    keeps it while they're here.
+ *  - Without a host (the moment between a host leaving and the next one
+ *    taking over: net/star.ts, Session.meshElect): whoever already claimed
+ *    it (`ta` in their state) keeps it while they're here. Once the new host
+ *    is in, it's theirs.
  *  - Nobody claiming it (the one who had it just left): the lowest id among
  *    the players who have been here a moment (so a newcomer never grabs it
  *    before they've heard the room). Every machine works this out the same way.

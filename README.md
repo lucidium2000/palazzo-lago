@@ -33,6 +33,13 @@ bets their own chips. On the claude.ai link the game uses the artifact's live ro
 access to the artifact); anywhere else the browsers connect over WebRTC (PeerJS's free public broker
 introduces them; the host relays). Add `?net=local` to test with tabs of one browser.
 
+**The room outlives its host** (`net/star.ts`): if the host closes the tab, their headset sleeps or their
+network drops, the others notice within a few seconds, the player with the lowest colour slot takes over
+under the same code and everyone reconnects to them (slots, colours, the games' runner and the party's
+clock carry on; a toast says who's hosting now). A guest whose connection blinks comes back in the same slot,
+and an old host who returns joins as a guest. For testing without internet, `?peerhost=127.0.0.1&peerport=9000`
+points PeerJS at a local PeerServer.
+
 **A full room stays light** (`net/scale.ts`): friends near you (same area, within ~15 m) get your moves
 at the full rate with every finger; far ones about 3 times a second without the hand detail (events like
 chat, spins and rolls always go at once, and the DJ, the stage mic and fights always go at the full rate).
