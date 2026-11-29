@@ -96,3 +96,340 @@ describe('roulette: one wheel for the room', () => {
     expect(target(b)).toBe(target(c));
   }, 180000);
 });
+
+type RollView = { roll: { result: { dice: [number, number] }; plan: { frames: { p: THREE.Vector3 }[][]; duration: number } } | null };
+const rollOf = (c: Casino) => (c.craps as unknown as RollView).roll;
+/** Where each die comes to rest (table-local), and the dice shown. */
+const landing = (c: Casino) => {
+  const r = rollOf(c)!;
+  const last = r.plan.frames[r.plan.frames.length - 1];
+  return { dice: r.result.dice, at: last.map((d) => d.p.toArray().map((v) => Math.round(v * 1e4) / 1e4)) };
+};
+const atRail = (dx: number) => ({ x: CRAPS_AT.x + dx, z: CRAPS_AT.z + 1.2 });
+
+describe('craps: one pair of dice for the room', () => {
+  it('the shooter throws; everyone sees the same dice along the same path, the same point; a seven-out passes the dice', async () => {
+    const cr = await casinoRoom([atRail(-1), atRail(0), atRail(1)]);
+    const [a] = cr.cs;
+    cr.room.step(30);
+    const shooter = a.net.craps.shooter;
+    expect(shooter).toMatch(/^p\d$/);
+    for (const x of cr.cs) expect(x.net.craps.shooter).toBe(shooter);
+    const sc = cr.cs.find((x) => x.m.id === shooter)!;
+    const others = cr.cs.filter((x) => x !== sc);
+    // Everyone bets the line (and sees each other's chips there).
+    for (const x of cr.cs) expect(x.craps.bet('pass', 10)).toBe(true);
+    cr.room.step(30);
+    expect(a.mirror.debug()[others.find((x) => x !== a)?.m.id ?? sc.m.id].craps.pass?.amount).toBe(10);
+    // Not your dice: nothing happens.
+    others[0].craps.throwDice();
+    cr.room.step(20);
+    expect(cr.cs.every((x) => x.craps.phase === 'betting')).toBe(true);
+    expect(others[0].toasts.some((t) => /has the dice/.test(t))).toBe(true);
+    // The shooter's throw, a hand-thrown one (VR: its start and velocity), comes out 3-1: the point is 4.
+    a.rng.queue.push(2, 0);
+    sc.craps.throwDice(new THREE.Vector3(1.0, 0.25, 0.3), new THREE.Vector3(-4, 1.2, -0.4));
+    cr.until(() => cr.cs.every((x) => rollOf(x) !== null), 60 * 3, 'the roll everywhere');
+    const l0 = landing(a);
+    expect(l0.dice).toEqual([3, 1]);
+    for (const x of cr.cs) expect(landing(x)).toEqual(l0);
+    cr.until(() => cr.cs.every((x) => x.craps.phase === 'betting'), 60 * 15, 'the roll to settle');
+    for (const x of cr.cs) expect(x.craps.game.point).toBe(4);
+    // Seven out: the line loses everywhere and the dice go to the next player round the table.
+    a.rng.queue.push(3, 2);
+    sc.craps.throwDice();
+    cr.until(() => cr.cs.every((x) => rollOf(x) !== null), 60 * 3, 'the second roll');
+    cr.until(() => cr.cs.every((x) => x.craps.phase === 'betting'), 60 * 15, 'it to settle');
+    for (const x of cr.cs) {
+      expect(x.craps.game.point).toBe(null);
+      expect(x.bank.balance).toBe(4990);
+    }
+    cr.room.step(30);
+    const next = a.net.craps.shooter;
+    expect(next).not.toBe(shooter);
+    for (const x of cr.cs) expect(x.net.craps.shooter).toBe(next);
+  }, 180000);
+
+  it('the regulars take their turn: a regular with the dice throws on their own, seen by everyone', async () => {
+    const cr = await casinoRoom([atRail(-1), atRail(1)]);
+    const [a, b] = cr.cs;
+    cr.room.step(30);
+    (a.net.craps as unknown as { setShooter(id: string): void }).setShooter('npc:1');
+    cr.until(() => b.net.craps.shooter === 'npc:1', 60, 'the regular to have the dice');
+    expect(b.craps.status()).toMatch(/regular at the rail is shooting/);
+    cr.until(() => a.npcThrows.length > 0 && b.npcThrows.length > 0, 60 * 20, 'the regular’s throw');
+    expect(a.npcThrows[0]).toBe(1);
+    expect(b.npcThrows[0]).toBe(1);
+    cr.until(() => rollOf(a) !== null && rollOf(b) !== null, 60 * 2, 'the roll on both');
+    expect(landing(b)).toEqual(landing(a));
+  }, 180000);
+
+  it('a late joiner sees the dice already flying, lands on the same numbers and has the puck where everyone has it', async () => {
+    const cr = await casinoRoom([atRail(-1), atRail(1)]);
+    const [a] = cr.cs;
+    cr.room.step(30);
+    const sc = cr.cs.find((x) => x.m.id === a.net.craps.shooter)!;
+    sc.craps.bet('pass', 10);
+    a.rng.queue.push(4, 4); // 5-5: the point is 10
+    sc.craps.throwDice();
+    cr.until(() => rollOf(a) !== null, 60 * 2, 'the roll');
+    cr.room.step(40);
+    const c = await cr.join(atRail(0));
+    cr.until(() => rollOf(c) !== null, 60 * 3, 'the joiner to see the roll');
+    expect(landing(c).dice).toEqual([5, 5]);
+    cr.until(() => cr.cs.every((x) => x.craps.phase === 'betting'), 60 * 15, 'settled');
+    cr.room.step(30);
+    expect(c.craps.game.point).toBe(10);
+  }, 180000);
+
+  it('the host leaves: the next player runs the table, the dice stay with a player who is still here, and rolls carry on', async () => {
+    const cr = await casinoRoom([atRail(-1), atRail(0), atRail(1)]);
+    const [a] = cr.cs;
+    cr.room.step(30);
+    a.craps.bet('pass', 10);
+    cr.leave(a);
+    const [b, c] = cr.cs;
+    cr.until(() => b.net.auth.mine && c.net.auth.id === b.m.id, 60 * 5, 'a new runner');
+    cr.until(() => !!b.net.craps.shooter && b.net.craps.shooter !== a.m.id && c.net.craps.shooter === b.net.craps.shooter, 60 * 8, 'a shooter who is here');
+    // (The dice may have gone on to a player or to one of the regulars: either way, they roll.)
+    const sc = cr.cs.find((x) => x.m.id === b.net.craps.shooter);
+    b.rng.queue.push(1, 2); // 2-3
+    if (sc) {
+      sc.craps.bet('pass', 10);
+      sc.craps.throwDice();
+    } else expect(b.net.craps.shooter).toMatch(/^npc:/);
+    cr.until(() => rollOf(b) !== null && rollOf(c) !== null, 60 * 20, 'the roll');
+    expect(landing(b).dice).toEqual([2, 3]);
+    expect(landing(c)).toEqual(landing(b));
+  }, 180000);
+});
+
+const bjNear = (dx: number) => ({ x: 24 + dx, z: 1.6 });
+type BjLog = { log: { kind: string; seat?: number; returned?: number; bet?: number; amount?: number }[] };
+const settles = (c: Casino, seat: number) => (c.bj as unknown as BjLog).log.filter((s) => s.kind === 'settle' && s.seat === seat);
+
+describe('blackjack: real shared hands', () => {
+  it('two players and a friend watching: the same cards dealt to each seat, turns in order, each paid what their hands won', async () => {
+    const cr = await casinoRoom([bjNear(-0.5), bjNear(0.5), bjNear(1.5)]);
+    const [a, b, c] = cr.cs;
+    a.bj.setLocal(1);
+    b.bj.setLocal(3);
+    cr.room.step(30);
+    for (const x of cr.cs) expect(x.bj.owners.size).toBe(2);
+    expect(a.bj.addBet(25)).toBe(true);
+    expect(b.bj.addBet(50)).toBe(true);
+    cr.until(() => cr.cs.every((x) => x.bj.phase === 'round' && x.bj.debug().hands.length > 0), 60 * 20, 'the deal everywhere');
+    // Play: each player stands on their turn (and only theirs).
+    const turns: number[] = [];
+    cr.until(
+      () => {
+        for (const x of [a, b]) {
+          if (x.bj.isMyTurn) {
+            expect([a, b].filter((y) => y.bj.isMyTurn).length).toBe(1);
+            if (x.bj.decide('stand')) turns.push(x.bj.mySeat!);
+          }
+        }
+        return cr.cs.every((x) => (x.bj as unknown as BjLog).log.some((s) => s.kind === 'settle'));
+      },
+      60 * 60,
+      'the round to settle',
+    );
+    // Seat 1 plays before seat 3 (the dealer goes round from her left).
+    // (A natural blackjack has no turn; whoever does play goes in seat order.)
+    expect(turns).toEqual([...new Set(turns)].sort((x, y) => x - y));
+    cr.room.step(60 * 6);
+    // Everyone (the friend watching too) saw the same cards in the same places.
+    const hands = a.bj.debug().hands.sort();
+    expect(b.bj.debug().hands.sort()).toEqual(hands);
+    expect(c.bj.debug().hands.sort()).toEqual(hands);
+    expect(c.bj.mirror).toBe(true);
+    const paid = (x: Casino, seat: number, bet: number) => 5000 - bet + settles(x, seat).reduce((s, st) => s + (st.returned ?? 0), 0);
+    // (Winnings land when the dealer pushes them over.)
+    cr.until(() => Math.abs(a.bank.balance - paid(a, 1, 25)) < 0.01 && Math.abs(b.bank.balance - paid(b, 3, 50)) < 0.01, 60 * 20, 'the payouts');
+  }, 180000);
+
+  it('a friend walking up to a table nobody plays sees the same regulars’ hands as the runner', async () => {
+    const cr = await casinoRoom([bjNear(0), bjNear(1)]);
+    const [a, b] = cr.cs;
+    cr.until(() => a.bj.phase === 'round' && b.bj.mirror && b.bj.debug().hands.length > 0, 60 * 60, 'a regulars’ round');
+    cr.room.step(60 * 3);
+    expect(b.bj.debug().roundId).toBe(a.bj.debug().roundId);
+    const seen = (x: Casino) => x.bj.debug().hands.map((h) => h.replace(/\?\?/g, '')).sort();
+    expect(seen(b).length).toBe(seen(a).length);
+  }, 180000);
+
+  it('the host leaves mid-round: the round is called off, stakes come back, and the next runner deals on', async () => {
+    const cr = await casinoRoom([bjNear(-0.5), bjNear(0.5), bjNear(1.5)]);
+    const [a, b, c] = cr.cs;
+    b.bj.setLocal(1);
+    c.bj.setLocal(3);
+    cr.room.step(30);
+    b.bj.addBet(25);
+    c.bj.addBet(25);
+    cr.until(() => b.bj.isMyTurn || c.bj.isMyTurn, 60 * 30, 'a player’s turn');
+    expect(b.bank.balance).toBe(4975);
+    cr.leave(a);
+    cr.until(() => b.net.auth.mine && c.net.auth.is(b.m.id), 60 * 5, 'a new runner');
+    cr.room.step(10);
+    expect(b.bank.balance).toBe(5000);
+    expect(c.bank.balance).toBe(5000);
+    // Both sit at the new runner's table and play the next round together.
+    cr.until(() => b.bj.owners.size === 2 && c.bj.owners.size === 2, 60 * 5, 'both seated again');
+    b.bj.addBet(25);
+    c.bj.addBet(25);
+    cr.until(() => b.bj.phase === 'round' && c.bj.phase === 'round' && c.bj.debug().hands.length > 0, 60 * 20, 'the next deal');
+    cr.until(() => {
+      for (const x of [b, c]) if (x.bj.isMyTurn) x.bj.decide('stand');
+      return [b, c].every((x) => (x.bj as unknown as BjLog).log.some((s) => s.kind === 'settle'));
+    }, 60 * 60, 'the new round to settle');
+    cr.room.step(60 * 6);
+    expect(c.bj.debug().hands.sort()).toEqual(b.bj.debug().hands.sort());
+  }, 180000);
+});
+
+type PokerInner = { center: THREE.Vector3; hand: { done: boolean } | null; log: unknown[]; view: { ended: boolean } };
+const pkIn = (c: Casino) => c.poker as unknown as PokerInner;
+
+describe('poker: players at one table, in turn', () => {
+  async function pokerRoom(n: number) {
+    const cr = await casinoRoom(Array.from({ length: n }, () => ({ x: 0, z: 0 })));
+    const at = pkIn(cr.cs[0]).center;
+    cr.cs.forEach((c, i) => c.m.moveTo(at.x + 0.5 * i, at.z + 1.2));
+    return cr;
+  }
+  /** Everyone in a hand checks or calls when it's their turn (only one at a time). */
+  const play = (cs: Casino[]) => {
+    const turn = cs.filter((x) => x.poker.isMyTurn);
+    expect(turn.length).toBeLessThanOrEqual(1);
+    for (const x of turn) {
+      const L = x.poker.legal();
+      if (L) x.poker.decide(L.check ? { kind: 'check' } : { kind: 'call' });
+    }
+  };
+
+  it('two players and a watcher: the same board, bets, pot and showdown; hole cards stay private; stacks agree', async () => {
+    const cr = await pokerRoom(3);
+    const [a, b, c] = cr.cs;
+    a.poker.setLocal(1);
+    b.poker.setLocal(4);
+    cr.until(() => cr.cs.every((x) => x.poker.owners.size === 2), 60 * 5, 'both seated everywhere');
+    expect(a.bank.balance).toBe(4000);
+    expect(b.bank.balance).toBe(4000);
+    // A hand with both of us in it, played out.
+    cr.until(() => a.poker.debug().inHand && b.poker.debug().inHand, 60 * 30, 'a hand with both in it');
+    const id = a.poker.debug().handId;
+    expect(b.poker.debug().myCards.length).toBe(2);
+    expect(a.poker.debug().myCards.length).toBe(2);
+    // B's cards as A sees them: face down.
+    const bSeatOnA = a.poker.debug().seats.find((s) => s.startsWith('4:'))!;
+    expect(bSeatOnA).not.toContain(b.poker.debug().myCards[0]);
+    cr.until(() => {
+      play([a, b]);
+      return cr.cs.every((x) => x.poker.debug().handId === id && x.poker.debug().ended);
+    }, 60 * 120, 'the hand to end everywhere');
+    cr.room.step(60 * 2);
+    const view = (x: Casino) => ({ board: x.poker.debug().board, pot: x.poker.debug().pot, seats: x.poker.debug().seats.map((s) => s.replace(/\[[^\]]*\]/, '').replace(/^(\d+):\S+/, '$1')) });
+    expect(view(b)).toEqual(view(a));
+    expect(view(c)).toEqual(view(a));
+    cr.until(() => cr.cs.every((x) => x.poker.debug().handId > id), 60 * 30, 'the next deal');
+    const stacks = (x: Casino) => x.poker.owners.size && [...x.poker.owners].map(([k, o]) => `${k}:${o.stack}`).sort().join(',');
+    expect(stacks(b)).toBe(stacks(a));
+    expect(stacks(c)).toBe(stacks(a));
+  }, 180000);
+
+  it('the host leaves mid-hand: the hand is called off, stacks go back to the deal, the next runner deals on', async () => {
+    const cr = await pokerRoom(3);
+    const [a, b, c] = cr.cs;
+    a.poker.setLocal(0);
+    b.poker.setLocal(2);
+    c.poker.setLocal(4);
+    cr.until(() => cr.cs.every((x) => x.poker.owners.size === 3), 60 * 5, 'all seated');
+    cr.until(() => b.poker.debug().inHand && c.poker.debug().inHand && pkIn(b).log.length > 4, 60 * 30, 'a hand under way');
+    cr.leave(a);
+    cr.until(() => b.net.auth.mine && c.net.auth.is(b.m.id), 60 * 5, 'a new runner');
+    cr.until(() => b.poker.owners.size === 2 && c.poker.owners.size === 2, 60 * 8, 'both seated at the new table');
+    // Their stacks are what they bought in for (the called-off hand gave back the blinds and bets).
+    expect(b.poker.owners.get(2)?.stack).toBe(1000);
+    expect(c.poker.owners.get(4)?.stack).toBe(1000);
+    expect(b.bank.balance + 1000).toBe(5000);
+    cr.until(() => b.poker.debug().inHand && c.poker.debug().inHand, 60 * 30, 'the next hand');
+    expect(c.poker.debug().myCards.length).toBe(2);
+    cr.until(() => {
+      play([b, c]);
+      return [b, c].every((x) => x.poker.debug().ended);
+    }, 60 * 120, 'it to end');
+    cr.room.step(60);
+    expect(c.poker.debug().board).toEqual(b.poker.debug().board);
+  }, 180000);
+});
+
+type SlotInner = { outcome: { stops: number[]; win: number } | null; remote: string | null; mode: string; remotePick: { revealed: number[] } | null; game: { pickState: unknown; phase: string }; pickTiles(): { x: number; y: number; w: number; h: number }[]; pickAt(x: number, y: number): void };
+const slotIn = (c: Casino, i: number) => c.machines[i] as unknown as SlotInner;
+
+describe('slots: a friend at the machine next to you', () => {
+  it('their spin plays on your copy of the machine: the same stops, the same win, their pick bonus tile by tile', async () => {
+    const cr = await casinoRoom([{ x: -10, z: 1 }, { x: -10, z: 2 }, { x: -9, z: 3 }]);
+    const [a, b, c] = cr.cs;
+    a.machines[0].onSpinPressed();
+    cr.room.step(10);
+    for (const x of [b, c]) {
+      expect(slotIn(x, 0).remote).toBe('P0');
+      expect(slotIn(x, 0).outcome!.stops).toEqual(slotIn(a, 0).outcome!.stops);
+      expect(slotIn(x, 0).outcome!.win).toBe(slotIn(a, 0).outcome!.win);
+    }
+    // The Garden Pick on Royal Conservatory: opened, then two tiles turned.
+    const m = slotIn(a, 2);
+    const g = a.machines[2].game as unknown as { pickState: unknown; phase: string };
+    g.pickState = { prizes: [5, 10, 2, 50, 3, 8, 15, 4, 6, 20, 25, 7], revealed: [], picksLeft: 3, totalBet: 1, won: 0 };
+    g.phase = 'pick';
+    m.mode = 'pick';
+    a.machines[2].onPickState!(g.pickState as never);
+    cr.room.step(10);
+    expect(slotIn(b, 2).mode).toBe('pick');
+    for (const tile of [3, 9]) {
+      const t = m.pickTiles()[tile];
+      m.pickAt(t.x + t.w / 2, t.y + t.h / 2);
+    }
+    cr.room.step(10);
+    expect(slotIn(b, 2).remotePick!.revealed).toEqual([3, 9]);
+    expect(slotIn(c, 2).remotePick!.revealed).toEqual([3, 9]);
+    expect(a.bank.balance).toBeGreaterThan(5000 - 10);
+  }, 180000);
+
+  it('Porkbelly Payday is one machine for the room: the same pig to start, and a friend’s spin fills its pots for you too', async () => {
+    const cr = await casinoRoom([{ x: -14, z: 1 }, { x: -14, z: 2 }]);
+    const [a, b] = cr.cs;
+    const bank = (x: Casino) => JSON.stringify(x.piggy.game.bankFor(x.piggy.game.betIndex));
+    expect(bank(b)).toBe(bank(a));
+    const before = bank(a);
+    for (let i = 0; i < 4; i++) {
+      a.piggy.onSpinPressed();
+      cr.until(() => (a.piggy as unknown as { mode: string }).mode !== 'spinning' && (b.piggy as unknown as { mode: string }).mode !== 'spinning', 60 * 20, 'the spin to land');
+      cr.room.step(60 * 4);
+      if (a.piggy.game.phase !== 'idle') break;
+    }
+    expect(bank(a)).not.toBe(before);
+    const [pa, pb] = [JSON.parse(bank(a)), JSON.parse(bank(b))];
+    expect(pb.pots).toEqual(pa.pots);
+    pb.jackpots.forEach((v: number, j: number) => expect(v).toBeCloseTo(pa.jackpots[j], 6));
+  }, 180000);
+});
+
+describe('over the WebRTC star (the host relays)', () => {
+  it('roulette and craps play the same for three players', async () => {
+    const cr = await casinoRoom([atRail(-1), atRail(0), atRail(1)], 'star');
+    const [a, b, c] = cr.cs;
+    cr.room.step(30);
+    const sc = cr.cs.find((x) => x.m.id === a.net.craps.shooter)!;
+    sc.craps.bet('pass', 10);
+    a.rng.queue.push(5, 0); // 6-1: a natural
+    sc.craps.throwDice();
+    cr.until(() => cr.cs.every((x) => rollOf(x) !== null), 60 * 3, 'the roll everywhere');
+    for (const x of [b, c]) expect(landing(x)).toEqual(landing(a));
+    rBet(b, 'red', 25);
+    cr.until(() => cr.cs.every((x) => x.roulette.spinAge !== null), 60 * 30, 'the spin');
+    const target = (x: Casino) => (x.roulette as unknown as { spin: { target: number } | null }).spin?.target;
+    expect(target(b)).toBe(target(a));
+    expect(target(c)).toBe(target(a));
+  }, 180000);
+});
