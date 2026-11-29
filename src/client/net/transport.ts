@@ -73,6 +73,8 @@ export interface PlayerState {
   wa?: number[] | null;
   /** The loose object in their hand: [kind, colour, hand]. */
   lo?: number[] | null;
+  /** Their crew (net/crewsync.ts): x, z, yaw (×100) per buddy. */
+  cw?: number[] | null;
   /** Chips carried off a table rail (VR): [amount, hand 0 left / 1 right]. */
   hc?: number[];
   /** The photo camera in your hand: [camera index, 0 = left / 1 = right hand, then its pose

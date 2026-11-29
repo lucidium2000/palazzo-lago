@@ -97,6 +97,8 @@ import { Piano } from './piano';
 import { Hints, type HintArcade } from './hints';
 import { XrLocoInput } from './xrlocoinput';
 import { PianoSync } from './net/pianosync';
+import { CrewSync } from './net/crewsync';
+import { SuiteSync } from './net/suitesync';
 import { BowlSync } from './net/bowlsync';
 import { Stock } from './stock';
 import { setOutDisplays } from './stockdisplays';
@@ -1261,6 +1263,8 @@ async function main() {
   let boxing: Boxing | null = null;
   let npcSync: NpcSync | null = null;
   let pianoSync: PianoSync | null = null;
+  let crewSync: CrewSync | null = null;
+  let suiteSync: SuiteSync | null = null;
   const buzz = (side: 'left' | 'right', strength: number, ms: number) => {
     for (const { handedness, gamepad } of interaction.gamepads()) {
       if (handedness !== side) continue;
@@ -1412,6 +1416,11 @@ async function main() {
     (window as unknown as { casino: Record<string, unknown> }).casino.boxing = boxing;
     pianoSync?.dispose();
     pianoSync = piano ? new PianoSync(session, piano) : null;
+    // Everyone's crew on everyone's machine, and one speaker in the suite for the whole room.
+    crewSync?.dispose();
+    crewSync = new CrewSync(session, crew, crowd);
+    suiteSync?.dispose();
+    suiteSync = new SuiteSync(session, suitePerks, () => areas.where(player.feet()) === 'suite');
     npcSync?.dispose();
     npcSync = new NpcSync({
       session,
@@ -1741,6 +1750,10 @@ async function main() {
       fights.disconnect();
       pianoSync?.dispose();
       pianoSync = null;
+      crewSync?.dispose();
+      crewSync = null;
+      suiteSync?.dispose();
+      suiteSync = null;
       roomPill.hidden = true;
       roomBoard.hidden = true;
       voiceBtn.hidden = true;
@@ -2285,6 +2298,8 @@ async function main() {
     photoSync?.update(dt);
     watch.update(dt, player.inXR);
     looseSync?.update();
+    crewSync?.update(dt);
+    suiteSync?.update();
     if (session) wearView.update(session.friendList());
     bjSync?.update(dt);
     pokerSync?.update(dt);

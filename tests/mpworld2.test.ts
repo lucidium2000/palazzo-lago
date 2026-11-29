@@ -241,3 +241,91 @@ describe('riding the elevator together (liftsync + the real Elevators)', () => {
     for (const l of ls) expect((l.e as unknown as { rides: unknown[] }).rides.length).toBe(0);
   });
 });
+
+describe("everyone's crew and the suite's speaker", () => {
+  it("each player's three buddies stand where they are on that player's machine, in the same clothes, on every machine", async () => {
+    const { CrewSync } = await import('../src/client/net/crewsync');
+    const r = await room(
+      [
+        { x: 0, z: 0 },
+        { x: 3, z: 0 },
+        { x: 6, z: 0 },
+      ],
+      'star',
+    );
+    const looks = (k: number) => [0, 1, 2].map((i) => ({ dress: false, main: 0x100000 * (k + 1) + i, second: 0xeeeeee, skin: 0xc08860, hair: 0x201810, hairStyle: 'short' as const, height: 1.8, kind: 'male_suit' }));
+    const machines = r.ms.map((m, k) => {
+      const added: { look: { main: number }; pos: THREE.Vector3; yaw: number; driven: boolean; moving: number; walkPhase: number; speed: number }[] = [];
+      const crowd = {
+        add: (_role: string, look: { main: number }, at: THREE.Vector3, yaw: number) => {
+          const p = { look, pos: at.clone(), yaw, driven: false, moving: 0, walkPhase: 0, speed: 1 };
+          added.push(p);
+          return p;
+        },
+        setLook: (p: { look: unknown }, l: unknown) => (p.look = l),
+      };
+      const crew = { buddies: [0, 1, 2].map((i) => ({ person: { pos: new THREE.Vector3(k * 3 + i * 0.7, 0, 2), yaw: 0.5 } })), looks: looks(k) };
+      return { m, crew, added, sync: new CrewSync(m.session, crew as never, crowd as never) };
+    });
+    const each = (dt: number) => machines.forEach((x) => x.sync.update(dt));
+    run(r, 60, each);
+    // On B's machine: A's three and C's three (not B's own).
+    const onB = machines[1];
+    for (const [id, k] of [
+      ['p0', 0],
+      ['p2', 2],
+    ] as const) {
+      const shown = onB.sync.buddiesOf(id);
+      expect(shown.length).toBe(3);
+      shown.forEach((p, i) => {
+        expect(p.pos.distanceTo(machines[k].crew.buddies[i].person.pos)).toBeLessThan(0.05);
+        expect((p.look as { main: number }).main).toBe(looks(k)[i].main);
+        expect(p.driven).toBe(true);
+      });
+    }
+    expect(onB.sync.buddiesOf('p1').length).toBe(0);
+    // A's crew rides the lift up with A (crew.rideAlong): on everyone's machine they're just there.
+    for (const b of machines[0].crew.buddies) b.person.pos.x += 560;
+    run(r, 30, each);
+    for (const k of [1, 2]) for (const p of machines[k].sync.buddiesOf('p0')) expect(p.pos.x).toBeGreaterThan(559);
+    // A buddy strolling a metre: he walks there (not a jump).
+    machines[2].crew.buddies[0].person.pos.z += 1;
+    run(r, 8, each);
+    const walker = machines[0].sync.buddiesOf('p2')[0];
+    expect(walker.moving).toBeGreaterThan(0);
+    run(r, 120, each);
+    expect(walker.pos.distanceTo(machines[2].crew.buddies[0].person.pos)).toBeLessThan(0.05);
+    // C leaves: their boys leave with them.
+    r.leave(machines[2].m);
+    run(r, 10, (dt) => machines.slice(0, 2).forEach((x) => x.sync.update(dt)));
+    expect(machines[0].sync.buddiesOf('p2').length).toBe(0);
+  });
+
+  it("the suite's speaker plays the same track for everyone, and a friend who walks in late hears it", async () => {
+    const { SuiteSync } = await import('../src/client/net/suitesync');
+    const r = await room(
+      [
+        { x: 593, z: 0 },
+        { x: 594, z: 1 },
+      ],
+      'mesh',
+    );
+    const speaker = () => ({ playing: -1, onTrack: null as ((t: number) => void) | null, play(t: number) { this.playing = t; } });
+    const sp = r.ms.map(() => speaker());
+    const syncs = r.ms.map((m, i) => new SuiteSync(m.session, sp[i]));
+    const each = () => syncs.forEach((s) => s.update());
+    run(r, 10, each);
+    // B touches it twice: the second track, for both.
+    for (const t of [0, 1]) {
+      sp[1].play(t);
+      sp[1].onTrack!(t);
+    }
+    run(r, 20, each);
+    expect(sp[0].playing).toBe(1);
+    const late = await r.join({ x: 595, z: 0 });
+    const lsp = speaker();
+    syncs.push(new SuiteSync(late.session, lsp));
+    run(r, 60, each);
+    expect(lsp.playing).toBe(1);
+  });
+});
