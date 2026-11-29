@@ -189,6 +189,8 @@ export interface Bowler {
   name: string;
   rolls: number[];
   fouls: boolean[];
+  /** Place in the order of play: who joined first (friends' machines agree on it: ties go to the lower id). */
+  o?: number;
 }
 
 export class LaneGame {
@@ -221,12 +223,28 @@ export class LaneGame {
     return this.players.some((p) => p.id === id);
   }
 
-  join(id: string, name: string): boolean {
+  /** The order stamp the next player to join gets (one after the last). */
+  get nextOrder(): number {
+    return this.players.reduce((m, p) => Math.max(m, p.o ?? 0), 0) + 1;
+  }
+
+  /**
+   * Seats a player. `o` orders the turns (default: after everyone here); two
+   * friends who join at once on their own machines both get the same stamp,
+   * and the lower id goes first, so every machine has the same order.
+   */
+  join(id: string, name: string, o = this.nextOrder): boolean {
     if (this.has(id) || this.players.length >= MAX_PLAYERS) return this.has(id);
     // A finished game starts over when someone new walks up.
     if (this.over) this.reset();
-    this.players.push({ id, name: name.slice(0, 14), rolls: [], fouls: [] });
+    this.players.push({ id, name: name.slice(0, 14), rolls: [], fouls: [], o });
+    this.sort();
     return true;
+  }
+
+  /** Into the order of play. */
+  sort() {
+    this.players.sort((a, b) => (a.o ?? 0) - (b.o ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
   leave(id: string) {

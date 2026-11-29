@@ -172,6 +172,8 @@ export async function room(spots: { x: number; z: number }[], shape: 'mesh' | 's
         inFlight.splice(inFlight.indexOf(p), 1);
         const to = ms.find((x) => x.id === p.to);
         if (!to) continue;
+        // A friend who left sends nothing more (what was still on its way is dropped with the connection).
+        if (p.w && !ms.some((x) => x.id === p.from)) continue;
         (received.get(p.to) ?? received.set(p.to, []).get(p.to)!).push(p.from);
         to.deliver(p.from, p.w);
       }

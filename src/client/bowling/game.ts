@@ -371,7 +371,8 @@ export class Bowling {
       return false;
     }
     lane.dirty = true;
-    this.net?.send({ k: 'join', l: li, id: this.selfId, n: this.name() });
+    const me = lane.game.players.find((p) => p.id === this.selfId);
+    this.net?.send({ k: 'join', l: li, id: this.selfId, n: this.name(), o: me?.o ?? 0 });
     this.d.toast(`You're on lane ${li + 1}${lane.game.players.length > 1 ? ` with ${lane.game.players.length - 1} other${lane.game.players.length > 2 ? 's' : ''}` : ''}`);
     return true;
   }
@@ -578,7 +579,10 @@ export class Bowling {
     if (lane.owner === 'me') {
       const P: number[][] = [];
       for (let p = 0; p < 10; p++) if ((after >> p) & 1) P.push([p, round3(lane.sim.pos[3 * (p + 1)]), round3(lane.sim.pos[3 * (p + 1) + 2])]);
-      this.net?.send({ k: 'done', l: lane.i, id, s: lane.game.balls - 1, n: knocked, f: lane.foul ? 1 : 0, m: after, P });
+      // ...and the bowler's whole line on the sheet (theirs is the word on their own balls: a friend who
+      // missed a ball, or walked in late, comes out with the same sheet).
+      const me = lane.game.players.find((p) => p.id === id);
+      this.net?.send({ k: 'done', l: lane.i, id, s: lane.game.balls - 1, n: knocked, f: lane.foul ? 1 : 0, m: after, P, R: me?.rolls ?? [], F: (me?.fouls ?? []).map((x) => (x ? 1 : 0)) });
     }
     lane.dirty = true;
     // A foul: its pins are respotted (the next ball faces the same pins as this one did).
@@ -904,7 +908,7 @@ export class Bowling {
     switch (d.k) {
       case 'join':
         if (lane && !lane.npc && typeof d.id === 'string') {
-          lane.game.join(d.id, String(d.n ?? 'Friend'));
+          lane.game.join(d.id, String(d.n ?? 'Friend'), Number(d.o) > 0 ? Number(d.o) : undefined);
           lane.dirty = true;
         }
         break;
@@ -955,10 +959,14 @@ export class Bowling {
         if (!lane || lane.npc) break;
         const id = String(d.id ?? from);
         const n = Number(d.n) || 0;
-        // Only the ball we expect (a repeat or a stale message is ignored).
-        if (Number(d.s) !== lane.game.balls) break;
-        const res = lane.game.roll(id, n, !!d.f);
+        // The ball we expect: score it here (and cheer). Either way the bowler's own line is the word on it.
+        const res = Number(d.s) === lane.game.balls ? lane.game.roll(id, n, !!d.f) : null;
         if (res) this.celebrate(lane, res, false);
+        const who = lane.game.players.find((p) => p.id === id);
+        if (who && Array.isArray(d.R)) {
+          who.rolls = (d.R as unknown[]).slice(0, 21).map((x) => Math.max(0, Math.min(10, Math.round(Number(x) || 0))));
+          who.fouls = who.rolls.map((_, k) => !!(d.F as unknown[] | undefined)?.[k]);
+        }
         // The pins as the bowler saw them: the standing ones where they stand, the rest gone.
         const m = Number(d.m) || 0;
         const P = Array.isArray(d.P) ? (d.P as number[][]) : [];
@@ -988,7 +996,7 @@ export class Bowling {
   /** Everything a friend who walks in needs (host → them). */
   snapshot(): Record<string, unknown> {
     return {
-      lanes: this.lanes.filter((l) => !l.npc).map((l) => ({ l: l.i, p: l.game.players.map((p) => [p.id, p.name, p.rolls, p.fouls.map((f) => (f ? 1 : 0))]), m: l.sim.standingMask() })),
+      lanes: this.lanes.filter((l) => !l.npc).map((l) => ({ l: l.i, p: l.game.players.map((p) => [p.id, p.name, p.rolls, p.fouls.map((f) => (f ? 1 : 0)), p.o ?? 0]), m: l.sim.standingMask() })),
     };
   }
 
@@ -1005,7 +1013,9 @@ export class Bowling {
         name: String(p[1]).slice(0, 14),
         rolls: (Array.isArray(p[2]) ? (p[2] as number[]) : []).map((n) => Math.max(0, Math.min(10, Math.round(Number(n) || 0)))),
         fouls: (Array.isArray(p[3]) ? (p[3] as number[]) : []).map((n) => !!n),
+        o: Number(p[4]) || 0,
       }));
+      lane.game.sort();
       const m = Number(s.m);
       if (Number.isInteger(m) && m !== lane.sim.standingMask() && lane.phase === 'ready') lane.sim.rack(m);
       lane.dirty = true;
@@ -1014,6 +1024,15 @@ export class Bowling {
 
   /** A friend left the room: their place on any lane goes. */
   dropFriend(id: string) {
+    for (const lane of this.lanes)
+      if (lane.phase === 'rolling' && lane.owner === 'remote' && lane.bowler === id) {
+        // They left with their ball still rolling: nobody can call it, so the pinsetter clears it.
+        lane.owner = null;
+        lane.remote = null;
+        if (lane.ball) this.toRackRemote(lane.ball);
+        lane.ball = null;
+        this.startSweep(lane, 0, true);
+      }
     for (const lane of this.lanes)
       if (lane.game.has(id)) {
         lane.game.leave(id);
