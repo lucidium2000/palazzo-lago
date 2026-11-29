@@ -1,3 +1,4 @@
+import { Peer, type DataConnection } from 'peerjs';
 import { MAX_PLAYERS } from './party';
 import { RELAY_TICK, RelayHub, type Relayed } from './scale';
 
@@ -260,8 +261,9 @@ interface Envelope {
 }
 
 async function webrtcTransport(code: string, host: boolean): Promise<Transport> {
-  const { Peer } = await import('peerjs');
-  type Conn = import('peerjs').DataConnection;
+  // (PeerJS is bundled in, not loaded on demand: a page left open across an update would ask the
+  // server for the old build's chunk, which is gone, and fail with "Failed to fetch".)
+  type Conn = DataConnection;
   const id = `palazzo-lago-${code.toLowerCase()}`;
   const peer = host ? new Peer(id) : new Peer();
   const conns = new Map<string, Conn>();
@@ -274,7 +276,18 @@ async function webrtcTransport(code: string, host: boolean): Promise<Transport> 
     });
     peer.on('error', (e: { type?: string; message?: string }) => {
       clearTimeout(timer);
-      reject(new Error(e.type === 'unavailable-id' ? 'That room code is already in use' : e.type === 'peer-unavailable' ? 'No game with that code' : e.message ?? 'Connection failed'));
+      console.warn('[net] matchmaking error', e.type, e.message);
+      reject(
+        new Error(
+          e.type === 'unavailable-id'
+            ? 'That room code is already in use'
+            : e.type === 'peer-unavailable'
+              ? 'No game with that code'
+              : e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || /fetch/i.test(e.message ?? '')
+                ? "Couldn't reach the matchmaking server: check your connection and try again"
+                : (e.message ?? 'Connection failed'),
+        ),
+      );
     });
   });
   let hub: RelayHub | null = null;

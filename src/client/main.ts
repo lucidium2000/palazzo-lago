@@ -104,6 +104,14 @@ import { BowlSync } from './net/bowlsync';
 import { Stock } from './stock';
 import { setOutDisplays } from './stockdisplays';
 import { concertSet, silent } from './party/partytalk';
+import { reloadForUpdate } from './updatereload';
+
+// A page left open across an update asks for the old build's code chunks, which are gone after the
+// deploy: load the new build instead (once a minute at most, so a real outage can't loop).
+addEventListener('vite:preloadError', (e) => {
+  e.preventDefault();
+  reloadForUpdate();
+});
 
 const SAVE_KEY = 'palazzo-lago.bankroll.v1';
 
