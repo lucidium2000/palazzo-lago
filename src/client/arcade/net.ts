@@ -15,6 +15,8 @@ import type { RawPad } from './types';
  *  arcH+ {g, n, s}         a score for the table (to the host)
  *  arcHT {g, t}            a game's table (from the host)
  *  arcF  {k, ...}          the floor games (hoops, hockey, claw, The Last Mile, ON THE RUN): see each game
+ *                          (air hockey's match protocol is in hockeynet.ts: g roster, j/l take or leave a side,
+ *                          h 30 Hz mallets and puck, goal)
  */
 
 export interface ArcadeFriend {
