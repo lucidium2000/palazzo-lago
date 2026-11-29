@@ -222,6 +222,8 @@ export class DrinkPhysics {
         let caught = false;
         for (const m of mouths) {
           if (m.dr === dp.src || prevY < m.c.y - 0.02 || dp.p.y > m.c.y) continue;
+          // A friend's pour into a shared glass standing about: their machine fills it and tells us (lvl).
+          if (!dp.mine && m.dr.id && !this.d.lounge.holder(m.dr)) continue;
           const dx = dp.p.x - m.c.x,
             dz = dp.p.z - m.c.z;
           if (dx * dx + dz * dz > m.r * m.r) continue;
@@ -353,12 +355,13 @@ export class DrinkPhysics {
       if (!who) continue;
       const color = dr.color;
       const full = dr.level > 0.05;
-      this.flinch(who, color, !dr.remote, full ? 'doused' : 'hit');
+      // (A friend's throw: their machine answers for it, and tells everyone how the guest took it.)
+      this.flinch(who, color, this.d.lounge.mine(dr), full ? 'doused' : 'hit');
       if (full) {
         // The drink splashes off them.
         for (let i = 0; i < 18 && this.drops.length < MAX_DROPS; i++)
           this.drops.push({ p: c.clone(), v: new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.5, (Math.random() - 0.5) * 2), color: new THREE.Color(color), landY: this.d.world.groundAt(c.x, c.z), t: 0, mine: false });
-        if (!dr.remote) dr.setLevel(0);
+        if (this.d.lounge.mine(dr)) dr.setLevel(0);
       }
       if (v.length() > 5.5) {
         this.d.lounge.forget(dr);

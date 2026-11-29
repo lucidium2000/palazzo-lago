@@ -126,10 +126,10 @@ export interface Room {
   received: Map<string, string[]>;
   /** Host → guest sends (batches in a star, one per packet in a mesh). */
   sends: { n: number };
-  /** A new player walks in (machine index = ms.length). */
+  /** A friend walks in late (a guest at `spot`); they're on the network from the next frame. */
   join(spot: { x: number; z: number }): Promise<Machine>;
-  /** Player `id` leaves the room (closes the tab): everyone hears so a few frames later. */
-  leave(id: string): void;
+  /** A friend leaves (their machine stops, and everyone hears they've gone). */
+  leave(m: Machine): void;
 }
 
 /** `n` players: machine 0 hosts. `spots[i]` is where player i stands. */
@@ -189,18 +189,15 @@ export async function room(spots: { x: number; z: number }[], shape: 'mesh' | 's
   };
   for (const m of ms) m.session.say('hi');
   step(60);
-  const join = (spot: { x: number; z: number }) => add(ms.length + gone.length, spot);
-  const gone: string[] = [];
-  const leave = (id: string) => {
-    const m = ms.find((x) => x.id === id);
-    if (!m) return;
-    ms.splice(ms.indexOf(m), 1);
-    gone.push(id);
-    for (let k = inFlight.length - 1; k >= 0; k--) if (inFlight[k].from === id || inFlight[k].to === id) inFlight.splice(k, 1);
-    if (hub) {
-      hub.remove(id);
-      // (The star's hub is the host's machine: with the host gone there's no room left to relay.)
-    } else for (const to of ms) send(id, to.id, null);
+  const join = (spot: { x: number; z: number }) => add(ids.length, spot);
+  const leave = (m: Machine) => {
+    const i = ms.indexOf(m);
+    if (i < 0) return;
+    ms.splice(i, 1);
+    for (let k = inFlight.length - 1; k >= 0; k--) if (inFlight[k].from === m.id || inFlight[k].to === m.id) inFlight.splice(k, 1);
+    hub?.remove(m.id);
+    m.session.leave();
+    for (const o of ms) o.deliver(m.id, null);
   };
   return { ms, step, time: () => frame * dt, hub, received, sends, join, leave };
 }

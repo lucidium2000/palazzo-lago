@@ -200,8 +200,8 @@ export class RideClock {
 
 /** What a friend who walks in late needs: every car's doors and indicator, and rides under way. */
 export interface LiftSnapshot {
-  /** Per car slot: [doors wanted open (0/1), indicator text]. */
-  cars: [number, string][];
+  /** Per car slot: [doors wanted open (0/1), indicator text, seconds until a called car arrives (0: not coming)]. */
+  cars: [number, string, number][];
   /** Rides under way: [id, from slot, to landing, seconds travelled]. */
   rides: [number, number, LandingId, number][];
 }
@@ -211,10 +211,11 @@ export function readSnapshot(d: unknown, nCars: number): LiftSnapshot | null {
   if (!d || typeof d !== 'object') return null;
   const s = d as { cars?: unknown; rides?: unknown };
   if (!Array.isArray(s.cars) || s.cars.length !== nCars || !Array.isArray(s.rides)) return null;
-  const cars: [number, string][] = [];
+  const cars: [number, string, number][] = [];
   for (const c of s.cars) {
     if (!Array.isArray(c)) return null;
-    cars.push([c[0] ? 1 : 0, String(c[1] ?? '').slice(0, 3)]);
+    const left = Number(c[2]);
+    cars.push([c[0] ? 1 : 0, String(c[1] ?? '').slice(0, 3), Number.isFinite(left) ? Math.max(0, Math.min(CALL_SECS, left)) : 0]);
   }
   const rides: LiftSnapshot['rides'] = [];
   for (const r of s.rides.slice(0, nCars)) {

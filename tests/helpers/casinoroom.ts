@@ -166,7 +166,7 @@ export async function casinoRoom(spots: { x: number; z: number }[], shape: 'mesh
       return c;
     },
     leave(c) {
-      r.leave(c.m.id);
+      r.leave(c.m);
       cs.splice(cs.indexOf(c), 1);
     },
   };
