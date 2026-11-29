@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Sound } from '../audio';
-import { cheerPlan, type Crowd, type Person } from '../people';
+import type { Crowd, Person } from '../people';
+import { hashKey, pick, seededCheer } from './crowdseed';
 import { elVoice } from '../cast';
 import { voices } from '../voices';
 import { STAGE } from '../areas/pool';
@@ -91,7 +92,7 @@ export class ConcertHype {
   private time = 0;
   private whoopIn = 1;
   private whoops: number[] = [];
-  private cheerIn = 0;
+  private cheerIn = -1;
   private filmers = new Map<Person, Person['prop']>();
   private avoid: { x: number; z: number }[] = [];
   private v = new THREE.Vector3();
@@ -139,9 +140,10 @@ export class ConcertHype {
   }
 
   /** A burst of whoops and hands up all over the crowd (she walks on, a chorus lands, a song ends). */
-  private burst(n: number, volume: number) {
+  private burst(n: number, volume: number, key: number) {
     for (let k = 0; k < n; k++) setTimeout(() => this.randomWhoop(volume), k * (90 + Math.random() * 160));
-    this.d.crowd.react(CROWD_AT, 9, 'cheer');
+    // (Who cheers: the same guests on every machine, from the moment's key: crowdseed.ts.)
+    seededCheer(this.d.crowd.people, CROWD_AT, 9, key);
   }
 
   private randomWhoop(volume: number) {
@@ -170,7 +172,7 @@ export class ConcertHype {
    * Hands go up near the stage (cheerPlan: never performers, staff, swimmers
    * or friends). `here`: you're out at the party (else only the energy).
    */
-  micReact(r: MicReaction, here: boolean) {
+  micReact(r: MicReaction, here: boolean, key = 0) {
     const a = Math.min(1, Math.max(0, r.amount));
     const big = r.cue === 'cheer' ? 0.3 + 0.3 * a : r.cue === 'applause' ? 0.4 : 0.6 + 0.3 * a;
     this.micLift = Math.max(this.micLift, big);
@@ -183,12 +185,12 @@ export class ConcertHype {
         // A phrase: whoops from around the front, a few hands, a cheer for a big one.
         this.whoops_(2 + Math.round(3 * a), 0.3 + 0.25 * a, 120);
         if (a > 0.55) cheer(0.25 + 0.35 * a);
-        this.handsUp(10, 0.25 + 0.45 * a);
+        this.handsUp(10, 0.25 + 0.45 * a, key);
         break;
       case 'roar':
         this.crowdSound('crowdRoar', 0.55 + 0.4 * a);
         this.whoops_(5, 0.5, 90);
-        this.handsUp(14, 0.7 + 0.3 * a);
+        this.handsUp(14, 0.7 + 0.3 * a, key);
         break;
       case 'applause':
         applause(0.4 + 0.45 * a);
@@ -198,7 +200,7 @@ export class ConcertHype {
         this.crowdSound('crowdRoar', 1);
         cheer(0.8);
         this.whoops_(8, 0.6, 90);
-        this.handsUp(16, 1.15);
+        this.handsUp(16, 1.15, key);
         break;
       case 'yeah':
       case 'hey': {
@@ -207,32 +209,36 @@ export class ConcertHype {
         if (r.cue === 'hey') this.crowdSound('crowdHey', 0.75);
         else if (!n) this.whoops_(6, 0.6, 35);
         setTimeout(() => this.crowdSound('crowdRoar', 0.45), 650);
-        this.handsUp(14, 1);
+        this.handsUp(14, 1, key);
         break;
       }
       case 'thanks':
         applause(0.9);
         cheer(0.5);
         this.whoops_(4, 0.45, 160);
-        this.handsUp(10, 0.4);
+        this.handsUp(10, 0.4, key);
         break;
     }
   }
 
   /** Hands up in the crowd in front of the stage: a share of those within `radius` (bigger with `boost`). */
-  private handsUp(radius: number, boost: number) {
-    for (const c of cheerPlan(this.d.crowd.people, CROWD_AT, radius, Math.random, boost)) {
-      c.p.cheerNext = Math.max(c.len, 1.2);
-      c.p.cheerWait = c.wait;
-    }
+  private handsUp(radius: number, boost: number, key: number) {
+    seededCheer(this.d.crowd.people, CROWD_AT, radius, hashKey(key, 7), boost, 1, 1.2);
   }
+
+  /**
+   * The night's key (party/index.ts: its plan and round): the crowd's choices
+   * at its moments (who cheers on the call, the walk-on, a chorus, the count)
+   * are seeded from it, so they're the same on every machine.
+   */
+  seed = 0;
 
   /** The DJ's just called her ("in one minute"): a cheer, whoops and hands up all over. */
   called(here: boolean) {
     this.energy = Math.max(this.energy, 0.6);
     if (!here) return;
     this.crowdSound('crowdRoar', 0.75);
-    this.burst(9, 0.5);
+    this.burst(9, 0.5, hashKey(this.seed, 1));
     this.note('called');
   }
 
@@ -281,8 +287,8 @@ export class ConcertHype {
       this.crowdSound('crowdRoar', 1);
       this.crowdSound('crowdRoar', 0.8, this.v.copy(CROWD_AT).setZ(CROWD_AT.z + 4), 0.94);
       this.d.sound.play('crowdCheer', CROWD_AT.clone(), { volume: 1, ref: 6, rolloff: 1 });
-      this.burst(14, 0.6);
-      this.d.crowd.react(CROWD_AT, 18, 'cheer');
+      this.burst(14, 0.6, hashKey(this.seed, 2));
+      seededCheer(this.d.crowd.people, CROWD_AT, 18, hashKey(this.seed, 3));
       this.chantWalkOn();
       this.note('walk-on');
     }
@@ -290,7 +296,7 @@ export class ConcertHype {
     this.anticipate(ant, here);
     if (o.live && b.part === 'outro' && this.prevPart !== 'outro' && here) {
       this.crowdSound('crowdRoar', 0.85);
-      this.burst(6, 0.5);
+      this.burst(6, 0.5, hashKey(this.seed, 4, o.song));
       this.note('song-end');
     }
     if (o.live && o.song !== this.prevSong && this.prevSong >= 0 && here) {
@@ -299,13 +305,13 @@ export class ConcertHype {
     }
     if (this.wasLive && !o.live && here) {
       this.crowdSound('crowdRoar', 1);
-      this.burst(8, 0.55);
+      this.burst(8, 0.55, hashKey(this.seed, 5));
       this.note('set-end');
     }
     // A chorus lands: whoops and hands up.
     const chorus = o.live && b.part === 'chorus';
     if (chorus && this.prevPart !== 'chorus' && here) {
-      this.burst(5, 0.45);
+      this.burst(5, 0.45, hashKey(this.seed, 6, o.song, Math.floor(o.into / 4)));
       this.note('chorus');
     }
 
@@ -333,11 +339,14 @@ export class ConcertHype {
     }
 
     // Their bodies: hands up through a chorus, phones up filming her.
-    this.cheerIn -= dt;
-    if (chorus && this.cheerIn <= 0) {
-      this.cheerIn = 0.35;
-      const p = this.audiencePerson();
-      if (p && p.cheer < 0.3) p.cheer = 1.2 + Math.random() * 0.8;
+    // (Every 0.35 s of her set someone else, the same one on every machine: seeded from where her set is.)
+    const slot = chorus ? Math.floor(o.into / 0.35) : -1;
+    if (chorus && slot !== this.cheerIn) {
+      this.cheerIn = slot;
+      const ps = this.d.audience?.people.filter((q) => !q.away) ?? [];
+      const key = hashKey(this.seed, 8, o.song, slot);
+      const p = ps[pick(ps.length, key)];
+      if (p && p.cheer < 0.3) p.cheer = 1.2 + (key % 1000) / 1250;
     }
     this.film(o.live || ant.phones, chorus || b.intensity > 0.6 || ant.count !== null);
 
@@ -412,10 +421,7 @@ export class ConcertHype {
     if (n === 3) this.crowdSound('crowdRoar', 0.55, undefined, 0.97);
     if (n === 1) this.crowdSound('crowdRoar', 0.75);
     // Hands up: a bigger share of the crowd each second (cheerPlan: never performers, staff, swimmers or friends).
-    for (const c of cheerPlan(this.d.crowd.people, CROWD_AT, 14, Math.random, 0.6 + a.hands)) {
-      c.p.cheerNext = Math.max(c.len, 1.2);
-      c.p.cheerWait = c.wait * 0.5;
-    }
+    seededCheer(this.d.crowd.people, CROWD_AT, 14, hashKey(this.seed, 9, n), 0.6 + a.hands, 0.5, 1.2);
     this.note(`count ${n}`);
   }
 

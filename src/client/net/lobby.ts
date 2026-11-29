@@ -1,6 +1,7 @@
 import { AVATARS, AvatarPreview } from './avatars';
 import { connect, newCode, normalizeCode, type Transport } from './transport';
 import { MAX_PLAYERS } from './party';
+import { isStaleChunk, reloadForUpdate } from '../updatereload';
 
 export interface LobbyChoice {
   name: string;
@@ -116,6 +117,7 @@ export function setupLobby(onStart: (c: LobbyChoice) => void, opts: { vr?: boole
       setStatus(`Your room code<span class="code">LAGO-${code}</span>Send it to up to ${MAX_PLAYERS - 1} friends. They'll walk in when they join.`);
       soloBtn.textContent = 'Step inside';
     } catch (e) {
+      if (isStaleChunk(e) && reloadForUpdate()) return setStatus('The game was updated: loading the new version…');
       setStatus(`Couldn't open a room: ${(e as Error).message}`, true);
       hostBtn.disabled = joinBtn.disabled = false;
     }
@@ -145,6 +147,7 @@ export function setupLobby(onStart: (c: LobbyChoice) => void, opts: { vr?: boole
       busy = false;
       start();
     } catch (err) {
+      if (isStaleChunk(err) && reloadForUpdate()) return setStatus('The game was updated: loading the new version…');
       setStatus(`Couldn't join: ${(err as Error).message}`, true);
       hostBtn.disabled = joinBtn.disabled = false;
       busy = false;

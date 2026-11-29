@@ -13,14 +13,17 @@ import { DESK_MOVES, Dancer, MOVE_NAMES, type Move } from './dance';
 import { DeckAudio } from './deckaudio';
 import { ConcertHype } from './hype';
 import type { PartyTalk } from './partytalk';
-import { packDecks, unpackDecks } from './deckwire';
+import { applyMix, type DeckMix } from './deckshare';
+import { PartySync } from './partysync';
+import { hashKey, seededCheer } from './crowdseed';
+import { armTo } from './decks';
 import { Decks } from './decks';
 import { PartyLights, type PoolLights } from './lights';
 import { PARTY_RATE, loadConcert, loadRecord } from './music';
 import { STACKS } from './pachain';
 import type { Performers } from './performers';
 import { BobDetector } from './rhythm';
-import { afterAt, cycleLength, liveSlot, makePlan, needsPlan, newer, nightAt, nightTimes, packPlan, planTag, programAt, unpackPlan, type NightState, type NightTimes, type Plan, type Program, type Timing } from './schedule';
+import { afterAt, cycleLength, liveSlot, nightAt, nightTimes, programAt, type NightState, type NightTimes, type Plan, type Program, type Timing } from './schedule';
 import { MC } from './concertlines';
 import { elVoice, spoken } from '../cast';
 import { voices } from '../voices';
@@ -47,10 +50,13 @@ import { renderPartyRaw } from './track';
  * Tomorrow", deck_a.mp3) is the house record the resident DJ plays, the
  * crossfader resting full left; deck B ("Woo and Oh Yeah", deck_b.mp3) comes in
  * when someone at the decks fades right. Step up behind the decks and your mix
- * is what the stacks play (and what your friends hear: `dk` in your state,
- * the faders and where each record is); step away and the house record comes
- * back. Both records run off the wall clock (deck A from its top as each round
- * of the night starts), so a room hears the same bar.
+ * is what the stacks play, for the whole room (deckshare.ts: `dk` and `dp` in
+ * your state: the faders, where each record is, your platters frame by frame,
+ * so friends see the records turn and hear your scratches as you make them).
+ * Two of you can play back to back: each control is whoever touched it last.
+ * Step away and the house record comes back. Both records run off the room's
+ * clock (roomclock.ts: the host's; deck A from its top as each round of the
+ * night starts), so a room hears the same bar.
  *
  * The night (schedule.ts: the plan rides in everyone's state as `pz`, so a
  * room shares one running order): the first of you out at the pool starts the
@@ -178,13 +184,29 @@ export class Party {
   liveReady = false;
   private concertLoading = false;
   private concertFailedAt = -Infinity;
-  /** The running order (schedule.ts): when her first set starts; the newest anyone in the room made wins. */
-  plan: Plan | null = null;
+  /** The room's share of the party (partysync.ts): its clock, the night's plan, the decks. */
+  readonly net = new PartySync();
+  /** The running order (schedule.ts): when her first set starts; the room's established plan. */
+  get plan(): Plan | null {
+    return this.net.plan;
+  }
+  set plan(p: Plan | null) {
+    this.net.plan = p;
+  }
+  get room() {
+    return this.net.room;
+  }
+  get share() {
+    return this.net.share;
+  }
   private wasHere = false;
   /** The records' offsets (s) as the stacks are playing them (yours at the decks, a friend's, or the house's: 0). */
   private off = [0, 0];
   private sentOff = [0, 0];
-  private remote: ReturnType<typeof unpackDecks> = null;
+  /** The decks as the room has them this frame (deckshare.ts: who has which control, friends' platters). */
+  private mix: DeckMix | null = null;
+  /** The clock offset the decks' audio was last lined up with (ms). */
+  private syncedOffset = 0;
   /** Seconds since anyone was at the decks (from the start: nobody, so deck A is on the night's grid at once). */
   private emptyFor = 3;
   private prevXf = 0;
@@ -219,7 +241,18 @@ export class Party {
 
   constructor(private d: PartyDeps) {
     this.lights = new PartyLights(d.scene, d.dj, d.lights, d.poles);
-    this.decks = new Decks({ scene: d.scene, camera: d.camera, renderer: d.renderer, crowd: d.crowd, dj: d.dj, person: d.performers?.dj, hands: d.hands, interaction: d.interaction, travel: d.travel });
+    this.decks = new Decks({
+      scene: d.scene,
+      camera: d.camera,
+      renderer: d.renderer,
+      crowd: d.crowd,
+      dj: d.dj,
+      person: d.performers?.dj,
+      hands: d.hands,
+      interaction: d.interaction,
+      travel: d.travel,
+      othersAt: () => (this.session?.friendList() ?? []).flatMap((f) => (f.person ? [f.person.pos] : [])),
+    });
     this.decks.onTouch = (by) => {
       for (const { handedness, gamepad } of d.interaction?.gamepads() ?? []) {
         if (handedness !== by) continue;
@@ -244,7 +277,7 @@ export class Party {
     }
     this.audience = d.dancers.length || extras.length ? new Audience(d.dancers, extras, d.isFree ?? (() => true), Math.PI) : null;
     this.hype = new ConcertHype({ scene: d.scene, sound: d.sound, crowd: d.crowd, audience: this.audience, singer: this.stage.singer, band: d.performers?.band ?? [], dj: d.performers?.dj ?? null, isFree: d.isFree, her: () => this.stage.herAt });
-    this.dj = new DjControl({ camera: d.camera, sound: d.sound, crowd: d.crowd, hype: this.hype, lights: this.lights, hands: d.hands, interaction: d.interaction });
+    this.dj = new DjControl({ camera: d.camera, sound: d.sound, crowd: d.crowd, hype: this.hype, lights: this.lights, hands: d.hands, interaction: d.interaction, now: () => this.roomWall() });
     this.board = new CountBoard(d.scene);
     const at = new THREE.Vector3();
     this.talk = { phase: () => this.hype.phase, at: (x, z) => d.where(at.set(x, 0, z)) === 'pool' };
@@ -308,7 +341,12 @@ export class Party {
       const lat = ctx.outputLatency || ctx.baseLatency || 0;
       return ctx.currentTime - this.playing.ctx + this.playing.wall - lat;
     }
-    return Date.now() / 1000;
+    return this.roomWall();
+  }
+
+  /** The room's wall clock (s): the host's (roomclock.ts). */
+  roomWall(): number {
+    return this.room.now() / 1000;
   }
 
   /** Who's playing now. */
@@ -320,7 +358,7 @@ export class Party {
   get show() {
     const p = this.program;
     const n = this.night;
-    return { phase: n.phase, party: +n.party.toFixed(1), toSet: Number.isFinite(n.toSet) ? +n.toSet.toFixed(1) : null, gather: +n.gather.toFixed(1), fade: +n.gain.toFixed(3), round: n.round, houseAt: +this.housePos(this.wall()).toFixed(1), timeline: this.timeline.slice(-12), onAir: this.onAir, after: +this.afterInto(this.wall()).toFixed(1), afterReady: this.afterReady, plan: this.plan && { start: this.plan.start, rev: this.plan.rev }, inSec: Number.isFinite(p.next) ? +p.next.toFixed(1) : null, into: +p.into.toFixed(1), set: p.set, liveReady: this.liveReady, cycle: +cycleLength(this.timing()).toFixed(1), slot: +liveSlot(this.timing()).toFixed(1), extras: this.audience?.here ?? 0, deckB: this.bLoaded, off: this.off.map((v) => +v.toFixed(3)), remote: !!this.remote };
+    return { phase: n.phase, party: +n.party.toFixed(1), toSet: Number.isFinite(n.toSet) ? +n.toSet.toFixed(1) : null, gather: +n.gather.toFixed(1), fade: +n.gain.toFixed(3), round: n.round, houseAt: +this.housePos(this.wall()).toFixed(1), timeline: this.timeline.slice(-12), onAir: this.onAir, after: +this.afterInto(this.wall()).toFixed(1), afterReady: this.afterReady, plan: this.plan && { start: this.plan.start, rev: this.plan.rev }, inSec: Number.isFinite(p.next) ? +p.next.toFixed(1) : null, into: +p.into.toFixed(1), set: p.set, liveReady: this.liveReady, cycle: +cycleLength(this.timing()).toFixed(1), slot: +liveSlot(this.timing()).toFixed(1), extras: this.audience?.here ?? 0, deckB: this.bLoaded, off: this.off.map((v) => +v.toFixed(3)), decks: this.mix && { players: this.mix.players, owner: this.mix.owner }, clock: { offset: Math.round(this.room.offset), rtt: Math.round(this.room.rtt), settled: this.room.settled } };
   }
 
   /** How much a spot is at the party (1 on the deck, a little by the doors in the corridor). */
@@ -351,23 +389,29 @@ export class Party {
     session.extraState = () => ({
       ...(prev?.() ?? {}),
       dn: this.netState(),
-      pz: packPlan(this.plan),
-      ...(this.decks.atDecks ? { dk: packDecks({ ...this.decks.params, offA: this.off[0], offB: this.off[1] }) } : {}),
+      // The room's clock, the night's plan, and your decks while you're at them (partysync.ts).
+      ...this.net.fields(),
       // Up on the booth: your crowd control (the room's crowd follows whoever's the DJ: djcontrol.ts).
       ...(this.dj.wire ? { dj: this.dj.wire } : {}),
       // On the stage mic: friends route your voice through the PA (and see your mouth move even without voice chat).
       ...(this.mic.onMic ? { onMic: true, ...(session.voice.enabled ? {} : { mo: Math.round(this.mic.level * 9) }) } : {}),
     });
     this.mic.connect(session);
+    this.net.connect(session);
     session.dancer = (p, s, tracked) => this.danceFriend(p, s, tracked);
     // A friend on the stage mic got the crowd going (their machine decided how: michype.ts): ours answers too.
     session.on('mich', (_f, dd) => {
       const cue = MIC_CUES[Number(dd.c)];
-      if (cue) this.hype.micReact({ cue, amount: Math.min(1, Math.max(0, Number(dd.a) || 0.5)) }, this.presence > 0.05);
+      if (cue) this.hype.micReact({ cue, amount: Math.min(1, Math.max(0, Number(dd.a) || 0.5)) }, this.presence > 0.05, Number(dd.k) || 0);
     });
+    // A friend's hands up on the drop: their confetti, and the guests round them cheer with them (the same ones as on their machine).
     session.on('confetti', (f, dd) => {
-      const at = f.person ? f.person.pos.clone().setY(f.person.pos.y + 1.7) : new THREE.Vector3(Number(dd.x) || 0, Number(dd.y) || 0, Number(dd.z) || 0);
-      if (Number.isFinite(at.x)) this.lights.showerAt(at, f.person?.pos.y ?? 0);
+      const sent = new THREE.Vector3(Number(dd.x) || 0, Number(dd.y) || 0, Number(dd.z) || 0);
+      const at = f.person ? f.person.pos.clone().setY(f.person.pos.y + 1.7) : sent;
+      if (!Number.isFinite(at.x)) return;
+      this.lights.showerAt(at, f.person?.pos.y ?? 0);
+      seededCheer(this.d.crowd.people, sent, 9, hashKey(sent.x, sent.y, sent.z));
+      if (this.presenceAt(at) > 0.25) this.d.sound.play('crowdCheer', at.clone().setY(1.5), { volume: 0.6, ref: 3, rolloff: 1 });
     });
   }
 
@@ -417,8 +461,10 @@ export class Party {
 
   /** The crowd answers you on the mic, here and on your friends' machines. */
   private micReact(r: MicReaction) {
-    this.hype.micReact(r, this.presence > 0.05);
-    this.session?.emit('mich', { c: MIC_CUES.indexOf(r.cue), a: +r.amount.toFixed(2) });
+    // (A tag for the moment: every machine's crowd picks the same hands to go up: crowdseed.ts.)
+    const k = Math.floor(Math.random() * 2 ** 31);
+    this.hype.micReact(r, this.presence > 0.05, k);
+    this.session?.emit('mich', { c: MIC_CUES.indexOf(r.cue), a: +r.amount.toFixed(2), k });
   }
 
   /** For tests and the curious: as if you'd said `text` into the stage mic. */
@@ -432,7 +478,7 @@ export class Party {
   /** You left the room. */
   disconnect() {
     this.session = null;
-    this.remote = null;
+    this.net.connect(null);
     this.mic.connect(null);
   }
 
@@ -450,23 +496,46 @@ export class Party {
     const dn = Math.floor(Number(s.dn) || 0);
     const want = dn > 0 ? (dn % 10) / 9 : 0;
     f.amt += (want - f.amt) * Math.min(1, this.dt * 4);
-    if (f.amt < 0.01 || p.seated || p.swimHead !== null) return;
-    const m = Math.floor(dn / 10);
-    const move: Move = m >= 1 && m <= DESK_MOVES.length ? DESK_MOVES[m - 1] : 'groove';
-    f.d.pose(p.rig, { beat: this.beatFor(p.pos), dt: this.dt, amount: f.amt, move, arms: !tracked, scale: p.rig.root.scale.x, still: m === 0 });
+    if (f.amt >= 0.01 && !p.seated && p.swimHead === null) {
+      const m = Math.floor(dn / 10);
+      const move: Move = m >= 1 && m <= DESK_MOVES.length ? DESK_MOVES[m - 1] : 'groove';
+      f.d.pose(p.rig, { beat: this.beatFor(p.pos), dt: this.dt, amount: f.amt, move, arms: !tracked, scale: p.rig.root.scale.x, still: m === 0 });
+    }
+    // At the decks on a screen: their hands on what they're working (a VR friend's real hands are already there).
+    if (!tracked) this.friendAtDecks(p);
+  }
+
+  private armAt = new THREE.Vector3();
+  private armTmp = new THREE.Vector3();
+  /** A friend's arms reaching for the record they're scratching and the fader they're sliding (deckshare.ts: what they hold). */
+  private friendAtDecks(p: Person) {
+    const held = this.mix?.hands;
+    if (!held?.size || !p.rig) return;
+    const id = this.session?.friendList().find((f) => f.person === p)?.id;
+    const ctl = id ? held.get(id) : undefined;
+    if (!ctl) return;
+    const b = p.rig.bones;
+    p.rig.root.updateMatrixWorld(true);
+    let left = false,
+      right = false;
+    for (const c of ctl) {
+      if (c === 'pA' || c === 'pB') {
+        // Deck A's on the DJ's left (+x), deck B's on the right.
+        const side = c === 'pA' ? 'L' : 'R';
+        armTo(b, side, this.decks.handOn(c === 'pA' ? 0 : 1, this.armAt), p.yaw, this.armTmp);
+        if (side === 'L') left = true;
+        else right = true;
+      } else {
+        const side = !right ? 'R' : !left ? 'L' : null;
+        if (!side) continue;
+        armTo(b, side, this.decks.capOf(c, this.armAt), p.yaw, this.armTmp);
+        if (side === 'L') left = true;
+        else right = true;
+      }
+    }
   }
 
   /** The room's running order and decks, from your friends' states. */
-  private hearFriends() {
-    this.remote = null;
-    if (!this.session) return;
-    for (const { state } of this.session.friendStates()) {
-      const s = state as PlayerState & { pz?: unknown; dk?: unknown };
-      const p = unpackPlan(s.pz);
-      if (p) this.plan = newer(this.plan, p);
-      if (!this.remote) this.remote = unpackDecks(s.dk);
-    }
-  }
 
   /**
    * Fetches deck A and starts the decks (in time with the wall clock); her
@@ -523,16 +592,18 @@ export class Party {
       this.houseArr = this.source === 'synth' ? SYNTH_SET : rec.plan.perBar.length ? deckArrangement(rec.plan) : plainArrangement(rec.plan.bpm, rec.plan.bars);
       this.clock.setArrangement(this.houseArr);
       deck.setRecord(0, rec.raw);
-      const w = Date.now() / 1000;
+      const w = this.roomWall();
+      this.syncedOffset = this.room.offset;
       deck.sync(ctx.currentTime, w);
       deck.onOffset = (off) => {
-        // You let go of a record somewhere new (at the decks): that's where it is now.
-        if (this.decks.atDecks) {
-          this.off[0] = off[0];
-          this.off[1] = off[1];
-          this.sentOff[0] = off[0];
-          this.sentOff[1] = off[1];
-        } else this.sentOff[0] = this.sentOff[1] = NaN; // (a friend's record: put it back where they have it)
+        // You let go of a record somewhere new (at the decks): that's where it is now. A friend's
+        // record (theirs to say where it is: deckshare.ts): put it back where they have it.
+        for (let k = 0; k < 2; k++) {
+          if (this.decks.atDecks && this.share.isMine(k ? 'pB' : 'pA')) {
+            this.off[k] = off[k];
+            this.sentOff[k] = off[k];
+          } else this.sentOff[k] = NaN;
+        }
       };
       this.deck = deck;
       this.playing = { ctx: ctx.currentTime, wall: w };
@@ -664,17 +735,17 @@ export class Party {
       if (this.runningFor > 1 && (w0 === 'pool' || w0 === 'hotel' || idle)) this.startAudio();
     }
 
-    // The running order: the room's newest plan; arriving with her next set far off, bring it closer.
-    this.hearFriends();
+    // The running order: the room's established plan (and the room's clock, the host's).
+    this.net.hear(dt);
     const W = this.wall();
     const here = w0 === 'pool';
     // (The first of you out at the pool starts the party: "No Tomorrow" from its top, her set `lead` later.)
-    if (here && !this.wasHere && needsPlan(this.plan)) {
-      this.plan = makePlan(W, this.timing(), planTag(), Date.now());
-    }
+    if (here && !this.wasHere) this.net.start(this.timing());
     this.wasHere = here;
     const prog = (this.program = programAt(W, this.plan, this.timing()));
     const night = (this.night = nightAt(W, this.plan, this.timing(), NIGHT_TIMES));
+    // (The crowd's choices at the night's moments are seeded from it: the same on every machine.)
+    this.hype.seed = hashKey(this.plan?.start ?? 0, night.round);
     this.logPhase(night, W);
     const sched = JSON.stringify([this.liveReady, this.afterReady, this.afterPlan?.length, this.plan?.start, this.plan?.rev, this.timing().liveLen]);
     if (sched !== this.pushedSchedule) {
@@ -686,10 +757,8 @@ export class Party {
     const live = prog.live && this.liveReady;
     const afterT = live ? -1 : this.afterInto(W);
 
-    // The decks: yours if you're at them, else a friend's, else the house record at rest.
-    const local = this.decks.atDecks;
-    const remote = local ? null : this.remote;
-    this.manageDeckB(local || !!remote);
+    // The decks: yours and your friends' (deckshare.ts), else the house record at rest.
+    this.manageDeckB(this.decks.atDecks || !!this.mix?.anyone);
     // The beat: her song while she's on, the house record (where deck A is) otherwise.
     let b: Beat;
     let song = -1,
@@ -775,8 +844,8 @@ export class Party {
     this.decks.onFader = fading && (night.phase === 'fade' || (night.phase === 'called' && night.party > NIGHT_TIMES.fadeAt - 1.2));
     if (fading && night.phase === 'fade' && !this.wasFade && this.decks.atDecks) this.d.toast(`The DJ's fading out: ${HEADLINER.name} is on next`);
     this.wasFade = night.phase === 'fade';
-    const params = this.decks.update(dt, b, { feet: you.feet, xr: you.xr, held: you.atConsole });
-    this.mixDecks(params, local, remote, W);
+    this.decks.update(dt, b, { feet: you.feet, xr: you.xr, held: you.atConsole });
+    this.mixDecks(this.shareDecks(dt), W);
 
     // The drop lands (where the measured drums jump), and the lights kick again half a phrase in.
     if (this.clock.onDrop) {
@@ -809,13 +878,17 @@ export class Party {
       this.cheeredAt = this.time;
       const at = you.head.clone();
       this.lights.showerAt(at, you.feet.y);
-      this.d.crowd.react(you.feet, 9, 'cheer');
+      const sent = { x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2) };
+      seededCheer(this.d.crowd.people, sent, 9, hashKey(sent.x, sent.y, sent.z));
       this.d.sound.play('crowdCheer', you.feet.clone().setY(1.5), { volume: 0.8, ref: 3, rolloff: 1 });
-      this.session?.emit('confetti', { x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2) });
+      this.session?.emit('confetti', sent);
     }
-    // The dancers near you throw their hands up with you on the drop.
-    if (this.handsUp && b.section === 'drop' && this.presence > 0.5) {
-      for (const p of this.guests.keys()) if (p.pos.distanceTo(you.feet) < 7 && p.cheer < 0.4) p.cheer = 0.6;
+    // The dancers near you (and near any friend with their hands up) throw their hands up with you on the drop.
+    if (b.section === 'drop') {
+      const ups: THREE.Vector3[] = [];
+      if (this.handsUp && this.presence > 0.5) ups.push(you.feet);
+      for (const f of this.session?.friendList() ?? []) if (f.person && friendHandsUp(f.state) && this.presenceAt(f.person.pos) > 0.5) ups.push(f.person.pos);
+      if (ups.length) for (const p of this.guests.keys()) if (p.cheer < 0.4 && ups.some((u) => p.pos.distanceTo(u) < 7)) p.cheer = 0.6;
     }
 
     // Lights (dimmed while she holds a freeze).
@@ -907,40 +980,76 @@ export class Party {
   }
 
   /**
-   * What the decks play this frame: your hands and faders (and where you've
-   * left the records), a friend's at the decks (their faders, platters and
-   * records' places), or the house at rest (deck A, crossfader left, both
-   * records back on the wall clock's grid once the decks have been empty a moment).
+   * The room's decks this frame (deckshare.ts): each control to whoever
+   * touched it last (you, or a friend at the decks with you), friends'
+   * platters followed as they turn (the picture and the sound), a control a
+   * friend has taken off you let go. Returns what the stacks play.
    */
-  private mixDecks(local: DeckParamsLike, mine: boolean, remote: ReturnType<typeof unpackDecks>, w: number) {
+  private shareDecks(dt: number): DeckParamsLike {
+    const D = this.decks;
+    const P = [D.a.platter, D.b.platter];
+    const mix = (this.mix = this.net.decks(
+      dt,
+      {
+        at: D.atDecks,
+        xf: D.xf,
+        volA: D.volA,
+        volB: D.volB,
+        off: [this.off[0], this.off[1]],
+        holding: D.holding(),
+        platters: [
+          { angle: P[0].angle, rate: P[0].rate, held: P[0].held },
+          { angle: P[1].angle, rate: P[1].rate, held: P[1].held },
+        ],
+      },
+    ));
+    applyMix(D, mix);
+    D.redraw();
+    // (A friend's scratch takes up the record from where theirs was when they did it: lagA/B.)
+    return { rateA: P[0].rate, rateB: P[1].rate, holdA: P[0].held ? 1 : 0, holdB: P[1].held ? 1 : 0, xf: mix.xf, volA: mix.volA, volB: mix.volB, lagA: mix.follow[0]?.lag ?? 0, lagB: mix.follow[1]?.lag ?? 0 };
+  }
+
+  /**
+   * What the decks play this frame: the room's mix (yours, your friends', or
+   * both of you back to back: each record where its owner has it), or the
+   * house at rest (deck A, crossfader left, both records back on the wall
+   * clock's grid once the decks have been empty a moment).
+   */
+  private mixDecks(params: DeckParamsLike, w: number) {
     const deck = this.deck;
     if (!deck) return;
-    if (mine) {
+    // The room's clock moved (a guest lining up with the host): line the audio up with it again.
+    if (Math.abs(this.room.offset - this.syncedOffset) > 20 && this.playing) {
+      const ctx = this.d.sound.listener.context;
+      this.syncedOffset = this.room.offset;
+      const nw = this.roomWall();
+      deck.sync(ctx.currentTime, nw);
+      this.playing = { ctx: ctx.currentTime, wall: nw };
+    }
+    const mix = this.mix;
+    if (mix?.anyone) {
       this.emptyFor = 0;
-      // Fading in from full left: deck B comes in on deck A's bar line (unless you've already moved it).
-      if (this.prevXf <= 0.001 && local.xf > 0.001 && local.holdB < 0.5 && Math.abs(local.rateB - 1) < 0.01 && this.deckB) {
-        const sinceBar = ((((w + this.off[0]) % this.house.bar) + this.house.bar) % this.house.bar);
+      // A friend's record: where they have it.
+      for (let k = 0; k < 2; k++) if (!this.share.isMine(k ? 'pB' : 'pA')) this.off[k] = mix.off[k];
+      // Fading in from full left yourself: deck B comes in on deck A's bar line (unless it's been moved).
+      if (this.decks.atDecks && this.share.isMine('xf') && this.share.isMine('pB') && this.prevXf <= 0.001 && params.xf > 0.001 && params.holdB < 0.5 && Math.abs(params.rateB - 1) < 0.01 && this.deckB) {
+        const sinceBar = (((w + this.off[0]) % this.house.bar) + this.house.bar) % this.house.bar;
         const sp = beatMatch(this.house.bpm, this.deckB.bpm);
         const L = this.deckB.length;
-        this.off[1] = ((((sinceBar * sp - w * sp) % L) + L) % L);
+        this.off[1] = (((sinceBar * sp - w * sp) % L) + L) % L;
       }
-      this.prevXf = local.xf;
-      deck.set(local);
-    } else if (remote) {
-      this.emptyFor = 0;
-      this.off[0] = remote.offA;
-      this.off[1] = remote.offB;
-      deck.set(remote);
+      this.prevXf = params.xf;
+      deck.set(params);
     } else {
       this.emptyFor += this.dt;
-      this.prevXf = local.xf;
+      this.prevXf = params.xf;
       // Nobody at the decks: the records go back on the grid (the house record where everyone's is:
       // from its top when this round of the night started).
       if (this.emptyFor > 2) {
         this.off[0] = this.houseOff();
         this.off[1] = 0;
       }
-      deck.set(local);
+      deck.set(params);
     }
     for (let i = 0; i < 2; i++)
       if (this.off[i] !== this.sentOff[i]) {
@@ -967,4 +1076,12 @@ export class Party {
   }
 }
 
-type DeckParamsLike = { rateA: number; rateB: number; holdA: number; holdB: number; xf: number; volA: number; volB: number };
+type DeckParamsLike = { rateA: number; rateB: number; holdA: number; holdB: number; xf: number; volA: number; volB: number; lagA?: number; lagB?: number };
+
+/** A friend's hands up (the hands-up move on a screen; both hands over their head in VR). */
+export function friendHandsUp(s: PlayerState): boolean {
+  const dn = Math.floor(Number(s.dn) || 0);
+  if (dn > 0 && DESK_MOVES[Math.floor(dn / 10) - 1] === 'up') return true;
+  const y = (Number(s.y) || 0) + (Number(s.hh) || 1.6);
+  return Array.isArray(s.lh) && Array.isArray(s.rh) && Number(s.lh[1]) > y + 0.02 && Number(s.rh[1]) > y + 0.02;
+}

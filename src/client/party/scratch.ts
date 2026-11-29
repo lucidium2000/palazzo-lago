@@ -113,6 +113,13 @@ export interface DeckParams {
   /** Each deck's channel fader, 0..1. */
   volA: number;
   volB: number;
+  /**
+   * A friend's scratch (party/deckshare.ts): how long ago (s) the motion now
+   * playing happened. Their hand took the record from where it was then, so
+   * yours takes it up from there too: the same stretch of the record.
+   */
+  lagA?: number;
+  lagB?: number;
 }
 
 /**
@@ -135,7 +142,7 @@ export class DeckDSP {
   /** Clock: wall time `w0` (s) at context time `t0`. */
   t0: number;
   w0: number;
-  params: { rateA: number; rateB: number; holdA: number; holdB: number; xf: number; volA: number; volB: number };
+  params: { rateA: number; rateB: number; holdA: number; holdB: number; xf: number; volA: number; volB: number; lagA?: number; lagB?: number };
   decks: { scratch: boolean; pos: number; fade: number; oldOff: number; rate: number }[];
   gains: number[];
   liveAmt: number;
@@ -274,11 +281,11 @@ export class DeckDSP {
    * One deck's mode for this block: playing from where it is while it's held or
    * off speed; let go and back at speed, it carries on from there (its offset moves).
    */
-  mode(k: number, hold: number, rate: number, w: number) {
+  mode(k: number, hold: number, rate: number, w: number, lag = 0) {
     const D = this.decks[k];
     const want = hold > 0.5 || Math.abs(rate - 1) > 0.004;
     if (want && !D.scratch) {
-      D.pos = this.restPos(k, w);
+      D.pos = this.restPos(k, w - (lag > 0 ? lag : 0));
       D.fade = 1;
       D.scratch = true;
     } else if (!want && D.scratch) {
@@ -299,8 +306,8 @@ export class DeckDSP {
     const P = this.params;
     const sr = this.outRate;
     const wb = this.wall(time);
-    this.mode(0, P.holdA, P.rateA, wb);
-    this.mode(1, P.holdB, P.rateB, wb);
+    this.mode(0, P.holdA, P.rateA, wb, P.lagA || 0);
+    this.mode(1, P.holdB, P.rateB, wb, P.lagB || 0);
     const c = Math.max(0, Math.min(1, P.xf));
     const ga1 = (c <= 0 ? 1 : c >= 1 ? 0 : Math.cos((c * Math.PI) / 2)) * Math.max(0, P.volA),
       gb1 = (c <= 0 ? 0 : c >= 1 ? 1 : Math.sin((c * Math.PI) / 2)) * Math.max(0, P.volB);

@@ -26,11 +26,14 @@
  *
  * Multiplayer: the plan rides in each player's state (`pz`: start, rev). The
  * first of you to come out to the pool makes one (rev: when it was made) and
- * everyone adopts the newest plan they hear (ties: the larger tag), so a room
+ * everyone keeps the first-made plan they hear (ties: the larger tag), so a room
  * converges on one plan within a state update, late joiners pick it up from
  * anyone's state (and land wherever the night is: the right bar of the
- * record, or her set in progress), and a plan outlives whoever made it. Wall
- * clocks are assumed to agree (NTP), as the rest of the party's music already does.
+ * record, or her set in progress), and a plan outlives whoever made it. The
+ * room keeps the established plan (`established`: the first made), so a
+ * newcomer's own never moves the night everyone's in. Times are on the room's
+ * clock (roomclock.ts: the host's wall clock), so machines whose clocks
+ * disagree still see the same moment.
  *
  * Pure (no three.js, no audio): unit-tested in tests/schedule.test.ts.
  */
@@ -221,6 +224,20 @@ export function newer(a: Plan | null, b: Plan | null): Plan | null {
   if (!a) return b;
   if (!b) return a;
   if (a.rev !== b.rev) return a.rev > b.rev ? a : b;
+  return Number(a.by) >= Number(b.by) ? a : b;
+}
+
+/**
+ * Which plan a room keeps: the established one (made first; ties to the larger
+ * tag). A player who made their own night before they joined (out at the pool
+ * on their own) takes up the room's when they hear it, and never moves
+ * everyone else's: the concert a late joiner walks into is the one already on.
+ * Folded in any order, everyone ends on the same plan.
+ */
+export function established(a: Plan | null, b: Plan | null): Plan | null {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.rev !== b.rev) return a.rev < b.rev ? a : b;
   return Number(a.by) >= Number(b.by) ? a : b;
 }
 

@@ -65,6 +65,7 @@ import { ColliderDebug } from './colliderdebug';
 import { assets } from './assets';
 import { Crew } from './crew';
 import { LiftSync } from './net/liftsync';
+import { PoolSync } from './net/poolsync';
 import { Night } from './night';
 import { TouchControls } from './touch';
 import type { Control } from './hud';
@@ -103,6 +104,14 @@ import { BowlSync } from './net/bowlsync';
 import { Stock } from './stock';
 import { setOutDisplays } from './stockdisplays';
 import { concertSet, silent } from './party/partytalk';
+import { reloadForUpdate } from './updatereload';
+
+// A page left open across an update asks for the old build's code chunks, which are gone after the
+// deploy: load the new build instead (once a minute at most, so a real outage can't loop).
+addEventListener('vite:preloadError', (e) => {
+  e.preventDefault();
+  reloadForUpdate();
+});
 
 const SAVE_KEY = 'palazzo-lago.bankroll.v1';
 
@@ -1024,6 +1033,8 @@ async function main() {
   );
   // --- Start screen: solo, host a room (up to eight), or join one --------------------------
   let session: Session | null = null;
+  /** Splashes and swimmers' rings shared with the room (net/poolsync.ts). */
+  let poolSync: PoolSync | null = null;
   /** Your friends' chips and slot spins shown on your screen. */
   let mirror: Mirror | null = null;
   // Numbered seats (blackjack stools, poker chairs) in a full room: never on top of a friend.
@@ -1387,6 +1398,17 @@ async function main() {
     photoSync = new PhotoSync(session, photoCams);
     (window as unknown as { casino: Record<string, unknown> }).casino.photoSync = photoSync;
     party.connect(session);
+    poolSync = new PoolSync({
+      session,
+      // (A friend's splash: the same droplets, rings and sound as yours.)
+      splash: (at, k) => {
+        sound.play('splash', at, { volume: 0.5 + k * 0.6, rate: 1.1 - k * 0.25 });
+        swim.splash(at, k);
+      },
+      ripple: (at, size) => swim.ripple(at, size),
+      feet: () => player.feet(),
+      waterAt: (x, z) => world.waterAt(x, z),
+    });
     bjSync?.dispose();
     bjSync = new BlackjackSync(session, blackjacks);
     (window as unknown as { casino: Record<string, unknown> }).casino.bjSync = bjSync;
@@ -1731,6 +1753,8 @@ async function main() {
       session?.leave();
       session = null;
       party.disconnect();
+      beachBalls.connect(null);
+      poolSync = null;
       looseSync?.dispose();
       looseSync = null;
       liftSync?.dispose();
@@ -1887,6 +1911,7 @@ async function main() {
   player.onSplash = (at, k) => {
     sound.play('splash', at, { volume: 0.5 + k * 0.6, rate: 1.1 - k * 0.25 });
     swim.splash(at, k);
+    poolSync?.mine(at, k);
   };
   player.onStroke = (at) => {
     sound.play('swim', at, { volume: 0.55, rate: 0.85 + Math.random() * 0.3 });
@@ -2452,6 +2477,7 @@ async function main() {
     crowd.update(peopleDt, t, feet, head);
     faces.update(dt, t, crowd.people, head);
     beachBalls.update(dt);
+    poolSync?.update(dt);
     casino.update(t, feet);
     areas.update(dt, t, feet);
     swim.update(dt, player.underwater);
