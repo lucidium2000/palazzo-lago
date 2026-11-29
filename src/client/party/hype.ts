@@ -7,7 +7,8 @@ import { STAGE } from '../areas/pool';
 import type { Audience } from './audience';
 import { BackCrowd, backCount } from './backcrowd';
 import type { Beat } from './beat';
-import { COUNTDOWN, countLine, type PartyPhase } from './concertlines';
+import { CALLBACK, COUNTDOWN, countLine, type PartyPhase } from './concertlines';
+import type { MicReaction } from './michype';
 import { anticipation } from './countdown';
 import type { DjPose } from './djcrowd';
 import { onStage, phaseAt } from './partytalk';
@@ -157,6 +158,75 @@ export class ConcertHype {
     return ps.length ? ps[Math.floor(Math.random() * ps.length)] : null;
   }
 
+  /** Someone on the stage mic just got the crowd going (lifts the crowd's energy for a while). */
+  private micLift = 0;
+
+  /**
+   * The crowd answers whoever's on the stage mic (michype.ts decides what, on
+   * their machine; every machine's crowd does it): cheers and whoops for a
+   * phrase, a roar for a shout, applause for a pause after a speech; for the
+   * hype lines a roar and hands up, "YEAH!" / "HEY!" shouted back (the
+   * regulars' recorded takes, when they're in), applause for a thank-you.
+   * Hands go up near the stage (cheerPlan: never performers, staff, swimmers
+   * or friends). `here`: you're out at the party (else only the energy).
+   */
+  micReact(r: MicReaction, here: boolean) {
+    const a = Math.min(1, Math.max(0, r.amount));
+    const big = r.cue === 'cheer' ? 0.3 + 0.3 * a : r.cue === 'applause' ? 0.4 : 0.6 + 0.3 * a;
+    this.micLift = Math.max(this.micLift, big);
+    this.note(`mic ${r.cue} ${a.toFixed(2)}`);
+    if (!here) return;
+    const applause = (v: number) => this.d.sound.play('applause', CROWD_AT.clone(), { volume: v, ref: 6, rolloff: 1 });
+    const cheer = (v: number) => this.d.sound.play('crowdCheer', CROWD_AT.clone(), { volume: v, ref: 6, rolloff: 1 });
+    switch (r.cue) {
+      case 'cheer':
+        // A phrase: whoops from around the front, a few hands, a cheer for a big one.
+        this.whoops_(2 + Math.round(3 * a), 0.3 + 0.25 * a, 120);
+        if (a > 0.55) cheer(0.25 + 0.35 * a);
+        this.handsUp(10, 0.25 + 0.45 * a);
+        break;
+      case 'roar':
+        this.crowdSound('crowdRoar', 0.55 + 0.4 * a);
+        this.whoops_(5, 0.5, 90);
+        this.handsUp(14, 0.7 + 0.3 * a);
+        break;
+      case 'applause':
+        applause(0.4 + 0.45 * a);
+        this.whoops_(2, 0.35, 260);
+        break;
+      case 'hands':
+        this.crowdSound('crowdRoar', 1);
+        cheer(0.8);
+        this.whoops_(8, 0.6, 90);
+        this.handsUp(16, 1.15);
+        break;
+      case 'yeah':
+      case 'hey': {
+        // Shouted straight back, together; a "hey!" has the synthesized group shout under it.
+        const n = this.chant(r.cue === 'yeah' ? CALLBACK.yeah : CALLBACK.hey, 0.75, 0.25);
+        if (r.cue === 'hey') this.crowdSound('crowdHey', 0.75);
+        else if (!n) this.whoops_(6, 0.6, 35);
+        setTimeout(() => this.crowdSound('crowdRoar', 0.45), 650);
+        this.handsUp(14, 1);
+        break;
+      }
+      case 'thanks':
+        applause(0.9);
+        cheer(0.5);
+        this.whoops_(4, 0.45, 160);
+        this.handsUp(10, 0.4);
+        break;
+    }
+  }
+
+  /** Hands up in the crowd in front of the stage: a share of those within `radius` (bigger with `boost`). */
+  private handsUp(radius: number, boost: number) {
+    for (const c of cheerPlan(this.d.crowd.people, CROWD_AT, radius, Math.random, boost)) {
+      c.p.cheerNext = Math.max(c.len, 1.2);
+      c.p.cheerWait = c.wait;
+    }
+  }
+
   /** The DJ's just called her ("in one minute"): a cheer, whoops and hands up all over. */
   called(here: boolean) {
     this.energy = Math.max(this.energy, 0.6);
@@ -187,6 +257,9 @@ export class ConcertHype {
     const dj = o.dj ?? null;
     const ant = anticipation(o.toWalkOn ?? Infinity);
     if (dj) want = Math.max(want, 0.15 + 0.8 * dj.energy);
+    // Someone on the stage mic's got them going.
+    this.micLift = Math.max(0, this.micLift - dt * 0.08);
+    want = Math.max(want, this.micLift);
     want = Math.max(want, ant.level);
     if (dj && dj.quiet > 0) want *= 1 - 0.85 * dj.quiet;
     want = Math.min(1, want);
@@ -347,15 +420,23 @@ export class ConcertHype {
   }
 
   /** The regulars in the crowd shouting a take together, from around the crowd (the ones that are recorded). */
-  private chant(text: string, volume: number) {
+  private chant(text: string, volume: number, after = 0) {
     let k = 0;
     for (const id of COUNTDOWN.voices) {
       const v = elVoice(id);
       if (!voices.has(v, text)) continue;
-      this.say(k++, v, text, volume, Math.random() * 0.07);
+      this.say(k++, v, text, volume, after + Math.random() * 0.07);
     }
     return k;
   }
+
+  /** Fetches the crowd's shout-backs ahead of time (someone's stepped up to the stage mic). */
+  prefetchCallbacks() {
+    if (this.callbacksFetched) return;
+    this.callbacksFetched = true;
+    for (const id of CALLBACK.voices) for (const t of [CALLBACK.yeah, CALLBACK.hey]) voices.prefetch(elVoice(id), t);
+  }
+  private callbacksFetched = false;
 
   private chantWalkOn() {
     let k = 0;

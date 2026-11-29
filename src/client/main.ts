@@ -786,6 +786,7 @@ async function main() {
     isFree: (x, z) => world.isFree(x, z, 0.24, true),
     say: (who, text) => hud.say(who, text),
     status: (text) => hud.setStatus(text),
+    listener,
   });
   // Out on the deck everyone talks about the show (and she says nothing while she's on): party/partytalk.ts.
   dialogue.party = party.talk;

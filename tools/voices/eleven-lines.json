@@ -6078,6 +6078,12 @@
   "p": 2
  },
  {
+  "id": "2db1e225",
+  "voice": "el_destiny",
+  "text": "[shouting back with the crowd] YEAH!",
+  "p": 1
+ },
+ {
   "id": "30c1dd4f",
   "voice": "el_destiny",
   "text": "I'm cutting myself off after this one.",
@@ -7012,6 +7018,12 @@
   "voice": "el_destiny",
   "text": "Is the pool open?",
   "p": 2
+ },
+ {
+  "id": "b3ef55c0",
+  "voice": "el_destiny",
+  "text": "[shouting back with the crowd] HEY!",
+  "p": 1
  },
  {
   "id": "b5096dbd",
@@ -9996,6 +10008,12 @@
   "p": 2
  },
  {
+  "id": "a4ab04ff",
+  "voice": "el_kayla",
+  "text": "[shouting back with the crowd] YEAH!",
+  "p": 1
+ },
+ {
   "id": "a4f5f08a",
   "voice": "el_kayla",
   "text": "Steakhouse or the buffet?",
@@ -10288,6 +10306,12 @@
   "voice": "el_kayla",
   "text": "Pass line, take the odds, pray.",
   "p": 2
+ },
+ {
+  "id": "d61ba126",
+  "voice": "el_kayla",
+  "text": "[shouting back with the crowd] HEY!",
+  "p": 1
  },
  {
   "id": "d6ba6e8a",
@@ -11784,6 +11808,12 @@
   "p": 2
  },
  {
+  "id": "aa5ed965",
+  "voice": "el_marcus",
+  "text": "[shouting back with the crowd] HEY!",
+  "p": 1
+ },
+ {
   "id": "ab6ce7fd",
   "voice": "el_marcus",
   "text": "[laughs] My voice is gone. Totally worth it.",
@@ -12261,6 +12291,12 @@
   "id": "f41a1136",
   "voice": "el_marcus",
   "text": "To Nixie, baby! Cheers!",
+  "p": 1
+ },
+ {
+  "id": "f42b2e0a",
+  "voice": "el_marcus",
+  "text": "[shouting back with the crowd] YEAH!",
   "p": 1
  },
  {
@@ -14100,6 +14136,12 @@
   "p": 2
  },
  {
+  "id": "0f9bd001",
+  "voice": "el_priya",
+  "text": "[shouting back with the crowd] HEY!",
+  "p": 1
+ },
+ {
   "id": "10ab4e51",
   "voice": "el_priya",
   "text": "One minute! Told you. Come on, I know the best spot.",
@@ -15279,6 +15321,12 @@
   "id": "c0d0c8c6",
   "voice": "el_priya",
   "text": "[excited] Oh my god, this is happening!",
+  "p": 1
+ },
+ {
+  "id": "c23443be",
+  "voice": "el_priya",
+  "text": "[shouting back with the crowd] YEAH!",
   "p": 1
  },
  {
@@ -18018,6 +18066,12 @@
   "p": 1
  },
  {
+  "id": "6bd9aebf",
+  "voice": "el_rosa",
+  "text": "[shouting back with the crowd] HEY!",
+  "p": 1
+ },
+ {
   "id": "6bf78351",
   "voice": "el_rosa",
   "text": "[getting up] I'm not done. Deal again.",
@@ -18732,6 +18786,12 @@
   "p": 2
  },
  {
+  "id": "d738b9f0",
+  "voice": "el_rosa",
+  "text": "[shouting back with the crowd] YEAH!",
+  "p": 1
+ },
+ {
   "id": "d747bd2a",
   "voice": "el_rosa",
   "text": "He's playing all night. Grab a lounger before they're gone!",
@@ -19215,6 +19275,12 @@
   "id": "0d715b3a",
   "voice": "el_sal",
   "text": "[groans] Ohh. Oh, that was a mistake. Big mistake.",
+  "p": 1
+ },
+ {
+  "id": "0e64b247",
+  "voice": "el_sal",
+  "text": "[shouting back with the crowd] YEAH!",
   "p": 1
  },
  {
@@ -19870,6 +19936,12 @@
   "voice": "el_sal",
   "text": "Ha! When in Vegas. Cheers!",
   "p": 2
+ },
+ {
+  "id": "7b58e9fe",
+  "voice": "el_sal",
+  "text": "[shouting back with the crowd] HEY!",
+  "p": 1
  },
  {
   "id": "7cb80f6a",
@@ -23094,6 +23166,12 @@
   "p": 2
  },
  {
+  "id": "cbaa2474",
+  "voice": "el_tommy",
+  "text": "[shouting back with the crowd] HEY!",
+  "p": 1
+ },
+ {
   "id": "cbb59186",
   "voice": "el_tommy",
   "text": "This is my first time in Vegas. Is it okay that I'm a little terrified?",
@@ -23400,6 +23478,12 @@
   "p": 1
  },
  {
+  "id": "f7e788b1",
+  "voice": "el_tommy",
+  "text": "[shouting back with the crowd] YEAH!",
+  "p": 1
+ },
+ {
   "id": "f91bd876",
   "voice": "el_tommy",
   "text": "Or two.",
@@ -23656,6 +23740,12 @@
   "voice": "el_vinnie",
   "text": "Best weekend in years.",
   "p": 2
+ },
+ {
+  "id": "25d5c224",
+  "voice": "el_vinnie",
+  "text": "[shouting back with the crowd] YEAH!",
+  "p": 1
  },
  {
   "id": "2afc3e8b",
@@ -24280,6 +24370,12 @@
   "voice": "el_vinnie",
   "text": "Nothing wrong with that. Good luck!",
   "p": 2
+ },
+ {
+  "id": "82cb9aeb",
+  "voice": "el_vinnie",
+  "text": "[shouting back with the crowd] HEY!",
+  "p": 1
  },
  {
   "id": "82e01ad7",

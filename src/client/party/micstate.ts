@@ -25,8 +25,12 @@ export const MIC_LEAVE = 1.4;
 export const MIC_KEEP = 4;
 /** How far the music dips while someone talks into the mic (dB). */
 export const DUCK_DB = -6;
-/** You hear yourself through the PA a little quieter than your friends hear you (gain; ~ -4.4 dB). */
-export const SELF_MONITOR = 0.6;
+/**
+ * You hear yourself through the PA quieter than your friends hear you (gain;
+ * ~ -7 dB): enough to know you're on the mic, not so much your own voice
+ * (and its reverb) gets in the way of talking.
+ */
+export const SELF_MONITOR = 0.45;
 
 /** How far your head is from being on the mic: 1 at the edge of reach, under 1 inside it. */
 export function micReach(head: P3, mic: P3, screen: boolean): number {
