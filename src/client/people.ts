@@ -12,6 +12,7 @@ import { dry, linkRoutes, pathTo } from './routes';
 import { promenadeShare } from './areas/promenadeplan';
 import { entranceShare } from './areas/entranceplan';
 import { bowlingShare } from './bowling/plan';
+import { MAX_PLAYERS } from './net/party';
 
 /** Beyond this, people aren't drawn on any tier (the far parts of the resort: the Promenade, the suite). */
 const FAR_CULL = 120;
@@ -38,6 +39,25 @@ function keepArmRest(rig: { bones: Record<string, THREE.Object3D> }) {
  * People are posed procedurally (no skinned assets yet): walk cycles, sitting,
  * reaching for slot buttons, cheering, dealing, pouring, playing piano.
  */
+
+/** Your crew (crew.ts): three buddies. */
+const CREW_SIZE = 3;
+/** The fight guards (fight/fights.ts). */
+const GUARDS = 2;
+/**
+ * People kept back from the venue's own for the room: your crew, the guards,
+ * and every friend who can join (seven) with their crew drawn here too
+ * (net/crewsync.ts). Only one friend used to fit: in a room of three, the
+ * second friend's avatar never got a body (`add` returned null), so they
+ * walked around invisible.
+ */
+export const ROOM_SHARE = CREW_SIZE + GUARDS + (MAX_PLAYERS - 1) * (1 + CREW_SIZE);
+
+/** Most people of this role the crowd lets in (`max`: everyone, room share included). */
+export function crowdLimit(role: Role, reserved: boolean, max: number, stageReserve: number): number {
+  if (role === 'buddy' || role === 'guard') return max;
+  return reserved ? max - ROOM_SHARE : max - ROOM_SHARE - stageReserve;
+}
 
 export type Role = 'wander' | 'slots' | 'watch' | 'croupier' | 'bartender' | 'patron' | 'pianist' | 'waiter' | 'buddy' | 'chat' | 'pair' | 'guard';
 
@@ -452,7 +472,7 @@ export class Crowd {
     // (And Palazzo Lanes: the bowlers, the bar and the shoe counter.)
     this.tierPeople = q.people;
     this.reserve = Crowd.stageShare(q.people);
-    this.max = q.people + Crowd.poolShare(q.people) + Crowd.stageShare(q.people) + promenadeShare(q.people) + entranceShare(q.people) + bowlingShare(q.people) + 6; // 3 crew + 2 security guards + 1 remote player reserved
+    this.max = q.people + Crowd.poolShare(q.people) + Crowd.stageShare(q.people) + promenadeShare(q.people) + entranceShare(q.people) + bowlingShare(q.people) + ROOM_SHARE; // your crew, the guards, and seven friends with their crews
     scene.add(this.group);
     const cloth = new THREE.MeshStandardMaterial({ roughness: 0.75, envMapIntensity: 0.6 });
     const satin = new THREE.MeshStandardMaterial({ roughness: 0.35, envMapIntensity: 1.0 });
@@ -641,12 +661,12 @@ export class Crowd {
   }
 
   get capacity() {
-    return this.max - 6;
+    return this.max - ROOM_SHARE;
   }
 
   add(role: Role, look: Look, at: THREE.Vector3, yaw = 0, opts: { reserved?: boolean } = {}): Person | null {
     // (The pool stage's share is held back from everyone else: her band and her concert-goers draw on it.)
-    const limit = role === 'buddy' || role === 'guard' ? this.max : opts.reserved ? this.max - 6 : this.max - 6 - this.reserve;
+    const limit = crowdLimit(role, !!opts.reserved, this.max, this.reserve);
     if (this.people.length >= limit) return null;
     if (opts.reserved) this.reserve = Math.max(0, this.reserve - 1);
     const p = new Person(role, look);

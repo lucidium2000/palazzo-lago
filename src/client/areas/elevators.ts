@@ -91,8 +91,11 @@ interface Ride {
 
 /** How a shared elevator talks to the room (net/liftsync.ts). */
 export interface LiftNet {
-  host: boolean;
-  /** Tell everyone something happened: a call, the open button, or (host) a ride starting. */
+  /** I decide rides (the room's host). */
+  readonly host: boolean;
+  /** Is there a host in the room to ask (heard from lately)? Without one, a guest decides its own rides. */
+  hostAlive(): boolean;
+  /** Tell everyone something happened: a call, the open button, or a ride starting (the host's, or a guest's own when no host answered). */
   send(k: 'call' | 'open' | 'ride', d: Record<string, unknown>): void;
   /** Guest: ask the host to start a ride. */
   request(d: { c: number; d: LandingId }): void;
@@ -102,6 +105,11 @@ export interface LiftNet {
 export interface Passenger {
   pos: THREE.Vector3;
 }
+
+/** How long a guest waits for the host's word on a ride before deciding it itself (s). */
+export const ASK_SECS = 2.5;
+/** Rides a guest started on its own are numbered from here (a host counts up from 1). */
+const GUEST_RIDES = 1e6;
 
 export class Elevators {
   readonly cars: Car[] = [];
@@ -117,7 +125,7 @@ export class Elevators {
   private shake = 0;
   private mine: Ride | null = null;
   /** A guest's ride request waiting for the host's word. */
-  private pending: { car: Car; at: number } | null = null;
+  private pending: { car: Car; dest: LandingId; at: number } | null = null;
   private plateTex: { idle: THREE.CanvasTexture; lit: THREE.CanvasTexture } | null = null;
   /** The interactables (tests and tools can press them). */
   readonly plates: Interactable[] = [];
@@ -324,26 +332,58 @@ export class Elevators {
       return;
     }
     if (this.net && !this.net.host) {
+      if (this.pending?.car === car && this.time - this.pending.at < ASK_SECS) return;
+      // Nobody to ask (the host dropped out, the room is between hosts): this one's mine to decide.
+      if (!this.net.hostAlive()) return this.ownRide(car, dest);
       // The host decides (two presses at once mustn't send the car two ways).
-      if (this.pending?.car === car && this.time - this.pending.at < 3) return;
-      this.pending = { car, at: this.time };
+      this.pending = { car, dest, at: this.time };
       this.net.request({ c: car.slot, d: dest });
       return;
     }
     if (!this.hostRide(car.slot, dest)) this.toast('The elevator is busy');
   }
 
+  /** A guest goes ahead on its own (no host answered): if the car is free here, it goes, and everyone hears. */
+  private ownRide(car: Car, dest: LandingId) {
+    if (!insideCab(car, this.player.feet())) return;
+    if (!this.hostRide(car.slot, dest, true)) this.toast('The elevator is busy');
+  }
+
+  /**
+   * Guest: the host turned my ride down. `blocking`: the rides it says are in
+   * the way. If none of them is going on here, the host is behind (its game
+   * stalled: a headset asleep, a hidden tab) and I go ahead; otherwise it
+   * really is busy.
+   */
+  refused(slot: number, blocking: readonly number[]) {
+    const p = this.pending;
+    if (!p || p.car.slot !== slot) return;
+    this.pending = null;
+    const here = new Set(this.rides.map((r) => r.id));
+    if (blocking.length && blocking.every((id) => !here.has(id))) return this.ownRide(p.car, p.dest);
+    this.toast('The elevator is busy, try again');
+  }
+
+  /** Host: the rides in the way of `slot` going to `dest` (sent with a refusal). */
+  blockers(slot: number, dest: LandingId): number[] {
+    const car = this.cars[slot];
+    if (!car) return [];
+    const to = destSlot(this.cars, car, dest);
+    return this.rides.filter((r) => [r.car.slot, r.to.slot].some((x) => x === slot || x === to)).map((r) => r.id);
+  }
+
   /**
    * Host (or playing alone): start a ride if neither car is busy, and tell
    * everyone. Returns false when it can't go (first press wins).
    */
-  hostRide(slot: number, dest: LandingId): boolean {
+  hostRide(slot: number, dest: LandingId, own = false): boolean {
     const car = this.cars[slot];
     // (Only to a floor on the car's panel: a guest's request is checked here too.)
     if (!car || !canSend(car.landing, dest)) return false;
     const to = destSlot(this.cars, car, dest);
     if (!canRide(this.rides.map((r) => ({ id: r.id, car: r.car.slot, dest: r.to.slot })), slot, to)) return false;
-    const id = this.nextRide++;
+    // (A guest's own ride gets an id no host would hand out soon.)
+    const id = own ? GUEST_RIDES + Math.floor(Math.random() * 1e9) : this.nextRide++;
     this.startRide(id, slot, dest);
     this.net?.send('ride', { id, c: slot, d: dest });
     return true;
@@ -408,7 +448,7 @@ export class Elevators {
     for (const [id, slot, dest, t] of s.rides) this.startRide(id, slot, dest, t);
     // Ride doors are shut already.
     for (const r of this.rides) r.car.open = r.to.open = 0;
-    this.nextRide = Math.max(this.nextRide, ...s.rides.map((r) => r[0] + 1));
+    this.nextRide = Math.max(this.nextRide, ...s.rides.filter((r) => r[0] < GUEST_RIDES).map((r) => r[0] + 1));
     this.drawAtlas();
     this.placeDoors();
   }
@@ -446,10 +486,11 @@ export class Elevators {
     }
     if (doorsMoved) this.placeDoors();
 
-    // A guest's request the host turned down (the car was busy).
-    if (this.pending && this.time - this.pending.at > 3) {
+    // No word from the host in time (it's gone, or its game stalled): go ahead on our own.
+    if (this.pending && this.time - this.pending.at > ASK_SECS) {
+      const p = this.pending;
       this.pending = null;
-      this.toast('The elevator is busy, try again');
+      this.ownRide(p.car, p.dest);
     }
 
     // Rides: doors shut, then the trip. Everyone sees the indicators count;

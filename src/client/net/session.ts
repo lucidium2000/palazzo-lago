@@ -7,6 +7,7 @@ import { Fader } from './fade';
 import { assignSlots, cssColor, freshEvents, landingSpot, MAX_PLAYERS, Outbox, PLAYER_COLORS, rankScores, relativeBearing, resolveAvatar, type AreaId, type FriendDirection, type Ground, type ScoreRow } from './party';
 import { Voice } from './voice';
 import { AVATAR_DETAIL_M, coarseState, Glide, isShow, nearFriends, pickVoicePeers, sendPlan } from './scale';
+import { succession } from './star';
 import { makeMouth, reach, setFingers, setOpen } from './embody';
 import { blendPose, OPEN, packPose, unpackPose, type FingerPose } from '../fingers';
 import type { Player } from '../player';
@@ -75,6 +76,8 @@ interface Remote {
   target: THREE.Vector3;
   /** Their position played back smoothly a beat behind, whatever rate it comes at (scale.ts). */
   glide: Glide;
+  /** When we last tried to give them a body (session clock). */
+  bodyTry: number;
   /** Far from me (beyond AVATAR_DETAIL_M): no finger detail on their avatar, no voice analysis. */
   far: boolean;
   name: string;
@@ -162,7 +165,14 @@ export interface SessionDeps {
  */
 export class Session {
   readonly code: string;
-  readonly host: boolean;
+  /** Hosting now (the room's host can change hands: see `hostChanged`). */
+  private hosting: boolean;
+  /** My colour slot while hosting (0, unless I took over from a host who left). */
+  private mySlot = 0;
+  /** The host's slot table as last heard (kept through a change of host). */
+  private knownSl: Record<string, number> = {};
+  /** Friends whose leaving was already announced another way (the host who handed over). */
+  private quiet = new Set<string>();
   private outbox = new Outbox();
   /** Host: the colour slot of each guest. Guests read theirs from the host's state. */
   private slots: Record<string, number> = {};
@@ -185,7 +195,8 @@ export class Session {
 
   constructor(private d: SessionDeps) {
     this.code = d.transport.code;
-    this.host = d.host;
+    this.hosting = d.host;
+    d.transport.onHost?.((e) => this.hostChanged(e.host, e.was));
     this.voice = new Voice((k, data) => this.emit(k, data), d.listener, d.scene, d.transport.self);
     this.fader = new Fader(d.player.camera);
     this.voice.onChange = () => {
@@ -325,7 +336,7 @@ export class Session {
       mo: this.voice?.enabled ? Math.round(this.voice.level() * 9) : 0,
       nt: this.d.night ? Math.round(this.d.night()) : undefined,
       a: this.acks(),
-      sl: this.host ? this.slots : undefined,
+      sl: this.host ? (this.mySlot ? { ...this.slots, [this.d.transport.self]: this.mySlot } : this.slots) : undefined,
       ...this.handState(),
       ...(this.extraState?.() ?? {}),
     };
@@ -409,13 +420,16 @@ export class Session {
     let r = this.remotes.get(id);
     if (!w) {
       if (r) {
-        this.d.hud.toast(`${r.name} left the casino`, 'info');
+        const wasHost = !!r.state.host;
+        if (!this.quiet.delete(id)) this.d.hud.toast(`${r.name} left the casino`, 'info');
         this.voice.drop(r.id);
         this.drop(r);
         this.remotes.delete(id);
         this.refreshSlots();
         this.d.onRoster(this.friends);
         this.onChange?.();
+        // A mesh room (the claude.ai room, tabs) carries on without its host: the next in line hosts.
+        if (wasHost && !this.d.transport.onHost && !this.host) this.meshElect(id, r.name);
       }
       return;
     }
@@ -426,13 +440,10 @@ export class Session {
       const name = String(s.name || 'Friend').slice(0, 20);
       const look = avatarLook(Math.floor(Number(s.look) || 0));
       const at = new THREE.Vector3(Number(s.x) || 0, 0, Number(s.z) || 0);
-      const person = this.d.crowd.add('buddy', look, at, s.yaw);
-      // Their mouth follows their voice (embody); faces.ts gives them blinks and glances.
-      if (person) person.ownMouth = true;
       r = {
         id,
         state: s,
-        person,
+        person: null,
         // Ignore events sent before we arrived, except table state we need now.
         lastEvent: w.e.length ? Math.max(...w.e.map((e) => e.n)) : 0,
         heardAt: this.time,
@@ -458,17 +469,14 @@ export class Session {
         bubbleUntil: 0,
         target: at.clone(),
         glide: new Glide(),
+        bodyTry: -Infinity,
         far: false,
         name,
       };
       this.d.scene.add(r.tag, r.ghost);
       this.remotes.set(id, r);
       this.refreshSlots();
-      if (person) {
-        const rr = r;
-        person.driven = true;
-        person.onPose = (pp) => this.embody(rr, pp);
-      }
+      this.embodyRemote(r, look, at, Number(s.yaw) || 0);
       this.d.hud.toast(`${name} ${s.host ? 'is hosting' : 'joined'} · room LAGO-${this.code}`, 'win');
       this.d.onRoster(this.friends);
     }
@@ -476,6 +484,7 @@ export class Session {
     if (!!w.s.v !== !!r.state.v || (w.s.v && this.voice.enabled)) this.voice.sync(r.id, !!w.s.v);
     r.state = w.s;
     r.heardAt = this.time;
+    if (w.s.host && w.s.sl && typeof w.s.sl === 'object') this.knownSl = { ...w.s.sl };
     r.target.set(Number(w.s.x) || 0, Number(w.s.y) || 0, Number(w.s.z) || 0);
     r.glide.push(this.time, r.target.x, r.target.y, r.target.z);
     const { fresh, last } = freshEvents(r.lastEvent, Array.isArray(w.e) ? w.e : []);
@@ -483,16 +492,63 @@ export class Session {
     for (const e of fresh) this.handle(r, e);
   }
 
+  // --- The room's host ----------------------------------------------------------------------
+
+  /** Am I hosting the room now? */
+  get host(): boolean {
+    return this.hosting;
+  }
+
+  /**
+   * The host changed hands (the transport elected, or `meshElect`): `host`
+   * hosts now. Taking over keeps everyone's colour slot (mine included).
+   */
+  private hostChanged(host: string, was: string | null, wasName?: string) {
+    const self = this.d.transport.self;
+    const name = (id: string | null) => (id === self ? this.d.name : ((id && this.remotes.get(id)?.name) ?? 'A friend'));
+    const oldName = wasName ?? name(was);
+    if (was && was !== self && this.remotes.has(was)) this.quiet.add(was);
+    if (host === self) {
+      if (!this.hosting) {
+        const mine = this.slot;
+        this.mySlot = Math.max(0, mine);
+        const slots: Record<string, number> = {};
+        for (const [id, s] of Object.entries(this.knownSl)) if (id !== was && id !== self) slots[id] = s;
+        this.slots = slots;
+        this.hosting = true;
+        this.refreshSlots();
+        this.flush();
+      }
+      this.d.hud.toast(was && was !== self ? `${oldName} left: you're hosting now` : `You're hosting now`, 'info');
+    } else {
+      if (this.hosting) {
+        // Another host has the room (I'm a guest of theirs now): my slot comes from them.
+        this.knownSl = { ...this.slots, [self]: this.mySlot };
+        this.hosting = false;
+        this.slots = {};
+        this.flush();
+      }
+      this.d.hud.toast(was && was !== self ? `${oldName} left: ${name(host)} is hosting now` : `${name(host)} is hosting now`, 'info');
+    }
+    this.onChange?.();
+  }
+
+  /** Mesh room: the host left; whoever's first in line (lowest slot, then id) hosts now. */
+  private meshElect(was: string, wasName: string) {
+    const self = this.d.transport.self;
+    const next = succession(this.knownSl, was, [self, ...this.remotes.keys()]).filter((id) => id === self || this.remotes.has(id))[0];
+    if (!next) return;
+    if (next === self) this.d.transport.promote?.();
+    this.hostChanged(next, was, wasName);
+  }
+
   // --- The crew: colours, finding each other, the scoreboard ------------------------------
 
   /** My colour slot (0 = host; guests get theirs from the host), or -1 until the host has said. */
   get slot(): number {
-    if (this.host) return 0;
-    for (const r of this.remotes.values()) {
-      const s = r.state.host ? r.state.sl?.[this.d.transport.self] : undefined;
-      if (Number.isInteger(s)) return s as number;
-    }
-    return -1;
+    if (this.host) return this.mySlot;
+    const s = this.knownSl[this.d.transport.self];
+    return Number.isInteger(s) ? s : -1;
   }
 
   /** My player colour. */
@@ -501,8 +557,8 @@ export class Session {
   }
 
   private slotOf(r: Remote): number {
-    if (r.state.host) return 0;
-    const s = this.host ? this.slots[r.id] : [...this.remotes.values()].find((x) => x.state.host)?.state.sl?.[r.id];
+    if (r.state.host) return Number.isInteger(r.state.sl?.[r.id]) ? (r.state.sl![r.id] as number) : 0;
+    const s = this.host ? this.slots[r.id] : this.knownSl[r.id];
     if (Number.isInteger(s) && (s as number) >= 0 && (s as number) < MAX_PLAYERS) return s as number;
     // Not handed out yet: a stand-in by order of arrival.
     return 1 + Math.min(MAX_PLAYERS - 2, [...this.remotes.keys()].indexOf(r.id));
@@ -515,7 +571,7 @@ export class Session {
   /** Host: hand out colour slots to whoever's here. */
   private refreshSlots() {
     if (!this.host) return;
-    const next = assignSlots(this.slots, [...this.remotes.keys()]);
+    const next = assignSlots(this.slots, [...this.remotes.keys()], this.mySlot);
     if (JSON.stringify(next) !== JSON.stringify(this.slots)) {
       this.slots = next;
       this.flush();
@@ -1141,9 +1197,32 @@ export class Session {
     }
     if (r.bubble) this.d.scene.remove(r.bubble);
     if (r.person) {
-      // Park the avatar out of sight (the crowd keeps its slot for a rejoin).
+      // Park the avatar out of sight: the next friend in (or this one rejoining) wears it.
       r.person.pos.set(0, -50, 0);
+      r.person.onPose = undefined;
+      this.parked.push(r.person);
+      r.person = null;
     }
+  }
+
+  /** Avatars of friends who left, out of sight, for whoever comes in next (the crowd never gives a body back). */
+  private parked: Person[] = [];
+
+  /** A friend's body: a parked one if there is one, else a new one from the crowd (null while it's full). */
+  private embodyRemote(r: Remote, look: ReturnType<typeof avatarLook>, at: THREE.Vector3, yaw: number) {
+    r.bodyTry = this.time;
+    let person = this.parked.pop() ?? null;
+    if (person) {
+      this.d.crowd.setLook(person, look);
+      person.pos.copy(at);
+      person.yaw = yaw;
+    } else person = this.d.crowd.add('buddy', look, at, yaw);
+    if (!person) return;
+    // Their mouth follows their voice (embody); faces.ts gives them blinks and glances.
+    person.ownMouth = true;
+    person.driven = true;
+    person.onPose = (pp) => this.embody(r, pp);
+    r.person = person;
   }
 
   update(dt: number) {
@@ -1181,6 +1260,8 @@ export class Session {
     this.tracks.r.push(this.time, myHands?.r ?? null);
     this.daps(dt);
     for (const r of this.remotes.values()) {
+      // (No body yet: the crowd was full when they came in. Try again now and then.)
+      if (!r.person && this.time - r.bodyTry > 1) this.embodyRemote(r, avatarLook(Math.floor(Number(r.state.look) || 0)), r.target.clone(), Number(r.state.yaw) || 0);
       const p = r.person;
       if (!p) continue;
       const s = r.state;

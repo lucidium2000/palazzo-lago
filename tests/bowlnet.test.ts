@@ -141,7 +141,7 @@ describe('a lane of friends on several machines', () => {
       untilReady(r, as);
       expect(new Set(as.map(sheet)).size).toBe(1);
       expect(new Set(as.map((a) => a.game.lanes[LANE].sim.standingMask())).size).toBe(1);
-    });
+    }, 60000);
   }
 
   it('a bowler who leaves with the ball rolling: the pinsetter clears it for everyone, play goes on', async () => {

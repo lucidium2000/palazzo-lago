@@ -1,6 +1,6 @@
-import { Peer, type DataConnection } from 'peerjs';
+import { Peer } from 'peerjs';
 import { MAX_PLAYERS } from './party';
-import { RELAY_TICK, RelayHub, type Relayed } from './scale';
+import { Star, type PeerFactory, type PeerLike } from './star';
 
 /**
  * Room networking for up to eight players (host + seven). One small
@@ -134,6 +134,21 @@ export interface Transport {
   /** A remote player's packet arrived (or `null`: they left). */
   onRemote(fn: (id: string, w: Wire | null) => void): void;
   leave(): void;
+  /**
+   * WebRTC (the star): the room's host changed hands (the host dropped out
+   * and another took over, maybe you; or you were a host and joined another).
+   * The transport elects; the session follows. Mesh transports leave it out
+   * (the session elects, see `promote`).
+   */
+  onHost?(fn: (e: HostChange) => void): void;
+  /** Mesh transports: the room elected you host (answer the door as the host). */
+  promote?(): void;
+}
+
+/** The room's host changed: `host` hosts now (maybe you), `was` did (null: nobody). */
+export interface HostChange {
+  host: string;
+  was: string | null;
 }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -248,145 +263,27 @@ async function roomTransport(cap: RoomCap, code: string, host: boolean): Promise
 // ---------------------------------------------------------------------------
 
 /**
- * Host → guest envelope: a batch `b` of the latest packets due for this guest
- * (each from `f`: another guest, or the host itself), or a door answer. (`w`
- * from `f`, one packet, is still understood from older hosts.)
+ * Testing only: `?peerhost=localhost&peerport=9000` points PeerJS at a local
+ * PeerServer (a machine with no internet). Without them, PeerJS's own public
+ * broker, as always.
  */
-interface Envelope {
-  f?: string;
-  w?: Wire | null;
-  b?: Relayed[];
-  ok?: boolean;
-  full?: boolean;
+export function peerOptions(search = globalThis.location?.search ?? ''): Record<string, unknown> {
+  const q = new URLSearchParams(search);
+  const host = q.get('peerhost');
+  if (!host) return {};
+  return { host, port: Number(q.get('peerport')) || 9000, path: q.get('peerpath') ?? '/', secure: q.get('peersecure') === '1', config: { iceServers: [] } };
 }
 
+/** The WebRTC star (net/star.ts), on PeerJS. */
 async function webrtcTransport(code: string, host: boolean): Promise<Transport> {
   // (PeerJS is bundled in, not loaded on demand: a page left open across an update would ask the
   // server for the old build's chunk, which is gone, and fail with "Failed to fetch".)
-  type Conn = DataConnection;
-  const id = `palazzo-lago-${code.toLowerCase()}`;
-  const peer = host ? new Peer(id) : new Peer();
-  const conns = new Map<string, Conn>();
-  let handler: ((id: string, w: Wire | null) => void) | null = null;
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Could not reach the matchmaking server')), 12000);
-    peer.on('open', () => {
-      clearTimeout(timer);
-      resolve();
-    });
-    peer.on('error', (e: { type?: string; message?: string }) => {
-      clearTimeout(timer);
-      console.warn('[net] matchmaking error', e.type, e.message);
-      reject(
-        new Error(
-          e.type === 'unavailable-id'
-            ? 'That room code is already in use'
-            : e.type === 'peer-unavailable'
-              ? 'No game with that code'
-              : e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || /fetch/i.test(e.message ?? '')
-                ? "Couldn't reach the matchmaking server: check your connection and try again"
-                : (e.message ?? 'Connection failed'),
-        ),
-      );
-    });
-  });
-  let hub: RelayHub | null = null;
-  let tickTimer: ReturnType<typeof setInterval> | null = null;
-  if (host) {
-    // The host is the hub: it hears every guest, and each tick sends every guest one batch of what's due for them.
-    hub = new RelayHub();
-    const h = hub;
-    const t0 = performance.now();
-    tickTimer = setInterval(() => {
-      for (const [to, b] of h.tick((performance.now() - t0) / 1000)) {
-        const c = conns.get(to);
-        if (c?.open) c.send({ b } satisfies Envelope);
-      }
-    }, RELAY_TICK * 1000);
-    peer.on('connection', (c) =>
-      c.on('open', () => {
-        if (conns.size >= MAX_PLAYERS - 1) {
-          c.send({ full: true } satisfies Envelope);
-          setTimeout(() => c.close(), 400);
-          return;
-        }
-        conns.set(c.peer, c);
-        h.add(c.peer);
-        c.send({ ok: true } satisfies Envelope);
-        c.on('data', (d) => {
-          const w = d as Wire;
-          if (!w || typeof w !== 'object' || !w.s) return;
-          handler?.(c.peer, w);
-          h.inbound(c.peer, w);
-        });
-        c.on('close', () => {
-          if (conns.get(c.peer) !== c) return;
-          conns.delete(c.peer);
-          h.remove(c.peer);
-          handler?.(c.peer, null);
-        });
-      }),
-    );
-  } else {
-    const c = peer.connect(id, { reliable: true });
-    const relayed = new Set<string>();
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('No game with that code (or the host is offline)')), 12000);
-      c.on('data', (d) => {
-        const m = d as Envelope;
-        if (m.full) {
-          clearTimeout(timer);
-          reject(new Error(ROOM_FULL));
-          peer.destroy();
-          return;
-        }
-        if (m.ok) {
-          clearTimeout(timer);
-          conns.set(id, c);
-          resolve();
-          return;
-        }
-        const one = (f: string | undefined, w: Wire | null) => {
-          const from = f ?? c.peer;
-          if (from !== c.peer) {
-            if (w) relayed.add(from);
-            else relayed.delete(from);
-          }
-          handler?.(from, w);
-        };
-        if (Array.isArray(m.b)) for (const r of m.b) if (r && typeof r.f === 'string' && r.w !== undefined) one(r.f, r.w);
-        if (m.w !== undefined) one(m.f, m.w);
-      });
-      c.on('close', () => {
-        conns.delete(id);
-        // The hub is gone: so is everyone it was relaying.
-        for (const r of relayed) handler?.(r, null);
-        relayed.clear();
-        handler?.(c.peer, null);
-      });
-      peer.on('error', (e: { type?: string }) => {
-        clearTimeout(timer);
-        reject(new Error(e.type === 'peer-unavailable' ? 'No game with that code' : 'Connection failed'));
-      });
-    });
-  }
-  return {
-    kind: 'webrtc',
-    code,
-    self: peer.id,
-    publish(w) {
-      // Guests send plain packets to the host; the host's own go out in the next batch.
-      if (hub) hub.inbound(peer.id, w);
-      else for (const c of conns.values()) if (c.open) c.send(w);
-    },
-    onRemote(fn) {
-      handler = fn;
-    },
-    leave() {
-      if (tickTimer) clearInterval(tickTimer);
-      peer.destroy();
-    },
-  };
+  const opts = peerOptions();
+  const make: PeerFactory = (id) => (id ? new Peer(id, opts) : new Peer(opts)) as unknown as PeerLike;
+  const star = await Star.open(code, host, make);
+  // A guest closing the tab says goodbye (everyone's told at once, not after the grace).
+  globalThis.addEventListener?.('pagehide', () => star.leave());
+  return star;
 }
 
 // ---------------------------------------------------------------------------
@@ -408,7 +305,8 @@ interface LocalMsg {
  * everyone; on the way in a tab asks who's there, so a ninth is turned away
  * and a code nobody is hosting says so.
  */
-export async function localTransport(code: string, host: boolean, wait = 350): Promise<Transport> {
+export async function localTransport(code: string, hostAtFirst: boolean, wait = 350): Promise<Transport> {
+  let host = hostAtFirst;
   const me = Math.random().toString(36).slice(2);
   const ch = new BroadcastChannel(`palazzo-lago-${code}`);
   let handler: ((id: string, w: Wire | null) => void) | null = null;
@@ -455,6 +353,9 @@ export async function localTransport(code: string, host: boolean, wait = 350): P
     },
     onRemote(fn) {
       handler = fn;
+    },
+    promote() {
+      host = true;
     },
     leave() {
       bye();

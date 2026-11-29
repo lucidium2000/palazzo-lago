@@ -114,22 +114,23 @@ export function freshEvents(last: number, events: readonly NetEvent[]): { fresh:
 
 /**
  * The host's slot table for its guests: everyone keeps their slot while they
- * stay, newcomers get the lowest free one (1-7; the host is always 0), and
- * whoever left frees theirs.
+ * stay, newcomers get the lowest free one, and whoever left frees theirs.
+ * The host is slot 0, unless they took over from a host who left: then they
+ * keep their own (`hostSlot`) and 0 is free for the next newcomer.
  */
-export function assignSlots(current: Readonly<Record<string, number>>, guests: readonly string[]): Record<string, number> {
+export function assignSlots(current: Readonly<Record<string, number>>, guests: readonly string[], hostSlot = 0): Record<string, number> {
   const out: Record<string, number> = {};
-  const used = new Set<number>();
+  const used = new Set<number>([hostSlot]);
   for (const id of guests) {
     const s = current[id];
-    if (Number.isInteger(s) && s >= 1 && s < MAX_PLAYERS && !used.has(s)) {
+    if (Number.isInteger(s) && s >= 0 && s < MAX_PLAYERS && !used.has(s)) {
       out[id] = s;
       used.add(s);
     }
   }
   for (const id of guests) {
     if (id in out) continue;
-    for (let s = 1; s < MAX_PLAYERS; s++) {
+    for (let s = 0; s < MAX_PLAYERS; s++) {
       if (!used.has(s)) {
         out[id] = s;
         used.add(s);

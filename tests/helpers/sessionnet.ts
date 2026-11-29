@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RelayHub, RELAY_TICK } from '../../src/client/net/scale';
-import type { Wire } from '../../src/client/net/transport';
+import type { Transport, Wire } from '../../src/client/net/transport';
 import type { Session, SessionDeps } from '../../src/client/net/session';
 
 /**
@@ -23,7 +23,7 @@ export function installDom() {
   };
 }
 
-function fakePerson(at: THREE.Vector3, yaw: number) {
+export function fakePerson(at: THREE.Vector3, yaw: number) {
   return { pos: at.clone(), yaw, look: { height: 1.8, kind: 'male_suit' }, moving: 0, walkPhase: 0, rig: null, cheer: 0, dabT: 0, headYaw: 0, headPitch: 0, homeYaw: yaw, seated: false, swimHead: null, seatY: 0 } as Record<string, unknown> & { pos: THREE.Vector3; cheer: number; moving: number };
 }
 
@@ -47,13 +47,15 @@ export interface Opts {
   where?: (p: THREE.Vector3) => string;
   /** VR players (tracked hands and fingers), by index. */
   vr?: number[];
+  /** Player i's crowd (default: room for everyone). `fakePerson` makes a body. */
+  crowd?: (i: number) => { add(k: string, l: unknown, p: THREE.Vector3, y: number): unknown; setLook(p: unknown, l: unknown): void; react?(): void };
   /** Extra or replaced session deps for player i (a real bankroll, say). */
   deps?: (i: number) => Partial<SessionDeps>;
 }
 
 const AREA = (p: THREE.Vector3) => (p.x > 100 ? 'pool' : 'casino');
 
-export async function machine(id: string, name: string, at: THREE.Vector3, host: boolean, publish: (w: Wire) => void, opts: Opts = {}, vr = false, index = 0): Promise<Machine> {
+export async function machine(id: string, name: string, at: THREE.Vector3, host: boolean, publish: (w: Wire) => void, opts: Opts = {}, vr = false, index = 0, real?: Transport): Promise<Machine> {
   const { Session } = await import('../../src/client/net/session');
   const camera = new THREE.PerspectiveCamera();
   const rig = new THREE.Group();
@@ -76,14 +78,14 @@ export async function machine(id: string, name: string, at: THREE.Vector3, host:
     inXR: vr,
     feet: () => rig.position.clone(),
   };
-  const transport = { kind: 'local', code: 'TEST', self: id, publish: (w: Wire) => publish(JSON.parse(JSON.stringify(w))), onRemote: (fn: (id: string, w: Wire | null) => void) => (onRemote = fn), leave() {} };
+  const transport = real ?? { kind: 'local', code: 'TEST', self: id, publish: (w: Wire) => publish(JSON.parse(JSON.stringify(w))), onRemote: (fn: (id: string, w: Wire | null) => void) => (onRemote = fn), leave() {} };
   const where = opts.where ?? AREA;
   const session = new Session({
     transport: transport as never,
     host,
     name,
     avatar: 0,
-    crowd: { add: (_k: string, _l: unknown, p: THREE.Vector3, y: number) => fakePerson(p, y), setLook() {}, react() {} } as never,
+    crowd: (opts.crowd?.(index) ?? { add: (_k: string, _l: unknown, p: THREE.Vector3, y: number) => fakePerson(p, y), setLook() {}, react() {} }) as never,
     player: player as never,
     hud: { toast: (t: string) => log.toasts.push(t), say: (who: string, t: string) => log.said.push(`${who}: ${t}`) } as never,
     scene: new THREE.Scene(),

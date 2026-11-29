@@ -7,7 +7,9 @@
  * functions of wall time. Two machines whose clocks disagree by a second would
  * hear the decks a second apart and see her walk on a second apart, so every
  * guest measures how far its clock is from the host's, NTP-style, and the
- * party runs on `now()`: local time plus that offset (the host's is 0).
+ * party runs on `now()`: local time plus that offset (the host's is 0; a
+ * guest who takes over from a host who left keeps theirs, so the night goes on
+ * on the same clock).
  *
  * On the wire, in each player's state (only while sampling, so a quiet
  * player's state doesn't change every packet):
@@ -90,7 +92,8 @@ export class RoomClock {
         ce[id] = [e.wc, Math.round(w - e.at)];
         any = true;
       }
-      return any ? { wc: Math.round(w), ce } : {};
+      // (The room's time, not my wall clock: a guest who took over from a host who left keeps everyone on the old host's.)
+      return any ? { wc: Math.round(this.now()), ce } : {};
     }
     if (this.round <= 0) {
       this.round = this.settled ? ROUND_SLOW : ROUND_FAST;

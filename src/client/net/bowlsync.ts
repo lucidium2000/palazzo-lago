@@ -26,7 +26,10 @@ export class BowlSync {
     const tmp = new THREE.Vector3();
     bowling.net = {
       self: session.selfId,
-      host: session.host,
+      // (The room's host can change hands: asked each time.)
+      get host() {
+        return session.host;
+      },
       send: (d) => session.emit('bowl', d),
       stream: (d) => session.emit('bowls', d),
       hand: (id) => {

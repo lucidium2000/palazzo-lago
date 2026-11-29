@@ -5,7 +5,10 @@ import type { Session } from './session';
 /**
  * Shared elevators: car calls and the open button go to everyone (reliable
  * events); a floor press goes to the host, who decides (first press wins)
- * and announces the ride, which every machine then runs the same way.
+ * and announces the ride, which every machine then runs the same way. A
+ * refusal comes back with the rides in the way; no answer within a couple of
+ * seconds (the host dropped out, or its game stalled), or no host at all, and
+ * the guest decides the ride itself and tells everyone.
  * Everyone standing in the cab when its doors shut rides it; nobody else
  * moves. A friend who walks in late gets the host's snapshot of every car.
  */
@@ -19,16 +22,21 @@ export class LiftSync {
   ) {
     const n = lifts.cars.length;
     lifts.net = {
-      host: session.host,
+      // (The room's host can change hands: asked each time.)
+      get host() {
+        return session.host;
+      },
+      hostAlive: () => session.host || session.friendList().some((f) => f.state.host && session.hears(f.id)),
       send: (k, d) => session.emit('lift', { k, ...d }),
       request: (d) => session.emit('lift?', d),
     };
     lifts.others = () => session.friendList().map((f) => (f.person ? f.person.pos : { x: Number(f.state.x) || 0, z: Number(f.state.z) || 0 }));
-    session.on('lift?', (_f, d) => {
+    session.on('lift?', (f, d) => {
       if (!session.host) return;
       const c = readSlot(d.c, n);
       if (c === null || !isLanding(d.d)) return;
-      lifts.hostRide(c, d.d);
+      // Turned down: say so (and which rides are in the way), so they don't wait for nothing.
+      if (!lifts.hostRide(c, d.d)) session.emit('lift', { k: 'no', c, to: f.id, r: lifts.blockers(c, d.d) });
     });
     session.on('lift', (f, d) => {
       const c = readSlot(d.c, n);
@@ -40,8 +48,11 @@ export class LiftSync {
           if (c !== null) lifts.open(lifts.cars[c], true);
           break;
         case 'ride':
-          // Only the host starts rides.
-          if (c !== null && f.state.host && Number.isInteger(d.id) && isLanding(d.d)) lifts.startRide(d.id as number, c, d.d);
+          // The host's rides, or a guest's own when no host answered (a car already on its way ignores it).
+          if (c !== null && Number.isInteger(d.id) && isLanding(d.d)) lifts.startRide(d.id as number, c, d.d);
+          break;
+        case 'no':
+          if (c !== null && f.state.host && d.to === session.selfId) lifts.refused(c, Array.isArray(d.r) ? d.r.filter((x): x is number => Number.isInteger(x)) : []);
           break;
         case 'sync':
           if (!session.host && f.state.host && (!Array.isArray(d.to) || d.to.includes(session.selfId))) lifts.applySnapshot(d.s);
