@@ -109,18 +109,34 @@ export class SuitePerks {
     d.scene.add(this.recipeCard());
   }
 
+  /** You changed the speaker's track (net/suitesync.ts: everyone in the suite hears the same). */
+  onTrack: ((track: number) => void) | null = null;
+
+  /** What the speaker's playing (-1: off). */
+  get playing() {
+    return this.track;
+  }
+
   /** The next track on the speaker (round to off). */
   private next() {
-    this.track = this.track + 1 >= TRACKS.length ? -1 : this.track + 1;
+    this.play(this.track + 1 >= TRACKS.length ? -1 : this.track + 1);
+    this.onTrack?.(this.track);
+  }
+
+  /** Puts the speaker on a track (-1: off): yours, or a friend's touch (`quiet`: no toast from far away). */
+  play(track: number, quiet = false) {
+    if (!Number.isInteger(track) || track < -1 || track >= TRACKS.length) return;
+    if (track === this.track) return;
+    this.track = track;
     this.d.sound.play('click', this.speaker, { volume: 0.6 });
     if (this.audio.isPlaying) this.audio.stop();
     if (this.track < 0) {
-      this.d.hud.toast('Speaker off', 'info');
+      if (!quiet) this.d.hud.toast('Speaker off', 'info');
       return;
     }
     const t = TRACKS[this.track];
     const want = this.track;
-    this.d.hud.toast(`Now playing: ${t.label}`, 'info');
+    if (!quiet) this.d.hud.toast(`Now playing: ${t.label}`, 'info');
     void this.load(t.file).then((buf) => {
       if (!buf || this.track !== want) return;
       this.audio.setBuffer(buf);

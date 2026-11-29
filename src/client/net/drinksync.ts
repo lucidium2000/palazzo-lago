@@ -1,16 +1,33 @@
 import * as THREE from 'three';
 import type { Session, Friend } from './session';
 import { DRINKS } from '../bar';
-import { Drink, type DrinkEvent, type Lounge } from '../lounge';
+import { Drink, type DrinkEvent, type DrinkRow, type Lounge } from '../lounge';
+
+/** How often a shared glass's new level goes out (s), and snapshot rows per event. */
+const LEVEL_EVERY = 0.2;
+const SNAP_ROWS = 15;
 
 /**
  * Two-player drinks: you see your friend order at the bar (the bartender
  * pours it), carry it in their hand, sip it, and throw it; drinks they pick up
  * from the lounge tables leave the table on your side too, and come back
  * where they set them down.
+ *
+ * Shared glasses (the lounge tables', the minibar's, ones taken off displays)
+ * have an owner (net/claim.ts): two hands closing on one at once go the same
+ * way on every machine; where it's set down carries its level and mix, and a
+ * glass someone pours into (standing about) sends its new level (`lvl`). A
+ * friend who walks in late gets the host's snapshot of them (`drsnap`).
  */
 export class DrinkSync {
   private shown = new Map<string, { drink: Drink; kind: number }>();
+  private prevExtra: Session['extraState'];
+  private levelT = 0;
+  private last = performance.now();
+  private welcomed = new Set<string>();
+  private snapOut: { to: string[]; rows: DrinkRow[] } | null = null;
+  /** Where each friend's glass was last shown (a glass they held when they left drops there). */
+  private lastAt = new Map<string, THREE.Vector3>();
 
   constructor(
     private session: Session,
@@ -21,11 +38,17 @@ export class DrinkSync {
   ) {
     session.on('doused', (_f, d) => this.onSoaked(Math.floor(Number(d.c)) || 0xffaa44));
     lounge.onDrinkEvent = (e) => session.emit('drink', e);
+    lounge.setMe(session.selfId);
+    lounge.nameOf = (id) => session.friendList().find((f) => f.id === id)?.name ?? 'Your friend';
     session.on('drink', (f, d) => this.receive(f, d as unknown as DrinkEvent));
+    session.on('drsnap', (_f, d) => {
+      if (Array.isArray(d.to) && d.to.includes(session.selfId)) lounge.applyDrinkSnapshot(d.r);
+    });
+    this.prevExtra = session.extraState;
     session.extraState = () => {
       const h = lounge.heldDrink();
       // The 5th number: the mix after pouring something else in (-1: as served).
-      return { dh: h ? [h.kind, Math.round(h.level * 10), h.side === 'l' ? 0 : 1, h.pouring ? 1 : 0, h.mixed ?? -1] : null };
+      return { ...(this.prevExtra?.() ?? {}), dh: h ? [h.kind, Math.round(h.level * 10), h.side === 'l' ? 0 : 1, h.pouring ? 1 : 0, h.mixed ?? -1] : null };
     };
   }
 
@@ -43,11 +66,36 @@ export class DrinkSync {
       const s = this.shown.get(f.id);
       if (s) s.drink.group.visible = false;
     }
-    this.lounge.friendDrink(e);
+    this.lounge.friendDrink(e, f.id);
   }
 
-  /** Puts each friend's drink in their hand. */
-  update() {
+  /** Host: the shared glasses for whoever just arrived (once they can hear us). */
+  private welcome() {
+    const s = this.session;
+    if (!s.host) return;
+    const fresh = s.friendList().filter((f) => !this.welcomed.has(f.id) && s.hears(f.id));
+    if (fresh.length) {
+      for (const f of fresh) this.welcomed.add(f.id);
+      const rows = this.lounge.drinkSnapshot();
+      if (rows.length) this.snapOut = { to: [...new Set([...(this.snapOut?.to ?? []), ...fresh.map((f) => f.id)])], rows };
+    }
+    while (this.snapOut && s.unconfirmed('drsnap') < 3) {
+      s.emit('drsnap', { to: this.snapOut.to, r: this.snapOut.rows.splice(0, SNAP_ROWS) });
+      if (!this.snapOut.rows.length) this.snapOut = null;
+    }
+  }
+
+  /** Puts each friend's drink in their hand (`dt`: the frame, else the clock's). */
+  update(dt?: number) {
+    const now = performance.now();
+    this.levelT -= Math.min(0.25, dt ?? (now - this.last) / 1000);
+    this.last = now;
+    if (this.levelT <= 0) {
+      this.levelT = LEVEL_EVERY;
+      // Glasses you poured into: their new level and colour.
+      for (const e of this.lounge.levelChanges()) if (this.session.friendList().length) this.session.emit('drink', e);
+    }
+    this.welcome();
     const seen = new Set<string>();
     for (const f of this.session.friendList()) {
       seen.add(f.id);
@@ -91,6 +139,7 @@ export class DrinkSync {
           g.rotation.set(0, f.person.yaw, 0, 'YXZ');
         } else g.visible = false;
       }
+      if (g.visible) (this.lastAt.get(f.id) ?? this.lastAt.set(f.id, new THREE.Vector3()).get(f.id)!).copy(g.position);
     }
     // Pouring: their glass tips forward (the drink physics pours it).
     for (const f of this.session.friendList()) {
@@ -104,6 +153,12 @@ export class DrinkSync {
         this.shown.delete(id);
       }
     }
+    for (const [id, at] of this.lastAt)
+      if (!seen.has(id)) {
+        this.lounge.friendLeft(id, at);
+        this.lastAt.delete(id);
+        this.welcomed.delete(id);
+      }
   }
 
   /** You poured on (or threw a drink at) your friend's avatar: they get soaked on their side. */
@@ -118,5 +173,7 @@ export class DrinkSync {
     for (const s of this.shown.values()) s.drink.group.removeFromParent();
     this.shown.clear();
     this.lounge.onDrinkEvent = null;
+    this.lounge.setMe('me');
+    this.session.extraState = this.prevExtra;
   }
 }

@@ -98,6 +98,8 @@ import { Piano } from './piano';
 import { Hints, type HintArcade } from './hints';
 import { XrLocoInput } from './xrlocoinput';
 import { PianoSync } from './net/pianosync';
+import { CrewSync } from './net/crewsync';
+import { SuiteSync } from './net/suitesync';
 import { BowlSync } from './net/bowlsync';
 import { Stock } from './stock';
 import { setOutDisplays } from './stockdisplays';
@@ -1264,6 +1266,8 @@ async function main() {
   let boxing: Boxing | null = null;
   let npcSync: NpcSync | null = null;
   let pianoSync: PianoSync | null = null;
+  let crewSync: CrewSync | null = null;
+  let suiteSync: SuiteSync | null = null;
   const buzz = (side: 'left' | 'right', strength: number, ms: number) => {
     for (const { handedness, gamepad } of interaction.gamepads()) {
       if (handedness !== side) continue;
@@ -1366,10 +1370,14 @@ async function main() {
       session.extraState = () => ({ ...(prev?.() ?? {}), wa: wardrobe.state() });
     }
     // A glass off a waiter's tray: it's gone from her tray for everyone.
-    waiterTrays.onTaken = (p) => session?.emit('tray', { u: p.uid });
+    // (With how many are left on it, so her tray shows the same count everywhere.)
+    waiterTrays.onTaken = (p) => session?.emit('tray', { u: p.uid, n: waiterTrays.glasses(p) });
     session.on('tray', (_f, d) => {
       const w = crowd.people.find((p) => p.role === 'waiter' && p.uid === Number(d.u));
-      if (w) waiterTrays.takeRemote(w);
+      if (!w) return;
+      const n = Number(d.n);
+      if (!Number.isInteger(n)) waiterTrays.takeRemote(w);
+      else while (waiterTrays.glasses(w) > Math.max(0, n) && waiterTrays.takeRemote(w));
     });
     liftSync?.dispose();
     liftSync = new LiftSync(session, areas.elevators);
@@ -1426,8 +1434,25 @@ async function main() {
     (window as unknown as { casino: Record<string, unknown> }).casino.boxing = boxing;
     pianoSync?.dispose();
     pianoSync = piano ? new PianoSync(session, piano) : null;
+    // Everyone's crew on everyone's machine, and one speaker in the suite for the whole room.
+    crewSync?.dispose();
+    crewSync = new CrewSync(session, crew, crowd);
+    suiteSync?.dispose();
+    suiteSync = new SuiteSync(session, suitePerks, () => areas.where(player.feet()) === 'suite');
     npcSync?.dispose();
-    npcSync = new NpcSync({ session, dialogue, crowd, bodies, sound, feet: () => player.feet() });
+    npcSync = new NpcSync({
+      session,
+      dialogue,
+      crowd,
+      bodies,
+      sound,
+      feet: () => player.feet(),
+      fights,
+      // A friend soaked them: it drips at their feet here too.
+      splash: (p) => throwables.spill(new THREE.Vector3(p.pos.x, world.groundAt(p.pos.x, p.pos.z), p.pos.z), 0xd8a040, 0.05),
+    });
+    // Whatever you do to a guest (a shove, a soaking, a thrown thing), the room sees them take it.
+    fights.onProvoke = (p, kind, power) => npcSync?.provoked(p, kind, power);
     (window as unknown as { casino: Record<string, unknown> }).casino.npcSync = npcSync;
     lounge.onLine = (p, l) => npcSync?.share(p, l);
     foodCourt.onLine = boutique.onLine = (p, l) => npcSync?.share(p, l);
@@ -1740,10 +1765,15 @@ async function main() {
       boxing = null;
       npcSync?.dispose();
       npcSync = null;
+      fights.onProvoke = null;
       fights.boxing = null;
       fights.disconnect();
       pianoSync?.dispose();
       pianoSync = null;
+      crewSync?.dispose();
+      crewSync = null;
+      suiteSync?.dispose();
+      suiteSync = null;
       roomPill.hidden = true;
       roomBoard.hidden = true;
       voiceBtn.hidden = true;
@@ -2289,6 +2319,8 @@ async function main() {
     photoSync?.update(dt);
     watch.update(dt, player.inXR);
     looseSync?.update();
+    crewSync?.update(dt);
+    suiteSync?.update();
     if (session) wearView.update(session.friendList());
     bjSync?.update(dt);
     pokerSync?.update(dt);

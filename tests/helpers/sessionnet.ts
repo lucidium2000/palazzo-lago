@@ -122,6 +122,10 @@ export interface Room {
   received: Map<string, string[]>;
   /** Host → guest sends (batches in a star, one per packet in a mesh). */
   sends: { n: number };
+  /** A friend walks in late (a guest at `spot`); they're on the network from the next frame. */
+  join(spot: { x: number; z: number }): Promise<Machine>;
+  /** A friend leaves (their machine stops, and everyone hears they've gone). */
+  leave(m: Machine): void;
 }
 
 /** `n` players: machine 0 hosts. `spots[i]` is where player i stands. */
@@ -175,5 +179,21 @@ export async function room(spots: { x: number; z: number }[], shape: 'mesh' | 's
   };
   for (const m of ms) m.session.say('hi');
   step(60);
-  return { ms, step, time: () => frame * dt, hub, received, sends };
+  const join = async (spot: { x: number; z: number }) => {
+    const id = `p${ids.length}`;
+    ids.push(id);
+    const m = await machine(id, `P${ids.length - 1}`, new THREE.Vector3(spot.x, 0, spot.z), false, publish(id), opts, false);
+    ms.push(m);
+    hub?.add(id);
+    return m;
+  };
+  const leave = (m: Machine) => {
+    const i = ms.indexOf(m);
+    if (i < 0) return;
+    ms.splice(i, 1);
+    hub?.remove(m.id);
+    m.session.leave();
+    for (const o of ms) o.deliver(m.id, null);
+  };
+  return { ms, step, time: () => frame * dt, hub, received, sends, join, leave };
 }

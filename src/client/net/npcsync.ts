@@ -4,7 +4,13 @@ import type { Dialogue, SpokenLine } from '../dialogue';
 import type { Crowd, Person } from '../people';
 import type { Sound } from '../audio';
 import type { Session } from './session';
-import { decodeNpcLine, encodeNpcLine, resolveNpc, type NpcLine } from './npcCodec';
+import { decodeNpcLine, encodeNpcLine, NPC_ROLES, resolveNpc, type NpcLine } from './npcCodec';
+import type { Provocation } from '../fight/anger';
+
+/** Provocations that go out as `npr` (what a friend did to a guest), and how far away they still show. */
+const PROVOKED: readonly Provocation[] = ['pushed', 'slapped', 'punched', 'doused', 'hit', 'seat'];
+/** One stumble per guest per this long (a push's line and the push itself arrive separately). */
+const FLINCH_GAP = 0.6;
 
 /** How far away a friend's moment still reaches you (m): reactions carry, conversation is quieter. */
 const HEAR_REACT = 22;
@@ -20,6 +26,10 @@ export interface NpcSyncDeps {
   sound: Sound;
   /** Where you are (feet). */
   feet(): THREE.Vector3;
+  /** Fights (fight/fights.ts): a friend's provocation winds the guest up here too. */
+  fights?: { provokedByFriend(p: Person, kind: Provocation, power: number): void };
+  /** A splash at their feet (a friend soaked them). */
+  splash?(p: Person): void;
 }
 
 /**
@@ -28,10 +38,20 @@ export interface NpcSyncDeps {
  * recorded line from that guest (and see them stumble or flinch); the lines a
  * guest says to your friend in a conversation, and your friend's replies, are
  * heard by anyone standing nearby. One small reliable event per line (`npc`).
+ *
+ * What a friend does to a guest (a shove, a soaking, a thrown thing, a slap)
+ * goes out too, from the machine where it happened (`npr`, whether or not the
+ * guest said anything): the guest stumbles or flinches here, and gets as
+ * wound up as on your friend's side, so their temper adds up whoever pushes
+ * them (the machine that tips them over starts the fight, which fights.ts
+ * shares).
  */
 export class NpcSync {
   /** Lines played here for tests and debugging (newest last). */
   readonly heard: { kind: string; text: string; who: string; matched: boolean; at: number[] }[] = [];
+  /** Friends' provocations applied here (tests and debugging; newest last). */
+  readonly provokedLog: { kind: Provocation; uid: number; from: string }[] = [];
+  private flinchAt = new WeakMap<Person, number>();
 
   constructor(private d: NpcSyncDeps) {
     d.dialogue.onSpeak = (l) => this.send(l);
@@ -39,6 +59,64 @@ export class NpcSync {
       const l = decodeNpcLine(data);
       if (l) this.receive(l, f.person, f.name);
     });
+    d.session.on('npr', (f, data) => this.receiveProvoked(f.id, f.person, data));
+  }
+
+  /** You got physical with a guest (fights.provoke): the room sees them take it. */
+  provoked(p: Person, kind: Provocation, power: number) {
+    if (p.driven || p.uid < 0 || !this.d.session.friendList().length) return;
+    const from = this.d.feet();
+    this.d.session.emit('npr', {
+      u: p.uid,
+      r: NPC_ROLES.indexOf(p.role as (typeof NPC_ROLES)[number]),
+      p: [p.pos.x, p.pos.y, p.pos.z].map((v) => Math.round(v * 100) / 100),
+      k: PROVOKED.indexOf(kind),
+      w: Math.round(Math.min(1, Math.max(0, power)) * 100) / 100,
+      f: [Math.round(from.x * 100) / 100, Math.round(from.z * 100) / 100],
+    });
+  }
+
+  private receiveProvoked(fromId: string, friend: Person | null, d: Record<string, unknown>) {
+    const kind = PROVOKED[Math.floor(Number(d.k))];
+    const ri = Number(d.r);
+    const pos = d.p as number[];
+    const uid = Number(d.u);
+    const power = Number(d.w);
+    if (!kind || !Number.isInteger(uid) || !Array.isArray(pos) || pos.length !== 3 || !pos.every(Number.isFinite) || !Number.isFinite(power)) return;
+    const role = Number.isInteger(ri) && ri >= 0 && ri < NPC_ROLES.length ? NPC_ROLES[ri] : 'wander';
+    const p = resolveNpc(this.d.crowd.people, { uid, role, pos: [pos[0], pos[1], pos[2]] });
+    if (!p) return;
+    const at = new THREE.Vector3(pos[0], pos[1], pos[2]);
+    if (at.distanceTo(this.d.feet()) > SEE) return;
+    this.d.fights?.provokedByFriend(p, kind, power);
+    this.provokedLog.push({ kind, uid: p.uid, from: fromId });
+    if (this.provokedLog.length > 30) this.provokedLog.shift();
+    // Punches and slaps show through the fight's own events (fights.ts); the rest here.
+    if (kind === 'punched' || kind === 'slapped') return;
+    const f = d.f as number[];
+    const from = Array.isArray(f) && f.length === 2 && f.every(Number.isFinite) ? new THREE.Vector3(f[0], p.pos.y, f[1]) : (friend?.pos ?? p.pos.clone().add(new THREE.Vector3(0, 0, 1)));
+    if (kind === 'pushed' || kind === 'seat') {
+      if (this.recentlyFlinched(p)) return;
+      let ux = p.pos.x - from.x,
+        uz = p.pos.z - from.z;
+      const n = Math.hypot(ux, uz) || 1;
+      ux /= n;
+      uz /= n;
+      this.d.bodies.shove(p, ux, uz, 0.2 + 0.25 * power, 0.3 + 0.3 * power, from, true);
+    } else {
+      p.gaspT = Math.max(p.gaspT, 0.9);
+      p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + 3);
+      if (kind === 'doused') this.d.splash?.(p);
+    }
+  }
+
+  /** A stumble already shown for this guest just now (the push's line or the push itself). */
+  private recentlyFlinched(p: Person): boolean {
+    const now = this.d.crowd.now;
+    const was = this.flinchAt.get(p);
+    if (was !== undefined && now - was < FLINCH_GAP && now >= was) return true;
+    this.flinchAt.set(p, now);
+    return false;
   }
 
   /** A line someone said to you elsewhere in the game (the bartender, a guest you clinked with). */
@@ -85,6 +163,7 @@ export class NpcSync {
     uz /= n;
     if (l.kind === 'punched' || l.kind === 'pushed' || (l.kind === 'gasp' && l.volume >= 1)) {
       const hard = l.kind !== 'pushed';
+      if (!hard && this.recentlyFlinched(p)) return;
       this.d.bodies.shove(p, ux, uz, hard ? 0.55 : 0.28, hard ? 0.7 : 0.4, from, true);
       if (hard) p.gaspT = Math.max(p.gaspT, 1);
     } else {

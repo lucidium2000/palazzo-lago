@@ -39,6 +39,8 @@ const LOOKS: Partial<Look>[] = [
 
 export class Crew {
   readonly buddies: Buddy[] = [];
+  /** How each of the boys looks (in buddies' order): friends draw your crew the same (net/crewsync.ts). */
+  readonly looks: Look[] = [];
   private cooldown = 4;
   private idleIn = 30;
   private lastLine = '';
@@ -71,6 +73,7 @@ export class Crew {
       const p = crowd.add('buddy', look, start.clone().add(new THREE.Vector3(slots[i][0], 0, slots[i][1])), player.rig.rotation.y);
       if (!p) return;
       const b: Buddy = { person: p, name, slot: slots[i], voiceId: CREW_VOICES[i % CREW_VOICES.length], ...tones[i] };
+      this.looks.push(look);
       p.speed = 1;
       p.onUpdate = (pp, dt) => this.hangOut(b, pp, dt);
       this.buddies.push(b);
