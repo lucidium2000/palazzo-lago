@@ -71,6 +71,8 @@ export const STAR = {
   grace: 15000,
   /** How long one attempt to reach a host may take (an id nobody holds fails at once). */
   attempt: 6000,
+  /** ...and when I'm only looking for whoever has re-opened the room (a busy machine can take a while to set up a channel). */
+  look: 15000,
   /** ...and the very first, joining (slow phones and headsets take a while to set up a channel). */
   firstAttempt: 15000,
   /** How long registering an id with the broker may take. */
@@ -515,14 +517,15 @@ export class Star implements Transport {
       }
     } else if (this.peer.disconnected) this.peer.reconnect();
     // A look round first: the same host (maybe only my link blinked), or someone who's already taken over.
-    let got = await this.sweep(STAR.attempt);
+    const firstInLine = () => succession(this.sl, was, [this.self])[0] === this.self;
+    let got = await this.sweep(firstInLine() ? STAR.attempt : STAR.look);
     while (!got && !this.left) {
       const line = succession(this.sl, was, [this.self]);
       const turn = line[Math.floor((this.now() - start) / STAR.elect) % Math.max(1, line.length)];
       console.warn('[net] next host in line:', turn === this.self ? 'me' : turn);
       // My turn: I re-open the room. Otherwise look again for whoever has.
       if (turn === this.self && (await this.claim(was))) return;
-      got = await this.sweep(STAR.attempt);
+      got = await this.sweep(turn === this.self ? STAR.attempt : STAR.look);
       if (!got) await new Promise((r) => setTimeout(r, 300));
       if (!this.peer || this.peer.destroyed) {
         const p = this.make();
@@ -535,22 +538,25 @@ export class Star implements Transport {
 
   /** Every room id at once: the first host that answers. */
   private sweep(timeout: number): Promise<{ c: ConnLike; env: Env } | null> {
-    // All at once (a broker tells you an id is free only after a few seconds, and one held by a host
-    // that vanished never answers): the first host that answers.
+    // Every id at once, each tried again until the time's up (a broker tells you an id is free only
+    // after a few seconds; one held by a host that vanished never answers; one free now may be taken a
+    // moment later by whoever re-opens the room): the first host that answers.
     if (this.left) return Promise.resolve(null);
+    const until = this.now() + timeout;
+    let first: { c: ConnLike; env: Env } | null = null;
     return new Promise((resolve) => {
-      let left = ROOM_IDS;
-      let first: { c: ConnLike; env: Env } | null = null;
-      for (let k = 0; k < ROOM_IDS; k++)
-        void this.reach(k, timeout)
-          .catch(() => null)
-          .then((got) => {
-            if (got && !first) {
-              first = got;
-              resolve(got);
-            } else if (got) got.c.close();
-            if (--left === 0 && !first) resolve(null);
-          });
+      const one = async (k: number) => {
+        while (!first && !this.left && this.now() < until - 50) {
+          const got = await this.reach(k, until - this.now()).catch(() => null);
+          if (got) {
+            if (first) got.c.close();
+            else resolve((first = got));
+            return;
+          }
+          if (this.now() < until - 1000) await new Promise((r) => setTimeout(r, 700));
+        }
+      };
+      void Promise.all(Array.from({ length: ROOM_IDS }, (_, k) => one(k))).then(() => resolve(first));
     });
   }
 
@@ -629,7 +635,7 @@ export class Star implements Transport {
         this.probeK = (this.probeK + 1) % ROOM_IDS;
         if (this.probeK === this.k) continue;
         const k = this.probeK;
-        const got = await this.reach(k, STAR.attempt, true).catch(() => null);
+        const got = await this.reach(k, STAR.look, true).catch(() => null);
         if (!got?.env.pr || got.env.pr.h === this.self) continue;
         got.c.close();
         if (this.role !== 'host' || !yieldsTo({ n: this.guests.size, k: this.k }, { n: got.env.pr.n, k })) continue;
