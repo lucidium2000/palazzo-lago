@@ -50,10 +50,13 @@ import { renderPartyRaw } from './track';
  * Tomorrow", deck_a.mp3) is the house record the resident DJ plays, the
  * crossfader resting full left; deck B ("Woo and Oh Yeah", deck_b.mp3) comes in
  * when someone at the decks fades right. Step up behind the decks and your mix
- * is what the stacks play (and what your friends hear: `dk` in your state,
- * the faders and where each record is); step away and the house record comes
- * back. Both records run off the wall clock (deck A from its top as each round
- * of the night starts), so a room hears the same bar.
+ * is what the stacks play, for the whole room (deckshare.ts: `dk` and `dp` in
+ * your state: the faders, where each record is, your platters frame by frame,
+ * so friends see the records turn and hear your scratches as you make them).
+ * Two of you can play back to back: each control is whoever touched it last.
+ * Step away and the house record comes back. Both records run off the room's
+ * clock (roomclock.ts: the host's; deck A from its top as each round of the
+ * night starts), so a room hears the same bar.
  *
  * The night (schedule.ts: the plan rides in everyone's state as `pz`, so a
  * room shares one running order): the first of you out at the pool starts the

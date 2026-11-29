@@ -29,6 +29,13 @@ import type { Ctl, PlatterNow } from './deckshare';
  * beats record).
  * Screen: click and drag on a record or a fader.
  *
+ * The room (deckshare.ts, applied by party/index.ts): friends at the decks
+ * with you work them too, back to back (step up and you're put behind the
+ * free deck); a control a friend touched after you is theirs (`drop`: your
+ * hand comes off it until you lift it), friends' faders and platters show
+ * where they have them (`setFader`, `follow`), and the resident DJ stands
+ * aside for whoever's up there (`occupied`).
+ *
  * Draws: the decks and mixer (one merged mesh, vertex colours), the two
  * records (instanced) and the three fader caps (instanced). Nothing allocated per frame
  * except what the hand-tracking API hands back while you're at the decks.

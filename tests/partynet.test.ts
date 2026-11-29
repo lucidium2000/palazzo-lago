@@ -471,3 +471,31 @@ describe('beach balls, shared (ballnet.ts)', () => {
     expect(Math.hypot(lb.balls[0].sim.s.x - pos(1).x, lb.balls[0].sim.s.z - pos(1).z)).toBeLessThan(0.1);
   });
 });
+
+describe('splashes and swimmers, shared (net/poolsync.ts)', () => {
+  it("a friend's jump into the pool splashes on every machine; a friend swimming leaves rings", async () => {
+    const { PoolSync } = await import('../src/client/net/poolsync');
+    const r = await partyRoom([{ x: 40, z: -16 }, { x: 44, z: -24 }, { x: 36, z: -14 }], [0, 0, 0]);
+    const fx = r.ms.map(() => ({ splashes: [] as { at: number[]; k: number }[], rings: 0 }));
+    const syncs = r.ms.map((m, i) => {
+      const ps = new PoolSync({ session: m.session, splash: (at, k) => fx[i].splashes.push({ at: at.toArray(), k }), ripple: () => fx[i].rings++, feet: () => m.player.feet(), waterAt: () => -0.1 });
+      m.frame.push((dt) => ps.update(dt));
+      return ps;
+    });
+    // P0 jumps off the stage into the pool.
+    syncs[0].mine(new THREE.Vector3(41.2, -0.1, -18.5), 0.8);
+    r.step(20);
+    for (const i of [1, 2]) expect(fx[i].splashes).toEqual([{ at: [41.2, -0.1, -18.5], k: 0.8 }]);
+    expect(fx[0].splashes).toEqual([]);
+    // ...and swims off: their friends see the rings.
+    r.ms[0].session.extraState = (() => {
+      const prev = r.ms[0].session.extraState;
+      return () => ({ ...(prev?.() ?? {}), sw: 1 });
+    })();
+    for (let f = 0; f < 120; f++) {
+      r.ms[0].moveTo(41.2 + f * 0.02, -18.5);
+      r.step(1);
+    }
+    expect(fx[1].rings).toBeGreaterThan(1);
+  });
+});
