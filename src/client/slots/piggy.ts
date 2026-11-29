@@ -6,7 +6,10 @@ import {
   COLORS,
   extraWildsFor,
   freeGamesFor,
+  JACKPOT_BASE,
+  JACKPOT_MAX,
   JACKPOT_NAMES,
+  JACKPOT_RATE,
   JACKPOT_NEED,
   PIGGY,
   PiggyGame,
@@ -18,6 +21,7 @@ import {
   type Modifiers,
   type PiggySpin,
 } from '../../rules/piggy';
+import { SeededRng } from '../../rules/rng';
 import { windowAt } from '../../rules/slots';
 import { assets } from '../assets';
 import { easeOut, money, Tweens, type GameContext } from '../game';
@@ -260,8 +264,10 @@ export class PiggyMachineView {
     yaw: number,
   ) {
     this.game = new PiggyGame(ctx.bankroll);
-    // A machine as the last player left it: sometimes a fat pig worth playing.
-    this.game.randomizeBanks(ctx.rng);
+    // A machine as the last player left it: sometimes a fat pig worth playing. (The same
+    // machine for everyone in a room: its pots and jackpots start from one seed, and
+    // follow every friend's paid spin after: showRemoteSpin.)
+    this.game.randomizeBanks(new SeededRng(0x9f1a7));
     this.group.position.copy(position);
     this.group.rotation.y = yaw;
     ctx.scene.add(this.group);
@@ -633,6 +639,16 @@ export class PiggyMachineView {
         const n = spin.coins.filter((e) => e.color === c && e.result !== 'none').length;
         const level = spin.mods?.features[c] ? spin.mods.levels[c] : spin.pots[c];
         this.shown[c] = Math.max(0, level - n);
+      }
+    }
+    // One machine on the floor: their paid spin fills its pots and grows its jackpots for you too.
+    if (!spin.free) {
+      const bi = PIGGY.betLevels.indexOf(spin.bet);
+      if (bi >= 0) {
+        const bank = this.game.bankFor(bi);
+        const jackpots = bank.jackpots.map((v, j) => Math.min(JACKPOT_MAX[j], v + JACKPOT_RATE[j]));
+        for (const w of spin.jackpotWins) if (w.jackpot >= 0 && w.jackpot < jackpots.length) jackpots[w.jackpot] = JACKPOT_BASE[w.jackpot];
+        this.game.setBank({ pots: spin.pots, jackpots }, bi);
       }
     }
     this.remote = who;

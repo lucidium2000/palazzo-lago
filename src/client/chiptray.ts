@@ -357,6 +357,15 @@ export class ChipTray {
     return s;
   }
 
+  /** The chips in one of your hands (what friends see you carrying), or null. */
+  inHand(): { amount: number; side: 'l' | 'r' } | null {
+    for (const c of this.carries.values()) {
+      const amount = this.amount(c);
+      if (amount > 0) return { amount, side: c.key === 'left' ? 'l' : 'r' };
+    }
+    return null;
+  }
+
   /** Table-stack chips in your hands (poker): counted out, not yet bet. */
   get carriedStack(): number {
     let s = 0;

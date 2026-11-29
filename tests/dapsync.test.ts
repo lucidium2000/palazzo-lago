@@ -68,8 +68,6 @@ async function machine(name: string, at: THREE.Vector3, facing: number, link: { 
     hud: { toast: (t: string) => log.toasts.push(t), say() {} } as never,
     scene: new THREE.Scene(),
     bankroll: { balance: 1000, onChange() {} } as never,
-    roulette: { net: null, game: { phase: 'betting' } } as never,
-    craps: { net: null, phase: 'betting', game: { point: null }, syncPoint() {} } as never,
     cheer() {},
     listener: {} as never,
     onRoster() {},

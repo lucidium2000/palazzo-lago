@@ -1,9 +1,12 @@
 import type { PokerPlay, PokerRequest } from '../pokerplay';
+import type { TableAuthority } from './authority';
+import { friendFeet } from './tablesync';
 import { makeKeys, seal, sharedSecret, unseal, type KeyPair } from './pokerkeys';
 import type { Session } from './session';
 
 /**
- * Poker with the crew: the host's table runs the hand (deck, order, NPC
+ * Poker with the crew: the table of the machine running the games
+ * (net/authority.ts: the host, or whoever took over when they left) runs the hand (deck, order, NPC
  * decisions, pots); each change goes out as a snapshot of the table (seats,
  * stacks and the hand's steps so far, with every hole card hidden), and the
  * guests' tables play the same steps. A guest's own two cards come in a
@@ -12,7 +15,13 @@ import type { Session } from './session';
  * read them. Cards are only shown to the table at a showdown. Guests' seats,
  * buy-ins and decisions go to the host as requests. Snapshots carry the whole
  * hand so far, so a lost one is made good by the next; a heartbeat repeats
- * them (and the sealed cards) while anyone's seated.
+ * them (and the sealed cards) while anyone's seated or watching (with nobody
+ * seated, the runner deals the regulars' hands for whoever's watching, so the
+ * table looks the same to everyone).
+ *
+ * Below, "host" means that runner. If it leaves mid-hand, the hand is called
+ * off and the stacks go back to what they were at the deal (PokerPlay.handover);
+ * the new runner deals on, and everyone's sealed cards come from its keys.
  */
 export class PokerSync {
   private dirty = true;
@@ -28,11 +37,13 @@ export class PokerSync {
 
   constructor(
     private session: Session,
+    private auth: TableAuthority,
     private table: PokerPlay,
   ) {
-    const host = session.host;
     table.net = {
-      role: host ? 'host' : 'guest',
+      get role() {
+        return auth.mine ? 'host' : 'guest';
+      },
       request: (d) => session.emit('pk?', d),
       changed: () => (this.dirty = true),
       dealt: () => {
@@ -41,11 +52,11 @@ export class PokerSync {
       },
     };
     session.on('pk?', (friend, d) => {
-      if (!host || typeof d.me !== 'string') return;
+      if (!auth.mine || typeof d.me !== 'string') return;
       table.handle(d.me, String(d.name ?? friend.name), friend.id, d as unknown as PokerRequest);
     });
     session.on('pk', (friend, d) => {
-      if (host || !friend.state.host) return;
+      if (auth.mine || !auth.is(friend.id)) return;
       if (typeof d.hk === 'string' && d.hk !== this.hostPub) {
         this.hostPub = d.hk;
         this.secrets.clear();
@@ -56,13 +67,23 @@ export class PokerSync {
       table.applySnapshot(d);
     });
     session.on('pkh', (friend, d) => {
-      if (host || !friend.state.host || d.to !== table.me || !Array.isArray(d.c)) return;
+      if (auth.mine || !auth.is(friend.id) || d.to !== table.me || !Array.isArray(d.c)) return;
       const s = this.hostSecret();
       if (!s) return;
       const id = Number(d.id);
       table.setHole(id, unseal(s, `${id}|${Number(d.s)}|${table.me}`, (d.c as unknown[]).map(Number)));
     });
-    if (!host) this.offerKey();
+    if (!auth.mine) this.offerKey();
+    auth.onChange((mine) => {
+      // A new runner: new keys to share, a fresh table.
+      this.secrets.clear();
+      this.hostPub = '';
+      this.sealedFor = '';
+      this.sentAt = -Infinity;
+      this.dirty = true;
+      table.handover(mine);
+      if (!mine) this.offerKey();
+    });
   }
 
   private offerKey() {
@@ -100,11 +121,16 @@ export class PokerSync {
 
   update(dt: number) {
     this.time += dt;
-    if (!this.session.host) return;
     const t = this.table;
-    const present = new Set(this.session.friendList().map((f) => f.id));
+    if (!this.auth.mine) {
+      t.watched = false;
+      return;
+    }
+    const friends = this.session.friendList();
+    const present = new Set(friends.map((f) => f.id));
     for (const o of [...t.owners.values()]) if (o.friend && !present.has(o.friend)) t.friendGone(o.friend);
-    const used = t.owners.size > 0;
+    t.watched = friends.some((f) => t.near(friendFeet(f)));
+    const used = t.owners.size > 0 || t.watched;
     // A guest's key arrived after the deal: seal their cards now.
     if (t.hand && `${t.handId}:${[...t.keys.keys()].join(',')}` !== this.sealedFor) this.sendHoles();
     const due = (this.dirty && (used || this.busy)) || (used && this.time - this.sentAt > 3);
@@ -112,7 +138,7 @@ export class PokerSync {
     if (used && this.time - this.sentAt > 3 && t.hand) this.sendHoles();
     this.dirty = false;
     this.sentAt = this.time;
-    this.session.emit('pk', { ...t.snapshot(), hk: this.keys.pub });
+    this.session.emit('pk', { ...t.snapshot(), hk: this.keys.pub, lv: t.watched ? 1 : 0 });
     this.busy = used;
   }
 

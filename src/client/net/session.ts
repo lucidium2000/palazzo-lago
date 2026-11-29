@@ -11,8 +11,6 @@ import { makeMouth, reach, setFingers, setOpen } from './embody';
 import { blendPose, OPEN, packPose, unpackPose, type FingerPose } from '../fingers';
 import type { Player } from '../player';
 import type { Hud } from '../hud';
-import type { RouletteTable } from '../roulette/table';
-import type { CrapsTable } from '../craps/table';
 import { money } from '../game';
 import type { Bankroll } from '../../rules/bankroll';
 import type { NetEvent, PlayerState, Transport, Wire } from './transport';
@@ -108,8 +106,6 @@ export interface SessionDeps {
   hud: Hud;
   scene: THREE.Scene;
   bankroll: Bankroll;
-  roulette: RouletteTable;
-  craps: CrapsTable;
   /** Plays a reaction at a world position (cheer). */
   cheer(at: THREE.Vector3): void;
   /** A short slap/clap sound at a point (high fives). */
@@ -159,9 +155,8 @@ export interface SessionDeps {
  * A night out with the crew (up to eight players: the host and seven friends):
  * publishes where you are and what you do, shows your friends walking the
  * floor with name tags in their own colours (readable from across the room,
- * faintly through walls), chat bubbles and big-win shout outs, shares the
- * roulette wheel and the craps dice (the host's machine decides every spin
- * and roll; each player bets their own chips), points the way to each friend
+ * faintly through walls), chat bubbles and big-win shout outs (the shared
+ * tables ride on `emit` / `on`: net/tablesync.ts and friends), points the way to each friend
  * (`friendDirections`, for the watch), jumps you beside one (`goToFriend`),
  * and keeps the night's scoreboard.
  */
@@ -198,18 +193,6 @@ export class Session {
       this.onChange?.();
     };
     d.transport.onRemote((id, w) => this.receive(id, w));
-    // Shared tables.
-    d.roulette.net = {
-      role: d.host ? 'host' : 'guest',
-      request: () => this.emit('rspin?'),
-      announce: (s) => this.emit('rspin', s),
-      call: () => this.emit('rcall'),
-    };
-    d.craps.net = {
-      role: d.host ? 'host' : 'guest',
-      request: (t) => this.emit('croll?', t),
-      announce: (r) => this.emit('croll', r),
-    };
     // On a screen there are no tracked hands: reaching for chips or the spin
     // button shows as a reach on your avatar (any bet takes chips).
     let last = d.bankroll.balance;
@@ -309,8 +292,6 @@ export class Session {
     this.d.transport.leave();
     for (const r of this.remotes.values()) this.drop(r);
     this.remotes.clear();
-    this.d.roulette.net = null;
-    this.d.craps.net = null;
   }
 
   private state(): PlayerState {
@@ -490,8 +471,6 @@ export class Session {
       }
       this.d.hud.toast(`${name} ${s.host ? 'is hosting' : 'joined'} · room LAGO-${this.code}`, 'win');
       this.d.onRoster(this.friends);
-      // Tell a newcomer where the craps puck is.
-      if (this.host) this.emit('csync', { point: this.d.craps.game.point });
     }
     if (r.person && w.s.look !== r.state.look) this.d.crowd.setLook(r.person, avatarLook(Math.floor(Number(w.s.look) || 0)));
     if (!!w.s.v !== !!r.state.v || (w.s.v && this.voice.enabled)) this.voice.sync(r.id, !!w.s.v);
@@ -673,43 +652,6 @@ export class Session {
     return { id: r.id, name: r.name, person: r.person, state: r.state, color: this.colorOf(r), hand: (side) => r.posed?.[side] ?? null, wrist: (side) => r.wrists[side] ?? (r.hands[side] ? { p: r.hands[side]!, q: new THREE.Quaternion() } : null) };
   }
 
-  /** Host: a friend asked for the wheel to spin / the dice to roll (done as soon as the table is free). */
-  private wantSpin: { name: string; t: number } | null = null;
-  private wantRoll: { name: string; t: number; from: THREE.Vector3 | null; v: THREE.Vector3 | null } | null = null;
-  /** Guest: the host's spins and rolls that arrived while our table was still busy with the last one. */
-  private spinQueue: (() => boolean)[] = [];
-  private rollQueue: (() => boolean)[] = [];
-
-  /**
-   * Keeps the shared tables in step: requests wait for the host's table to be free, and the
-   * host's results wait for ours (a slower machine plays the waiting ones a little faster).
-   */
-  private tables(dt: number) {
-    const { roulette, craps, hud } = this.d;
-    if (this.wantSpin && this.time - this.wantSpin.t > 12) this.wantSpin = null;
-    if (this.wantSpin && roulette.game.phase === 'betting') {
-      hud.toast(`${this.wantSpin.name} is ready`, 'info');
-      this.wantSpin = null;
-      roulette.hurry();
-    }
-    if (this.wantRoll && this.time - this.wantRoll.t > 12) this.wantRoll = null;
-    if (this.wantRoll && craps.phase === 'betting') {
-      const w = this.wantRoll;
-      this.wantRoll = null;
-      hud.toast(`${w.name} is shooting`, 'info');
-      craps.hostRoll(w.from, w.v);
-    }
-    if (this.spinQueue.length) {
-      // Catch up: the wheel runs double time while the host is ahead.
-      if (roulette.game.phase !== 'betting') roulette.update(dt);
-      else if (this.spinQueue[0]()) this.spinQueue.shift();
-    }
-    if (this.rollQueue.length) {
-      if (craps.phase !== 'betting') craps.update(dt);
-      else if (this.rollQueue[0]()) this.rollQueue.shift();
-    }
-  }
-
   private handle(r: Remote, e: NetEvent) {
     const d = (e.d ?? {}) as Record<string, unknown>;
     const extra = this.handlers.get(e.k);
@@ -731,41 +673,6 @@ export class Session {
         if (r.person) {
           r.person.cheer = 2.5;
           this.d.cheer(r.person.pos);
-        }
-        break;
-      case 'rspin?':
-        // The wheel may still be finishing the last spin here: the call waits for it (a few seconds at most).
-        if (this.host) this.wantSpin = { name: r.name, t: this.time };
-        break;
-      case 'rcall':
-        // The host's croupier called "No more bets": the spin follows.
-        if (!this.host && r.state.host && !this.spinQueue.length) this.d.roulette.remoteCall();
-        break;
-      case 'rspin':
-        if (!this.host && r.state.host) {
-          const pocket = Number(d.pocket),
-            seed = Number(d.seed),
-            rotor = Number(d.rotor);
-          if (!Number.isInteger(pocket) || pocket < 0 || pocket > 37) return;
-          // Never drop the host's spin: if our wheel is still on the last one, it plays right after.
-          if (this.spinQueue.length || !this.d.roulette.applyRemoteSpin(pocket, seed, rotor)) this.spinQueue.push(() => this.d.roulette.applyRemoteSpin(pocket, seed, rotor));
-          if (this.spinQueue.length > 3) this.spinQueue.shift();
-        }
-        break;
-      case 'croll?': {
-        const from = Array.isArray(d.from) && d.from.length === 3 && (d.from as unknown[]).every(Number.isFinite) ? new THREE.Vector3().fromArray(d.from as number[]) : null;
-        const v = Array.isArray(d.v) && d.v.length === 3 && (d.v as unknown[]).every(Number.isFinite) ? new THREE.Vector3().fromArray(d.v as number[]) : null;
-        if (this.host) this.wantRoll = { name: r.name, t: this.time, from, v };
-        break;
-      }
-      case 'croll':
-        if (!this.host && r.state.host) {
-          const dice = d.dice as [number, number];
-          if (!Array.isArray(dice) || dice.some((x) => !(x >= 1 && x <= 6))) return;
-          const go = () => this.d.craps.applyRemoteRoll([dice[0], dice[1]], Number(d.seed), d.from as number[], (d.v as number[] | null) ?? null, (d.point as number | null) ?? null);
-          // Never drop the host's roll: if our dice are still out, it plays right after.
-          if (this.rollQueue.length || !go()) this.rollQueue.push(go);
-          if (this.rollQueue.length > 3) this.rollQueue.shift();
         }
         break;
       case 'gest':
@@ -824,9 +731,6 @@ export class Session {
         break;
       case 'vsig':
         void this.voice.signal(r.id, this.d.transport.self, d as never);
-        break;
-      case 'csync':
-        if (!this.host && r.state.host) this.d.craps.syncPoint((d.point as number | null) ?? null);
         break;
     }
   }
@@ -1246,7 +1150,6 @@ export class Session {
     if (this.left) return;
     this.time += dt;
     this.fader.update(dt);
-    this.tables(dt);
     // Publish my state ~10 times a second when it changes (events go at once).
     this.sendT -= dt;
     if (this.sendT <= 0) {
