@@ -119,6 +119,17 @@ export class Anger {
     return before < FIGHT_AT && this.level >= FIGHT_AT;
   }
 
+  /**
+   * Someone else's provocation, felt here too (a friend shoved them on their
+   * machine): it winds them up the same, but never past the point of acting
+   * on it (whoever's machine pushed them over the edge starts the fight).
+   */
+  addQuiet(kind: Provocation, power = 0.5) {
+    if (this.t.response === 'never') return;
+    this.level = Math.max(this.level, Math.min(FIGHT_AT - 0.01, this.level + provocation(kind, power) * this.t.fuse));
+    this.since = 0;
+  }
+
   get annoyed() {
     return this.level >= ANNOYED_AT;
   }

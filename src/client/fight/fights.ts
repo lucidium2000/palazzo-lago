@@ -320,9 +320,29 @@ export class Fights {
     if (this.local.has(p)) return;
     const r = this.remoteBy.get(p);
     if (r) return;
+    this.onProvoke?.(p, kind, power);
     const a = this.angerOf(p);
     p.angry = Math.max(p.angry, Math.min(1, a.level));
     if (a.add(kind, power)) this.boil(p);
+  }
+
+  /** You got physical with someone (net/npcsync.ts tells the room, so they flinch and seethe there too). */
+  onProvoke: ((p: Person, kind: Provocation, power: number) => void) | null = null;
+
+  /**
+   * A friend got physical with someone: their temper rises here too, so it
+   * adds up whoever pushes them (whoever's machine tips them over starts the fight).
+   */
+  provokedByFriend(p: Person, kind: Provocation, power = 0.5) {
+    if (p.driven || p.performer || this.local.has(p) || this.remoteBy.has(p)) return;
+    const a = this.angerOf(p);
+    a.addQuiet(kind, power);
+    p.angry = Math.max(p.angry, Math.min(1, a.level));
+  }
+
+  /** How wound up someone is here (0..2; tests, the debug view). */
+  angerLevel(p: Person): number {
+    return this.anger.get(p)?.level ?? 0;
   }
 
   /** They've had enough. */

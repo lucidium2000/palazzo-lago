@@ -23,6 +23,7 @@ import { BARTENDER_LINES, CHEERS_LINES, STAFF, guestVoice, orderLine } from './s
 import { mouthOf, voices } from './voices';
 import { characterFor, elVoice } from './cast';
 import type { Throwables } from './throwables';
+import { beats, next as nextClaim, readGen, UNCLAIMED, type Claim } from './net/claim';
 
 /**
  * The lounge: Bar Lago along the west wall (order a drink, hold it, sip it),
@@ -38,16 +39,31 @@ export interface LoungeDeps extends GameContext {
   throwables: Throwables;
 }
 
-/** Something your friend should see happen to a drink (two-player). */
+/**
+ * Something your friend should see happen to a drink (two-player). `g` is a
+ * shared glass's generation after the move (net/claim.ts: who has it, which of
+ * two grabs at once wins); `l` and `m` its level and mix where it's set down.
+ */
 export type DrinkEvent =
-  | { k: 'take'; id: string }
-  | { k: 'put'; id: string; p: number[] }
-  | { k: 'throw'; id?: string; kind: number; level: number; p: number[]; q: number[]; v: number[] }
+  | { k: 'take'; id: string; g?: number }
+  | { k: 'put'; id: string; p: number[]; g?: number; l?: number; m?: number }
+  | { k: 'throw'; id?: string; kind: number; level: number; p: number[]; q: number[]; v: number[]; g?: number; m?: number }
+  /** A shared glass standing somewhere filled up or changed colour (something was poured into it). */
+  | { k: 'lvl'; id: string; l: number; m: number }
+  /** A shared glass smashed or cleared away. */
+  | { k: 'gone'; id: string; g?: number }
   /** `z`: the spot along the counter (Bar Lago's z, the angle round the pool bar); `bar`: which bar (Bar Lago if left out). */
   | { k: 'order'; kind: number; z: number; bar?: BarId }
   | { k: 'sip' }
   /** A new glass in the world (taken off a table display or out of a guest's hand): `from` names where (stock.ts). */
-  | { k: 'spawn'; id: string; kind: number; level: number; p: number[]; from?: string };
+  | { k: 'spawn'; id: string; kind: number; level: number; p: number[]; from?: string; g?: number };
+
+/**
+ * A shared glass as a late joiner needs it (Lounge.drinkSnapshot): id, kind,
+ * position, level (%), mix (-1: as served), generation, who moved it last,
+ * who holds it ('' for nobody), and 0 standing / 1 in a hand / 2 gone.
+ */
+export type DrinkRow = [string, number, number, number, number, number, number, number, string, string, number];
 
 const drink = (name: string) => DRINKS.find((d) => d.name === name)!;
 /** Bar Lago's counter: where the bartender pours, where drinks wait for you, the taps. */
@@ -124,6 +140,10 @@ export class Drink {
   id: string | null = null;
   /** Shown for your friend (their glass): pours and splashes, but isn't yours to grab. */
   remote = false;
+  /** Shared glasses: who has it and how many times it changed hands (net/claim.ts). */
+  claim: Claim = UNCLAIMED;
+  /** The friend holding it (shared glasses), if one is. */
+  heldBy: string | null = null;
   /** Every glass in the game (physics checks the ones currently in the scene). */
   static readonly all = new Set<Drink>();
   /** Height of the rim above the glass's base, and its radius. */
@@ -940,7 +960,7 @@ export class Lounge {
     this.d.scene.add(d.group);
     const grab = this.makeTakeable(d);
     const k = DRINKS.indexOf(kind);
-    this.onDrinkEvent?.({ k: 'spawn', id, kind: k, level: Math.round(level * 10) / 10, p: round(at.toArray(), 3), ...(from ? { from } : {}) });
+    this.dsend(d, { k: 'spawn', id, kind: k, level: Math.round(level * 10) / 10, p: round(at.toArray(), 3), ...(from ? { from } : {}) }, 'move');
     return { drink: d, grab };
   }
 
@@ -949,7 +969,8 @@ export class Lounge {
     if (d.group.parent !== this.d.scene || this.holder(d) || this.d.throwables.flying(d.group)) return false;
     d.group.removeFromParent();
     if (d.id) {
-      this.onDrinkEvent?.({ k: 'take', id: d.id });
+      this.dsend(d, { k: 'gone', id: d.id }, 'move');
+      this.goneIds.set(d.id, d.claim);
       this.drinks.delete(d.id);
     }
     return true;
@@ -982,7 +1003,7 @@ export class Lounge {
         // VR: point at a glass and pull the trigger, and it comes to a free hand.
         if (e.source === 'xr') {
           if (resting() && !this.holder(drink)) {
-            if (this.handOver(drink, grab) && drink.id) this.onDrinkEvent?.({ k: 'take', id: drink.id });
+            if (this.handOver(drink, grab) && drink.id) this.dsend(drink, { k: 'take', id: drink.id }, 'take');
           }
           return;
         }
@@ -1000,7 +1021,7 @@ export class Lounge {
         // Caught out of the air.
         this.d.throwables.catch(drink.group);
         this.vrHeld = drink;
-        if (drink.id) this.onDrinkEvent?.({ k: 'take', id: drink.id });
+        if (drink.id) this.dsend(drink, { k: 'take', id: drink.id }, 'take');
         return drink.group;
       },
       drag: (hand, pos) => {
@@ -1035,16 +1056,25 @@ export class Lounge {
     if (this.waiting === drink) this.waiting = null;
     this.falling = this.falling.filter((f) => f.obj !== g);
     if (!remote)
-      this.onDrinkEvent?.({ k: 'throw', id: drink.id ?? undefined, kind: DRINKS.indexOf(drink.kind), level: Math.round(drink.level * 10) / 10, p: round(g.position.toArray(), 3), q: round(g.quaternion.toArray(), 2), v: round(v.toArray(), 2) });
+      this.dsend(
+        drink,
+        { k: 'throw', id: drink.id ?? undefined, kind: DRINKS.indexOf(drink.kind), level: Math.round(drink.level * 10) / 10, p: round(g.position.toArray(), 3), q: round(g.quaternion.toArray(), 2), v: round(v.toArray(), 2), ...(drink.mixedColor !== null ? { m: drink.mixedColor } : {}) },
+        'move',
+      );
     this.d.throwables.throw(g, v, {
       fragile: true,
       radius: 0.045,
       liquid: drink.level > 0.05 ? drink.kind.liquid : null,
       onSettle: () => {
-        if (!remote && drink.id) this.onDrinkEvent?.({ k: 'put', id: drink.id, p: round(g.position.toArray(), 3) });
+        if (!remote && drink.id) this.dsend(drink, { k: 'put', id: drink.id, p: round(g.position.toArray(), 3), ...this.fill(drink) }, 'follow');
       },
       onBreak: () => {
-        if (this.drinks.has(drink.id ?? '')) this.drinks.delete(drink.id!);
+        if (this.drinks.has(drink.id ?? '')) {
+          // Smashed where you threw it: gone for your friends too (their copy of the throw may not have broken).
+          if (!remote) this.dsend(drink, { k: 'gone', id: drink.id! }, 'follow');
+          this.goneIds.set(drink.id!, drink.claim);
+          this.drinks.delete(drink.id!);
+        }
       },
     });
   }
@@ -1052,8 +1082,8 @@ export class Lounge {
   /** Drinks with shared ids (the ones on the lounge tables). */
   private drinks = new Map<string, Drink>();
 
-  /** Your friend did something to a drink: show it here. */
-  friendDrink(e: DrinkEvent) {
+  /** Your friend did something to a drink: show it here (`from`: who). */
+  friendDrink(e: DrinkEvent, from = '?') {
     if (e.k === 'spawn') {
       const kind = DRINKS[e.kind];
       if (!kind || typeof e.id !== 'string' || e.id.length > 60 || this.drinks.has(e.id) || !Array.isArray(e.p) || e.p.length !== 3 || !e.p.every(Number.isFinite)) return;
@@ -1061,24 +1091,62 @@ export class Lounge {
       d.group.position.fromArray(e.p);
       d.setLevel(THREE.MathUtils.clamp(Number(e.level) || 0, 0, 1));
       d.id = e.id;
+      d.claim = { g: readGen(e.g), by: from, take: false };
       this.drinks.set(e.id, d);
+      this.told.set(e.id, fillKey(d));
       this.d.scene.add(d.group);
       this.makeTakeable(d);
       if (typeof e.from === 'string' && e.from.length < 60) this.onSpawnFrom?.(e.from);
       return;
     }
+    if (e.k === 'lvl') {
+      const dr = this.drinks.get(e.id);
+      const l = Number(e.l),
+        m = Number(e.m);
+      if (!dr || this.holder(dr) || !Number.isFinite(l)) return;
+      dr.setLevel(THREE.MathUtils.clamp(l, 0, 1));
+      dr.tint(Number.isInteger(m) && m >= 0 && m <= 0xffffff ? m : null);
+      this.told.set(e.id, fillKey(dr));
+      return;
+    }
+    // A shared glass: the move made knowing more wins; two grabs at once go the same way everywhere.
+    const shared = 'id' in e && typeof e.id === 'string' ? this.drinks.get(e.id) : undefined;
+    if (shared && (e.k === 'take' || e.k === 'put' || e.k === 'throw' || e.k === 'gone')) {
+      const c = { g: readGen(e.g), by: from, take: e.k === 'take' };
+      if (!beats(c, shared.claim)) return;
+      shared.claim = c;
+      if (this.holder(shared) || this.vrHeld === shared) this.loseDrink(shared, from, e.k === 'take');
+    }
     if (e.k === 'take') {
       const dr = this.drinks.get(e.id);
       if (dr) {
         this.d.throwables.catch(dr.group);
+        this.falling = this.falling.filter((f) => f.obj !== dr.group);
+        if (this.waiting === dr) this.waiting = null;
         dr.group.removeFromParent();
+        dr.heldBy = from;
+      }
+    } else if (e.k === 'gone') {
+      const dr = this.drinks.get(e.id);
+      if (dr) {
+        this.d.throwables.catch(dr.group);
+        dr.group.removeFromParent();
+        this.forget(dr);
       }
     } else if (e.k === 'put') {
       const dr = this.drinks.get(e.id);
       if (dr && e.p.length === 3 && e.p.every(Number.isFinite)) {
+        this.d.throwables.catch(dr.group);
+        this.falling = this.falling.filter((f) => f.obj !== dr.group);
         this.d.scene.add(dr.group);
+        dr.heldBy = null;
         dr.group.position.fromArray(e.p);
         dr.group.rotation.set(0, dr.group.rotation.y, 0);
+        const l = Number(e.l),
+          m = Number(e.m);
+        if (e.l !== undefined && Number.isFinite(l)) dr.setLevel(THREE.MathUtils.clamp(l, 0, 1));
+        if (e.m !== undefined) dr.tint(Number.isInteger(m) && m >= 0 && m <= 0xffffff ? m : null);
+        this.told.set(e.id, fillKey(dr));
       }
     } else if (e.k === 'throw') {
       const kind = DRINKS[e.kind];
@@ -1086,9 +1154,14 @@ export class Lounge {
       let dr = e.id ? this.drinks.get(e.id) : undefined;
       if (!dr) {
         dr = new Drink(kind);
+        // Their glass in flight (not yours: whoever it hits is their doing).
+        dr.claim = { g: readGen(e.g), by: from, take: false };
         this.makeTakeable(dr);
       }
+      dr.heldBy = null;
       dr.setLevel(Number(e.level) || 0);
+      const m = Number(e.m);
+      dr.tint(e.m !== undefined && Number.isInteger(m) && m >= 0 && m <= 0xffffff ? m : null);
       this.d.scene.add(dr.group);
       dr.group.position.fromArray(e.p);
       if (e.q?.length === 4) dr.group.quaternion.fromArray(e.q).normalize();
@@ -1104,6 +1177,125 @@ export class Lounge {
       else {
         st.friendServe = s;
         this.startPour(st, kind, s, true);
+      }
+    }
+  }
+
+  /** Your id in the room (net/drinksync.ts sets it): what your moves are signed with. */
+  me = 'me';
+  /** A friend's name by id. */
+  nameOf: (id: string) => string = () => 'Your friend';
+  /** Shared glasses smashed or cleared away (with their last claim): a late joiner hears they're gone. */
+  private goneIds = new Map<string, Claim>();
+  /** What the room last heard of each shared glass's level and mix (fillKey). */
+  private told = new Map<string, string>();
+
+  /** Tells your friends about a drink: a 'take' or 'move' makes a glass yours one generation on; a 'follow' keeps it. */
+  private dsend(drink: Drink, e: DrinkEvent, kind: 'take' | 'move' | 'follow') {
+    if (!this.onDrinkEvent) return;
+    if (kind !== 'follow') drink.claim = nextClaim(drink.claim, this.me, kind === 'take');
+    if (kind === 'take') drink.heldBy = null;
+    this.onDrinkEvent(drink.id ? ({ ...e, g: drink.claim.g } as DrinkEvent) : e);
+    if (drink.id && (e.k === 'put' || e.k === 'spawn')) this.told.set(drink.id, fillKey(drink));
+  }
+
+  /** A glass's level and mix as last set down (the 'put' carries them). */
+  private fill(drink: Drink): { l: number; m: number } {
+    return { l: Math.round(drink.level * 100) / 100, m: drink.mixedColor ?? -1 };
+  }
+
+  /** Yours to answer for (it hits someone: they're upset with you): not your friend's glass or their throw. */
+  mine(drink: Drink): boolean {
+    return !drink.remote && (drink.claim.by === '' || drink.claim.by === this.me);
+  }
+
+  /** A friend's move beat yours: the glass you had is theirs now (it leaves your hand). */
+  private loseDrink(drink: Drink, to: string, take: boolean) {
+    if (this.desktopDrink === drink) this.desktopDrink = null;
+    if (this.vrHeld === drink) this.vrHeld = null;
+    for (const h of this.d.hands.hands) if (h.carried === drink.group) this.d.hands.empty(h);
+    drink.group.removeFromParent();
+    this.d.hud.toast(take ? `${this.nameOf(to)} got the ${drink.kind.name} first` : `The ${drink.kind.name} slipped out of your hand`, 'info');
+  }
+
+  /**
+   * Shared glasses standing somewhere whose level or mix changed here since the
+   * room last heard (you poured into one): what to tell them.
+   */
+  levelChanges(): DrinkEvent[] {
+    const out: DrinkEvent[] = [];
+    for (const [id, dr] of this.drinks) {
+      if (dr.group.parent !== this.d.scene || this.d.throwables.flying(dr.group)) continue;
+      const key = fillKey(dr);
+      const was = this.told.get(id);
+      this.told.set(id, key);
+      if (was !== undefined && was !== key) out.push({ k: 'lvl', id, ...this.fill(dr) });
+    }
+    return out;
+  }
+
+  /** A friend left the room: a shared glass in their hand drops where they last were (the same on every machine left). */
+  friendLeft(id: string, at: THREE.Vector3 | null) {
+    for (const dr of this.drinks.values()) {
+      if (dr.heldBy !== id) continue;
+      dr.heldBy = null;
+      dr.claim = { g: dr.claim.g + 1, by: '', take: false };
+      if (!at) continue;
+      this.d.scene.add(dr.group);
+      dr.group.position.copy(at);
+      this.drop(dr.group);
+    }
+  }
+
+  /** Every shared glass that isn't as the venue set it out, for a friend who just walked in. */
+  drinkSnapshot(): DrinkRow[] {
+    const rows: DrinkRow[] = [];
+    const r3 = (x: number) => Math.round(x * 1000) / 1000;
+    for (const [id, dr] of this.drinks) {
+      if (dr.claim.g <= 0) continue;
+      const mineHeld = !!this.holder(dr) || this.vrHeld === dr;
+      const held = mineHeld ? this.me : (dr.heldBy ?? '');
+      const p = dr.group.getWorldPosition(new THREE.Vector3());
+      rows.push([id, DRINKS.indexOf(dr.kind), r3(p.x), r3(p.y), r3(p.z), Math.round(dr.level * 100), dr.mixedColor ?? -1, dr.claim.g, dr.claim.by, held, held ? 1 : 0]);
+    }
+    for (const [id, c] of this.goneIds) if (!this.drinks.has(id)) rows.push([id, 0, 0, 0, 0, 0, -1, c.g, c.by, '', 2]);
+    return rows;
+  }
+
+  /** Catches up with the room's glasses (the host's snapshot), keeping anything newer heard since. */
+  applyDrinkSnapshot(rows: unknown) {
+    if (!Array.isArray(rows)) return;
+    for (const r of rows) {
+      if (!Array.isArray(r) || r.length !== 11) continue;
+      const [id, kind, x, y, z, lv, mix, g, by, held, state] = r as DrinkRow;
+      if (typeof id !== 'string' || id.length > 60 || typeof by !== 'string' || typeof held !== 'string' || ![kind, x, y, z, lv, mix, g, state].every(Number.isFinite)) continue;
+      let dr = this.drinks.get(id);
+      if (!dr) {
+        if (state === 2 || !DRINKS[kind]) continue;
+        dr = new Drink(DRINKS[kind]);
+        dr.id = id;
+        this.drinks.set(id, dr);
+        this.makeTakeable(dr);
+      }
+      if (dr.claim.g > g || this.holder(dr) || this.vrHeld === dr) continue;
+      dr.claim = { g: readGen(g), by, take: state === 1 };
+      if (state === 2) {
+        dr.group.removeFromParent();
+        this.drinks.delete(id);
+        this.goneIds.set(id, dr.claim);
+        continue;
+      }
+      dr.setLevel(THREE.MathUtils.clamp(lv / 100, 0, 1));
+      dr.tint(Number.isInteger(mix) && mix >= 0 && mix <= 0xffffff ? mix : null);
+      this.told.set(id, fillKey(dr));
+      if (state === 1) {
+        dr.group.removeFromParent();
+        dr.heldBy = held || null;
+      } else {
+        dr.heldBy = null;
+        this.d.scene.add(dr.group);
+        dr.group.position.set(x, y, z);
+        dr.group.rotation.set(0, dr.group.rotation.y, 0);
       }
     }
   }
@@ -1151,7 +1343,12 @@ export class Lounge {
         h.ctrl.userData.grabbing = false;
       }
     this.falling = this.falling.filter((f) => f.obj !== drink.group);
-    if (drink.id) this.drinks.delete(drink.id);
+    if (drink.id && this.drinks.has(drink.id)) {
+      // Smashed here and yours (you threw it, or it was standing about): gone for your friends too.
+      if (drink.claim.by === '' || drink.claim.by === this.me) this.dsend(drink, { k: 'gone', id: drink.id }, 'follow');
+      this.goneIds.set(drink.id, drink.claim);
+      this.drinks.delete(drink.id);
+    }
   }
 
   /** Desktop: hold P to tip your glass forward and pour it out. */
@@ -1231,7 +1428,7 @@ export class Lounge {
     if (this.waiting === drink) this.waiting = null;
     this.d.throwables.catch(drink.group);
     this.desktopDrink = drink;
-    if (drink.id) this.onDrinkEvent?.({ k: 'take', id: drink.id });
+    if (drink.id) this.dsend(drink, { k: 'take', id: drink.id }, 'take');
     this.d.player.camera.add(drink.group);
     drink.group.position.set(0.2, -0.2, -0.42);
     drink.group.rotation.set(0.15, 0, 0);
@@ -1287,7 +1484,7 @@ export class Lounge {
       .filter((h) => h.object.visible && !isInside(h.object, obj) && (h.object as THREE.Mesh).isMesh && !(h.object as THREE.InstancedMesh).isInstancedMesh);
     const floor = hits.length ? hits[0].point.y : 0;
     this.falling.push({ obj, v: 0, floor });
-    if (drink?.id) this.onDrinkEvent?.({ k: 'put', id: drink.id, p: round([origin.x, floor, origin.z], 3) });
+    if (drink?.id) this.dsend(drink, { k: 'put', id: drink.id, p: round([origin.x, floor, origin.z], 3), ...this.fill(drink) }, 'move');
   }
 
   // ---------------------------------------------------------------------------
@@ -1825,4 +2022,9 @@ function sheetMusic(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/** A glass's level and mix, to notice when they change. */
+function fillKey(d: Drink): string {
+  return `${Math.round(d.level * 50)}:${d.mixedColor ?? -1}`;
 }

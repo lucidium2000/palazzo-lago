@@ -1413,7 +1413,19 @@ async function main() {
     pianoSync?.dispose();
     pianoSync = piano ? new PianoSync(session, piano) : null;
     npcSync?.dispose();
-    npcSync = new NpcSync({ session, dialogue, crowd, bodies, sound, feet: () => player.feet() });
+    npcSync = new NpcSync({
+      session,
+      dialogue,
+      crowd,
+      bodies,
+      sound,
+      feet: () => player.feet(),
+      fights,
+      // A friend soaked them: it drips at their feet here too.
+      splash: (p) => throwables.spill(new THREE.Vector3(p.pos.x, world.groundAt(p.pos.x, p.pos.z), p.pos.z), 0xd8a040, 0.05),
+    });
+    // Whatever you do to a guest (a shove, a soaking, a thrown thing), the room sees them take it.
+    fights.onProvoke = (p, kind, power) => npcSync?.provoked(p, kind, power);
     (window as unknown as { casino: Record<string, unknown> }).casino.npcSync = npcSync;
     lounge.onLine = (p, l) => npcSync?.share(p, l);
     foodCourt.onLine = boutique.onLine = (p, l) => npcSync?.share(p, l);
@@ -1724,6 +1736,7 @@ async function main() {
       boxing = null;
       npcSync?.dispose();
       npcSync = null;
+      fights.onProvoke = null;
       fights.boxing = null;
       fights.disconnect();
       pianoSync?.dispose();
