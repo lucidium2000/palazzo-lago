@@ -44,7 +44,7 @@ export class LiftSync {
           if (c !== null && f.state.host && Number.isInteger(d.id) && isLanding(d.d)) lifts.startRide(d.id as number, c, d.d);
           break;
         case 'sync':
-          if (!session.host && f.state.host) lifts.applySnapshot(d.s);
+          if (!session.host && f.state.host && (!Array.isArray(d.to) || d.to.includes(session.selfId))) lifts.applySnapshot(d.s);
           break;
       }
     });
@@ -52,11 +52,19 @@ export class LiftSync {
     this.timer = setInterval(() => this.welcome(), 500);
   }
 
-  private welcome() {
+  /**
+   * Host (every half second): the cars for whoever just arrived, once they can
+   * hear us (a newcomer ignores whatever came in the first packet it gets from
+   * us, so a snapshot sent the moment they appear could be lost).
+   */
+  welcome() {
     if (!this.session.host) return;
     const ids = this.session.friendList().map((f) => f.id);
-    if (ids.some((id) => !this.seen.has(id))) this.session.emit('lift', { k: 'sync', s: this.lifts.snapshot() });
-    this.seen = new Set(ids);
+    const fresh = ids.filter((id) => !this.seen.has(id) && this.session.hears(id));
+    // (Only for them: everyone else's cars are already in step, mid-call included.)
+    if (fresh.length) this.session.emit('lift', { k: 'sync', s: this.lifts.snapshot(), to: fresh });
+    for (const id of fresh) this.seen.add(id);
+    for (const id of this.seen) if (!ids.includes(id)) this.seen.delete(id);
   }
 
   dispose() {

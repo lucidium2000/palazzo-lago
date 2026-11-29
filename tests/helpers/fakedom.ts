@@ -1,56 +1,77 @@
 /**
- * A do-nothing DOM good enough to build the real game classes in node: every
- * canvas drawing call is accepted and ignored (any property is a callable
- * that returns the same stand-in), so code that paints textures, measures
- * text or adds listeners runs without a browser.
+ * Just enough of a browser for game modules that build HTML panels and draw
+ * canvas textures while they're constructed (bars' menu cards, labels): every
+ * element accepts anything and draws nothing. Call `installFakeDom()` in a
+ * beforeAll (it leaves an existing `document` alone).
  */
 
-const handler: ProxyHandler<() => unknown> = {
-  get(_t, k) {
-    if (k === Symbol.toPrimitive) return () => 0;
-    if (k === 'then') return undefined;
-    if (k === 'width' || k === 'height' || k === 'length') return 64;
-    if (k === 'data') return new Uint8ClampedArray(64 * 64 * 4);
-    return stub;
+const ctx2d: unknown = new Proxy(
+  {},
+  {
+    get: (_t, k) => {
+      if (k === 'measureText') return () => ({ width: 100, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 3 });
+      if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern' || k === 'createConicGradient') return () => ({ addColorStop() {} });
+      if (k === 'getImageData' || k === 'createImageData') return (_x: number, _y: number, w = 4, h = 4) => ({ data: new Uint8ClampedArray(4 * Math.max(1, w | 0) * Math.max(1, h | 0)), width: w, height: h });
+      return () => {};
+    },
+    set: () => true,
   },
-  set: () => true,
-  apply: () => stub,
-  construct: () => stub as object,
-};
-const stub: unknown = new Proxy(function () {} as () => unknown, handler);
+);
 
-function fakeCanvas() {
-  const c: Record<string, unknown> = {
-    width: 64,
-    height: 64,
+export function fakeElement(): Record<string, unknown> {
+  const el: Record<string, unknown> = {
     style: {},
-    getContext: () => stub,
+    dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    textContent: '',
+    innerHTML: '',
+    width: 0,
+    height: 0,
+    children: [],
+    appendChild: (c: unknown) => c,
+    append() {},
+    prepend() {},
+    insertBefore: (c: unknown) => c,
+    remove() {},
+    setAttribute() {},
+    removeAttribute() {},
     addEventListener() {},
     removeEventListener() {},
+    querySelector: () => fakeElement(),
+    querySelectorAll: () => [],
+    getContext: () => ctx2d,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
+    focus() {},
+    blur() {},
     toDataURL: () => '',
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 64, height: 64 }),
   };
-  return c;
+  return el;
 }
 
 export function installFakeDom() {
-  const g = globalThis as unknown as Record<string, unknown>;
-  const el = () => ({ ...fakeCanvas(), appendChild() {}, remove() {}, setAttribute() {}, classList: { add() {}, remove() {}, toggle() {} }, children: [], querySelector: () => null });
-  g.document = {
-    createElement: (tag: string) => (tag === 'canvas' ? fakeCanvas() : el()),
+  const g = globalThis as Record<string, unknown>;
+  g.document ??= {
+    createElement: () => fakeElement(),
+    createElementNS: () => fakeElement(),
     getElementById: () => null,
-    body: el(),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    body: fakeElement(),
+    head: fakeElement(),
     addEventListener() {},
     removeEventListener() {},
-    querySelector: () => null,
   };
   g.addEventListener ??= () => {};
   g.removeEventListener ??= () => {};
-  g.window ??= g;
-  g.requestAnimationFrame ??= () => 0;
-  g.matchMedia ??= () => ({ matches: false, addEventListener() {} });
-  g.performance ??= { now: () => Date.now() };
 }
 
-/** Anything: a stand-in object whose every method does nothing. */
-export const anything = stub as never;
+/** A stand-in that takes any call or property and gives back another of itself (sound, and the like). */
+export function anything(): never {
+  const fn = function () {};
+  const p: unknown = new Proxy(fn, {
+    get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : p),
+    apply: () => p,
+    set: () => true,
+  });
+  return p as never;
+}

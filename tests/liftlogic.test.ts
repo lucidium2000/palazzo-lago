@@ -128,7 +128,7 @@ describe('late joiners', () => {
   it('reads a good snapshot and drops junk', () => {
     const s = readSnapshot({ cars: CARS.map((c, i) => [i === 2 ? 1 : 0, 'C']), rides: [[3, 0, 'suite', 1.2], [4, 99, 'pool', 0], [5, 1, 'moon', 0]] }, CARS.length);
     expect(s).not.toBeNull();
-    expect(s!.cars[2]).toEqual([1, 'C']);
+    expect(s!.cars[2]).toEqual([1, 'C', 0]);
     expect(s!.rides).toEqual([[3, 0, 'suite', 1.2]]);
     expect(readSnapshot({ cars: [[0, 'C']], rides: [] }, CARS.length)).toBeNull();
     expect(readSnapshot(null, CARS.length)).toBeNull();

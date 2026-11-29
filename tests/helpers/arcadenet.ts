@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { installFakeDom, anything } from './fakedom';
+import { installFakeDom, anything } from './arcadedom';
 import { installDom, room, type Room, type Opts } from './sessionnet';
 import type { Arcade } from '../../src/client/arcade/index';
 import type { Session } from '../../src/client/net/session';

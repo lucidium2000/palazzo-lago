@@ -1,3 +1,4 @@
+import { beats, next as nextClaim, readGen, UNCLAIMED, type Claim } from './net/claim';
 import * as THREE from 'three';
 import { allLayers } from './cull';
 import type { Grabbable, Hand, Hands } from './hands';
@@ -64,11 +65,16 @@ export interface LooseDeps {
   onChipGone?: (id: string) => void;
 }
 
-/** What your friend should see happen to a loose object. */
-export type LooseNet =
+/**
+ * What your friend should see happen to a loose object. `g` is the object's
+ * generation after the move (net/claim.ts: who owns it, which of two
+ * conflicting moves wins); `lv` a bottle's level (%) and `c` its colour (a
+ * stained napkin) where it lands.
+ */
+export type LooseNet = (
   | { k: 'take'; id: string }
-  | { k: 'put'; id: string; p: number[]; q: number[] }
-  | { k: 'throw'; id: string; p: number[]; q: number[]; v: number[]; w: number[] }
+  | { k: 'put'; id: string; p: number[]; q: number[]; lv?: number; c?: number }
+  | { k: 'throw'; id: string; p: number[]; q: number[]; v: number[]; w: number[]; lv?: number; c?: number }
   | { k: 'break'; id: string }
   /** A chip went into a bet on a table (or back into a wallet): it's gone from the loose ones. */
   | { k: 'gone'; id: string }
@@ -83,7 +89,16 @@ export type LooseNet =
   /** A bite out of a piece of food: `n` bites left (0: finished, it's gone). */
   | { k: 'bite'; id: string; n: number }
   /** Shop stock paid for at the counter. */
-  | { k: 'paid'; id: string };
+  | { k: 'paid'; id: string }
+) & { g?: number };
+
+/**
+ * One loose object as a late joiner needs it (LooseObjects.snapshot): id, kind
+ * key, position, rotation, generation, who moved it last, who holds it ('' for
+ * nobody), flags (1 gone, 2 paid for, 4 made while playing: a wallet chip),
+ * level (%), colour, bites left, liquid colour (-1: none), name.
+ */
+export type LooseRow = [string, string, number, number, number, number, number, number, number, number, string, string, number, number, number, number, number, string];
 
 export interface KindDef {
   key: string;
@@ -142,6 +157,12 @@ export interface Item {
   home?: { x: number; z: number; y: number; yaw: number; liquid: number | null; name?: string };
   /** When it was eaten / smashed / cleared (venue time). */
   goneAt?: number;
+  /** Who owns it and how many times it changed hands (net/claim.ts). */
+  claim: Claim;
+  /** Which friend has it in their hand (holder 'remote'). */
+  heldBy?: string;
+  /** When it was last put in that friend's hand here (net/loosesync.ts): reachable to take off them. */
+  reachT?: number;
 }
 
 /** Something you can swig from and pour (a bottle, a decanter). */
@@ -159,6 +180,8 @@ const tmpP = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
 /** Sunglasses this close in front of your eyes go on (m; see atEyes). */
 export const EYES_REACH = 0.17;
+/** How often a thing of yours in motion tells your friends where it is (s). */
+const STREAM_S = 0.2;
 /** Held there this long (s), or let go there. */
 const WEAR_DWELL_S = 0.25;
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -415,6 +438,8 @@ export class LooseObjects {
   desk: Item | null = null;
   onNet: ((e: LooseNet) => void) | null = null;
   private woken = new Set<LooseBody>();
+  /** Time to the next "where it is now" for each thing of yours in motion. */
+  private streamT = new WeakMap<LooseBody, number>();
   private near = new Map<string, { t: number; list: THREE.Object3D[] }>();
   private ray = allLayers(new THREE.Raycaster());
   private time = 0;
@@ -543,7 +568,7 @@ export class LooseObjects {
     this.sim.place(body, x, z, fromY);
     if (o.name) body.data.name = o.name;
     const color = new THREE.Color(o.color ?? 0xffffff);
-    const it: Item = { id, kind: k, body, index, color, level: o.liquid !== undefined ? 1 : 0, liquid: o.liquid ?? null, proxy: null, holder: null, hand: null, gone: false, bites: k.food?.bites ?? 0, paid: !k.merch };
+    const it: Item = { id, kind: k, body, index, color, level: o.liquid !== undefined ? 1 : 0, liquid: o.liquid ?? null, proxy: null, holder: null, hand: null, gone: false, bites: k.food?.bites ?? 0, paid: !k.merch, claim: UNCLAIMED };
     body.data.item = it;
     k.items.push(it);
     k.mesh.count = k.items.length;
@@ -575,17 +600,24 @@ export class LooseObjects {
       const h = it.home;
       if (!h || !it.gone || it.holder || this.time - (it.goneAt ?? this.time) < LooseObjects.RESTOCK_S) continue;
       if (Math.hypot(f.x - h.x, f.z - h.z) < 2.5) continue;
-      it.body = this.sim.add(it.kind.spec, it.id, new THREE.Vector3(h.x, h.y + 0.05, h.z), h.yaw);
-      this.sim.place(it.body, h.x, h.z, h.y + 0.05);
-      it.body.data.item = it;
-      if (h.name) it.body.data.name = h.name;
-      it.gone = false;
-      it.goneAt = undefined;
-      it.level = h.liquid !== null ? 1 : 0;
-      it.liquid = h.liquid;
-      it.bites = it.kind.food?.bites ?? 0;
-      this.writeMatrix(it);
+      this.revive(it);
     }
+  }
+
+  /** A fresh one back where a piece of the venue's food or drink lived. */
+  private revive(it: Item) {
+    const h = it.home;
+    if (!h) return;
+    it.body = this.sim.add(it.kind.spec, it.id, new THREE.Vector3(h.x, h.y + 0.05, h.z), h.yaw);
+    this.sim.place(it.body, h.x, h.z, h.y + 0.05);
+    it.body.data.item = it;
+    if (h.name) it.body.data.name = h.name;
+    it.gone = false;
+    it.goneAt = undefined;
+    it.level = h.liquid !== null ? 1 : 0;
+    it.liquid = h.liquid;
+    it.bites = it.kind.food?.bites ?? 0;
+    this.writeMatrix(it);
   }
 
   // ---------------------------------------------------------------------------
@@ -890,7 +922,8 @@ export class LooseObjects {
     const g: Grabbable = {
       at: () => extents(it.kind.spec.shape, it.body.pos, it.body.q).c,
       radius: Math.max(0.07, extents(it.kind.spec.shape, it.body.pos, it.body.q).eh + 0.035),
-      enabled: () => !it.holder && !it.gone,
+      // Lying about, flying (a catch), or in a friend's hand right here (take it off them).
+      enabled: () => !it.gone && (!it.holder || (it.holder === 'remote' && this.time - (it.reachT ?? -9) < 0.3)),
       grab: (hand) => {
         const p = this.take(it, 'vr');
         it.hand = hand;
@@ -931,7 +964,7 @@ export class LooseObjects {
           it.holder = null;
           it.hand = null;
           this.collect(it);
-          this.onNet?.({ k: 'gone', id: it.id });
+          this.send(it, { k: 'gone', id: it.id }, 'move');
           return;
         }
         const v = this.d.hands.velocity(hand);
@@ -944,8 +977,11 @@ export class LooseObjects {
 
   /** Takes an item out of the world into a hand; returns the mesh to carry. */
   private take(it: Item, who: 'vr' | 'desk'): THREE.InstancedMesh {
+    const from = it.holder === 'remote' ? it.heldBy : undefined;
     this.sim.hold(it.body);
     it.holder = who;
+    it.heldBy = this.me;
+    if (from) this.d.hud.toast(`You took the ${this.labelOf(it)} from ${this.nameOf(from)}`, 'info');
     const p = this.makeProxy(it.kind.index, it.color, this.scaleOf(it))!;
     p.position.copy(it.body.pos);
     p.quaternion.copy(it.body.q);
@@ -953,7 +989,7 @@ export class LooseObjects {
     it.proxy = p;
     this.writeMatrix(it);
     this.d.sound.play(it.kind.sound, it.body.pos.clone(), { volume: it.kind.vol * 0.5, rate: it.kind.rate * 1.1 });
-    this.onNet?.({ k: 'take', id: it.id });
+    this.send(it, { k: 'take', id: it.id }, 'take');
     return p;
   }
 
@@ -1029,7 +1065,7 @@ export class LooseObjects {
     this.sim.place(b, at.x, at.z, at.y);
     this.writeMatrix(it);
     this.d.sound.play(it.kind.sound, b.pos.clone(), { volume: it.kind.vol * 0.6, rate: it.kind.rate });
-    this.onNet?.({ k: 'put', id: it.id, p: round(b.pos.toArray(), 3), q: round(b.q.toArray(), 3) });
+    this.send(it, { k: 'put', id: it.id, p: round(b.pos.toArray(), 3), q: round(b.q.toArray(), 3), ...this.looks(it) }, 'move');
   }
 
   get holding() {
@@ -1101,10 +1137,25 @@ export class LooseObjects {
     this.knocks();
     this.sim.update(dt);
     // Tell your friend about things you set moving.
-    if (this.onNet && this.woken.size) {
+    if (this.woken.size) {
       for (const b of this.woken) {
         if (!b.awake || b.gone) continue;
-        this.onNet({ k: 'throw', id: b.id, p: round(b.pos.toArray(), 3), q: round(b.q.toArray(), 3), v: round(b.v.toArray(), 2), w: round(b.w.toArray(), 1) });
+        const it = b.data.item as Item | undefined;
+        if (it) this.send(it, { k: 'throw', id: b.id, p: round(b.pos.toArray(), 3), q: round(b.q.toArray(), 3), v: round(b.v.toArray(), 2), w: round(b.w.toArray(), 1), ...this.looks(it) }, 'move');
+      }
+    }
+    // While something of yours is still flying or rolling, where it really is now and then (its owner's
+    // physics is the truth: friends' copies are nudged back onto the same path, not just snapped at the end).
+    if (this.onNet) {
+      for (const b of this.woken) this.streamT.set(b, STREAM_S);
+      for (const b of this.sim.bodies) {
+        if (!b.awake || !b.mine || b.held || b.gone || this.woken.has(b)) continue;
+        const t = (this.streamT.get(b) ?? STREAM_S) - dt;
+        this.streamT.set(b, t);
+        if (t > 0) continue;
+        this.streamT.set(b, STREAM_S);
+        const it = b.data.item as Item | undefined;
+        if (it) this.send(it, { k: 'throw', id: b.id, p: round(b.pos.toArray(), 3), q: round(b.q.toArray(), 3), v: round(b.v.toArray(), 2), w: round(b.w.toArray(), 1), ...this.looks(it) }, 'follow');
       }
     }
     this.woken.clear();
@@ -1191,7 +1242,7 @@ export class LooseObjects {
       const value = chipValue(it);
       if (value > 0 && e.body.mine && this.d.onChipRest?.(value, it.body.pos.clone(), it.id)) {
         this.collect(it);
-        this.onNet?.({ k: 'gone', id: it.id });
+        this.send(it, { k: 'gone', id: it.id }, 'move');
         return;
       }
       // A bottle lying on its side glugs out what's left.
@@ -1201,10 +1252,10 @@ export class LooseObjects {
         this.d.sound.play('pour', at, { volume: 0.4, rate: 0.8 });
         it.level = 0;
       }
-      if (e.body.mine) this.onNet?.({ k: 'put', id: it.id, p: round(it.body.pos.toArray(), 3), q: round(it.body.q.toArray(), 3) });
+      if (e.body.mine) this.send(it, { k: 'put', id: it.id, p: round(it.body.pos.toArray(), 3), q: round(it.body.q.toArray(), 3), ...this.looks(it) }, 'follow');
     } else if (e.type === 'break') {
       this.smash(it, e.at, e.v);
-      if (e.body.mine) this.onNet?.({ k: 'break', id: it.id });
+      if (e.body.mine) this.send(it, { k: 'break', id: it.id }, 'follow');
     } else if (e.type === 'ride') {
       this.stats.palmed++;
       this.d.sound.play(it.kind.sound, it.body.pos.clone(), { volume: it.kind.vol * 0.25, rate: it.kind.rate * 1.15 });
@@ -1299,7 +1350,7 @@ export class LooseObjects {
         return null;
       }
       const index = k.items.length;
-      it = { id, kind: k, body, index, color: new THREE.Color(0xffffff), level: 0, liquid: null, proxy: null, holder: null, hand: null, gone: false, dyn: true, bites: 0, paid: false };
+      it = { id, kind: k, body, index, color: new THREE.Color(0xffffff), level: 0, liquid: null, proxy: null, holder: null, hand: null, gone: false, dyn: true, bites: 0, paid: false, claim: UNCLAIMED };
       k.items.push(it);
       k.mesh.count = k.items.length;
       this.registerGrab(it);
@@ -1330,7 +1381,7 @@ export class LooseObjects {
     for (const it of made) {
       const vel = v.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.15, 0, (Math.random() - 0.5) * 0.15));
       this.launch(it, vel, undefined, true);
-      this.onNet?.({ k: 'cspawn', id: it.id, key: it.kind.key, p: round(it.body.pos.toArray(), 3), v: round(vel.toArray(), 2) });
+      this.send(it, { k: 'cspawn', id: it.id, key: it.kind.key, p: round(it.body.pos.toArray(), 3), v: round(vel.toArray(), 2) }, 'move');
     }
     return made.map((it) => [it.id, chipValue(it)]);
   }
@@ -1341,7 +1392,7 @@ export class LooseObjects {
     const it = this.items.get(id);
     if (!it || it.gone || it.holder || chipValue(it) <= 0) return false;
     this.collect(it);
-    this.onNet?.({ k: 'gone', id });
+    this.send(it, { k: 'gone', id }, 'move');
     return true;
   }
 
@@ -1506,7 +1557,7 @@ export class LooseObjects {
     if (o.name) body.data.name = o.name;
     const color = new THREE.Color(o.color ?? 0xffffff);
     const liquid = k.capacity && o.liquid !== undefined ? o.liquid : null;
-    const it: Item = { id, kind: k, body, index, color, level: liquid !== null ? 1 : 0, liquid, proxy: null, holder: null, hand: null, gone: false, bites: k.food?.bites ?? 0, paid: o.paid ?? !k.merch };
+    const it: Item = { id, kind: k, body, index, color, level: liquid !== null ? 1 : 0, liquid, proxy: null, holder: null, hand: null, gone: false, bites: k.food?.bites ?? 0, paid: o.paid ?? !k.merch, claim: UNCLAIMED };
     body.data.item = it;
     k.items[index] = it;
     k.mesh.count = k.items.length;
@@ -1515,7 +1566,7 @@ export class LooseObjects {
     this.writeMatrix(it);
     this.registerGrab(it);
     if (!o.remote)
-      this.onNet?.({
+      this.send(it, {
         k: 'spawn',
         id,
         key,
@@ -1526,12 +1577,12 @@ export class LooseObjects {
         ...(liquid !== null ? { l: liquid } : {}),
         ...(o.name ? { nm: o.name } : {}),
         ...(o.from ? { from: o.from } : {}),
-      });
+      }, 'move');
     // A leftover: some of it's gone already (and your friends see it that size).
     if (k.food && o.bites !== undefined && o.bites < it.bites) {
       it.bites = Math.max(1, Math.round(o.bites));
       this.writeMatrix(it);
-      if (!o.remote) this.onNet?.({ k: 'bite', id, n: it.bites });
+      if (!o.remote) this.send(it, { k: 'bite', id, n: it.bites }, 'follow');
     }
     return it;
   }
@@ -1551,7 +1602,7 @@ export class LooseObjects {
   clear(it: Item): boolean {
     if (it.gone || it.holder) return false;
     this.collect(it);
-    this.onNet?.({ k: 'gone', id: it.id });
+    this.send(it, { k: 'gone', id: it.id }, 'move');
     return true;
   }
 
@@ -1579,7 +1630,7 @@ export class LooseObjects {
     const soft = it.kind.key === 'gelato' || it.kind.key === 'noodles';
     this.d.sound.playLocal(soft ? 'munch' : 'crunch', soft ? 0.55 : 0.7, 0.9 + Math.random() * 0.2);
     this.stats.bites++;
-    this.onNet?.({ k: 'bite', id: it.id, n: it.bites });
+    this.send(it, { k: 'bite', id: it.id, n: it.bites }, 'follow');
     if (it.proxy) {
       const s = this.scaleOf(it);
       it.proxy.setMatrixAt(0, tmpM.makeScale(s, s, s));
@@ -1626,7 +1677,7 @@ export class LooseObjects {
     if (!this.onWear?.(m, it.color.getHex(), it.paid)) return false;
     this.leaveHand(it);
     this.collect(it);
-    this.onNet?.({ k: 'gone', id: it.id });
+    this.send(it, { k: 'gone', id: it.id }, 'move');
     return true;
   }
 
@@ -1651,7 +1702,7 @@ export class LooseObjects {
   markPaid(it: Item) {
     if (it.paid) return;
     it.paid = true;
-    this.onNet?.({ k: 'paid', id: it.id });
+    this.send(it, { k: 'paid', id: it.id }, 'follow');
   }
 
   /** Where a piece of the boutique's stock lives (the spot set out for its kind and colour). */
@@ -1672,7 +1723,7 @@ export class LooseObjects {
     if (!m || it.gone) return;
     this.leaveHand(it);
     this.collect(it);
-    this.onNet?.({ k: 'gone', id: it.id });
+    this.send(it, { k: 'gone', id: it.id }, 'move');
     this.shelve(m, it.color.getHex());
   }
 
@@ -1712,21 +1763,99 @@ export class LooseObjects {
     return [it.kind.index, it.color.getHex(), side, Math.round(this.scaleOf(it) * 100)];
   }
 
-  /** Your friend did something to a loose object. */
-  remote(e: LooseNet) {
+  /** Your id in the room (net/loosesync.ts sets it with setMe): what your moves are signed with. */
+  me = 'me';
+
+  /** You're `id` in a room now: what you moved before is signed with it. */
+  setMe(id: string) {
+    for (const it of this.items.values()) if (it.claim.by === this.me) it.claim = { ...it.claim, by: id };
+    this.me = id;
+  }
+  /** A friend's name by id (for "Sam got it first"). */
+  nameOf: (id: string) => string = () => 'Your friend';
+
+  /**
+   * Tells your friends about a move: a 'take' or a 'move' (put, throw, knock,
+   * gone, spawned) makes it yours one generation on; a 'follow' (where your
+   * throw landed, a bite, paid) comes after a move of yours and keeps it.
+   */
+  private send(it: Item, e: LooseNet, kind: 'take' | 'move' | 'follow') {
+    // (Counted alone too: what you moved before friends came is in the snapshot they get.)
+    if (kind !== 'follow') it.claim = nextClaim(it.claim, this.me, kind === 'take');
+    this.onNet?.({ ...e, g: it.claim.g } as LooseNet);
+  }
+
+  /** A bottle's level and a napkin's stain, for where it lands. */
+  private looks(it: Item): { lv?: number; c?: number } {
+    return { ...(isBottle(it) ? { lv: Math.round(it.level * 100) } : {}), ...(it.kind.tinted ? { c: it.color.getHex() } : {}) };
+  }
+
+  private applyLooks(it: Item, e: { lv?: unknown; c?: unknown }) {
+    const lv = Number(e.lv);
+    if (isBottle(it) && e.lv !== undefined && Number.isFinite(lv)) it.level = THREE.MathUtils.clamp(lv / 100, 0, 1);
+    const c = Number(e.c);
+    if (it.kind.tinted && e.c !== undefined && Number.isInteger(c) && c >= 0 && c <= 0xffffff && c !== it.color.getHex()) {
+      it.color.setHex(c);
+      this.recolor(it);
+    }
+  }
+
+  /** A friend's move beat yours: what you were holding is theirs (it leaves your hand). */
+  private lose(it: Item, to: string, take: boolean) {
+    const label = this.labelOf(it);
+    this.leaveHand(it);
+    this.wearDwell.delete(it);
+    this.d.hud.toast(take ? `${this.nameOf(to)} got the ${label} first` : `The ${label} slipped out of your hand`, 'info');
+  }
+
+  /** Loose things in a friend's hand (net/loosesync.ts keeps them at that hand, so you can take them). */
+  heldByFriend(id: string): Item[] {
+    const out: Item[] = [];
+    for (const it of this.items.values()) if (it.holder === 'remote' && it.heldBy === id && !it.gone) out.push(it);
+    return out;
+  }
+
+  /** It's in a friend's hand at `at` here (reachable for a moment). */
+  inFriendHand(it: Item, at: THREE.Vector3) {
+    if (it.holder !== 'remote') return;
+    it.body.pos.copy(at);
+    it.reachT = this.time;
+  }
+
+  /** A friend left the room: whatever they were holding drops where it was. */
+  friendLeft(id: string) {
+    for (const it of this.heldByFriend(id)) {
+      it.holder = null;
+      it.heldBy = undefined;
+      it.claim = { g: it.claim.g + 1, by: '', take: false };
+      const b = it.body;
+      b.held = false;
+      b.mine = false;
+      this.sim.launch(b, new THREE.Vector3(), undefined, false);
+      this.writeMatrix(it);
+    }
+  }
+
+  /** Your friend did something to a loose object (`from`: who). */
+  remote(e: LooseNet, from = '?') {
     if (!e || typeof e !== 'object' || typeof e.id !== 'string') return;
     const finite = (a: unknown, n: number) => Array.isArray(a) && a.length === n && a.every((x) => Number.isFinite(x));
+    const made = { g: readGen(e.g), by: from, take: false };
     if (e.k === 'cspawn') {
       if (this.items.has(e.id) || typeof e.key !== 'string' || !/^chip\d+$/.test(e.key) || !finite(e.p, 3) || !finite(e.v, 3)) return;
       if (!this.kinds.some((k) => k.key === e.key)) return;
       const it = this.spawnDyn(e.key, e.id, new THREE.Vector3().fromArray(e.p));
-      if (it) this.launch(it, new THREE.Vector3().fromArray(e.v), undefined, false);
+      if (it) {
+        it.claim = made;
+        this.launch(it, new THREE.Vector3().fromArray(e.v), undefined, false);
+      }
       return;
     }
     if (e.k === 'spawn') {
       if (typeof e.key !== 'string' || !finite(e.p, 3) || e.id.length > 40) return;
       const l = Number(e.l);
-      this.spawnLive(e.key, e.p[0], e.p[2], e.p[1] + 0.03, {
+      const known = this.items.has(e.id);
+      const it = this.spawnLive(e.key, e.p[0], e.p[2], e.p[1] + 0.03, {
         id: e.id,
         yaw: Number(e.yaw) || 0,
         color: Math.floor(Number(e.c)) & 0xffffff,
@@ -1735,34 +1864,49 @@ export class LooseObjects {
         liquid: Number.isInteger(l) && l >= 0 && l <= 0xffffff ? l : undefined,
         name: typeof e.nm === 'string' && e.nm.length < 40 ? e.nm : undefined,
       });
+      if (it && !known) it.claim = made;
       if (typeof e.from === 'string' && e.from.length < 60) this.onSpawnFrom?.(e.from);
       return;
     }
     const it = this.items.get(e.id);
-    if (!it || it.gone) return;
+    if (!it) return;
     if (e.k === 'paid') {
       it.paid = true;
       return;
     }
+    const mine = it.holder === 'vr' || it.holder === 'desk';
     if (e.k === 'bite') {
       // Their bite (it's in their hand); the last one finishes it.
-      if (!it.kind.food || !Number.isInteger(e.n)) return;
+      if (it.gone || mine || !it.kind.food || !Number.isInteger(e.n)) return;
       it.bites = Math.max(0, Math.min(it.bites, e.n));
       if (it.bites <= 0) {
         it.holder = null;
+        it.heldBy = undefined;
         this.collect(it);
       } else this.writeMatrix(it);
       return;
     }
-    // If it's in your hand, you have it: their copy catches up when you let go.
-    if (it.holder === 'vr' || it.holder === 'desk') return;
+    // Who has it: the move made knowing more wins; a race (two hands closing on it at once) goes the same way everywhere.
+    const c = { g: readGen(e.g), by: from, take: e.k === 'take' };
+    if (!beats(c, it.claim)) return;
+    it.claim = c;
+    if (it.gone) {
+      // Eaten or smashed here, but back on the bar where they are (restocked sooner): it's back here too.
+      if (!it.home || (e.k !== 'take' && e.k !== 'put' && e.k !== 'throw')) return;
+      this.revive(it);
+    }
+    if (mine) this.lose(it, from, e.k === 'take');
     if (e.k === 'take') {
       this.sim.hold(it.body);
       it.holder = 'remote';
+      it.heldBy = from;
+      it.reachT = undefined;
       this.writeMatrix(it);
     } else if (e.k === 'put') {
       if (!finite(e.p, 3) || !finite(e.q, 4)) return;
       it.holder = null;
+      it.heldBy = undefined;
+      this.applyLooks(it, e);
       const b = it.body;
       this.sim.hold(b);
       b.held = false;
@@ -1773,16 +1917,131 @@ export class LooseObjects {
     } else if (e.k === 'throw') {
       if (!finite(e.p, 3) || !finite(e.q, 4) || !finite(e.v, 3)) return;
       it.holder = null;
+      it.heldBy = undefined;
+      this.applyLooks(it, e);
+      it.body.held = false;
       it.body.pos.fromArray(e.p);
       it.body.q.fromArray(e.q).normalize();
       this.launch(it, new THREE.Vector3().fromArray(e.v), finite(e.w, 3) ? new THREE.Vector3().fromArray(e.w) : new THREE.Vector3(), false);
     } else if (e.k === 'break') {
       const at = extents(it.kind.spec.shape, it.body.pos, it.body.q).c.clone();
+      it.holder = null;
+      it.heldBy = undefined;
       this.sim.remove(it.body);
       this.smash(it, at, new THREE.Vector3());
     } else if (e.k === 'gone') {
+      it.holder = null;
+      it.heldBy = undefined;
       this.collect(it);
       this.d.onChipGone?.(it.id);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Late joiners
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Every loose object that isn't as the venue set it out (moved, taken,
+   * eaten, smashed, made while playing), for a friend who just walked in.
+   */
+  snapshot(): LooseRow[] {
+    const rows: LooseRow[] = [];
+    const r3 = (x: number) => Math.round(x * 1000) / 1000;
+    for (const it of this.items.values()) {
+      if (it.claim.g <= 0) continue;
+      const built = !!it.home || /^[a-z]+\d+$/.test(it.id);
+      // Gone for good and never part of the venue: nothing for them to know.
+      if (it.gone && !built) continue;
+      const b = it.body;
+      const held = it.holder === 'vr' || it.holder === 'desk' ? this.me : it.holder === 'remote' ? (it.heldBy ?? '') : '';
+      rows.push([
+        it.id,
+        it.kind.key,
+        r3(b.pos.x),
+        r3(b.pos.y),
+        r3(b.pos.z),
+        r3(b.q.x),
+        r3(b.q.y),
+        r3(b.q.z),
+        r3(b.q.w),
+        it.claim.g,
+        it.claim.by,
+        held,
+        (it.gone ? 1 : 0) | (it.paid ? 2 : 0) | (it.dyn ? 4 : 0),
+        Math.round(it.level * 100),
+        it.color.getHex(),
+        it.bites,
+        it.liquid ?? -1,
+        typeof b.data.name === 'string' ? b.data.name : '',
+      ]);
+    }
+    return rows;
+  }
+
+  /** Catches up with the room (the host's snapshot rows), keeping anything newer heard since. */
+  applySnapshot(rows: unknown) {
+    if (!Array.isArray(rows)) return;
+    for (const r of rows) {
+      if (!Array.isArray(r) || r.length !== 18) continue;
+      const [id, key, x, y, z, qx, qy, qz, qw, g, by, held, flags, lv, color, bites, liquid, name] = r as LooseRow;
+      if (typeof id !== 'string' || id.length > 60 || typeof key !== 'string' || typeof by !== 'string' || typeof held !== 'string' || typeof name !== 'string') continue;
+      if (![x, y, z, qx, qy, qz, qw, g, flags, lv, color, bites, liquid].every(Number.isFinite)) continue;
+      const gone = (flags & 1) !== 0;
+      let it = this.items.get(id);
+      if (!it) {
+        if (gone || !this.kindOf(key)) continue;
+        if (flags & 4) {
+          if (!/^chip\d+$/.test(key)) continue;
+          it = this.spawnDyn(key, id, new THREE.Vector3(x, y, z)) ?? undefined;
+        } else
+          it =
+            this.spawnLive(key, x, z, y, {
+              id,
+              color: color & 0xffffff,
+              paid: (flags & 2) !== 0,
+              remote: true,
+              liquid: Number.isInteger(liquid) && liquid >= 0 ? liquid : undefined,
+              name: name || undefined,
+              at: new THREE.Vector3(x, y, z),
+            }) ?? undefined;
+        if (!it) continue;
+      }
+      const c = { g: readGen(g), by, take: held !== '' };
+      if (it.claim.g > c.g || it.holder === 'vr' || it.holder === 'desk') continue;
+      it.claim = c;
+      if (flags & 2) it.paid = true;
+      if (isBottle(it)) it.level = THREE.MathUtils.clamp(lv / 100, 0, 1);
+      if (it.kind.tinted && color !== it.color.getHex()) {
+        it.color.setHex(color & 0xffffff);
+        this.recolor(it);
+      }
+      if (it.kind.food) it.bites = Math.max(0, Math.min(it.kind.food.bites, Math.round(bites)));
+      if (gone) {
+        it.holder = null;
+        it.heldBy = undefined;
+        this.collect(it);
+        continue;
+      }
+      if (it.gone) {
+        if (!it.home) continue;
+        this.revive(it);
+        if (it.kind.food) it.bites = Math.max(1, Math.min(it.kind.food.bites, Math.round(bites)));
+      }
+      const b = it.body;
+      this.sim.hold(b);
+      b.pos.set(x, y, z);
+      b.q.set(qx, qy, qz, qw).normalize();
+      b.mine = false;
+      if (held) {
+        it.holder = 'remote';
+        it.heldBy = held;
+      } else {
+        it.holder = null;
+        it.heldBy = undefined;
+        b.held = false;
+      }
+      this.writeMatrix(it);
     }
   }
 }

@@ -386,7 +386,7 @@ export class Elevators {
   /** Everything a friend who just walked in needs to see the same cars. */
   snapshot(): LiftSnapshot {
     return {
-      cars: this.cars.map((c) => [c.want, c.display]),
+      cars: this.cars.map((c) => [c.want, c.display, c.arriveAt > this.time ? Math.round((c.arriveAt - this.time) * 100) / 100 : 0]),
       rides: this.rides.map((r) => [r.id, r.car.slot, r.dest, Math.round(r.clock.t * 100) / 100]),
     };
   }
@@ -395,11 +395,13 @@ export class Elevators {
   applySnapshot(d: unknown) {
     const s = readSnapshot(d, this.cars.length);
     if (!s) return;
-    s.cars.forEach(([want, display], i) => {
+    s.cars.forEach(([want, display, left], i) => {
       const c = this.cars[i];
       c.want = want;
       c.open = want;
-      c.arriveAt = 0;
+      // A car someone called that's still on its way comes here too.
+      c.arriveAt = left > 0 ? this.time + left : 0;
+      this.setLit(c, left > 0);
       c.holdUntil = this.time + HOLD_SECS;
       if (display) c.display = display;
     });
