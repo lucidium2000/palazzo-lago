@@ -36,9 +36,12 @@ export class Listener {
   /** What it's doing now (the VR reply strip lights its mic while listening). */
   state: 'idle' | 'loading' | 'listening' = 'idle';
 
+  /** The listening going on now is a quiet one (no "listening…" badge or toast: the stage mic's hype lines). */
+  private quiet = false;
+
   private setState(s: 'idle' | 'loading' | 'listening') {
     this.state = s;
-    this.onState?.(s);
+    if (!this.quiet || s === 'idle') this.onState?.(s);
   }
 
   constructor() {
@@ -74,10 +77,12 @@ export class Listener {
   /**
    * Listens for one short answer (up to `seconds`). Resolves with what was
    * heard ('' for silence), or null if listening isn't possible here.
+   * `quiet`: no "listening…" badge or toast (listening in the background).
    */
-  async listen(vocab: string[], seconds = 7): Promise<string | null> {
+  async listen(vocab: string[], seconds = 7, opts: { quiet?: boolean } = {}): Promise<string | null> {
     if (!this.enabled) return null;
     this.stop();
+    this.quiet = !!opts.quiet;
     const Api = !this.browserFailed ? this.browserApi() : null;
     if (Api) {
       const heard = await this.listenBrowser(Api, seconds);

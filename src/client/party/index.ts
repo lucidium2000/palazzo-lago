@@ -28,6 +28,7 @@ import { AFTER_PLAN, DECK_B_PLAN, DJ_SET, HOUSE_PLAN, INDEX_SONGS, beatMatch, co
 import { HEADLINER, Stage, type ShowState } from './stage';
 import type { SongMaps } from './songmaps';
 import { StageMic } from './stagemic';
+import { HYPE_VOCAB, MIC_CUES, MicTalk, hypeCue, type MicReaction } from './michype';
 import { DjControl } from './djcontrol';
 import { CountBoard } from './countboard';
 import { countdownAt, toWalkOn, type Countdown } from './countdown';
@@ -115,6 +116,8 @@ export interface PartyDeps {
   say?: (who: string, text: string) => void;
   /** The corner's quiet status line (the countdown to her walk-on while you're at the pool); null clears it. */
   status?: (text: string | null) => void;
+  /** The speech recognizer (listen.ts): on the stage mic it listens (quietly) for hype lines ("make some noise!"). */
+  listener?: { enabled: boolean; state: string; listen(vocab: string[], seconds?: number, opts?: { quiet?: boolean }): Promise<string | null> };
 }
 
 export class Party {
@@ -357,10 +360,73 @@ export class Party {
     });
     this.mic.connect(session);
     session.dancer = (p, s, tracked) => this.danceFriend(p, s, tracked);
+    // A friend on the stage mic got the crowd going (their machine decided how: michype.ts): ours answers too.
+    session.on('mich', (_f, dd) => {
+      const cue = MIC_CUES[Number(dd.c)];
+      if (cue) this.hype.micReact({ cue, amount: Math.min(1, Math.max(0, Number(dd.a) || 0.5)) }, this.presence > 0.05);
+    });
     session.on('confetti', (f, dd) => {
       const at = f.person ? f.person.pos.clone().setY(f.person.pos.y + 1.7) : new THREE.Vector3(Number(dd.x) || 0, Number(dd.y) || 0, Number(dd.z) || 0);
       if (Number.isFinite(at.x)) this.lights.showerAt(at, f.person?.pos.y ?? 0);
     });
+  }
+
+  private micTalk = new MicTalk();
+  /** Listening for a hype line (the recognizer's busy with us), and when you last talked into the mic (s, this party's clock). */
+  private hearing = false;
+  private hearAgain = 0;
+  private talkedAt = -Infinity;
+  /** The crowd's answers to you on the mic (for the curious: window.casino.party.micHeard). */
+  readonly micHeard: string[] = [];
+
+  /**
+   * You on the stage mic: the crowd answers you (michype.ts: a phrase, a
+   * shout, a pause after a speech), and while you're up there the speech
+   * recognizer listens (quietly, no badge) for hype lines. Each answer plays
+   * here and goes to the room, so friends' crowds answer you too.
+   */
+  private micHype(dt: number) {
+    const m = this.mic;
+    if (!m.onMic) {
+      this.micTalk.reset();
+      return;
+    }
+    this.hype.prefetchCallbacks();
+    if (m.talking) this.talkedAt = this.time;
+    const r = this.micTalk.update(dt, m.talking, m.inLevel);
+    if (r) this.micReact(r);
+    // Listening for a hype line, whenever the recognizer's free (a conversation's own listening comes first).
+    const L = this.d.listener;
+    this.hearAgain -= dt;
+    if (L?.enabled && !this.hearing && this.hearAgain <= 0 && L.state === 'idle') {
+      this.hearing = true;
+      const from = this.time;
+      void L.listen(HYPE_VOCAB, 8, { quiet: true }).then((heard) => {
+        this.hearing = false;
+        // Can't listen here (no recognizer): don't keep asking. Nothing heard straight away: a moment's rest.
+        this.hearAgain = heard === null ? 60 : this.time - from < 1 ? 2 : 0;
+        if (!heard || !this.mic.onMic || this.time - this.talkedAt > 3) return;
+        const cue = hypeCue(heard);
+        this.micHeard.push(`${heard} -> ${cue ?? '-'}`);
+        if (this.micHeard.length > 8) this.micHeard.shift();
+        const k = cue ? this.micTalk.keyword(cue) : null;
+        if (k) this.micReact(k);
+      });
+    }
+  }
+
+  /** The crowd answers you on the mic, here and on your friends' machines. */
+  private micReact(r: MicReaction) {
+    this.hype.micReact(r, this.presence > 0.05);
+    this.session?.emit('mich', { c: MIC_CUES.indexOf(r.cue), a: +r.amount.toFixed(2) });
+  }
+
+  /** For tests and the curious: as if you'd said `text` into the stage mic. */
+  micSaid(text: string) {
+    const cue = hypeCue(text);
+    const k = cue ? this.micTalk.keyword(cue) : null;
+    if (k) this.micReact(k);
+    return k;
   }
 
   /** You left the room. */
@@ -580,10 +646,11 @@ export class Party {
   }
 
   /**
-   * One frame. `you`: your feet and head, VR hands (null on a screen), and
+   * One frame. `you`: your feet and head, VR hands (null on a screen), whether
+   * you're engaged at the DJ's console (station.ts: `atConsole`), and
    * whether you're in VR; `selfDancing` set from here for your own body.
    */
-  update(dt: number, you: { feet: THREE.Vector3; head: THREE.Vector3; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null } | null; xr: boolean; dancingAllowed: boolean }) {
+  update(dt: number, you: { feet: THREE.Vector3; head: THREE.Vector3; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null } | null; xr: boolean; dancingAllowed: boolean; atConsole?: boolean }) {
     this.dt = dt;
     this.time += dt;
     this.lastFeet.copy(you.feet);
@@ -660,6 +727,7 @@ export class Party {
     for (const f of this.filters) f.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.08);
     // The stage mic (its PA plays from the same stacks); the music ducks while someone talks into it.
     this.mic.update(dt, you.head, !you.xr, open, cutoff);
+    this.micHype(dt);
     this.callHer(night, W);
     if (this.playing) {
       for (const a of this.stacks) a.gain.gain.setTargetAtTime(vol * this.mic.duck, ctx.currentTime, 0.02);
@@ -707,7 +775,7 @@ export class Party {
     this.decks.onFader = fading && (night.phase === 'fade' || (night.phase === 'called' && night.party > NIGHT_TIMES.fadeAt - 1.2));
     if (fading && night.phase === 'fade' && !this.wasFade && this.decks.atDecks) this.d.toast(`The DJ's fading out: ${HEADLINER.name} is on next`);
     this.wasFade = night.phase === 'fade';
-    const params = this.decks.update(dt, b, { feet: you.feet, xr: you.xr });
+    const params = this.decks.update(dt, b, { feet: you.feet, xr: you.xr, held: you.atConsole });
     this.mixDecks(params, local, remote, W);
 
     // The drop lands (where the measured drums jump), and the lights kick again half a phrase in.

@@ -90,6 +90,7 @@ import { Boxing } from './net/boxing';
 import { NpcSync } from './net/npcsync';
 import { Fights } from './fight/fights';
 import { Bodies, friendShove } from './bodies';
+import { VisitLatch } from './station';
 import { SlapDetector, sampleHands } from './fight/slap';
 import { avatarLook } from './net/avatars';
 import { Piano } from './piano';
@@ -521,6 +522,8 @@ async function main() {
       sound.play('gasp', craps.group, { volume: 0.6 });
     }
     crapsBetsTimer = r.sevenOut ? 5.5 : 0;
+    // A new shooter: the dice are offered (and announced) again, by the game's rules.
+    if (r.sevenOut) visit.again('dice');
   };
   let placeBetsTimer = 0;
   // No SPIN button: the croupier watches the layout, calls "No more bets" when you're ready, then spins.
@@ -691,6 +694,9 @@ async function main() {
     interaction,
     feet: () => player.feet(),
     inXR: () => player.inXR,
+    // At a game or a bar, its staff greet you once per visit.
+    mayGreet: (p) => (p.role !== 'croupier' && p.role !== 'bartender') || visit.may('greet'),
+    greeted: (p) => (p.role === 'croupier' || p.role === 'bartender') && visit.did('greet'),
     playerFemale: () => {
       const l = avatarLook(me.avatar);
       return (l.kind ?? '').startsWith('female') || !!l.dress;
@@ -781,6 +787,7 @@ async function main() {
     isFree: (x, z) => world.isFree(x, z, 0.24, true),
     say: (who, text) => hud.say(who, text),
     status: (text) => hud.setStatus(text),
+    listener,
   });
   // Out on the deck everyone talks about the show (and she says nothing while she's on): party/partytalk.ts.
   dialogue.party = party.talk;
@@ -916,9 +923,20 @@ async function main() {
   player.place(lobby);
   player.current = null;
 
-  /** The game you are at: the one you are sitting at, or one you are standing close to. */
-  const nearestSeat = (r: number) => {
-    const f = player.feet();
+  /**
+   * Your visit to a game or a bar (station.ts): the staff greet you once when
+   * you arrive, the stickman offers the dice once, however long you play.
+   */
+  const visit = new VisitLatch();
+  // Locking in at a station: a soft click you feel (controllers) or hear (hands).
+  player.onStation = (ev) => {
+    if (ev !== 'engage' || !player.inXR) return;
+    buzz('left', 0.12, 18);
+    buzz('right', 0.12, 18);
+    if (hands.tracked('left') || hands.tracked('right')) sound.play('chip', player.standPoint().setY(player.floorY + 0.9), { volume: 0.08, rate: 1.9 });
+  };
+  /** The game you are at: the one you are sitting at, or one you are standing close to (`f`: where you stand). */
+  const nearestSeat = (r: number, f = player.feet()) => {
     let best: (typeof seatable)[number] | null = null,
       bd = 1;
     for (const s of seatable) {
@@ -2219,9 +2237,13 @@ async function main() {
     }
     const feet = player.feet();
 
-    // Which game are you at? Sitting, or standing close in VR / free mode.
-    const at = player.seated?.id ?? nearestSeat(player.inXR ? 1.6 : 1.3)?.vp.id ?? (player.inXR && craps.atRail(feet) ? 'craps' : null);
+    // Which game are you at? Sitting, or standing close in VR / free mode. Measured where you stand
+    // (your body, not your leaning head), and while you're engaged at a station you stay at its game.
+    const stand = player.standPoint();
+    let at = player.seated?.id ?? nearestSeat(player.inXR ? 1.6 : 1.3, stand)?.vp.id ?? (player.inXR && craps.atRail(stand) ? 'craps' : null);
+    if (!at && player.station.engaged && hud.station) at = hud.station;
     if (at !== hud.station) hud.setStation(at);
+    visit.update(dt, hud.station ?? (player.station.engaged ? player.station.engaged.key : null));
     if (!player.inXR) {
       let label = interaction.hoverLabel();
       if (!label && !player.seated) {
@@ -2256,8 +2278,8 @@ async function main() {
     boxing?.update(dt);
     mirror?.update(dt);
     // Walk up to craps in VR and the stickman slides you the dice.
-    if (hud.station === 'craps') craps.standAt(feet);
-    if (player.inXR && hud.station === 'craps') craps.offerDice(feet);
+    if (hud.station === 'craps') craps.standAt(stand);
+    if (player.inXR && hud.station === 'craps' && craps.offerDice(stand, visit.may('dice'))) visit.did('dice');
     {
       const on = player.inXR;
       hands.showControllers(!on);
@@ -2388,6 +2410,7 @@ async function main() {
       hands: player.inXR ? { l: hands.wrist('left'), r: hands.wrist('right') } : null,
       xr: player.inXR,
       dancingAllowed: !player.seated && !player.stool && !player.swimming,
+      atConsole: player.station.engaged?.kind === 'dj booth',
     });
     {
       const db = party.deskBob();

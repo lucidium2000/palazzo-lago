@@ -317,7 +317,9 @@ export class Session {
     const p = this.d.player;
     // On a stool you walked onto: you're sitting on its centre.
     const stool = !p.seated && p.stool ? p.stool : null;
-    const f = p.seated ? p.seated.position : stool ? new THREE.Vector3(stool.x, p.feetY, stool.z) : p.feet();
+    // Playing at a station: where you stand (your body), not your head leaning in over the felt.
+    const engaged = p.station?.engaged ?? null;
+    const f = p.seated ? p.seated.position : stool ? new THREE.Vector3(stool.x, p.feetY, stool.z) : engaged ? p.standPoint() : p.feet();
     const camQ = p.camera.getWorldQuaternion(new THREE.Quaternion());
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
@@ -333,6 +335,7 @@ export class Session {
       moving: 0,
       seat: p.seated?.id ?? null,
       st: stool ? Math.round(stool.y * 100) / 100 : undefined,
+      at: engaged?.key,
       chips: Math.round(this.d.bankroll.balance),
       v: this.voice?.enabled ?? false,
       hh: Math.round((p.camera.getWorldPosition(new THREE.Vector3()).y - p.rig.position.y) * 100) / 100,

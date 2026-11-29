@@ -91,6 +91,14 @@ export interface DialogueDeps {
   playerFemale?(): boolean;
   /** You asked the bartender for a drink by name (true: it's being made). */
   orderDrink?(heard: string): boolean;
+  /**
+   * May this member of staff open a conversation with you now? (station.ts
+   * VisitLatch: at a game or a bar the staff greet you once per visit, not
+   * every minute while you play.) Missing: always.
+   */
+  mayGreet?(p: Person): boolean;
+  /** A member of staff just greeted you. */
+  greeted?(p: Person): void;
   /** Your VR hands (hand tracking answers replies with a pinch). */
   hands?: {
     tracked(side: 'left' | 'right'): boolean;
@@ -480,7 +488,9 @@ export class Dialogue {
     const staff = best.role === 'croupier' || best.role === 'bartender' || best.role === 'waiter';
     if (this.lookFor < (staff ? 0.6 : 1.0)) return;
     if (this.time < (this.talkedTo.get(best) ?? -1e9) + (staff ? 60 : 150)) return;
+    if (staff && this.d.mayGreet && !this.d.mayGreet(best)) return;
     if (voiceArbiter.busy() || voices.priorityBusy) return;
+    if (staff) this.d.greeted?.(best);
     this.startConvo(best);
   }
 

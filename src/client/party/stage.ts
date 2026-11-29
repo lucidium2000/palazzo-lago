@@ -12,6 +12,7 @@ import { onStage } from './partytalk';
 import { fitToVocals, micFree, routineFor, songEndBar, stepAt, type At, type Step } from './routine';
 import { frameAt, lastAt, type SongMaps } from './songmaps';
 import { reachArm, turnWorld, type ShowPose } from './showanim';
+import { MIC, MicGrip, gripFingers, palmFrame, type PalmFrame } from './micgrip';
 import { INDEX_SONGS, type SongPlan } from './setlist';
 
 export { HEADLINER };
@@ -81,6 +82,9 @@ export interface StageDeps {
   person?: Person | null;
 }
 
+/** Her right hand and the mic (Stage.micHand). */
+type MicMode = 'none' | 'stand' | 'take' | 'sing' | 'put';
+
 const SING = new THREE.Vector3(STAGE.spot.x, STAGE.y, STAGE.spot.z);
 /** The wing she walks on from: out of sight (away) there until her walk-on. */
 const BACK = SINGER_WING;
@@ -142,12 +146,33 @@ export class Stage {
   private onStage = false;
   /** She's got to the mic this set (from then on the routine places her). */
   private arrived = false;
-  /** 0..1: the mic in her hand (chorus) rather than on the stand. */
-  private held = 0;
+  /**
+   * The mic's in her hand (a child of her right wrist bone, in her grip:
+   * micgrip.ts) rather than on the stand. She takes it off the stand going
+   * into a chorus and puts it back after, her hand on it on the stand as the
+   * mic changes over.
+   */
+  private gripped = false;
+  private grip = new MicGrip('R');
+  private gripRig: unknown = null;
+  /** The routine wants the mic in her hand; or it's about to (she reaches for it on the stand). */
+  private wantMic = false;
+  private preTake = false;
+  /** Seconds her hand's been reaching to take the mic off the stand or put it back. */
+  private reachT = 0;
+  /** 0..1: her right hand closed round the mic. */
+  private curl = 0;
+  /** Her right forearm's direction (after the IK, smoothed): the hand runs on along it (a straight wrist). */
+  private fore = new THREE.Vector3(0, -1, 0);
+  private wristQ = new THREE.Quaternion();
+  private wristQ2 = new THREE.Quaternion();
+  private pf: PalmFrame = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(), across: new THREE.Vector3(), palm: new THREE.Vector3() };
+  /** The mic's grip point to her palm's (m; 0 when it's in her hand, as it should be), for the curious. */
+  gripErr = 0;
   private sing = 0;
   private point = 0;
   private prevPart = '';
-  private hands = { l: new THREE.Vector3(), r: new THREE.Vector3(), lw: 0, rw: 0, init: false };
+  private hands = { l: new THREE.Vector3(), r: new THREE.Vector3(), rq: new THREE.Quaternion(), lw: 0, rw: 0, init: false, linit: false };
   /** You've lifted the mic off its stand (VR): it's in your hand, not her. */
   private youHold = false;
   /** Someone on the mic she points out to (and how long she keeps pointing). */
@@ -171,7 +196,7 @@ export class Stage {
   private spot = new THREE.Vector3();
   private tilt = 0;
   private flash = 0;
-  private t = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  private t = Array.from({ length: 10 }, () => new THREE.Vector3());
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private s = new THREE.Vector3();
@@ -369,22 +394,40 @@ export class Stage {
 
   /** The mic is resting on its stand. */
   get micOnStand(): boolean {
-    return !this.youHold && this.held < 0.01;
+    return !this.youHold && !this.gripped;
+  }
+
+  /** The mic's in her hand. */
+  get micInHand(): boolean {
+    return this.gripped;
   }
 
   /** You lift the mic off its stand: the mesh to carry in your hand. */
   takeMic(): THREE.Object3D {
+    if (this.gripped) this.dropMic();
     this.youHold = true;
-    this.held = 0;
     return this.mic;
   }
 
   /** You let go of it: back on its stand. */
   returnMic() {
     this.youHold = false;
-    this.root.add(this.mic);
+    this.dropMic();
+  }
+
+  /** The mic back on its stand (out of her hand, or yours). */
+  private dropMic() {
+    this.gripped = false;
+    if (this.mic.parent !== this.root) this.root.add(this.mic);
+    this.mic.scale.set(1, 1, 1);
     this.mic.position.copy(this.micOnStandAt);
     this.mic.lookAt(MIC_AIM);
+  }
+
+  /** The mic on its stand: its head's centre and its axis (handle → head), world. */
+  private standMic(head: THREE.Vector3, axis: THREE.Vector3) {
+    axis.copy(MIC_AIM).sub(this.micOnStandAt).normalize();
+    head.copy(this.micOnStandAt).addScaledVector(axis, MIC.head);
   }
 
   /** Someone just stepped up to the mic while she's on: she points out to them. */
@@ -395,7 +438,7 @@ export class Stage {
 
   /** What she's doing (for the curious: window.casino.party.stage.now). */
   get now() {
-    return { performing: this.performing, song: this.song, move: this.at.step.move, f: +this.at.f.toFixed(3), x: +this.at.x.toFixed(2), hand: this.at.step.hand, blackout: +this.blackout.toFixed(2) };
+    return { performing: this.performing, song: this.song, move: this.at.step.move, f: +this.at.f.toFixed(3), x: +this.at.x.toFixed(2), hand: this.at.step.hand, micInHand: this.gripped, gripErr: +this.gripErr.toFixed(4), blackout: +this.blackout.toFixed(2) };
   }
 
   /** One frame: where her set is (`show`); `fxScale` the points' size scale (pixels per metre at 1 m: lights.ts). */
@@ -442,9 +485,15 @@ export class Stage {
     this.point = Math.max(0, this.point - dt);
     this.fanT = Math.max(0, this.fanT - dt);
 
-    // The mic: in her hand from the end of the pre-chorus to the end of the song, else on the stand.
-    const inHand = this.live && !this.youHold && (this.performing ? this.at.step.hand : b.part === 'chorus' || (b.part === 'outro' && this.held > 0.5));
-    this.held += ((inHand ? 1 : 0) - this.held) * Math.min(1, dt * 5);
+    // The mic: in her hand from the end of the pre-chorus through the chorus, else on the stand. (Her
+    // hand takes it and puts it back: pose(). A beat or so before a step that wants it, she reaches.)
+    const st = this.at.step;
+    this.wantMic = this.performing && !this.youHold && st.hand;
+    const next = this.performing ? this.routines[this.song]?.[this.at.i + 1] : undefined;
+    this.preTake = this.performing && !this.youHold && !st.hand && !!next?.hand && st.beats - this.at.into < 1.5 && st.move !== 'Show_StandTilt';
+    const rig = this.singer?.rig;
+    // She's gone (or you've got it): the mic's straight back on its stand.
+    if (this.gripped && (this.youHold || !rig || this.singer!.away || this.mic.parent !== rig.bones.WristR)) this.dropMic();
     // Singing: where the recording's vocal is (songmaps.ts), else the section map's sung bars.
     this.voiceAt(show, b, dt);
     // The stand (tilted by the trick).
@@ -455,7 +504,7 @@ export class Stage {
       this.stand.updateMatrixWorld(true);
       this.micOnStandAt.copy(MIC_IN_STAND).applyMatrix4(this.stand.matrixWorld);
     }
-    if (!this.youHold && (!this.singer?.rig || this.held < 0.01)) {
+    if (!this.youHold && !this.gripped) {
       this.mic.position.copy(this.micOnStandAt);
       this.mic.lookAt(MIC_AIM);
     }
@@ -737,17 +786,37 @@ export class Stage {
       this.dressed = rig;
       dressStar(rig);
     }
+    const bones = rig.bones;
+    // Her grip on the mic: worked out once from her hand's bones (fingers open).
+    if (rig !== this.gripRig) {
+      this.gripRig = rig;
+      gripFingers(bones, 'R', 0);
+      rig.root.updateMatrixWorld(true);
+      this.grip.calibrate(bones);
+      this.hands.init = false;
+    }
     const sc = rig.root.scale.x;
     if (!this.performing) {
       // Off (or her moves haven't loaded): a little groove at the back with her drink, watching the
       // DJ, or at the mic before her set.
       if (p.moving < 0.1 && !p.show) this.dancer.pose(rig, { beat: b, dt: this.dt, amount: 0.35, move: 'groove', arms: false, scale: sc, still: true });
-      this.hands.init = false;
+      if (this.gripped) {
+        // The song's over with the mic in her hand: back on the stand with it.
+        rig.root.updateMatrixWorld(true);
+        const yaw = rig.root.rotation.y;
+        const fwd = this.t[5].set(Math.sin(yaw), 0, Math.cos(yaw));
+        const headP = (bones.Head ?? rig.root).getWorldPosition(this.t[0]);
+        // (At her chest till she's back at the stand.)
+        this.micHand(bones, fwd, this.lv.set(fwd.z, 0, -fwd.x), headP, this.standReach(bones) ? 'put' : 'sing', 1, 0, 0);
+      } else {
+        this.hands.init = false;
+        this.fingers(bones, 0);
+      }
+      this.hands.linit = false;
       return;
     }
     if (p.waveT > 0.3) return; // waving goodbye (the clip's wave)
     rig.root.updateMatrixWorld(true);
-    const bones = rig.bones;
     const yaw = rig.root.rotation.y;
     // Her facing (the clip's spins turn her; the hands follow the head).
     const headP = this.t[0];
@@ -782,35 +851,39 @@ export class Stage {
       turnWorld(bones.Head, left, -0.12 * hold - 0.05 * br);
       bones.Head.getWorldPosition(headP);
     }
-    let rw = 0,
-      lw = 0;
-    const R = this.t[1],
-      L = this.t[2];
-    if (step.move === 'Show_StandTilt' && !this.youHold) {
-      // The trick: hands on the stand (it leans back with her; she lets go and catches it).
-      R.copy(MIC_IN_STAND).applyMatrix4(this.stand.matrixWorld);
-      R.y -= 0.06;
-      L.copy(POLE_GRIP).applyMatrix4(this.stand.matrixWorld);
+    // Her right hand and the mic.
+    let mode: MicMode = 'none',
+      rw = 0;
+    if (step.move === 'Show_StandTilt' && !this.youHold && !this.gripped) {
+      // The trick: her right hand on the mic on the stand (it leans back with her; she lets go and catches it).
+      mode = 'stand';
       rw = standGrip(into, false);
-      lw = standGrip(into, true);
-    } else if (this.held > 0.5) {
-      // The mic at her mouth as she sings (down at her chest between lines), unless the move needs the
-      // arm; in an instrumental break, held out to the crowd.
-      const k = sing;
-      R.set(headP.x + fx * (0.15 + 0.1 * (1 - k)) - lx * 0.02, headP.y - 0.19 - 0.3 * (1 - k), headP.z + fz * (0.15 + 0.1 * (1 - k)) - lz * 0.02);
-      if (this.breakOut > 0.01 && bones.UpperArmR) {
-        const sh = bones.UpperArmR.getWorldPosition(this.t[3]);
-        const o = this.t[4].set(sh.x + fx * 0.5 - lx * 0.08, sh.y + 0.1, sh.z + fz * 0.5 - lz * 0.08);
-        R.lerp(o, this.breakOut);
+    } else if (this.gripped) {
+      if (this.wantMic || this.preTake || !this.standReach(bones)) {
+        // The mic at her mouth as she sings (down at her chest between lines), unless the move needs the
+        // arm; in an instrumental break, held out to the crowd.
+        mode = 'sing';
+        rw = 1 - micFree(step.move, f);
+      } else {
+        mode = 'put';
+        rw = 1;
       }
-      rw = 1 - micFree(step.move, f);
+    } else if (this.wantMic || this.preTake) {
+      mode = 'take';
+      rw = 1;
     } else if (!this.youHold) {
-      // At the stand: a hand on the mic as she sings.
-      R.copy(this.micOnStandAt);
-      R.x -= lx * 0.03;
-      R.y -= 0.08;
-      R.z -= lz * 0.03 + 0.02;
-      rw = sing * 0.85;
+      // At the stand: her hand on the mic as she sings (round it, as on the stand).
+      mode = 'stand';
+      rw = sing;
+    }
+    this.micHand(bones, fwd, left, headP, mode, rw, sing, this.breakOut);
+
+    // Her left hand.
+    let lw = 0;
+    const L = this.t[2];
+    if (step.move === 'Show_StandTilt' && !this.youHold) {
+      L.copy(POLE_GRIP).applyMatrix4(this.stand.matrixWorld);
+      lw = standGrip(into, true);
     }
     if (this.fanT > 0) {
       // Pointing out to whoever just stepped up to the mic.
@@ -829,41 +902,155 @@ export class Stage {
       L.set(sh.x + fx * out + lx * side, sh.y - 0.4 + 0.4 * e * (0.6 + 0.4 * this.holdK) + drift, sh.z + fz * out + lz * side);
       lw = Math.min(0.8, e * 1.2);
     }
-    // Smoothed, so the hands don't jump between the clip and a target.
-    const k = this.hands.init ? 1 - Math.exp(-this.dt * 14) : 1;
-    if (!this.hands.init) {
-      this.hands.r.copy(R);
-      this.hands.l.copy(L);
-    }
-    this.hands.init = true;
+    // Smoothed, so the hand doesn't jump between the clip and a target.
+    const k = this.hands.linit ? 1 - Math.exp(-this.dt * 14) : 1;
+    if (!this.hands.linit) this.hands.l.copy(L);
+    this.hands.linit = true;
     this.hands.l.lerp(L, k);
-    this.hands.r.lerp(R, k);
-    this.hands.rw += (rw - this.hands.rw) * k;
     this.hands.lw += (lw - this.hands.lw) * k;
-    this.arm(bones, 'R', this.hands.r, this.hands.rw, fx, fz);
     this.arm(bones, 'L', this.hands.l, this.hands.lw, fx, fz);
+  }
 
-    // The mic follows her hand when she holds it.
-    if (this.held >= 0.01 && !this.youHold) {
-      const wrist = bones.WristR ?? bones.HandR;
-      if (wrist) {
-        const hand = wrist.getWorldPosition(this.t[1]);
-        // Mouth: a little in front of and below the head bone.
-        const mouth = this.t[3].set(headP.x + fx * 0.09, headP.y + 0.06, headP.z + fz * 0.09);
-        const free = micFree(step.move, f);
-        // Held up at the mouth, or pointing along her forearm when the arm's away.
-        const inHand = this.t[2].copy(mouth).sub(hand).normalize().multiplyScalar(0.09).add(hand);
-        this.mic.position.copy(this.micOnStandAt).lerp(inHand, this.held);
-        if (free > 0.5 && bones.LowerArmR) {
-          // Along the forearm: from the elbow, out past the hand.
-          const elbow = bones.LowerArmR.getWorldPosition(this.t[4]);
-          this.mic.lookAt(elbow.sub(hand).negate().add(hand));
-        } else if (this.held > 0.5 && this.breakOut > 0.5) {
-          // Out to the crowd: the mic's head at them.
-          this.mic.lookAt(this.t[4].set(hand.x + fx * 3, hand.y - 0.6, hand.z + fz * 3));
-        } else this.mic.lookAt(this.held > 0.5 ? mouth : MIC_AIM);
-      }
+  /** Closes her right hand round the mic by `to` (eased; the fingers go back to rest once open). */
+  private fingers(bones: Record<string, THREE.Object3D | undefined>, to: number) {
+    const k = 1 - Math.exp(-this.dt * 16);
+    const was = this.curl;
+    this.curl += (to - this.curl) * k;
+    if (to >= 1 && this.curl > 0.995) this.curl = 1;
+    if (to <= 0 && this.curl < 0.01) this.curl = 0;
+    if (this.curl > 0 || was > 0) gripFingers(bones, 'R', this.curl);
+  }
+
+  /**
+   * Her right hand and the mic, on top of the clip: `stand` her hand on the
+   * mic on its stand (by `w`), `take` reaching to take it off (it changes
+   * over into her hand once her grip's on it), `sing` the mic in her hand at
+   * her mouth (`sing` 0..1: up for a line, down at her chest between them;
+   * `out` 0..1: held out to the crowd), `put` back on the stand (it changes
+   * over once it's there). The mic's in her grip as a child of her wrist bone
+   * (micgrip.ts), so it can't lag or float: here her wrist is placed and
+   * turned so the mic's where she wants it, and her fingers close round it.
+   */
+  private micHand(bones: Record<string, THREE.Object3D | undefined>, fwd: THREE.Vector3, left: THREE.Vector3, headP: THREE.Vector3, mode: MicMode, w: number, sing: number, out: number) {
+    const wrist = bones.WristR,
+      lower = bones.LowerArmR,
+      upper = bones.UpperArmR;
+    const hands = this.hands;
+    if (!wrist || !lower || !upper || !this.grip.ok || mode === 'none') {
+      hands.init = false;
+      hands.rw = 0;
+      this.fingers(bones, this.gripped ? 1 : 0);
+      this.measureGrip(bones);
+      return;
     }
+    const H = this.t[1],
+      A = this.t[6],
+      tmp = this.t[3];
+    const up = this.t[7].set(0, 1, 0);
+    if (mode === 'sing') {
+      // Up at her mouth for a line: the head just in front of her lips, the handle down and out to her right.
+      const mouthAt = tmp.copy(headP).addScaledVector(fwd, 0.135).addScaledVector(up, 0.045);
+      H.copy(mouthAt);
+      A.copy(up).multiplyScalar(0.85).addScaledVector(fwd, -0.5).addScaledVector(left, 0.15).normalize();
+      // Down at her chest between lines.
+      const k = 1 - sing;
+      if (k > 0.001) {
+        const chest = this.t[8].copy(headP).addScaledVector(fwd, 0.22).addScaledVector(up, -0.28).addScaledVector(left, -0.04);
+        H.lerp(chest, k);
+        A.lerp(this.t[9].copy(up).addScaledVector(fwd, -0.1).addScaledVector(left, 0.12).normalize(), k).normalize();
+      }
+      // Out to the crowd in a break: arm up and out, the head at them.
+      if (out > 0.001) {
+        const sh = upper.getWorldPosition(this.t[8]);
+        const o = sh.addScaledVector(fwd, 0.5).addScaledVector(up, 0.12).addScaledVector(left, 0.06);
+        H.lerp(o, out);
+        A.lerp(this.t[9].copy(fwd).addScaledVector(up, -0.2).addScaledVector(left, 0.25).normalize(), out).normalize();
+      }
+    } else this.standMic(H, A);
+
+    // Where her wrist goes (and how it's turned) for the mic to be there, her hand on along her forearm.
+    const wristScale = this.s.setFromMatrixScale(wrist.matrixWorld).x;
+    if (!hands.init) {
+      this.fore.copy(wrist.getWorldPosition(this.t[8])).sub(lower.getWorldPosition(this.t[9])).normalize();
+    }
+    const W = this.t[8],
+      Q = this.wristQ;
+    this.grip.wristFor(A, this.fore, H, wristScale, W, Q);
+    const reach = mode === 'take' || mode === 'put';
+    const k = hands.init ? 1 - Math.exp(-this.dt * (reach ? 10 : 14)) : 1;
+    if (!hands.init) {
+      hands.r.copy(W);
+      hands.rq.copy(Q);
+      hands.rw = mode === 'stand' ? 0 : w;
+    }
+    hands.init = true;
+    hands.r.lerp(W, k);
+    hands.rq.slerp(Q, k);
+    hands.rw += (w - hands.rw) * k;
+    this.arm(bones, 'R', hands.r, hands.rw, fwd.x, fwd.z);
+    // The wrist turned (by as much as the arm's reaching).
+    if (hands.rw > 0.001) {
+      const cur = wrist.getWorldQuaternion(this.wristQ2);
+      cur.slerp(hands.rq, Math.min(1, hands.rw));
+      if (wrist.parent) cur.premultiply(wrist.parent.getWorldQuaternion(this.q).invert());
+      wrist.quaternion.copy(cur).normalize();
+      wrist.updateMatrixWorld(true);
+    }
+    // The forearm, for next frame's straight wrist.
+    const fa = wrist.getWorldPosition(this.t[9]).sub(lower.getWorldPosition(this.t[3]));
+    if (fa.lengthSq() > 1e-8) this.fore.lerp(fa.normalize(), 0.5).normalize();
+
+    // The change-overs: once her grip's on the mic on the stand (or the time's up), it's in her hand / on the stand.
+    if (reach) {
+      this.reachT += this.dt;
+      // (Joining mid-chorus, she's out across the stage with the mic on the stand: it's in her hand.)
+      if (mode === 'take' && !this.standReach(bones)) this.reachT = Infinity;
+      const pf = palmFrame(bones, 'R', this.pf);
+      const at = this.t[9].copy(this.micOnStandAt).addScaledVector(this.t[3].copy(MIC_AIM).sub(this.micOnStandAt).normalize(), MIC.grip);
+      const err = pf ? pf.pos.distanceTo(at) : Infinity;
+      if ((err < 0.012 && hands.rw > 0.9) || this.reachT > 1.0) {
+        this.handoffs.push({ take: mode === 'take', err: Number.isFinite(err) ? +err.toFixed(4) : -1, s: Number.isFinite(this.reachT) ? +this.reachT.toFixed(2) : -1 });
+        if (this.handoffs.length > 12) this.handoffs.shift();
+        this.reachT = 0;
+        if (mode === 'take') {
+          this.grip.attach(this.mic, wrist);
+          this.gripped = true;
+        } else this.dropMic();
+      }
+    } else this.reachT = 0;
+
+    // Her fingers: round the mic in her hand, closing on it on the stand as her hand gets there.
+    this.fingers(bones, this.gripped ? 1 : mode === 'stand' || mode === 'take' ? Math.min(1, hands.rw * 1.1) : 0);
+    this.measureGrip(bones);
+  }
+
+  /** The mic's last change-overs (for the curious): taken or put back, how far her grip was off it (m), after how long (s; -1: out of reach). */
+  readonly handoffs: { take: boolean; err: number; s: number }[] = [];
+
+  /** Her right hand can get to the mic on its stand from where she is. */
+  private standReach(bones: Record<string, THREE.Object3D | undefined>): boolean {
+    const u = bones.UpperArmR,
+      l = bones.LowerArmR,
+      w = bones.WristR;
+    if (!u || !l || !w) return true;
+    const U = u.getWorldPosition(this.rv[0]),
+      E = l.getWorldPosition(this.rv[1]),
+      W = w.getWorldPosition(this.rv[2]);
+    const len = U.distanceTo(E) + E.distanceTo(W) + 0.12 * this.s.setFromMatrixScale(w.matrixWorld).x;
+    const at = this.rv[3].copy(MIC_AIM).sub(this.micOnStandAt).normalize().multiplyScalar(MIC.grip).add(this.micOnStandAt);
+    return U.distanceTo(at) < len * 0.97;
+  }
+  private rv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+
+  /** How far the mic's grip point is from her palm's (0 when it's in her hand and her hand's on it). */
+  private measureGrip(bones: Record<string, THREE.Object3D | undefined>) {
+    if (!this.gripped) {
+      this.gripErr = 0;
+      return;
+    }
+    const pf = palmFrame(bones, 'R', this.pf);
+    this.mic.updateMatrixWorld(true);
+    this.gripErr = pf ? pf.pos.distanceTo(this.mic.localToWorld(this.t[9].set(0, 0, MIC.grip))) : -1;
   }
 
   /** One of her arms toward `to` by `w` (over the clip), the elbow down, out and back. */

@@ -440,6 +440,16 @@ export const COUNTDOWN = {
   } as Record<string, string>,
 };
 
+/**
+ * The crowd answering whoever's on the stage mic (michype.ts): "Say yeah!" ...
+ * "YEAH!"; "Say hey!" ... "HEY!", the same regulars shouting it back together.
+ */
+export const CALLBACK = {
+  voices: COUNTDOWN.voices,
+  yeah: '[shouting back with the crowd] YEAH!',
+  hey: '[shouting back with the crowd] HEY!',
+};
+
 /** The count's take for `n` (10..1). */
 export function countLine(n: number): string {
   return COUNTDOWN.numbers[10 - n] ?? '';

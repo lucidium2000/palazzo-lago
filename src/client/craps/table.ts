@@ -946,9 +946,10 @@ export class CrapsTable {
   /**
    * Walk-up shooting (VR): the stickman slides the dice along the rail to
    * whoever is standing at the table, ready to grab. `at` is your feet (world).
+   * `announce`: say so (once per visit). True when it said so.
    */
-  offerDice(at: THREE.Vector3) {
-    if (!this.canRoll || this.roll) return;
+  offerDice(at: THREE.Vector3, announce = true): boolean {
+    if (!this.canRoll || this.roll) return false;
     const l = this.group.worldToLocal(at.clone());
     let x = THREE.MathUtils.clamp(l.x, -HX + 0.2, HX - 0.2),
       z = HZ - 0.1;
@@ -958,15 +959,18 @@ export class CrapsTable {
       z = THREE.MathUtils.clamp(l.z, -HZ + 0.2, HZ - 0.15);
     }
     const spot = new THREE.Vector3(x, DIE / 2, z);
-    if (spot.distanceTo(this.diceHome) < 0.35) return;
+    if (spot.distanceTo(this.diceHome) < 0.35) return false;
     this.diceHome.copy(spot);
     this.homeDice(true);
     this.ctx.sound.play('chip', this.dice[0], { volume: 0.35, rate: 1.4 });
     const now = performance.now() / 1000;
-    if (now - this.offeredAt > 25) {
+    // Said once when you arrive (main.ts asks once per visit, station.ts), not each time the dice follow you along the rail.
+    if (announce && now - this.offeredAt > 25) {
       this.offeredAt = now;
       this.ctx.hud.toast('Your dice, shooter! Grab them (grip) and throw at the far wall', 'info');
+      return true;
     }
+    return false;
   }
 
   private homeDice(slide = false) {

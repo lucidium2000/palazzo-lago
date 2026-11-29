@@ -198,22 +198,26 @@ export class Decks {
     });
   }
 
-  /** You on the booth behind the decks? (feet on the riser, near the DJ's spot) */
-  private updateHere(feet: THREE.Vector3, dt: number) {
+  /**
+   * You on the booth behind the decks? (feet on the riser, near the DJ's spot.)
+   * `held`: you're engaged at the console (station.ts): you stay at the decks
+   * while you lean and shift along it, until you step well away.
+   */
+  private updateHere(feet: THREE.Vector3, dt: number, held = false) {
     const dx = feet.x - this.spot.x,
       dz = feet.z - this.spot.z;
     const dist = Math.hypot(dx * 0.7, dz);
     const onRiser = feet.y > BOOTH_Y - 0.25;
-    this.atDecks = onRiser && dist < (this.atDecks ? 1.5 : 1.0);
+    this.atDecks = onRiser && dist < (this.atDecks ? (held ? 2.2 : 1.5) : 1.0);
     this.here += ((this.atDecks ? 1 : 0) - this.here) * Math.min(1, dt * 3);
   }
 
-  update(dt: number, beat: Beat, you: { feet: THREE.Vector3; xr: boolean }): DeckParams {
+  update(dt: number, beat: Beat, you: { feet: THREE.Vector3; xr: boolean; held?: boolean }): DeckParams {
     this.dt = dt;
     this.time += dt;
     this.beat = beat;
     this.feet.copy(you.feet);
-    this.updateHere(you.feet, dt);
+    this.updateHere(you.feet, dt, you.held);
     if (you.xr) this.handsOn();
     else if (this.mouse.id >= 0) this.mouseDrag();
     for (const deck of this.both) {
