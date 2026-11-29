@@ -1,7 +1,8 @@
 import { MAX_PLAYERS } from './party';
+import { RELAY_TICK, RelayHub, type Relayed } from './scale';
 
 /**
- * Room networking for up to four players (host + three). One small
+ * Room networking for up to eight players (host + seven). One small
  * interface, three ways to carry it:
  *
  *  - `room`:   the claude.ai artifact viewer's live room capability (when the
@@ -10,7 +11,9 @@ import { MAX_PLAYERS } from './party';
  *              may set, so a friend the artifact is shared with can play.
  *  - `webrtc`: PeerJS over WebRTC, using PeerJS's free public broker only to
  *              introduce the browsers (any normal web deploy). Guests connect
- *              to the host, which relays each guest's packets to the others.
+ *              to the host, which relays the others' packets to each guest:
+ *              one batch per guest per tick (scale.ts RelayHub), far
+ *              friends' states thinned to ~3 Hz without hand detail.
  *  - `local`:  BroadcastChannel between tabs of one browser (testing).
  *
  * Messages are small JSON. Each player publishes a STATE (where they are,
@@ -19,7 +22,9 @@ import { MAX_PLAYERS } from './party';
  * every state until each friend acknowledges them (see `Outbox` in party.ts),
  * so none are lost when presence updates are coalesced.
  *
- * A fifth player is turned away with ROOM_FULL.
+ * Near friends get each other's state at the full rate, far ones about 3 Hz
+ * (session.ts sendPlan; the WebRTC relay per pair). A ninth player is turned
+ * away with ROOM_FULL.
  */
 
 export const ROOM_FULL = `That room is full (${MAX_PLAYERS} players max)`;
@@ -232,10 +237,15 @@ async function roomTransport(cap: RoomCap, code: string, host: boolean): Promise
 // WebRTC via PeerJS
 // ---------------------------------------------------------------------------
 
-/** Host → guest envelope: `w` from `f` (another guest; absent = the host itself), or a door answer. */
+/**
+ * Host → guest envelope: a batch `b` of the latest packets due for this guest
+ * (each from `f`: another guest, or the host itself), or a door answer. (`w`
+ * from `f`, one packet, is still understood from older hosts.)
+ */
 interface Envelope {
   f?: string;
   w?: Wire | null;
+  b?: Relayed[];
   ok?: boolean;
   full?: boolean;
 }
@@ -258,11 +268,19 @@ async function webrtcTransport(code: string, host: boolean): Promise<Transport> 
       reject(new Error(e.type === 'unavailable-id' ? 'That room code is already in use' : e.type === 'peer-unavailable' ? 'No game with that code' : e.message ?? 'Connection failed'));
     });
   });
+  let hub: RelayHub | null = null;
+  let tickTimer: ReturnType<typeof setInterval> | null = null;
   if (host) {
-    // The host is the hub: it hears every guest and passes each packet on to the others.
-    const relay = (from: string, w: Wire | null) => {
-      for (const [pid, c] of conns) if (pid !== from && c.open) c.send({ f: from, w } satisfies Envelope);
-    };
+    // The host is the hub: it hears every guest, and each tick sends every guest one batch of what's due for them.
+    hub = new RelayHub();
+    const h = hub;
+    const t0 = performance.now();
+    tickTimer = setInterval(() => {
+      for (const [to, b] of h.tick((performance.now() - t0) / 1000)) {
+        const c = conns.get(to);
+        if (c?.open) c.send({ b } satisfies Envelope);
+      }
+    }, RELAY_TICK * 1000);
     peer.on('connection', (c) =>
       c.on('open', () => {
         if (conns.size >= MAX_PLAYERS - 1) {
@@ -271,18 +289,19 @@ async function webrtcTransport(code: string, host: boolean): Promise<Transport> 
           return;
         }
         conns.set(c.peer, c);
+        h.add(c.peer);
         c.send({ ok: true } satisfies Envelope);
         c.on('data', (d) => {
           const w = d as Wire;
           if (!w || typeof w !== 'object' || !w.s) return;
           handler?.(c.peer, w);
-          relay(c.peer, w);
+          h.inbound(c.peer, w);
         });
         c.on('close', () => {
           if (conns.get(c.peer) !== c) return;
           conns.delete(c.peer);
+          h.remove(c.peer);
           handler?.(c.peer, null);
-          relay(c.peer, null);
         });
       }),
     );
@@ -305,13 +324,16 @@ async function webrtcTransport(code: string, host: boolean): Promise<Transport> 
           resolve();
           return;
         }
-        if (m.w === undefined) return;
-        const from = m.f ?? c.peer;
-        if (m.f) {
-          if (m.w) relayed.add(m.f);
-          else relayed.delete(m.f);
-        }
-        handler?.(from, m.w);
+        const one = (f: string | undefined, w: Wire | null) => {
+          const from = f ?? c.peer;
+          if (from !== c.peer) {
+            if (w) relayed.add(from);
+            else relayed.delete(from);
+          }
+          handler?.(from, w);
+        };
+        if (Array.isArray(m.b)) for (const r of m.b) if (r && typeof r.f === 'string' && r.w !== undefined) one(r.f, r.w);
+        if (m.w !== undefined) one(m.f, m.w);
       });
       c.on('close', () => {
         conns.delete(id);
@@ -331,13 +353,15 @@ async function webrtcTransport(code: string, host: boolean): Promise<Transport> 
     code,
     self: peer.id,
     publish(w) {
-      // Guests send plain packets to the host; the host wraps its own for the relay.
-      for (const c of conns.values()) if (c.open) c.send(host ? ({ w } satisfies Envelope) : w);
+      // Guests send plain packets to the host; the host's own go out in the next batch.
+      if (hub) hub.inbound(peer.id, w);
+      else for (const c of conns.values()) if (c.open) c.send(w);
     },
     onRemote(fn) {
       handler = fn;
     },
     leave() {
+      if (tickTimer) clearInterval(tickTimer);
       peer.destroy();
     },
   };
@@ -359,7 +383,7 @@ interface LocalMsg {
 
 /**
  * Same-browser tabs over a BroadcastChannel (testing). Everyone hears
- * everyone; on the way in a tab asks who's there, so a fifth is turned away
+ * everyone; on the way in a tab asks who's there, so a ninth is turned away
  * and a code nobody is hosting says so.
  */
 export async function localTransport(code: string, host: boolean, wait = 350): Promise<Transport> {

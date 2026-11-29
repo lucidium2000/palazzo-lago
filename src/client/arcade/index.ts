@@ -594,9 +594,15 @@ export class Arcade {
     this.at = { cab: c, set };
     this.floorAt = null;
     this.desk.enter(this.stationFor(c, set));
+    // Both sets in use (a full room crowds round a two-player game): you share player 2's controls.
+    const p2 = cab.sets.length > 1 && set === 1 ? this.share[c].at(1, this.time) : [];
     if (this.owner[c] && this.owner[c] !== 'me')
       this.d.hud.toast(
-        cab.sets.length > 1 && set === 1 ? `You're player 2 in ${this.ownerName[c] || 'a friend'}'s game` : `You're on the controls with ${this.ownerName[c] || 'a friend'}: your presses count in their game`,
+        p2.length
+          ? `Both controls are taken: you share player 2 with ${this.friendName(p2[0])} (your presses count too)`
+          : cab.sets.length > 1 && set === 1
+            ? `You're player 2 in ${this.ownerName[c] || 'a friend'}'s game`
+            : `You're on the controls with ${this.ownerName[c] || 'a friend'}: your presses count in their game`,
         'info',
       );
   }

@@ -268,6 +268,8 @@ export class PokerPlay {
   // --- You ---
   readonly me = Math.random().toString(36).slice(2, 10);
   mySeat: number | null = null;
+  /** A friend's chair we were refused (the toast says so once). */
+  private refusedSeat: number | null = null;
   /** Your hole cards on a guest (unsealed from the host). */
   myHole: { id: number; cards: Card[] } | null = null;
   private pendingBuy: { k: number; amount: number; t: number } | null = null;
@@ -547,8 +549,11 @@ export class PokerPlay {
   /** Which seat you're on (null: not at the table). Called each frame by main. */
   setLocal(k: number | null) {
     if (k !== null && this.owners.has(k) && this.owners.get(k)!.token !== this.me) {
+      // A friend's chair (a full room): say so once.
+      if (this.refusedSeat !== k) this.ctx.toast?.(`${this.owners.get(k)!.name} is in that chair`, 'info');
+      this.refusedSeat = k;
       k = null;
-    }
+    } else this.refusedSeat = null;
     if (k === this.mySeat) return;
     if (this.mySeat !== null) this.cashOut();
     this.mySeat = k;

@@ -10,6 +10,7 @@ import type { PiggyMachineView } from '../slots/piggy';
 import type { Hud } from '../hud';
 import type { Friend, Session } from './session';
 import { FriendChips } from './friendChips';
+import { PLAYER_COLORS } from './party';
 import { makeChipStack } from '../chips';
 import { decodeCraps, decodePiggySpin, decodeRoulette, decodeSlotSpin, encodeCraps, encodePiggySpin, encodeRoulette, resolveCraps, resolveRoulette } from './mirrorCodec';
 
@@ -26,7 +27,7 @@ export interface MirrorDeps {
 }
 
 /** Friend colours for their chip markers (first friend teal, then pink, lime). */
-const FRIEND_COLORS = [0x2fd8ff, 0xff6ad5, 0xa6ff4a];
+const FRIEND_COLORS = PLAYER_COLORS.slice(1);
 /** How often your own layout is checked and, when changed, sent (s). */
 const SEND_EVERY = 0.15;
 /** After a spin, the dealer's sweep and payouts play before your friend's next bets appear (s). */

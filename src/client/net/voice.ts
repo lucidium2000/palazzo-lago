@@ -1,15 +1,29 @@
 import * as THREE from 'three';
+import { opusVoiceSdp } from './scale';
 
 /**
- * Voice chat for the room: a full mesh of WebRTC audio calls, one per friend
- * (four players = three calls each), each one's handshake
+ * Voice chat for the room: WebRTC audio calls between friends, each one's handshake
  * (offer/answer, with ICE candidates gathered up front) travels over the
  * game's own connection in small chunks (addressed to that friend: the others
  * ignore them). Of each pair, the player with the smaller id places the call.
  * Each friend's voice plays from their
  * avatar's head as positional audio, so in VR they sound like they're beside
  * you. STUN only (no relay server), so a few very strict networks can't connect.
+ *
+ * With eight players a full mesh would be seven calls each, so calls are kept
+ * only with the friends you can hear (session.ts picks them with
+ * scale.ts pickVoicePeers: the nearest five within ~25 m in the same area,
+ * plus anyone on the stage mic, and everyone while you're on it). A friend who
+ * walks out of range is paused, not hung up: nothing sent to them (the mic
+ * track comes off the call), their voice not played; walk back and it resumes
+ * at once. Paused for PAUSE_DROP seconds, the call is hung up (both sides) and
+ * placed again when they come near. Voice is Opus mono at ~24 kbps.
  */
+
+/** A paused call this long (s) is hung up (placed again when they come near). */
+export const PAUSE_DROP = 20;
+/** Voice bitrate (kbps): Opus mono. */
+export const VOICE_KBPS = 24;
 
 const ICE: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 const CHUNK = 900;
@@ -25,6 +39,10 @@ interface Link {
   level: number;
   /** Their voice is playing through the stage PA (party/stagemic.ts), so their avatar's own voice is silent. */
   onPA: boolean;
+  /** Out of hearing range: since when (s, the clock `tick` gets), or null while live. */
+  pausedAt: number | null;
+  /** Their incoming track (disabled while paused). */
+  track: MediaStreamTrack | null;
 }
 
 /** A friend's voice from their avatar (its gain; 0 while they're on the stage PA). */
@@ -41,6 +59,11 @@ export class Voice {
   private links = new Map<string, Link>();
   readonly anchor = new Map<string, THREE.Object3D>();
   onChange: (() => void) | null = null;
+  /** Friends to keep live calls with (null: everyone, before the session has said). */
+  allowed: Set<string> | null = null;
+  /** Friends whose voice is on (as they last said). */
+  private remoteOn = new Map<string, boolean>();
+  private now = 0;
 
   constructor(
     private send: (k: string, d: unknown) => void,
@@ -153,13 +176,60 @@ export class Voice {
     const l = this.links.get(id);
     if (!l) return;
     l.onPA = on;
-    l.audio?.setVolume(on ? 0 : AVATAR_VOL);
+    l.audio?.setVolume(on || l.pausedAt !== null ? 0 : AVATAR_VOL);
   }
 
   get connectedCount() {
     let n = 0;
-    for (const l of this.links.values()) if (l.pc.connectionState === 'connected') n++;
+    for (const l of this.links.values()) if (l.pc.connectionState === 'connected' && l.pausedAt === null) n++;
     return n;
+  }
+
+  /** Calls open (live or paused), by friend id (tests). */
+  get calls(): { id: string; paused: boolean }[] {
+    return [...this.links].map(([id, l]) => ({ id, paused: l.pausedAt !== null }));
+  }
+
+  private ok(id: string) {
+    return !this.allowed || this.allowed.has(id);
+  }
+
+  /**
+   * The friends to keep live calls with: the rest are paused (and hung up
+   * after PAUSE_DROP s), and calls to newly near friends are placed (by the
+   * smaller id of each pair, as ever).
+   */
+  setAllowed(ids: Set<string>) {
+    this.allowed = ids;
+    for (const [id, l] of this.links) this.pause(l, !ids.has(id));
+    if (!this.enabled) return;
+    for (const id of ids) if (!this.links.has(id) && this.remoteOn.get(id) && callerOf(this.self, id)) void this.call(id);
+  }
+
+  /** Pause (true) or resume a call: the mic off the call and their voice silenced, or both back. */
+  private pause(l: Link, paused: boolean) {
+    if (paused === (l.pausedAt !== null)) return;
+    l.pausedAt = paused ? this.now : null;
+    const mic = this.stream?.getAudioTracks()[0] ?? null;
+    for (const s of l.pc.getSenders?.() ?? []) {
+      if (s.track && paused) void s.replaceTrack(null).catch(() => {});
+      else if (!s.track && !paused && mic) void s.replaceTrack(mic).catch(() => {});
+    }
+    if (l.track) l.track.enabled = !paused;
+    l.audio?.setVolume(paused || l.onPA ? 0 : AVATAR_VOL);
+    this.onChange?.();
+  }
+
+  /** The clock (s): calls paused too long are hung up. */
+  tick(now: number) {
+    this.now = now;
+    for (const [id, l] of [...this.links]) {
+      if (l.pausedAt !== null && now - l.pausedAt > PAUSE_DROP) {
+        this.send('vsig', { to: id, bye: 1 });
+        this.drop(id);
+        this.onChange?.();
+      }
+    }
   }
 
   /**
@@ -167,20 +237,35 @@ export class Voice {
    * the one with the smaller id starts the call once both have voice on.
    */
   sync(id: string, remoteOn: boolean) {
+    this.remoteOn.set(id, remoteOn);
     const link = this.links.get(id);
     if (!remoteOn || !this.enabled) {
       if (link) this.drop(id);
       return;
     }
-    if (link || !callerOf(this.self, id)) return;
+    if (link || !callerOf(this.self, id) || !this.ok(id)) return;
     void this.call(id);
   }
 
   private makeLink(id: string): Link {
     const pc = new RTCPeerConnection({ iceServers: ICE });
-    const link: Link = { pc, audio: null, el: null, parts: new Map(), started: false, analyser: null, level: 0, onPA: false };
-    for (const t of this.stream?.getAudioTracks() ?? []) pc.addTrack(t, this.stream!);
+    const link: Link = { pc, audio: null, el: null, parts: new Map(), started: false, analyser: null, level: 0, onPA: false, pausedAt: null, track: null };
+    for (const t of this.stream?.getAudioTracks() ?? []) {
+      const sender = pc.addTrack(t, this.stream!);
+      // Voice needs little: cap the encoder at ~24 kbps (the SDP asks the other side for the same).
+      try {
+        const p = sender.getParameters();
+        if (p.encodings?.length) {
+          p.encodings[0].maxBitrate = VOICE_KBPS * 1000;
+          void sender.setParameters(p).catch(() => {});
+        }
+      } catch {
+        /* older browsers: the SDP's bitrate still applies */
+      }
+    }
     pc.ontrack = (ev) => {
+      link.track = ev.track;
+      if (link.pausedAt !== null) ev.track.enabled = false;
       const stream = ev.streams[0] ?? new MediaStream([ev.track]);
       // Chrome only starts pulling a remote stream into Web Audio once a media element plays it.
       const el = new Audio();
@@ -192,7 +277,7 @@ export class Voice {
       audio.setRefDistance(1.2);
       audio.setRolloffFactor(0.8);
       audio.setDistanceModel('inverse');
-      audio.setVolume(link.onPA ? 0 : AVATAR_VOL);
+      audio.setVolume(link.onPA || link.pausedAt !== null ? 0 : AVATAR_VOL);
       // Tap their voice (before distance attenuation) to move their mouth.
       try {
         const an = this.listener.context.createAnalyser();
@@ -214,6 +299,8 @@ export class Voice {
       } else this.onChange?.();
     };
     this.links.set(id, link);
+    // A call from (or to) someone out of range: set up, but paused until they come near.
+    if (!this.ok(id)) this.pause(link, true);
     return link;
   }
 
@@ -223,7 +310,7 @@ export class Voice {
     const offer = await link.pc.createOffer();
     await link.pc.setLocalDescription(offer);
     await gathered(link.pc);
-    this.sendSdp(id, 'offer', link.pc.localDescription!.sdp);
+    this.sendSdp(id, 'offer', opusVoiceSdp(link.pc.localDescription!.sdp, VOICE_KBPS));
   }
 
   private sendSdp(to: string, type: 'offer' | 'answer', sdp: string) {
@@ -236,9 +323,15 @@ export class Voice {
   }
 
   /** A chunk of the other side's offer/answer arrived. */
-  async signal(from: string, me: string | null, d: { to?: string; key: string; type: 'offer' | 'answer'; i: number; n: number; s: string }) {
+  async signal(from: string, me: string | null, d: { to?: string; key: string; type: 'offer' | 'answer'; i: number; n: number; s: string; bye?: number }) {
     // Every friend hears every chunk: only the ones addressed to me count.
     if (d.to && me && d.to !== me) return;
+    // They hung up a call that was paused too long: so do we (it's placed again when they come near).
+    if (d.bye) {
+      this.drop(from);
+      this.onChange?.();
+      return;
+    }
     if (!this.enabled) return;
     let link = this.links.get(from);
     if (d.type === 'offer' && link && link.started) return;
@@ -259,7 +352,7 @@ export class Voice {
         const answer = await link.pc.createAnswer();
         await link.pc.setLocalDescription(answer);
         await gathered(link.pc);
-        this.sendSdp(from, 'answer', link.pc.localDescription!.sdp);
+        this.sendSdp(from, 'answer', opusVoiceSdp(link.pc.localDescription!.sdp, VOICE_KBPS));
       } else if (link.pc.signalingState === 'have-local-offer') {
         await link.pc.setRemoteDescription({ type: 'answer', sdp });
         link.started = true;

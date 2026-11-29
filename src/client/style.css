@@ -446,6 +446,9 @@ button.primary {
   font: 13px Georgia, serif;
   color: #f6e7c3;
   max-width: calc(100vw - 32px);
+  /* Up to eight rows: never taller than about half the screen (scrolls past that). */
+  max-height: min(50vh, 260px);
+  overflow-y: auto;
 }
 #room-board[hidden] {
   display: none;

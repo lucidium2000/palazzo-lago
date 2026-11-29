@@ -24,14 +24,23 @@ when you stand. In VR it's all hands: cup your cards to peek, knock twice to che
 dealer to fold, push chips over the line to call or raise. With friends, the host deals and seals each
 player's hole cards so only they can read them (`net/pokerkeys.ts`); cards show at the showdown.
 
-**Two players:** pick a character on the start screen (cycle through them or hit Random), then play
-solo, **host** a room (you get a code like `LAGO-7K2F`) or **join** a friend's room with their code. You
-see each other on the floor with name tags and chat bubbles (press T), big wins are announced, and
-roulette and craps are shared tables: the host's machine spins and rolls for both of you, either player
-can call the spin or shoot the dice, and each bets their own chips. On the claude.ai link the game uses
-the artifact's live room (your friend needs access to the artifact); anywhere else it connects the two
-browsers directly over WebRTC (PeerJS's free public broker introduces them). Add `?net=local` to test
-with two tabs of one browser.
+**With friends (up to 8):** pick a character on the start screen (cycle through them or hit Random), then play
+solo, **host** a room (you get a code like `LAGO-7K2F`) or **join** a friend's room with their code (up to
+seven friends; a ninth is told the room is full). You see each other on the floor with name tags in your
+own colours and chat bubbles (press T), big wins are announced, and roulette and craps are shared tables:
+the host's machine spins and rolls for everyone, any player can call the spin or shoot the dice, and each
+bets their own chips. On the claude.ai link the game uses the artifact's live room (your friends need
+access to the artifact); anywhere else the browsers connect over WebRTC (PeerJS's free public broker
+introduces them; the host relays). Add `?net=local` to test with tabs of one browser.
+
+**A full room stays light** (`net/scale.ts`): friends near you (same area, within ~15 m) get your moves
+at the full rate with every finger; far ones about 3 times a second without the hand detail (events like
+chat, spins and rolls always go at once, and the DJ, the stage mic and fights always go at the full rate).
+The WebRTC host sends each guest one batch per tick. Avatars glide a beat behind whatever the rate, and far
+ones skip their finger detail. Voice calls are kept with the five nearest friends you can hear (within
+~25 m, same area; everyone while someone's on the stage mic), Opus mono at ~24 kbps; walk off and a call
+pauses, come back and it resumes. Full tables say so: a taken blackjack or poker seat moves you to a free
+one, or tells you the table is full.
 
 **Being there together:** voice chat (Voice button, or Room on your VR wrist; V mutes) plays your
 friend's voice from their avatar. In VR their avatar's arms follow their real hands, their head
@@ -69,7 +78,7 @@ move, the mouse to aim, hold click / Space / the screen to swing back (the power
 falls), move sideways while you hold for spin, and let go to throw. The pins are real rigid bodies
 that topple, collide and fly into the pit; the pinsetter sweeps and resets; the ball comes back up the
 return. Real ten-pin scoring (strikes, spares, the tenth frame, fouls) shows on the lane's overhead
-monitor, with STRIKE! and SPARE! and a cheer; up to four friends share a lane and take turns, the
+monitor, with STRIKE! and SPARE! and a cheer; up to four bowlers share a lane and take turns (a full lane points you to a free one), the
 bowler's machine streaming the roll to the others. The regulars bowl their league games on the outer
 lanes.
 

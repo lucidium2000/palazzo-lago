@@ -124,8 +124,12 @@ describe('colour slots and outfits', () => {
     s = assignSlots(s, ['c', 'd']);
     expect(s).toEqual({ c: 2, d: 1 });
     s = assignSlots(s, ['c', 'd', 'e', 'f']);
-    expect(Object.values(s).sort()).toEqual([1, 2, 3]);
+    expect(Object.values(s).sort()).toEqual([1, 2, 3, 4]);
+    // A full room: slots 1-7, and nobody beyond the seventh guest gets one.
+    s = assignSlots(s, ['c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k']);
+    expect(Object.values(s).sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(Object.keys(s).length).toBe(MAX_PLAYERS - 1);
+    expect(s.c).toBe(2);
   });
 
   it('the later arrival changes outfit when two match', () => {
@@ -207,18 +211,19 @@ describe('local transport door (same-browser tabs)', () => {
     for (const t of open.splice(0)) t.leave();
   });
 
-  it('lets in host + three, turns the fifth away, and everyone hears everyone', async () => {
+  it('lets in host + seven, turns the ninth away, and everyone hears everyone', async () => {
     const code = 'T' + Math.random().toString(36).slice(2, 5).toUpperCase();
     await expect(localTransport(code, false, 60)).rejects.toThrow('No game');
     const host = await localTransport(code, true, 60);
     open.push(host);
-    for (let i = 0; i < 3; i++) open.push(await localTransport(code, false, 60));
+    for (let i = 0; i < 7; i++) open.push(await localTransport(code, false, 60));
     await expect(localTransport(code, false, 60)).rejects.toThrow(ROOM_FULL);
     const heard = open.map(() => new Set<string>());
     open.forEach((t, i) => t.onRemote((id, w) => w && heard[i].add(w.s.name)));
     open.forEach((t, i) => t.publish({ s: baseState(`p${i}`), e: [] }));
     await new Promise((r) => setTimeout(r, 60));
-    heard.forEach((h, i) => expect([...h].sort()).toEqual(['p0', 'p1', 'p2', 'p3'].filter((n) => n !== `p${i}`)));
-    expect(new Set(open.map((t) => t.self)).size).toBe(4);
+    const names = open.map((_t, i) => `p${i}`);
+    heard.forEach((h, i) => expect([...h].sort()).toEqual(names.filter((n) => n !== `p${i}`)));
+    expect(new Set(open.map((t) => t.self)).size).toBe(8);
   });
 });

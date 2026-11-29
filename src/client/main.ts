@@ -25,6 +25,7 @@ import { BeachBalls } from './beachball';
 import { Session } from './net/session';
 import { MAX_PLAYERS, PLAYER_COLORS, signedMoney, type AreaId } from './net/party';
 import { Mirror } from './net/mirror';
+import { pickSeat, seatGame, seatsFullMessage } from './net/seats';
 import { setupLobby } from './net/lobby';
 import { connect, newCode, type Transport } from './net/transport';
 import { VrMenu } from './vrmenu';
@@ -1001,10 +1002,34 @@ async function main() {
     },
     true,
   );
-  // --- Start screen: solo, host a two-player room, or join one --------------------------
+  // --- Start screen: solo, host a room (up to eight), or join one --------------------------
   let session: Session | null = null;
-  /** Your friend's chips and slot spins shown on your screen (two-player rooms). */
+  /** Your friends' chips and slot spins shown on your screen. */
   let mirror: Mirror | null = null;
+  // Numbered seats (blackjack stools, poker chairs) in a full room: never on top of a friend.
+  // Sitting where a friend is moves you to the next free seat, or says the table is full (net/seats.ts).
+  {
+    const numbered = [...bjSeats, ...pkSeats].map((x) => x.vp);
+    const sitRaw = player.sit.bind(player);
+    player.sit = (v: Viewpoint) => {
+      const g = seatGame(v.id);
+      if (!g || !session) return sitRaw(v);
+      const taken = new Set<string>();
+      for (const { state } of session.friendStates()) {
+        if (state.seat) taken.add(state.seat);
+        // On a stool they walked onto (no seat id): the seat under them.
+        else if (Number(state.st) > 0) for (const s of numbered) if (Math.hypot(s.position.x - Number(state.x), s.position.z - Number(state.z)) < 0.2) taken.add(s.id);
+      }
+      const all = numbered.filter((s) => seatGame(s.id)?.game === g.game).map((s) => s.id);
+      const pick = pickSeat(v.id, taken, all);
+      if (!pick) {
+        hud.toast(seatsFullMessage(v.id, all.length), 'warn');
+        return;
+      }
+      if (pick !== v.id) hud.toast(g.game === 'pk' ? 'That chair is taken: you sit in the next free one' : 'That seat is taken: you take the next free one', 'info');
+      sitRaw(numbered.find((s) => s.id === pick) ?? v);
+    };
+  }
   const roomPill = document.getElementById('room-pill') as HTMLButtonElement;
   const chatForm = document.getElementById('chat') as HTMLFormElement;
   const chatInput = document.getElementById('chat-input') as HTMLInputElement;

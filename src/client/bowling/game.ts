@@ -365,7 +365,9 @@ export class Bowling {
     }
     if (lane.game.has(this.selfId)) return true;
     if (!lane.game.join(this.selfId, this.name())) {
-      this.d.toast(`Lane ${li + 1} is full (four bowlers)`);
+      // A full room bowls on more than one lane: point to one with room.
+      const open = this.lanes.find((l) => !l.npc && l.game.players.length < MAX_PLAYERS);
+      this.d.toast(`Lane ${li + 1} is full (${MAX_PLAYERS} bowlers)${open ? `: lane ${open.i + 1} has room` : ''}`);
       return false;
     }
     lane.dirty = true;

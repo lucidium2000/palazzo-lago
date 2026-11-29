@@ -1,18 +1,24 @@
 import type { NetEvent, PlayerState, Wire } from './transport';
 
 /**
- * The pure parts of a night out with the crew (up to four players): the
+ * The pure parts of a night out with the crew (up to eight players): the
  * event outbox that makes sure every friend hears every moment, player
  * colour slots handed out by the host, keeping avatars distinct, where your
  * friends are relative to you, a free spot to land beside one, and the
  * night's scoreboard. No three.js or DOM here, so it's all unit-tested.
  */
 
-/** Host + three friends. */
-export const MAX_PLAYERS = 4;
+/** Host + seven friends. */
+export const MAX_PLAYERS = 8;
 
-/** One colour per slot (host gold, then teal, pink, lime): name tags, chips, the scoreboard, the watch. */
-export const PLAYER_COLORS = [0xffc94a, 0x2fd8ff, 0xff6ad5, 0xa6ff4a] as const;
+/**
+ * One colour per slot: name tags, chips, the scoreboard, the watch. Host gold,
+ * then teal, pink, lime (the original four), then orange, violet, mint and
+ * coral red: eight hues spread round the wheel, all light enough to read on
+ * the dark tag and board backings and saturated enough to stand out in the
+ * bright pool daylight (tests/eight.test.ts checks contrast and spacing).
+ */
+export const PLAYER_COLORS = [0xffc94a, 0x2fd8ff, 0xff6ad5, 0xa6ff4a, 0xff8c3a, 0xb49bff, 0x4cf2b4, 0xff5c5c] as const;
 
 export const cssColor = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -108,7 +114,7 @@ export function freshEvents(last: number, events: readonly NetEvent[]): { fresh:
 
 /**
  * The host's slot table for its guests: everyone keeps their slot while they
- * stay, newcomers get the lowest free one (1-3; the host is always 0), and
+ * stay, newcomers get the lowest free one (1-7; the host is always 0), and
  * whoever left frees theirs.
  */
 export function assignSlots(current: Readonly<Record<string, number>>, guests: readonly string[]): Record<string, number> {

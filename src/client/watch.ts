@@ -132,8 +132,24 @@ export class Watch {
     g.fillStyle = '#d4a94e';
     g.font = '600 28px Georgia, serif';
     g.fillText('$' + Math.round(this.d.chips()).toLocaleString('en-US'), c, 118);
-    // Friends: an arrow toward each (ahead = up), distance and where they are.
-    const fr = this.d.friends().slice(0, 3);
+    // Friends: a coloured pip round the dial toward each of them (ahead = up), then the
+    // nearest with an arrow, distance and where they are (up to seven friends: the
+    // nearest two and "+N more" when there are more than three).
+    const all = [...this.d.friends()].sort((a, b) => a.distance - b.distance);
+    for (const f of all) {
+      const a = -f.bearing;
+      g.fillStyle = f.color;
+      g.beginPath();
+      g.arc(c + Math.sin(a) * (c - 32), c - Math.cos(a) * (c - 32), 5, 0, Math.PI * 2);
+      g.fill();
+    }
+    const fr = all.length > 3 ? all.slice(0, 2) : all;
+    if (all.length > 3) {
+      g.textAlign = 'center';
+      g.fillStyle = '#b9a77e';
+      g.font = 'italic 18px Georgia, serif';
+      g.fillText(`+${all.length - 2} more`, c, 150 + 2 * 34 - 4);
+    }
     fr.forEach((f, i) => {
       const y = 150 + i * 34;
       const ax = 62;

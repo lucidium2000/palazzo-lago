@@ -14,7 +14,7 @@ import type { Session } from './net/session';
  * Everything the screen menus offer, in VR: a tabbed panel on the left
  * wrist (point with the right controller and pull the trigger).
  *  - Go:   jump to any game, the bar or the terrace (the map).
- *  - Room: host a room (up to four) or join one with a code keypad; in a
+ *  - Room: host a room (up to eight) or join one with a code keypad; in a
  *          room, tonight's scoreboard with where each friend is and a Go
  *          button to jump to them, voice chat on/mute, quick chat phrases,
  *          change your character, leave the room.
@@ -33,6 +33,9 @@ const PHRASES = ["Let's go!", 'Come to roulette', 'Craps time', 'Drinks at the b
 const ROOM_PHRASES = ["Let's go!", 'Come to roulette', 'Drinks at the bar?', 'Nice!'];
 const BOARD_Y = 286;
 const ROW_H = 54;
+/** A full room (more than four on the board): slimmer one-line rows, no quick phrases, so it all fits on the wrist. */
+const ROW_H_SLIM = 40;
+const rowH = (n: number) => (n > 4 ? ROW_H_SLIM : ROW_H);
 
 export interface VrMenuDeps {
   hud: Hud;
@@ -145,7 +148,7 @@ export class VrMenu {
           ctx.fillText(`${f.length ? 'Tonight' : 'Waiting for friends'} · ${voice}`, w.pxW / 2, 264);
           if (f.length) this.paintBoard(ctx, s);
         } else {
-          ctx.fillText('Play with friends (up to 4)', w.pxW / 2, 236);
+          ctx.fillText(`Play with friends (up to ${MAX_PLAYERS})`, w.pxW / 2, 236);
           ctx.font = `italic 24px ${SERIF}`;
           ctx.fillText('Host to get a code for your friends, or join theirs', w.pxW / 2, 272);
         }
@@ -225,14 +228,15 @@ export class VrMenu {
       } else {
         // Tonight's scoreboard (painted in the background) with a Go button on each friend's row.
         const board = s.friends.length ? s.scoreboard() : [];
+        const rh = rowH(board.length);
         board.forEach((r, i) => {
           if (r.me) return;
-          w.add({ id: `goto-${i}`, x: w.pxW - 40 - 96, y: BOARD_Y + i * ROW_H + 4, w: 96, h: ROW_H - 8, label: 'Go', onPress: () => {
+          w.add({ id: `goto-${i}`, x: w.pxW - 40 - 96, y: BOARD_Y + i * rh + 4, w: 96, h: rh - 8, label: 'Go', onPress: () => {
             const err = s.goToFriend(r.id);
             if (err) d.hud.toast(err, 'warn');
           } });
         });
-        y = board.length ? BOARD_Y + board.length * ROW_H + 10 : 300;
+        y = board.length ? BOARD_Y + board.length * rh + 10 : 300;
         const v = s.voice;
         w.add({ id: 'voice', x: col(0), y, w: cw(), h: 78, label: v.enabled ? 'Voice off' : 'Voice on', active: () => v.enabled, onPress: () => {
           if (v.enabled) v.disable();
@@ -247,7 +251,8 @@ export class VrMenu {
           this.build();
         } });
         y += 88;
-        const phrases = board.length ? ROOM_PHRASES : PHRASES;
+        // A full room's board takes the space the quick phrases had (chat is still on T / the keyboard).
+        const phrases = board.length > 4 ? [] : board.length ? ROOM_PHRASES : PHRASES;
         const ph = board.length > 2 ? 54 : 62;
         phrases.forEach((p, i) => w.add({ id: `say-${i}`, x: col(i), y: y + Math.floor(i / 2) * (ph + 10), w: cw(), h: ph, label: p, onPress: () => s.say(p) }));
         y += Math.ceil(phrases.length / 2) * (ph + 10) + 4;
@@ -354,27 +359,43 @@ export class VrMenu {
   private paintBoard(ctx: CanvasRenderingContext2D, s: Session) {
     const w = this.w;
     const dirs = new Map(s.friendDirections().map((f) => [f.id, f]));
-    s.scoreboard().forEach((r, i) => {
-      const y = BOARD_Y + i * ROW_H;
-      roundRect(ctx, 40, y, w.pxW - 80, ROW_H - 4, 14);
+    const board = s.scoreboard();
+    const rh = rowH(board.length);
+    const slim = rh === ROW_H_SLIM;
+    board.forEach((r, i) => {
+      const y = BOARD_Y + i * rh;
+      roundRect(ctx, 40, y, w.pxW - 80, rh - 4, slim ? 10 : 14);
       ctx.fillStyle = r.me ? 'rgba(212,169,78,0.16)' : 'rgba(255,255,255,0.06)';
       ctx.fill();
       ctx.fillStyle = cssColor(r.color);
       ctx.beginPath();
-      ctx.arc(64, y + ROW_H / 2 - 2, 10, 0, Math.PI * 2);
+      ctx.arc(64, y + rh / 2 - 2, slim ? 8 : 10, 0, Math.PI * 2);
       ctx.fill();
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fff1d0';
-      ctx.font = `${r.me ? 'italic ' : ''}600 26px ${SERIF}`;
-      ctx.fillText(fit(ctx, r.me ? `${r.name} (you)` : r.name, 190), 84, y + 24);
       const f = dirs.get(r.id);
-      ctx.font = `20px ${SERIF}`;
-      ctx.fillStyle = '#b9a77e';
-      if (f) ctx.fillText(`${f.area} · ${Math.round(f.distance)} m${f.talking ? ' · talking' : ''}`, 84, y + 45);
+      if (slim) {
+        // One line: the name, then how far (where they are is on the watch and the screen board).
+        ctx.font = `${r.me ? 'italic ' : ''}600 22px ${SERIF}`;
+        const name = fit(ctx, r.me ? `${r.name} (you)` : r.name, 150);
+        ctx.fillText(name, 80, y + 26);
+        if (f) {
+          const nw = ctx.measureText(name).width;
+          ctx.font = `18px ${SERIF}`;
+          ctx.fillStyle = f.talking ? '#ffffff' : '#b9a77e';
+          ctx.fillText(fit(ctx, `${Math.round(f.distance)} m${f.talking ? ' · talking' : ''}`, 120), 80 + nw + 10, y + 26);
+        }
+      } else {
+        ctx.font = `${r.me ? 'italic ' : ''}600 26px ${SERIF}`;
+        ctx.fillText(fit(ctx, r.me ? `${r.name} (you)` : r.name, 190), 84, y + 24);
+        ctx.font = `20px ${SERIF}`;
+        ctx.fillStyle = '#b9a77e';
+        if (f) ctx.fillText(`${f.area} · ${Math.round(f.distance)} m${f.talking ? ' · talking' : ''}`, 84, y + 45);
+      }
       ctx.textAlign = 'right';
-      ctx.font = `600 26px ${SERIF}`;
+      ctx.font = `600 ${slim ? 22 : 26}px ${SERIF}`;
       ctx.fillStyle = r.net > 0 ? '#9fe08a' : r.net < 0 ? '#ff9a8a' : '#f6e7c3';
-      ctx.fillText(signedMoney(r.net), w.pxW - 40 - (r.me ? 16 : 108), y + 34);
+      ctx.fillText(signedMoney(r.net), w.pxW - 40 - (r.me ? 16 : 108), y + (slim ? 27 : 34));
     });
     ctx.textAlign = 'center';
   }

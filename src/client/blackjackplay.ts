@@ -760,8 +760,10 @@ export class BlackjackPlay {
 
   /** Which seat you're on (null: not at this table). Called each frame by main. */
   setLocal(k: number | null) {
-    if (k !== null && !this.freeSeats.includes(k)) {
-      if (this.refusedSeat !== k) this.ctx.toast?.('That seat is taken', 'info');
+    // A guest's stool, or a friend's (a full room): not yours.
+    const friend = k !== null ? this.owners.get(k) : undefined;
+    if (k !== null && (!this.freeSeats.includes(k) || (friend && friend.token !== this.me))) {
+      if (this.refusedSeat !== k) this.ctx.toast?.(friend && friend.token !== this.me ? `${friend.name} is in that seat` : 'That seat is taken', 'info');
       this.refusedSeat = k;
       k = null;
     } else this.refusedSeat = null;

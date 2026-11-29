@@ -9,6 +9,7 @@
  */
 
 export const FRAMES = 10;
+/** Bowlers per lane (a full room of eight spreads over the four open lanes). */
 export const MAX_PLAYERS = 4;
 
 export interface Frame {

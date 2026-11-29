@@ -6,6 +6,7 @@ import { AVATARS, avatarLook } from './avatars';
 import { Fader } from './fade';
 import { assignSlots, cssColor, freshEvents, landingSpot, MAX_PLAYERS, Outbox, PLAYER_COLORS, rankScores, relativeBearing, resolveAvatar, type AreaId, type FriendDirection, type Ground, type ScoreRow } from './party';
 import { Voice } from './voice';
+import { AVATAR_DETAIL_M, coarseState, Glide, isShow, nearFriends, pickVoicePeers, sendPlan } from './scale';
 import { makeMouth, reach, setFingers, setOpen } from './embody';
 import { blendPose, OPEN, packPose, unpackPose, type FingerPose } from '../fingers';
 import type { Player } from '../player';
@@ -74,6 +75,10 @@ interface Remote {
   bubble: THREE.Sprite | null;
   bubbleUntil: number;
   target: THREE.Vector3;
+  /** Their position played back smoothly a beat behind, whatever rate it comes at (scale.ts). */
+  glide: Glide;
+  /** Far from me (beyond AVATAR_DETAIL_M): no finger detail on their avatar, no voice analysis. */
+  far: boolean;
   name: string;
 }
 
@@ -151,7 +156,7 @@ export interface SessionDeps {
 }
 
 /**
- * A night out with the crew (up to four players: the host and three friends):
+ * A night out with the crew (up to eight players: the host and seven friends):
  * publishes where you are and what you do, shows your friends walking the
  * floor with name tags in their own colours (readable from across the room,
  * faintly through walls), chat bubbles and big-win shout outs, shares the
@@ -245,8 +250,35 @@ export class Session {
   /** Switch voice chat on (asks for the microphone). Returns an error message or null. */
   async enableVoice(): Promise<string | null> {
     const err = await this.voice.enable();
-    if (!err) for (const r of this.remotes.values()) this.voice.sync(r.id, !!r.state.v);
+    if (!err) {
+      // Who to call first (the nearest few in hearing range), then the calls.
+      this.refreshNear();
+      for (const r of this.remotes.values()) this.voice.sync(r.id, !!r.state.v);
+    }
     return err;
+  }
+
+  /** Where I am, for distances (area when the resort knows it). */
+  private whereAmI() {
+    const f = this.d.player.feet();
+    return { x: f.x, y: f.y, z: f.z, area: this.d.where?.(f) };
+  }
+
+  /**
+   * Who's near (full-rate updates while anyone is) and who to keep voice calls
+   * with (the nearest few within hearing, anyone on the stage mic; everyone
+   * while I'm on it). Every half second.
+   */
+  private refreshNear() {
+    const me = this.whereAmI();
+    const friends = [...this.remotes.values()].map((r) => ({ id: r.id, x: r.target.x, y: r.target.y, z: r.target.z, area: this.d.where?.(r.target), on: !!r.state.v, mic: !!r.state.onMic }));
+    this.nearIds = nearFriends(me, friends, this.nearIds);
+    if (this.voice.enabled) this.voice.setAllowed(pickVoicePeers(me, friends, this.voice.allowed ?? new Set(), { onMic: !!this.mine?.onMic }));
+  }
+
+  /** Friends near enough for full-rate updates (ids), and whether my state goes coarse (tests, the bandwidth estimate). */
+  get rates(): { near: string[]; coarse: boolean } {
+    return { near: [...this.nearIds], coarse: this.coarse };
   }
 
   /** Each friend's latest state, by their id. */
@@ -369,10 +401,20 @@ export class Session {
     return typeof this.remotes.get(friendId)?.state.a?.[this.d.transport.self] === 'number';
   }
 
+  /** My last state as built (before any thinning): what I'm doing (the show, the stage mic). */
+  private mine: PlayerState | null = null;
+  /** Nobody's near me: my state goes without the hand detail (scale.ts sendPlan). */
+  private coarse = false;
+  /** Friends near me now (ids): full rate and detail while any are. */
+  private nearIds = new Set<string>();
+  private nearT = 0;
+
   private flush() {
     if (this.left) return;
     this.prune();
-    const w: Wire = this.outbox.packet(this.state());
+    const full = this.state();
+    this.mine = full;
+    const w: Wire = this.outbox.packet(this.coarse && !isShow(full) ? coarseState(full) : full);
     const sig = JSON.stringify(w);
     if (sig === this.lastSent) return;
     this.lastSent = sig;
@@ -394,7 +436,7 @@ export class Session {
       return;
     }
     if (!r) {
-      // Host + three: nobody beyond that gets a seat at the table (the transports turn a fifth away at the door).
+      // Host + seven: nobody beyond that gets in (the transports turn a ninth away at the door).
       if (this.remotes.size >= MAX_PLAYERS - 1) return;
       const s = w.s;
       const name = String(s.name || 'Friend').slice(0, 20);
@@ -431,6 +473,8 @@ export class Session {
         bubble: null,
         bubbleUntil: 0,
         target: at.clone(),
+        glide: new Glide(),
+        far: false,
         name,
       };
       this.d.scene.add(r.tag, r.ghost);
@@ -451,6 +495,7 @@ export class Session {
     r.state = w.s;
     r.heardAt = this.time;
     r.target.set(Number(w.s.x) || 0, Number(w.s.y) || 0, Number(w.s.z) || 0);
+    r.glide.push(this.time, r.target.x, r.target.y, r.target.z);
     const { fresh, last } = freshEvents(r.lastEvent, Array.isArray(w.e) ? w.e : []);
     r.lastEvent = last;
     for (const e of fresh) this.handle(r, e);
@@ -525,7 +570,7 @@ export class Session {
   }
 
   private isTalking(r: Remote) {
-    const heard = this.voice.remoteLevel(r.id);
+    const heard = r.far ? null : this.voice.remoteLevel(r.id);
     return this.time < r.talkUntil || (heard ? heard.level > 0.08 : (Number(r.state.mo) || 0) >= 2);
   }
 
@@ -1102,9 +1147,11 @@ export class Session {
         r.posed.r.setColor(c);
       }
     }
+    // Far off (beyond AVATAR_DETAIL_M): the avatar's own hands, no finger poses (cheaper, and too small to see).
+    const detail = !r.far;
     for (const [side, dir] of [['l', 1], ['r', -1]] as const) {
       const S = side === 'l' ? 'L' : 'R';
-      const wrist = r.wrists[side];
+      const wrist = detail ? r.wrists[side] : null;
       const ph = r.posed?.[side];
       const target = wrist ? wrist.p.clone().addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(wrist.q), 0.035) : r.hands[side];
       const upper = b[`UpperArm${S}`],
@@ -1123,7 +1170,7 @@ export class Session {
       const shoulder = upper.getWorldPosition(new THREE.Vector3());
       const pole = shoulder.clone().add(new THREE.Vector3(0, -0.6, 0)).addScaledVector(fwd, -0.35).addScaledVector(left, 0.45 * dir);
       reach(upper, lower, end, target, pole, 1);
-      setFingers(b, S, wrist ? [1, 1, 1, 1, 1] : r.pose[side]);
+      if (detail) setFingers(b, S, wrist ? [1, 1, 1, 1, 1] : r.pose[side]);
     }
     // Dabbing with you: the whole pose over everything else, arms and head (their real hands hide for that beat).
     const dab = dabWeight(p.dabT);
@@ -1200,12 +1247,21 @@ export class Session {
     // Publish my state ~10 times a second when it changes (events go at once).
     this.sendT -= dt;
     if (this.sendT <= 0) {
-      // Faster while your hands are tracked or you're talking, so motion and lips look live;
-      // a little slower with a full room (the host relays every packet to the others).
-      const crowd = this.remotes.size >= 3 ? 1.35 : this.remotes.size === 2 ? 1.15 : 1;
-      this.sendT = (this.d.hands?.() || (this.voice.enabled && this.voice.level() > 0.05) ? 0.05 : 0.1) * crowd;
+      // Faster while your hands are tracked or you're talking, so motion and lips look live
+      // (a little slower with a crowd round you); ~3 Hz without the hand detail when no friend
+      // is near (scale.ts sendPlan). Events never wait for this: they go at once.
+      const fast = !!this.d.hands?.() || (this.voice.enabled && this.voice.level() > 0.05);
+      const plan = sendPlan(this.nearIds.size, this.remotes.size, isShow(this.mine), fast);
+      this.coarse = plan.coarse;
+      this.sendT = plan.interval;
       this.flush();
     }
+    this.nearT -= dt;
+    if (this.nearT <= 0) {
+      this.nearT = 0.5;
+      this.refreshNear();
+    }
+    this.voice.tick(this.time);
     this.slotT -= dt;
     if (this.slotT <= 0) {
       this.slotT = 0.5;
@@ -1226,19 +1282,26 @@ export class Session {
       const seated = SEATED(s.seat) || stool > 0;
       // Mid-dap: they step in to arm's length, then into the shoulder bump (you never move: comfort in VR).
       const shift = seated ? null : this.dapShift(r);
-      const goal = shift ? r.target.clone().add(shift) : r.target;
+      // Walking: their path played back a beat behind, smooth at any update rate (scale.ts Glide); seated, the seat.
+      const g = seated ? null : r.glide.at(this.time);
+      const base = g ? new THREE.Vector3(g.x, g.y, g.z) : r.target;
+      const goal = shift ? base.clone().add(shift) : base;
       const dx = goal.x - p.pos.x,
         dz = goal.z - p.pos.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 6) p.pos.copy(goal);
       else {
-        const k = Math.min(1, dt * 8);
+        // (The glided path is smooth already: follow it closely.)
+        const k = Math.min(1, dt * (g ? 14 : 8));
         p.pos.x += dx * k;
         p.pos.z += dz * k;
         // Height (jumping, wading, swimming) follows quickly.
-        p.pos.y += (r.target.y - p.pos.y) * Math.min(1, dt * 12);
+        p.pos.y += (base.y - p.pos.y) * Math.min(1, dt * 12);
       }
-      const speed = seated ? 0 : Math.min(3, dist / 0.12);
+      const speed = seated ? 0 : Math.min(3, g ? Math.max(r.glide.speed, dist / 0.25) : dist / 0.12);
+      // Far off: no finger detail or voice analysis for them (cheaper on Quest; you couldn't see it).
+      const camDist = cam.distanceTo(p.pos);
+      r.far = camDist > (r.far ? AVATAR_DETAIL_M - 1 : AVATAR_DETAIL_M + 1);
       p.moving += (speed - p.moving) * Math.min(1, dt * 6);
       p.walkPhase += p.moving * dt * 5.2;
       p.seated = seated;
@@ -1300,7 +1363,7 @@ export class Session {
       // Their mouth follows the voice you hear (analysed here, so it's in sync),
       // or the mic level they send; typed chat makes them "talk" too.
       const talkFlap = this.time < r.talkUntil ? 0.35 + 0.35 * Math.sin(this.time * 17) * Math.sin(this.time * 7.3) : 0;
-      const heard = this.voice.remoteLevel(r.id);
+      const heard = r.far ? null : this.voice.remoteLevel(r.id);
       let speech = heard ? heard.level * (0.45 + 0.75 * heard.vowel) : (Number(s.mo) || 0) / 9;
       if (!heard && speech > 0.05) speech *= 0.55 + 0.45 * Math.abs(Math.sin(this.time * 11.3 + Math.sin(this.time * 3.1) * 2));
       const want = Math.max(speech, talkFlap);

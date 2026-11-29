@@ -7,7 +7,7 @@ import { backfillFor, chunkEvents, parseChunk, Reassembler, SendQueue, type Phot
 const WINDOW = 2;
 
 /**
- * Cameras and photos with the crew (up to four players):
+ * Cameras and photos with the crew (up to eight players):
  *
  *  - The camera in a friend's hand shows in their avatar's hand (its pose
  *    relative to their wrist rides in their state as `pc`), it leaves its spot
