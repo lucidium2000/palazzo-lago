@@ -68,7 +68,7 @@ export const STAR = {
   /** The host lets a silent guest go after this long. */
   guestLost: 6000,
   /** A dropped friend is held this long (reconnecting) before everyone's told they left. */
-  grace: 10000,
+  grace: 15000,
   /** How long one attempt to reach a host may take (an id nobody holds fails at once). */
   attempt: 3500,
   /** ...and the very first, joining (slow phones and headsets take a while to set up a channel). */
@@ -333,7 +333,8 @@ export class Star implements Transport {
       let done = false;
       const c = p.connect(target, { reliable: true, metadata: { id: this.self, probe } satisfies Meta });
       const onErr = (e: PeerError) => {
-        if (e?.type === 'peer-unavailable' && (e.message ?? '').includes(target)) finish(null);
+        // (Exactly this id: `…-abcd` is a prefix of `…-abcd-1`.)
+        if (e?.type === 'peer-unavailable' && (e.message ?? '').trim().split(/\s+/).pop() === target) finish(null);
       };
       const finish = (r: { c: ConnLike; env: Env } | null, err?: Error) => {
         if (done) return;
@@ -472,6 +473,7 @@ export class Star implements Transport {
     c.on('close', () => {
       if (this.up === c) this.hostLost();
     });
+    console.warn('[net] in the room; host', this.hostId, 'on id', this.hostK);
     if (was && was !== this.hostId) {
       this.announce({ host: this.hostId, was });
       if (was !== this.self) this.deliver(was, null);
@@ -501,6 +503,7 @@ export class Star implements Transport {
   private async search() {
     const was = this.hostId;
     const start = this.now();
+    console.warn('[net] lost the host: looking for the room');
     // My own line to the broker may have gone too.
     if (!this.peer || this.peer.destroyed) {
       const p = this.make();
@@ -511,17 +514,15 @@ export class Star implements Transport {
         /* tried again below */
       }
     } else if (this.peer.disconnected) this.peer.reconnect();
-    // The same host first (maybe it was only my link that blinked).
-    let got = await this.reach(this.hostK, STAR.attempt).catch(() => null);
+    // A look round first: the same host (maybe only my link blinked), or someone who's already taken over.
+    let got = await this.sweep(STAR.attempt);
     while (!got && !this.left) {
       const line = succession(this.sl, was, [this.self]);
       const turn = line[Math.floor((this.now() - start) / STAR.elect) % Math.max(1, line.length)];
-      if (turn === this.self) {
-        // My turn: unless someone already has (a quick look round), I re-open the room.
-        got = await this.sweep(STAR.attempt / 2);
-        if (got) break;
-        if (await this.claim(was)) return;
-      } else got = await this.sweep(STAR.attempt);
+      console.warn('[net] next host in line:', turn === this.self ? 'me' : turn);
+      // My turn: I re-open the room. Otherwise look again for whoever has.
+      if (turn === this.self && (await this.claim(was))) return;
+      got = await this.sweep(STAR.attempt);
       if (!got) await new Promise((r) => setTimeout(r, 300));
       if (!this.peer || this.peer.destroyed) {
         const p = this.make();
@@ -532,13 +533,16 @@ export class Star implements Transport {
     if (got && !this.left) this.attach(got.c, got.env);
   }
 
-  /** Every room id in turn: the first host that answers. */
-  private async sweep(timeout: number) {
-    for (let k = 0; k < ROOM_IDS && !this.left; k++) {
-      const got = await this.reach(k, timeout).catch(() => null);
-      if (got) return got;
-    }
-    return null;
+  /** Every room id at once: the first host that answers. */
+  private sweep(timeout: number): Promise<{ c: ConnLike; env: Env } | null> {
+    // All at once (a broker tells you an id is free only after a few seconds): the lowest id that answers wins.
+    if (this.left) return Promise.resolve(null);
+    const tries = Array.from({ length: ROOM_IDS }, (_, k) => this.reach(k, timeout).catch(() => null));
+    return Promise.all(tries).then((got) => {
+      const first = got.find((g) => g) ?? null;
+      for (const g of got) if (g && g !== first) g.c.close();
+      return first;
+    });
   }
 
   /** Re-open the room on the first room id free: I'm the host now. */
@@ -547,10 +551,12 @@ export class Star implements Transport {
       const p = this.make(roomPeerId(this.code, k));
       try {
         await this.register(p);
-      } catch {
+      } catch (e) {
+        console.warn('[net] could not re-open the room on', roomPeerId(this.code, k), (e as { type?: string }).type);
         p.destroy();
         continue;
       }
+      console.warn('[net] re-opened the room on', roomPeerId(this.code, k));
       if (this.left) {
         p.destroy();
         return true;
