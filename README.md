@@ -1,7 +1,22 @@
-# Palazzo Lago Casino
+# No Tomorrow
 
-A VR-first luxury casino that also runs in any web browser. Built with TypeScript, Three.js and WebXR.
-Play money only.
+*a night at Palazzo Lago. Sleep on the plane.*
+
+The conference is over and it's a Vegas party night: a VR-first casino resort, Palazzo Lago, that also
+runs in any web browser (Quest 3, XREAL Aura, desktop, phones). Built with TypeScript, Three.js and WebXR.
+Play money only. The game is named after the house record, "No Tomorrow" by lucidium2000
+(`public/audio/deck_a.mp3`); the hotel and everything in it keep the Palazzo Lago name.
+
+**The title screen** (`index.html`, `src/client/intro.ts`, the end of `src/client/style.css`): the NO TOMORROW
+neon sign (CSS only: NO blazing gold, TOMORROW in pink burning out, buzzing and dropping letters; a slow
+glow instead with reduced motion), and while the game loads, a wireframe of the resort drawing itself in on
+a 2D canvas in step with the progress bar (the skyline, the tower with its windows lighting up step by step,
+the casino hall's glass flower ceiling, the pool stage and truss, palms, the lake's fountains, searchlights).
+It costs loading next to nothing: no assets or requests, 30 fps at most, a pixel ratio of 1.5 at most,
+paused in a hidden tab, fewer lines if a frame takes over 2 ms, and freed when loading is done
+(`window.__introStats` has the per-frame cost, about 0.25 ms). "♪ Sound on" (or any first tap) streams the
+song's build into the drop at low volume, with a sub-bass hit and the sign slamming on at the drop; nothing
+is fetched before that tap, and it fades out as you go in.
 
 **Built so far:** a casino you walk around in. The hall, American roulette with a croupier, four
 playable slot machines (Diamond Sevens, Lago Fortuna, Royal Conservatory, and Porkbelly Payday: mystery crates

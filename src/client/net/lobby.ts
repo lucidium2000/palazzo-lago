@@ -114,7 +114,7 @@ export function setupLobby(onStart: (c: LobbyChoice) => void, opts: { vr?: boole
     try {
       const transport = await connect(code, true);
       net = { transport, host: true };
-      setStatus(`Your room code<span class="code">LAGO-${code}</span>Send it to up to ${MAX_PLAYERS - 1} friends. They'll walk in when they join.`);
+      setStatus(`Your room code<span class="code">LAGO-${code}</span>Send it to up to ${MAX_PLAYERS - 1} friends: they open No Tomorrow, pick <b>Join a friend</b> and type it in. They'll walk in when they join.`);
       soloBtn.textContent = 'Step inside';
     } catch (e) {
       if (isStaleChunk(e) && reloadForUpdate()) return setStatus('The game was updated: loading the new version…');

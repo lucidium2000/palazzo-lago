@@ -1,9 +1,9 @@
 {
-  "name": "Palazzo Lago Casino",
-  "short_name": "Palazzo Lago",
+  "name": "No Tomorrow · a night at Palazzo Lago",
+  "short_name": "No Tomorrow",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#120c08",
   "theme_color": "#120c08",
-  "description": "A luxury play-money casino in VR and the browser."
+  "description": "No Tomorrow: a Vegas party night at Palazzo Lago, in VR and the browser. Play money only. Sleep on the plane."
 }

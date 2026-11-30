@@ -49,6 +49,7 @@ import { Drink, Lounge } from './lounge';
 import { WaiterTrays } from './waitertray';
 import { Napkins } from './napkins';
 import { showVersion } from './version';
+import { introProgress } from './intro';
 import { BAR as POOL_BAR } from './areas/pool';
 import { Crowd, POSE, randomLook, staffLook, type Person } from './people';
 import { saveComfort, Player, type Viewpoint } from './player';
@@ -166,7 +167,6 @@ async function main() {
   // Loading progress: three steps (assets, building the resort, lighting each area), a bar, time, tips.
   showVersion();
   const loadT0 = performance.now();
-  const loadBar = document.querySelector('#loading .bar i') as HTMLElement | null;
   const loadMeta = document.querySelector('#loading .meta');
   const loadTip = document.querySelector('#loading .tip');
   const TIPS = [
@@ -174,7 +174,7 @@ async function main() {
     'Tip: press buttons by touching them with your index finger.',
     'Tip: answer people out loud: "yes", "no", or a reply\'s words.',
     'Tip: swing and let go to throw a drink. Glasses break!',
-    'Tip: host a room and up to 3 friends can join with the code.',
+    'Tip: host a room and up to 7 friends can join with the code.',
     'Tip: the poker room is through the gilded door on the west side of the casino.',
     'Tip: the pool party has a DJ. Throw your hands up on the drop.',
   ];
@@ -184,11 +184,12 @@ async function main() {
     tipIx = (tipIx + 1) % TIPS.length;
     if (loadTip) loadTip.textContent = TIPS[tipIx];
   }, 5000);
-  /** Overall progress 0..1 with a step label: shows %, elapsed and (once it can tell) time left. */
+  /** Overall progress 0..1 with a step label: shows the bar and %, elapsed and (once it can tell) time left. */
   const loadStep = { name: '', t: 0, k: 0 };
   const loadProgress = (k: number, label: string) => {
     if (loadingSub) loadingSub.textContent = label;
-    if (loadBar) loadBar.style.width = `${Math.round(k * 100)}%`;
+    // The bar, the % and the resort drawing itself in (intro.ts, which eases between updates).
+    introProgress(k, label);
     const t = performance.now() / 1000;
     const el = t - loadT0 / 1000;
     // Time left from the pace of the current step (lighting is much slower per % than loading).
@@ -196,7 +197,7 @@ async function main() {
     if (step !== loadStep.name) Object.assign(loadStep, { name: step, t, k });
     const dk = k - loadStep.k;
     const left = k >= 1 ? null : dk > 0.04 ? Math.max(1, Math.round(((t - loadStep.t) / dk) * (1 - k))) : null;
-    if (loadMeta) loadMeta.textContent = `${Math.round(k * 100)}% · ${Math.round(el)} s${left !== null ? ` · about ${left} s to go` : k < 1 ? ' · estimating…' : ''}`;
+    if (loadMeta) loadMeta.textContent = `${Math.round(el)} s${left !== null ? ` · about ${left} s to go` : k < 1 ? ' · estimating…' : ''}`;
   };
   await assets.load(renderer, (k) => loadProgress(k * 0.35, 'Step 1 of 3 · Opening the doors'));
   loadProgress(0.36, 'Step 2 of 3 · Building the resort');

@@ -129,7 +129,7 @@ export class VrMenu {
       ctx.fillStyle = GOLD_LIGHT;
       ctx.textAlign = 'center';
       ctx.font = `italic 600 36px ${SERIF}`;
-      ctx.fillText('Palazzo Lago', w.pxW / 2, 50);
+      ctx.fillText('No Tomorrow', w.pxW / 2, 50);
       ctx.font = `600 46px ${SERIF}`;
       ctx.fillText(money(d.hud.balanceShown()), w.pxW / 2, 104);
       if (this.tab === 'room' || this.tab === 'keypad') {

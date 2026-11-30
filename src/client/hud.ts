@@ -327,7 +327,7 @@ export class Hud {
       ctx.fillStyle = GOLD_LIGHT;
       ctx.textAlign = 'center';
       ctx.font = `italic 600 40px ${SERIF}`;
-      ctx.fillText('Palazzo Lago', w.pxW / 2, 58);
+      ctx.fillText('No Tomorrow', w.pxW / 2, 58);
       ctx.font = `600 52px ${SERIF}`;
       ctx.fillText(money(this.shownBalance()), w.pxW / 2, 120);
     };

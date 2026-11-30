@@ -10,6 +10,6 @@ export function showVersion() {
   const el = document.getElementById('version');
   if (el) {
     el.textContent = VERSION;
-    el.title = `Palazzo Lago ${VERSION}${COMMIT ? ` (${COMMIT})` : ''}`;
+    el.title = `No Tomorrow ${VERSION}${COMMIT ? ` (${COMMIT})` : ''}`;
   }
 }
