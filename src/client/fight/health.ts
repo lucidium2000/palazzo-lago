@@ -41,8 +41,17 @@ export const REGEN_AFTER = 6;
 /** Points per second it comes back. */
 export const REGEN_RATE = 4;
 
+/** Health is kept to this precision (points), so a run of hits that should sum to exactly zero does (no 1e-14 left standing). */
+const EPS = 1e-6;
+const snap = (x: number) => Math.round(x / EPS) * EPS;
+
 export class Health {
   hp: number;
+  /**
+   * Bumps on every change to `hp` or `out` (a hit, regen, a reset, coming
+   * round). Whoever learns this health over the network keeps the newest.
+   */
+  rev = 0;
   /** Seconds since the last hit. */
   since = 99;
   /** Knocked out (seconds left), 0 when not. */
@@ -64,8 +73,9 @@ export class Health {
   take(b: Blow, koSeconds = 5): { dmg: number; ko: boolean } {
     if (this.out > 0) return { dmg: 0, ko: false };
     const dmg = damage(b);
-    this.hp = Math.max(0, this.hp - dmg);
+    this.hp = Math.max(0, snap(this.hp - dmg));
     this.since = 0;
+    this.rev++;
     if (this.hp <= 0) {
       this.out = koSeconds;
       return { dmg, ko: true };
@@ -82,11 +92,15 @@ export class Health {
         this.out = 0;
         this.hp = this.max;
         this.since = 99;
+        this.rev++;
         return true;
       }
       return false;
     }
-    if (!inCombat && this.since > REGEN_AFTER && this.hp < this.max) this.hp = Math.min(this.max, this.hp + REGEN_RATE * dt);
+    if (!inCombat && this.since > REGEN_AFTER && this.hp < this.max) {
+      this.hp = Math.min(this.max, this.hp + REGEN_RATE * dt);
+      this.rev++;
+    }
     return false;
   }
 
@@ -94,5 +108,6 @@ export class Health {
     this.hp = this.max;
     this.out = 0;
     this.since = 99;
+    this.rev++;
   }
 }

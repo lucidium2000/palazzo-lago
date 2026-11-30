@@ -20,10 +20,11 @@ import { Bars, type OverheadBar } from './bars';
 import { slapSnap, touchLean, type FaceHit } from './slap';
 import { FightMode } from './mode';
 import { HitSparks } from './sparks';
-import { punchImpact, speedOf, type Impact, type Spot } from './impact';
+import { BLOCK_THROUGH, punchImpact, speedOf, type Impact, type Spot } from './impact';
 import { CREW_FIGHT, CROWD_FIGHT, FIGHTER_LINES, type CrewFight, type FightMoment } from './fightlines';
 import { MATCH_PHASES, type MatchEvent, type MatchPhase, type MatchSnap } from './rounds';
 import { decodeAudio } from '../musicload';
+import { healthWire } from '../net/boxing';
 import { CREW_VOICES } from '../speech';
 
 /**
@@ -184,7 +185,7 @@ export class Fights {
   private q = new THREE.Quaternion();
   private fxOut: number[] = [];
   /** A boxing match with a friend (net/boxing.ts) shows up in the bars too. */
-  boxing: { current(): { name: string; frac: number } | null; deskSlap(): boolean; their(id: string): number | null; setTheirs(id: string, hp: number): void } | null = null;
+  boxing: { current(): { name: string; frac: number } | null; deskSlap(): boolean; their(id: string): number | null; theirKo(id: string): boolean; setTheirs(id: string, hp: number): void } | null = null;
   /** Fight mode: the match, the power bars, the announcer, the music (fight/mode.ts). */
   readonly mode: FightMode;
   private sparks: HitSparks;
@@ -479,6 +480,9 @@ export class Fights {
         dx: r2(v.x),
         dz: r2(v.z),
         ...(cheek !== undefined ? { cs: cheek } : {}),
+        // The punch's damage as worked out here (impact.ts: speed, where it landed, an uppercut's double, a crit),
+        // cut to what gets through if their gloves took it: whoever runs the fight applies exactly this.
+        ...(imp ? { a: Math.round((blocked && !blow.blocked ? imp.damage * BLOCK_THROUGH : imp.damage) * 1000) / 1000, cr: imp.crit ? 1 : 0, st: imp.stagger ? 1 : 0 } : {}),
       });
     }
     // Not in a fight yet: this might start one.
@@ -780,6 +784,7 @@ export class Fights {
         break;
       case 'reset':
         b.health.reset();
+        this.newRound();
         if (b.phase === 'leave' || b.phase === 'flee') b.show('guard');
         break;
       case 'result': {
@@ -819,13 +824,7 @@ export class Fights {
     if (pv && !hm) this.pvpFoe = null;
     // A new round: you're back to full (the one running it resets the guest; each player resets themself).
     const m = this.mode.mine();
-    if (m && MATCH_PHASES[m.ph] === 'round' && m.r > 1) {
-      const key = `${m.id}:${m.r}`;
-      if (key !== this.resetFor && !this.you.out) {
-        this.resetFor = key;
-        this.you.health.reset();
-      }
-    }
+    if (m && MATCH_PHASES[m.ph] === 'round' && m.r > 1) this.newRound(m);
     // The crowd eggs it on: your crew, the regulars watching.
     if (m && MATCH_PHASES[m.ph] === 'live') {
       this.crowdT -= dt;
@@ -834,6 +833,16 @@ export class Fights {
         this.eggOn(m);
       }
     } else this.crowdT = Math.min(this.crowdT, 4);
+  }
+
+  /** Back to full for a new round of the match you're in (once per round: the one running it on its reset, the other on hearing of it). */
+  private newRound(m: MatchSnap | null = this.mode.mine()) {
+    // (Out cold: you come round at full anyway; it's done once you're up.)
+    if (!m || this.you.out) return;
+    const key = `${m.id}:${m.r}`;
+    if (key === this.resetFor) return;
+    this.resetFor = key;
+    this.you.health.reset();
   }
 
   /** A call in the match on show (mode.ts): the fighters and the crowd react. */
@@ -958,13 +967,15 @@ export class Fights {
     const self = this.session?.selfId;
     if (!self || this.mode.versus(friendId) || this.mode.mine() || this.mode.busy('p:' + friendId) || this.matchFoe) return;
     if (self > friendId) return;
+    // Their health as their machine (the authority on it) last told us.
     const their = () => (this.boxing?.their(friendId) ?? 100) / 100;
+    const theirKo = () => !!this.boxing?.theirKo(friendId) || their() <= 0;
     const m = this.mode.host(
       { id: this.mode.me(), name: this.d.myName?.() ?? 'Player' },
       { id: 'p:' + friendId, name },
       [
         { hp: () => this.you.health.fraction, down: () => this.you.out, up: () => !this.you.out },
-        { hp: their, down: () => their() <= 0, up: () => their() > 0 },
+        { hp: their, down: theirKo, up: () => !theirKo() },
       ],
       () => {
         const a = this.d.player.feet();
@@ -972,7 +983,10 @@ export class Fights {
         return { x: (a.x + fp.x) / 2, z: (a.z + fp.z) / 2 };
       },
       (e) => {
-        if (e.k === 'reset') this.boxing?.setTheirs(friendId, 100);
+        if (e.k !== 'reset') return;
+        // Ours now; theirs on their machine as soon as they hear (until they say so, we know it's full).
+        this.newRound();
+        this.boxing?.setTheirs(friendId, 100);
       },
     );
     if (m) this.pvpFoe = { id: friendId, name, away: 0 };
@@ -1210,8 +1224,8 @@ export class Fights {
   }
 
   update(rawDt: number) {
-    // The fight runs on the people's clock (slow motion on a knockout); the match, HUD and music on real time.
-    this.mode.update(rawDt);
+    // The fight runs on the people's clock (slow motion on a knockout); the match, HUD and music on real time
+    // (last, below: the match and the power bars read everyone's health after this frame's hits).
     this.sparks.update(rawDt);
     this.matchTick(rawDt);
     const dt = rawDt * this.mode.timeScale;
@@ -1223,7 +1237,8 @@ export class Fights {
     }
     const head = this.d.camera.getWorldPosition(this.headV);
     const feet = this.d.player.feet();
-    this.you.update(dt, this.active);
+    // (In a match, nobody's health comes back between hits: only the new round's reset.)
+    this.you.update(dt, this.active || !!this.mode.mine());
     this.watchSwings(dt);
     for (const f of [...this.local.values()]) this.step(f, dt, feet, head);
     this.updatePeacemaker(dt);
@@ -1244,6 +1259,7 @@ export class Fights {
       p.fight.down = getup ? left / AVATAR_GETUP : Math.min(1, k / T.fall);
       p.fight.guard = 0;
     }
+    this.mode.update(rawDt);
     this.drawBars();
   }
 
@@ -1593,7 +1609,9 @@ export class Fights {
       ...(prev?.() ?? {}),
       fx: this.fx(),
       fm: this.mode.snapshot(),
-      fh: this.active || this.you.health.hp < 99.5 ? Math.round(this.you.health.hp) : null,
+      fh: this.active || this.you.health.hp < 99.5 ? healthWire(this.you.health.hp) : null,
+      // Your health, exactly, numbered (its rev) so the newest wins: the match's runner and boxing.ts read it.
+      fhp: this.active || this.mode.mine() || this.you.health.hp < this.you.health.max ? [this.you.health.rev, healthWire(this.you.health.hp), this.you.out ? 1 : 0] : null,
     });
     session.on('fgs', (f, d) => this.onStart(f, d));
     session.on('fmx', (_f, d) => this.mode.onSnap(d));
@@ -1627,7 +1645,7 @@ export class Fights {
         Math.round(p.pos.z * 100),
         Math.round(p.yaw * 100),
         PHASES.indexOf(f.brawl.phase),
-        Math.round(f.brawl.health.hp),
+        healthWire(f.brawl.health.hp),
         f.brawl.health.max,
         f.brawl.side,
         f.zone === 'head' ? 1 : 0,
@@ -1737,7 +1755,19 @@ export class Fights {
       let lf: Local | undefined;
       for (const f of this.local.values()) if (f.idx === i) lf = f;
       if (!lf) return;
+      // Fight mode: before the bell and between rounds, nothing counts.
+      if (lf.match && !this.mode.hostedMatch?.live) {
+        this.hitFx(lf.p, zone, power, v, true, slap, cheek);
+        return;
+      }
       const blow: Blow = { zone, power, slap, blocked };
+      // Their punch's damage as their machine worked it out (else, an older build, the power scale).
+      const amt = Number(d.a);
+      if (!slap && d.a !== undefined && Number.isFinite(amt)) {
+        blow.amount = Math.max(0, amt);
+        blow.crit = !!d.cr;
+        blow.stagger = !!d.st;
+      }
       const r = lf.brawl.hit(blow, rnd);
       this.afterHit(lf, blow, r);
       this.hitFx(lf.p, zone, power, v, blocked, slap, cheek);

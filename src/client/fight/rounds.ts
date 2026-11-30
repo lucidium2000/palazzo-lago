@@ -101,6 +101,11 @@ export interface MatchSnap {
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
+/**
+ * Health on the wire: to 1/10000 (a hundredth of a point), and never rounded
+ * down to an empty bar while there's anything left (empty means knocked out).
+ */
+export const hpWire = (x: number) => (x <= 0 ? 0 : Math.min(1, Math.max(1e-4, Math.round(x * 1e4) / 1e4)));
 
 export function isFinal(round: number, wins: readonly [number, number]) {
   return round >= 3 || (wins[0] === TO_WIN - 1 && wins[1] === TO_WIN - 1);
@@ -274,8 +279,8 @@ export class Match {
       win: this.winner,
       pf: this.perfect ? 1 : 0,
       ab: this.aborted ? 1 : 0,
-      a: { id: this.a.id, n: this.a.name, hp: r2(this.hp[0]) },
-      b: { id: this.b.id, n: this.b.name, hp: r2(this.hp[1]) },
+      a: { id: this.a.id, n: this.a.name, hp: hpWire(this.hp[0]) },
+      b: { id: this.b.id, n: this.b.name, hp: hpWire(this.hp[1]) },
       x: r2(this.x),
       z: r2(this.z),
     };
@@ -371,6 +376,8 @@ export interface HudSide {
 export type BannerKind = 'vs' | 'round' | 'fight' | 'ko' | 'time' | 'win' | 'lose' | 'perfect' | 'draw' | 'over' | 'wins';
 
 export interface HudState {
+  /** The match (a new one starts the bars afresh). */
+  id: string;
   /** How much of the HUD shows (it slams in and fades out), 0..1. */
   show: number;
   /** Seconds into the intro (the slam-in). */
@@ -390,7 +397,9 @@ export interface HudState {
 /**
  * What the power bars show of a match, from where you stand: `me` is your
  * fighter id ('p:<your id>'), you're on the left if you're in it. `myHp`:
- * your own health, which you know better than the snapshot does.
+ * your own health (this machine is the authority on it; the snapshot carries
+ * the same number a moment later). Everyone else's comes from the snapshot,
+ * which carries each fighter's health as their own authority last told it.
  */
 export function hudState(s: MatchSnap, me: string | null, myHp?: number): HudState {
   const ph = MATCH_PHASES[s.ph] ?? 'live';
@@ -400,7 +409,7 @@ export function hudState(s: MatchSnap, me: string | null, myHp?: number): HudSta
   const side = (k: 0 | 1): HudSide => {
     const f = k === 0 ? s.a : s.b;
     const you = fighter && k === mySide;
-    return { name: you ? 'YOU' : f.n.toUpperCase(), hp: you && myHp !== undefined && ph !== 'down' ? myHp : f.hp, wins: s.w[k], you };
+    return { name: you ? 'YOU' : f.n.toUpperCase(), hp: you && myHp !== undefined ? Math.max(0, Math.min(1, myHp)) : f.hp, wins: s.w[k], you };
   };
   const left = side(flip ? 1 : 0),
     right = side(flip ? 0 : 1);
@@ -436,5 +445,5 @@ export function hudState(s: MatchSnap, me: string | null, myHp?: number): HudSta
   }
   // In with the intro, out after the result (or the cut-short banner).
   const show = ph === 'intro' ? Math.min(1, s.t / 0.35) : ph === 'over' ? Math.max(0, 1 - Math.max(0, s.t - (s.ab ? MT.over - 0.6 : 0)) / 0.6) : 1;
-  return { show, intro: ph === 'intro' ? s.t : 99, left, right, round: s.r, final, timer: Math.ceil(s.tm), banner, fighter };
+  return { id: s.id, show, intro: ph === 'intro' ? s.t : 99, left, right, round: s.r, final, timer: Math.ceil(s.tm), banner, fighter };
 }

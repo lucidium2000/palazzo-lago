@@ -107,6 +107,8 @@ export interface PlayerState {
   fx?: number[] | null;
   /** Your health while in a fight (0-100). */
   fh?: number | null;
+  /** Your health exactly, while in a fight or a match: [rev (newest wins), hp 0-100, knocked out 0/1]. */
+  fhp?: [number, number, number] | null;
   /** Fight mode: the match you're running (fight/rounds.ts MatchSnap). */
   fm?: unknown;
   /** Acks: for each friend (their id), the last event number handled from them. */

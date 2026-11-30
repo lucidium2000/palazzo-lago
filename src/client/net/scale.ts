@@ -51,7 +51,7 @@ export function coarseState(s: PlayerState): PlayerState {
 /** Someone the whole room watches (the DJ, the singer on the stage mic, a fighter): never thinned. */
 export function isShow(s: Partial<PlayerState> | null | undefined): boolean {
   if (!s) return false;
-  return !!s.onMic || (Array.isArray(s.dj) && s.dj.length > 0) || (Array.isArray(s.dk) && s.dk.length > 0) || (Array.isArray(s.fx) && s.fx.length > 0) || !!s.fm;
+  return !!s.onMic || (Array.isArray(s.dj) && s.dj.length > 0) || (Array.isArray(s.dk) && s.dk.length > 0) || (Array.isArray(s.fx) && s.fx.length > 0) || !!s.fm || !!s.fhp;
 }
 
 export interface Where {

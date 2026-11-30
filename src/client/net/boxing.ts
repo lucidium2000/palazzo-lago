@@ -26,10 +26,23 @@ import { punchImpact, speedOf } from '../fight/impact';
  * fight/you.ts: at zero you're knocked out, fade to black, come round); the
  * one who throws decides whether a punch landed (they see their fist and your
  * avatar), the one who gets hit takes the damage and tells the other how
- * they're doing.
+ * they're doing: exactly (an `ouch` after each hit, and `fhp` in their state
+ * all the while, both numbered by their health's `rev` so the newest wins:
+ * regen and coming round reach you too, never only hits).
  */
 
 const COOLDOWN = 0.35;
+
+interface Theirs {
+  hp: number;
+  n: number;
+  ko: boolean;
+}
+
+/** Health points on the wire: to a hundredth, never rounded down to zero while there's anything left. */
+export function healthWire(hp: number) {
+  return hp <= 0 ? 0 : Math.max(0.01, Math.round(hp * 100) / 100);
+}
 /** Fist speed (m/s) for a punch to count. */
 const PUNCH_SPEED = 1.9;
 const HEAD_R = 0.14;
@@ -56,8 +69,8 @@ type Zone = 'head' | 'body';
 export class Boxing {
   private cool = new Map<string, number>();
   private prevHand = new Map<string, THREE.Vector3>();
-  /** What you know of your friends' health (they tell you after each hit). */
-  private theirs = new Map<string, number>();
+  /** What you know of your friends' health (0-100), as they last told it (`n`: their health's rev). */
+  private theirs = new Map<string, Theirs>();
   private jabSide: 'l' | 'r' = 'l';
   private time = 0;
   /** Who you last traded blows with, and when (for the health bars). */
@@ -81,15 +94,28 @@ export class Boxing {
   /** Fight mode: a big hit (the bars shake, a freeze of a couple of frames). */
   onImpact: ((k: number) => void) | null = null;
 
-  /** A new round: they're back to full (their own machine resets them; this is what we know of it). */
+  /** A new round: they're back to full (their own machine resets them; this is what we know of it until they say). */
   setTheirs(id: string, hp: number) {
-    this.theirs.set(id, Math.max(0, Math.min(100, hp)));
+    const t = this.theirs.get(id);
+    this.theirs.set(id, { hp: Math.max(0, Math.min(100, hp)), n: t?.n ?? -1, ko: hp <= 0 });
+  }
+
+  /** A friend told us their health (an `ouch`, or their state's `fhp`): the newest wins. */
+  private heard(id: string, hp: unknown, n: unknown, ko: unknown) {
+    const v = Number(hp);
+    if (!Number.isFinite(v)) return;
+    const rev = Number(n);
+    const t = this.theirs.get(id);
+    // (A build that doesn't number them: every one is news.)
+    if (t && Number.isFinite(rev) && rev <= t.n) return;
+    const h = Math.max(0, Math.min(100, v));
+    this.theirs.set(id, { hp: h, n: Number.isFinite(rev) ? rev : (t?.n ?? -1), ko: !!ko || h <= 0 });
   }
 
   constructor(private d: BoxingDeps) {
     d.session.on('punch', (f, data) => this.takeHit(f, data));
     d.session.on('ouch', (f, data) => {
-      this.theirs.set(f.id, Math.max(0, Math.min(100, Number(data.hp) || 0)));
+      this.heard(f.id, data.hp, data.n, data.ko);
       // Knocked out: their game tells everyone (fight/fights.ts shows them going down).
       if (data.ko && f.person) f.person.gaspT = 2.5;
     });
@@ -172,8 +198,13 @@ export class Boxing {
     this.time += dt;
     for (const [k, v] of this.cool) this.cool.set(k, v - dt);
     // Came round after a knockout: tell them.
-    if (this.wasOut && !this.d.you.out) this.d.session.emit('ouch', { hp: Math.round(this.hp) });
+    if (this.wasOut && !this.d.you.out) this.tell();
     this.wasOut = this.d.you.out;
+    // What friends publish of their own health (catches regen, resets, anything an `ouch` missed).
+    for (const f of this.d.session.friendList()) {
+      const h = f.state.fhp;
+      if (Array.isArray(h)) this.heard(f.id, h[1], h[0], h[2]);
+    }
     if (this.d.player.inXR && this.ko <= 0) this.vrPunches();
   }
 
@@ -181,7 +212,7 @@ export class Boxing {
   current(): { name: string; frac: number } | null {
     const l = this.last;
     if (!l || this.time - l.t > 12) return null;
-    return { name: l.name, frac: (this.theirs.get(l.id) ?? 100) / 100 };
+    return { name: l.name, frac: (this.theirs.get(l.id)?.hp ?? 100) / 100 };
   }
 
   /** VR: is either fist flying into your friend? */
@@ -215,7 +246,7 @@ export class Boxing {
           } else if (hit.kind === 'punch') {
             // A hand-tracked fist (no grip button): a punch to the head after all.
             this.cool.set(key, COOLDOWN);
-            this.land(f, 'head', THREE.MathUtils.clamp((hit.v.length() - 1.6) / 4, 0.2, 1), hit.v.clone().normalize(), false, side);
+            this.land(f, 'head', THREE.MathUtils.clamp((hit.v.length() - 1.6) / 4, 0.2, 1), hit.v.clone().normalize(), false, side, false, undefined, hit.v.length());
           } else if (hit.kind === 'touch') this.d.haptic(side, 0.08 + 0.17 * hit.strength, 15);
           break;
         }
@@ -233,7 +264,7 @@ export class Boxing {
           // Their own hand right there takes it: a block.
           const blocker = (['l', 'r'] as const).map((s) => f.wrist(s)?.p).find((w) => w && w.distanceTo(now) < 0.13);
           this.cool.set(key, COOLDOWN);
-          this.land(f, zone, THREE.MathUtils.clamp((speed - 1.6) / 4, 0.2, 1), v.clone().normalize(), !!blocker, side);
+          this.land(f, zone, THREE.MathUtils.clamp((speed - 1.6) / 4, 0.2, 1), v.clone().normalize(), !!blocker, side, false, undefined, speed);
           break;
         }
         if ((this.cool.get(key) ?? 0) > 0) break;
@@ -244,7 +275,7 @@ export class Boxing {
   private bone = new THREE.Matrix4();
 
   /** Your punch (or slap) lands on a friend (as you see it). `cheek`: a slap's side of their face (0 their left, 1 their right). */
-  private land(f: Friend, zone: Zone, power: number, dir: THREE.Vector3, blocked: boolean, side: 'left' | 'right' | null, slap = false, cheek?: 0 | 1) {
+  private land(f: Friend, zone: Zone, power: number, dir: THREE.Vector3, blocked: boolean, side: 'left' | 'right' | null, slap = false, cheek?: 0 | 1, speed?: number) {
     // Fight mode: before the bell or between rounds, a punch at your opponent doesn't count.
     if (!slap && this.gate && !this.gate(f.id)) {
       this.d.sound.playLocal('block', 0.3);
@@ -262,6 +293,8 @@ export class Boxing {
       b: blocked ? 1 : 0,
       sl: slap ? 1 : 0,
       d: dir.toArray().map((x) => Math.round(x * 100) / 100),
+      // The fist's real speed (the damage is worked out from it on their side).
+      ...(speed !== undefined && !slap ? { sp: Math.round(speed * 100) / 100 } : {}),
       ...(slap && cheek !== undefined ? { cs: cheek } : {}),
     });
   }
@@ -340,17 +373,28 @@ export class Boxing {
     } else this.d.sound.playLocal(hurt.blocked ? 'block' : 'punch', hurt.blocked ? 0.6 : 0.9);
     if (r.ko) {
       this.d.hud.toast(`${f.name} knocked you out!`, 'warn');
-      this.d.session.emit('ouch', { hp: 0, ko: 1 });
+      this.tell();
       return;
     }
     if (slap) this.d.hud.toast(`${f.name} slapped you!`, 'warn');
     else if (!blocked && zone === 'head' && power > 0.6) this.d.hud.toast(`Big shot from ${f.name}!`, 'warn');
-    this.d.session.emit('ouch', { hp: Math.round(this.hp) });
+    this.tell();
   }
 
-  /** Their stamina as they last told you (for a scoreboard), or null if no fight yet. */
+  /** Tells the room your health exactly as it stands (numbered: the newest wins). */
+  private tell() {
+    const h = this.d.you.health;
+    this.d.session.emit('ouch', { hp: healthWire(h.hp), n: h.rev, ...(h.ko ? { ko: 1 } : {}) });
+  }
+
+  /** Their health (0-100) as they last told you, or null if no fight yet. */
   their(id: string) {
-    return this.theirs.get(id) ?? null;
+    return this.theirs.get(id)?.hp ?? null;
+  }
+
+  /** Knocked out, as they last told you. */
+  theirKo(id: string) {
+    return this.theirs.get(id)?.ko ?? false;
   }
 
   dispose() {

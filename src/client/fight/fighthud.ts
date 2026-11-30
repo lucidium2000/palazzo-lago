@@ -25,6 +25,19 @@ const GOLD_HI = '#f6e2a4';
 const INK = '#120a06';
 const FONT = (px: number, weight = 900) => `italic ${weight} ${px}px "Arial Black", "Helvetica Neue", Impact, system-ui, sans-serif`;
 
+/** The longest a bar takes to reach its health (s): it's cosmetic, never a lag. */
+export const BAR_EASE = 0.25;
+
+/**
+ * One frame of a bar easing to its health: quick at first, and a floor on the
+ * speed (a full bar's length in BAR_EASE) so it always gets there in time.
+ */
+export function easeBar(shown: number, target: number, dt: number): number {
+  const d = target - shown;
+  const step = Math.max(Math.abs(d) * Math.min(1, dt * 14), dt / BAR_EASE);
+  return Math.abs(d) <= step ? target : shown + Math.sign(d) * step;
+}
+
 interface Shown {
   hp: [number, number];
   /** The trail behind a drop (where it was a moment ago). */
@@ -276,6 +289,7 @@ export class FightHud {
   private panelYaw: number | null = null;
   private shown: Shown = { hp: [1, 1], ghost: [1, 1], flash: [0, 0] };
   private lastHp: [number, number] = [1, 1];
+  private matchId = '';
   private shakeK = 0;
   private time = 0;
   private lastCall = '';
@@ -283,6 +297,11 @@ export class FightHud {
   private q = new THREE.Quaternion();
   /** The last state drawn (for tests and the debug console). */
   last: HudState | null = null;
+
+  /** What the bars show right now (left, right; 0..1), and the trail behind them (tests, debug console). */
+  get shownBars(): { hp: [number, number]; ghost: [number, number] } {
+    return { hp: [this.shown.hp[0], this.shown.hp[1]], ghost: [this.shown.ghost[0], this.shown.ghost[1]] };
+  }
 
   constructor(
     scene: THREE.Scene,
@@ -350,13 +369,19 @@ export class FightHud {
       this.panelYaw = null;
       return;
     }
-    // Bars ease to their health; a drop leaves a trail that catches up after a beat.
+    // A new match: the bars start where its health is (no easing over from the last one).
+    if (s.id !== this.matchId) {
+      this.matchId = s.id;
+      this.shown = { hp: [s.left.hp, s.right.hp], ghost: [s.left.hp, s.right.hp], flash: [0, 0] };
+      this.lastHp = [s.left.hp, s.right.hp];
+    }
+    // Bars follow their health (a short ease, there within BAR_EASE s); a drop leaves a trail that catches up after a beat.
     const tgt: [number, number] = [s.left.hp, s.right.hp];
     for (const i of [0, 1] as const) {
       const sh = this.shown;
       if (tgt[i] < this.lastHp[i] - 0.004) sh.flash[i] = 1;
       this.lastHp[i] = tgt[i];
-      sh.hp[i] += (tgt[i] - sh.hp[i]) * Math.min(1, dt * 14);
+      sh.hp[i] = easeBar(sh.hp[i], tgt[i], dt);
       if (sh.ghost[i] < sh.hp[i]) sh.ghost[i] = sh.hp[i];
       else sh.ghost[i] = Math.max(sh.hp[i], sh.ghost[i] - dt * 0.35);
       sh.flash[i] = Math.max(0, sh.flash[i] - dt * 6);
