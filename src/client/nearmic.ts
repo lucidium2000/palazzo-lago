@@ -18,7 +18,7 @@ import { OVERLAY_LAYER } from './replyhud';
  */
 
 /** Where the VR dot sits: degrees right of and up from the middle of your view. */
-export const NEAR_DOT = { right: 20, up: 15 };
+export const NEAR_DOT = { right: 18, up: 11 };
 
 /** How long the "heard: …" caption stays (ms). */
 export const HEARD_MS = 2000;

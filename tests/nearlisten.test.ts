@@ -504,8 +504,8 @@ describe('the listening dot (nearmic.ts): top right, out of the way', () => {
     // Right of the info panel (0.4 m wide at a metre: ±11.3°), and within the XREAL Aura's ~±17° vertical, ±28° horizontal.
     expect(NEAR_DOT.right).toBeGreaterThanOrEqual(18);
     expect(NEAR_DOT.right).toBeLessThanOrEqual(25);
-    expect(NEAR_DOT.up).toBeGreaterThanOrEqual(14);
-    expect(NEAR_DOT.up).toBeLessThanOrEqual(17);
+    expect(NEAR_DOT.up).toBeGreaterThanOrEqual(8);
+    expect(NEAR_DOT.up).toBeLessThanOrEqual(14);
     expect(NEAR_DOT.right - CORNER.right).toBeGreaterThan(12);
     const scene = new THREE.Scene();
     const dot = new NearMicDot(scene);
