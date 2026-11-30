@@ -938,6 +938,16 @@ body.touch #prompt {
 #replies.on {
   display: flex;
 }
+/* They go away by themselves after a few seconds (dialogue.ts / replyhud.ts REPLY_TIMING): a quick fade. */
+#replies {
+  transition: opacity 0.25s ease-out;
+}
+#replies.fading {
+  opacity: 0;
+}
+#replies.fading .reply {
+  pointer-events: none;
+}
 body.touch #replies {
   --replies-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 196px);
 }
@@ -1502,4 +1512,26 @@ body.neon-slam .neon {
 @keyframes neon-glow {
   from { opacity: 0.82; }
   to { opacity: 1; }
+}
+
+/* Proximity listening (nearlisten.ts): a small mic dot, dim while someone's near, brighter while it listens. */
+#near-mic {
+  position: absolute;
+  left: 50%;
+  bottom: 140px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: #f3d58a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+#near-mic.near {
+  opacity: 0.3;
+}
+#near-mic.listening {
+  opacity: 0.8;
+  box-shadow: 0 0 6px rgba(243, 213, 138, 0.8);
 }

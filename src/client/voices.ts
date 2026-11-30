@@ -148,8 +148,22 @@ class Voices {
     return vs.find((v) => this.has(v, text)) ?? vs[0];
   }
 
+  /** Lines played lately (what the mic may hear coming back out of the speakers: nearlisten.ts ignores them). */
+  private said: { text: string; until: number }[] = [];
+
+  /** The lines played in the last few seconds (still playing, or just ended). */
+  recentLines(): string[] {
+    const t = now();
+    this.said = this.said.filter((x) => x.until > t);
+    return this.said.map((x) => x.text);
+  }
+
   talk(o: TalkOpts): number {
     const text = o.text.trim();
+    if (text) {
+      this.said.push({ text, until: now() + (this.duration(o.voice, text) ?? this.duration(o.alt ?? '', text) ?? 3) + 2.5 });
+      if (this.said.length > 24) this.said.shift();
+    }
     if (o.alt && !this.has(o.voice, text) && this.has(o.alt, text)) o = { ...o, voice: o.alt };
     const dur = this.duration(o.voice, text);
     const shown = text.replace(/\s*\[[^\]]+\]\s*/g, ' ').replace(/\s+/g, ' ').trim();

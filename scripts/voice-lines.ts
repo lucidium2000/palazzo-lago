@@ -250,6 +250,12 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     for (const [id, set] of Object.entries(F.PLAYER_FIGHT)) for (const m of F.FIGHT_MOMENTS) for (const t of set[m]) addEl(elVoice(id), t);
     for (const t of F.announcerLines()) addEl(elVoice(F.ANNOUNCER_ID), t);
   }
+  // Said back when you say something near them (proximity listening: nearlines.ts; scripts/near-lines.json):
+  // a flattered word, a laugh, "you're welcome", a playful brush-off, conference talk, "go ahead"...
+  {
+    const { nearLines } = await import('../src/client/nearlines');
+    for (const [id, list] of Object.entries(nearLines())) for (const t of list) addEl(elVoice(id), t);
+  }
   const elLines = [...el.values()].sort((x, y) => (x.voice + x.id).localeCompare(y.voice + y.id));
   writeFileSync('tools/voices/eleven-lines.json', JSON.stringify(elLines, null, 1));
   const chars = elLines.reduce((n, l) => n + l.text.length, 0);

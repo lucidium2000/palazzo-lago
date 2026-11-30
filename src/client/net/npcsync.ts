@@ -129,7 +129,7 @@ export class NpcSync {
     const at = l.p ? l.p.pos : this.d.feet();
     this.d.session.emit(
       'npc',
-      encodeNpcLine({ kind: l.kind, uid: l.p?.uid ?? -1, role: l.p?.role ?? 'buddy', pos: [at.x, at.y, at.z], text: l.text, voice: l.voice, alt: l.alt, who: l.who, volume: l.volume }),
+      encodeNpcLine({ kind: l.kind, uid: l.p?.uid ?? -1, role: l.p?.role ?? 'buddy', pos: [at.x, at.y, at.z], text: l.text, voice: l.voice, alt: l.alt, who: l.who, volume: l.volume, gesture: l.gesture }),
     );
   }
 
@@ -144,6 +144,13 @@ export class NpcSync {
       return;
     }
     const p = resolveNpc(this.d.crowd.people, l);
+    // Body language alone (a guest waving back, laughing, frowning at your friend): seen from as far as a stumble.
+    if (l.kind === 'cue') {
+      if (far > SEE) return;
+      this.d.dialogue.hear(l, p, at);
+      this.log(l, !!p);
+      return;
+    }
     const react = l.kind !== 'line';
     if (far > SEE) return;
     if (p && react) this.flinch(p, l, friend);

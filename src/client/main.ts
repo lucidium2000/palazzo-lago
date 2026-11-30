@@ -76,6 +76,8 @@ import { Faces } from './faces';
 import { Throwables } from './throwables';
 import { DrinkPhysics } from './drinkphysics';
 import { Listener } from './listen';
+import { NearListen } from './nearlisten';
+import { NearMicDot } from './nearmic';
 import { Watch } from './watch';
 import { PhotoCams } from './photocam';
 import { elVoice } from './cast';
@@ -696,6 +698,16 @@ async function main() {
   lounge.listener = listener;
   const dialogue = new Dialogue({
     listener,
+    // Your crew react in their own voices; "excuse me" makes someone step out of your way.
+    crewOf: (p) => {
+      const b = crew.buddies.find((x) => x.person === p);
+      return b ? { name: b.name, voice: b.voiceId } : null;
+    },
+    makeWay: (p) => {
+      const f = player.feet();
+      const fw = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+      bodies.makeWay(p, f.x, f.z, fw.x, fw.z, 0, true);
+    },
     // Naming a drink to the bartender orders it (she's behind the bar, so you're at it).
     orderDrink: (heard) => lounge.voiceOrder(heard),
     hands,
@@ -861,7 +873,7 @@ async function main() {
     myName: () => me.name,
   });
   // Insulting a hot-head (Sal, Vinnie) out loud winds them up, a little at a time.
-  dialogue.onProvoke = (p) => fights.provoke(p, 'pushed', 0.6);
+  dialogue.onProvoke = (p, power = 0.6) => fights.provoke(p, 'pushed', power);
   // Beach balls at the pool party: one floating in the shallow end, one on the deck.
   const beachBalls = new BeachBalls({
     scene,
@@ -1183,8 +1195,35 @@ async function main() {
     chatInput.blur();
   };
   roomPill.addEventListener('click', () => (chatForm.hidden ? openChat() : closeChat()));
+  // Proximity listening (nearlisten.ts): near someone, the mic listens in the background for things you
+  // say to them (keywords.ts), and the nearest person reacts. Only with voice on (not off or muted) and the
+  // mic already allowed; it runs only while someone's near, never during a conversation or on the stage mic.
+  const nearListen = new NearListen({
+    listener,
+    people: () => crowd.people,
+    eligible: (p) => dialogue.nearEligible(p),
+    feet: () => player.feet(),
+    forward: () => new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())),
+    friends: () =>
+      (session?.friendList() ?? []).flatMap((f) => (f.person ? [{ pos: f.person.pos, talking: (session?.voice.remoteLevel(f.id)?.level ?? 0) > 0.08 }] : [])),
+    voiceOn: () => voicePref() !== 'off' && !(session?.voice.enabled && session.voice.muted),
+    micOk: () => listener.micAllowed() || !!session?.voice.enabled,
+    busy: () => dialogue.inConversation || voiceArbiter.busy() || voices.priorityBusy || party.mic.onMic,
+    // Her live set (the PA's loud and she's singing): not a word of it is for anyone near you.
+    noisy: () => {
+      const f = player.feet();
+      return party.talk.at(f.x, f.z) && party.talk.phase() === 'live';
+    },
+    recentLines: () => voices.recentLines(),
+    react: (p, hit, heard) => dialogue.nearReact(p, hit, heard),
+    now: () => performance.now() / 1000,
+  });
+  const nearMic = new NearMicDot(scene);
+  (window as unknown as { casino: Record<string, unknown> }).casino.nearListen = nearListen;
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
+    // Typed near someone: the same keywords get the same reactions.
+    if (chatInput.value.trim()) nearListen.typed(chatInput.value);
     session?.say(chatInput.value);
     chatInput.value = '';
     closeChat();
@@ -2513,6 +2552,8 @@ async function main() {
     hud.update(camera);
     crew.update(dt);
     dialogue.update(dt);
+    nearListen.update();
+    nearMic.update(dt, nearListen.indicator, camera, player.inXR);
     voices.update();
     night.update(dt);
     adapt();
