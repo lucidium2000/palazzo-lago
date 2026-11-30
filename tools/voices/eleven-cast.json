@@ -286,12 +286,18 @@
   "brief": "woman in her thirties, warm, polished, gracious luxury-hotel front desk, clear and soft, neutral American",
   "stability": 0.5,
   "similarity_boost": 0.8,
-  "style": 0.3
+  "style": 0.3,
+  "voice_id": "ZIlrSGI4jZqobxRKprJz",
+  "name": "Clara - Warm, Professional and Helpful",
+  "public_owner_id": "6dcf7e89a4e57f9a394e55c6493e045037c006b727c993ecf9ffb8ab0833c07e"
  },
  "el_desk_marco": {
   "brief": "young man in his twenties, bright, friendly, upbeat, professional luxury-hotel front desk, light Italian-American, neutral American",
   "stability": 0.5,
   "similarity_boost": 0.8,
-  "style": 0.35
+  "style": 0.35,
+  "voice_id": "f5HLTX707KIM4SzJYzSz",
+  "name": "Brad - Casual Customer Care",
+  "public_owner_id": "675db5c1a341e2f820aefb00825680aa042d958a4a3aef3200735c799210dcb4"
  }
 }
