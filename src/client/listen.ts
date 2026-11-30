@@ -17,6 +17,8 @@ interface SpeechRecognitionLike {
   continuous: boolean;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
+  onspeechstart?: (() => void) | null;
+  onspeechend?: (() => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
@@ -35,6 +37,48 @@ export class Listener {
   enabled = true;
   /** What it's doing now (the VR reply strip lights its mic while listening). */
   state: 'idle' | 'loading' | 'listening' = 'idle';
+
+  /** When it last heard speech going on (s, performance clock): someone's mid-sentence. */
+  private speechAt = -1e9;
+  private speaking = false;
+  /** The mic has worked here before (a stream opened, or the browser's recognizer heard something). */
+  private hadMic = false;
+  private granted: { at: number; ok: boolean } | null = null;
+
+  /** Is someone talking into it right now (mid-answer)? Holds a moment after the last sound of speech. */
+  get hearing() {
+    return this.state === 'listening' && (this.speaking || performance.now() / 1000 - this.speechAt < 0.8);
+  }
+
+  private heardSpeech(on = true) {
+    this.speaking = on;
+    this.speechAt = performance.now() / 1000;
+  }
+
+  /**
+   * Is the mic already allowed here (without asking)? The browser's permission
+   * state where it says (re-checked every few seconds), else whether the mic
+   * has worked before in this visit. Never prompts.
+   */
+  micAllowed(): boolean {
+    const t = performance.now() / 1000;
+    if (!this.granted || t - this.granted.at > 5) {
+      const prev = this.granted?.ok ?? this.hadMic;
+      this.granted = { at: t, ok: prev };
+      try {
+        const q = (navigator as Navigator & { permissions?: { query(d: { name: string }): Promise<{ state: string }> } }).permissions?.query({ name: 'microphone' });
+        if (q)
+          void q.then(
+            (st) => (this.granted = { at: performance.now() / 1000, ok: st.state === 'granted' || (st.state === 'prompt' && this.hadMic) }),
+            () => (this.granted = { at: performance.now() / 1000, ok: this.hadMic }),
+          );
+        else this.granted.ok = this.hadMic;
+      } catch {
+        this.granted.ok = this.hadMic;
+      }
+    }
+    return this.granted.ok || this.hadMic;
+  }
 
   /** The listening going on now is a quiet one (no "listening…" badge or toast: the stage mic's hype lines). */
   private quiet = false;
@@ -107,6 +151,7 @@ export class Listener {
         done = true;
         clearTimeout(timer);
         this.active = null;
+        this.speaking = false;
         this.setState('idle');
         try {
           rec.abort();
@@ -119,7 +164,10 @@ export class Listener {
       rec.interimResults = false;
       rec.maxAlternatives = 3;
       rec.continuous = false;
+      rec.onspeechstart = () => this.heardSpeech(true);
+      rec.onspeechend = () => this.heardSpeech(false);
       rec.onresult = (e) => {
+        this.hadMic = true;
         const alts = e.results[0];
         finish(alts && alts.length ? Array.from({ length: alts.length }, (_, i) => alts[i].transcript).join(' | ') : '');
       };
@@ -140,6 +188,7 @@ export class Listener {
   private async micStream() {
     if (this.stream && this.stream.getAudioTracks().some((t) => t.readyState === 'live')) return this.stream;
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    this.hadMic = true;
     return this.stream;
   }
 
@@ -202,6 +251,10 @@ export class Listener {
         resolve(text.replace(/\[unk\]/g, '').trim());
       };
       let quiet: ReturnType<typeof setTimeout> | undefined;
+      rec.on('partialresult', (m) => {
+        const t = (m as unknown as { result: { partial: string } }).result?.partial;
+        if (t && t.replace(/\[unk\]/g, '').trim()) this.heardSpeech(false);
+      });
       rec.on('result', (m) => {
         const t = (m as unknown as { result: { text: string } }).result.text;
         if (t && t.replace(/\[unk\]/g, '').trim()) {

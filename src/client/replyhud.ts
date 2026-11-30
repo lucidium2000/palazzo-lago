@@ -29,6 +29,63 @@ export const replyPrompt = {
   },
 };
 
+/**
+ * How long reply suggestions stay up (s). They go away by themselves within
+ * `show` seconds if you don't use them (a quick `fade`); while you're mid-pick
+ * (hovering a chip, pinching or holding a button, or talking: the recognizer
+ * is hearing you) they stay `extend` seconds past it, never more than
+ * `maxExtra` past `show`. Your spoken answer still counts for a moment after
+ * they've gone, up to `accept` seconds after they appeared (or `grace` after
+ * they went, whichever is later, and longer while you're still talking); then
+ * the person moves on (shrugs it off with a line they have).
+ */
+export const REPLY_TIMING = { show: 3, fade: 0.25, extend: 1.2, maxExtra: 3, accept: 5.5, grace: 1.5 };
+
+export type ReplyPhase = 'shown' | 'hidden' | 'closed';
+
+/** The reply strip's clock: shown, then hidden (a spoken answer still counts), then closed (they move on). */
+export class ReplyTimer {
+  t = 0;
+  /** When it hides (seconds after it appeared). */
+  hideAt: number = REPLY_TIMING.show;
+  /** When answering's over. */
+  closeAt: number = REPLY_TIMING.accept;
+  phase: ReplyPhase = 'shown';
+
+  constructor(private o = REPLY_TIMING) {
+    this.reset();
+  }
+
+  /** The replies just appeared. */
+  reset() {
+    this.t = 0;
+    this.hideAt = this.o.show;
+    this.closeAt = Math.max(this.o.accept, this.o.show + this.o.grace);
+    this.phase = 'shown';
+  }
+
+  /**
+   * One frame. `engaged`: you're mid-pick on the strip (hover, pinch, button);
+   * `talking`: the recognizer hears you speaking (keeps the answer window open too).
+   */
+  step(dt: number, engaged: boolean, talking = false): ReplyPhase {
+    this.t += dt;
+    if (this.phase === 'shown') {
+      if (engaged || talking) this.hideAt = Math.min(this.o.show + this.o.maxExtra, Math.max(this.hideAt, this.t + this.o.extend));
+      if (this.t >= this.hideAt) {
+        this.phase = 'hidden';
+        this.closeAt = Math.max(this.closeAt, this.hideAt + this.o.grace);
+      }
+    }
+    if (this.phase === 'hidden') {
+      // Still talking: let them finish (a little, not forever).
+      if (talking) this.closeAt = Math.min(this.hideAt + this.o.grace + this.o.maxExtra, Math.max(this.closeAt, this.t + this.o.extend));
+      if (this.t >= this.closeAt) this.phase = 'closed';
+    }
+    return this.phase;
+  }
+}
+
 export type ReplyInput = 'buttons' | 'pinch';
 export type MicState = 'off' | 'on' | 'listening';
 
@@ -195,7 +252,7 @@ export class ReplyHud {
   update(dt: number, camera: THREE.Camera, state: ReplyHudState) {
     this.time += dt;
     const target = this.shown ? 1 : 0;
-    this.opacity += Math.sign(target - this.opacity) * Math.min(Math.abs(target - this.opacity), dt / (this.shown ? 0.2 : 0.35));
+    this.opacity += Math.sign(target - this.opacity) * Math.min(Math.abs(target - this.opacity), dt / (this.shown ? 0.2 : REPLY_TIMING.fade));
     if (this.opacity <= 0.001 && !this.shown) {
       this.mesh.visible = false;
       return;

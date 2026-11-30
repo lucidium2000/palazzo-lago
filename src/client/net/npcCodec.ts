@@ -14,7 +14,12 @@
  * scene unless it's a known kind, a sane position and a short line.
  */
 
-export const NPC_LINE_KINDS = ['pushed', 'punched', 'doused', 'hit', 'gasp', 'line', 'reply', 'security', 'slapped'] as const;
+/** (New kinds go on the end: older builds drop what they don't know.) `cue`: body language alone (a wave, a laugh: `g`). */
+export const NPC_LINE_KINDS = ['pushed', 'punched', 'doused', 'hit', 'gasp', 'line', 'reply', 'security', 'slapped', 'cue'] as const;
+
+/** Body language that can ride along with a line (nearlines.ts NearGesture), by index on the wire. */
+export const NPC_GESTURES = ['wave', 'nod', 'laugh', 'frown', 'toast', 'cheer', 'point', 'gasp', 'step'] as const;
+export type NpcGesture = (typeof NPC_GESTURES)[number];
 export type NpcLineKind = (typeof NPC_LINE_KINDS)[number];
 
 export const NPC_ROLES = ['wander', 'slots', 'watch', 'croupier', 'bartender', 'patron', 'pianist', 'waiter', 'buddy', 'chat', 'pair'] as const;
@@ -35,6 +40,8 @@ export interface NpcLine {
   /** Caption name. */
   who: string;
   volume: number;
+  /** Body language with it (a wave, a laugh, a frown...). */
+  gesture?: NpcGesture;
 }
 
 const MAX_TEXT = 240;
@@ -53,6 +60,7 @@ export function encodeNpcLine(l: NpcLine): Record<string, unknown> {
     vo: r2(l.volume),
   };
   if (l.alt) o.a = l.alt;
+  if (l.gesture && NPC_GESTURES.includes(l.gesture)) o.g = NPC_GESTURES.indexOf(l.gesture);
   return o;
 }
 
@@ -68,13 +76,16 @@ export function decodeNpcLine(d: unknown): NpcLine | null {
   const p = o.p;
   if (!Array.isArray(p) || p.length !== 3 || !p.every((x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 5000)) return null;
   const text = typeof o.t === 'string' ? o.t.slice(0, MAX_TEXT) : '';
-  if (!text && kind !== 'gasp') return null;
+  if (!text && kind !== 'gasp' && kind !== 'cue') return null;
   const voice = typeof o.v === 'string' && VOICE.test(o.v) ? o.v : '';
-  if (!voice && kind !== 'gasp') return null;
+  if (!voice && kind !== 'gasp' && kind !== 'cue') return null;
+  const gi = o.g;
+  const gesture = Number.isInteger(gi) && (gi as number) >= 0 && (gi as number) < NPC_GESTURES.length ? NPC_GESTURES[gi as number] : undefined;
+  if (kind === 'cue' && !gesture) return null;
   const alt = typeof o.a === 'string' && VOICE.test(o.a) ? o.a : undefined;
   const who = typeof o.w === 'string' ? o.w.slice(0, 24) : '';
   const vo = typeof o.vo === 'number' && Number.isFinite(o.vo) ? Math.min(2, Math.max(0, o.vo)) : 1;
-  return { kind, uid, role, pos: [p[0], p[1], p[2]], text, voice, alt, who, volume: vo };
+  return { kind, uid, role, pos: [p[0], p[1], p[2]], text, voice, alt, who, volume: vo, ...(gesture ? { gesture } : {}) };
 }
 
 /** The bits of a person the lookup needs. */

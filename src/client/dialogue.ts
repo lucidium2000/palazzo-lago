@@ -3,7 +3,9 @@ import type { Crowd, Person, Talk } from './people';
 import type { Sound } from './audio';
 import type { Hud } from './hud';
 import type { Interaction } from './interaction';
-import { PinchHold, pinchFinger, ReplyHud, replyButtons, replyPrompt, type ReplyInput } from './replyhud';
+import { PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer, replyButtons, replyPrompt, type ReplyInput } from './replyhud';
+import type { KeywordHit } from './keywords';
+import { nearChoices, NEAR_GESTURES, type NearGesture } from './nearlines';
 import { EXCHANGES, OPENERS, PASSING, WIN_REACTIONS, type Audience, type Ctx, type Exchange, type Node, type Reply } from './dialogueLines';
 import { CONVO_BYE, HUH_LINES, STAFF, sceneVoice, type VoiceId } from './speech';
 import { stance as stanceOf, understand, vocabulary, type Intent } from './understand';
@@ -38,12 +40,14 @@ export const voiceArbiter = {
 export interface SpokenLine {
   /** Who said it (null: you, a reply in a conversation). */
   p: Person | null;
-  kind: ReactKind | 'gasp' | 'line' | 'reply';
+  kind: ReactKind | 'gasp' | 'line' | 'reply' | 'cue';
   text: string;
   voice: VoiceId;
   alt?: VoiceId;
   who: string;
   volume: number;
+  /** Body language with it (a wave, a laugh, a frown...: nearlines.ts), so friends see it too. A 'cue' is that alone. */
+  gesture?: NearGesture;
 }
 
 /** Roughly how long a line takes to say. */
@@ -71,6 +75,10 @@ interface Convo {
   side: number;
   /** At the party (the show's lines; recorded takes only). */
   party: boolean;
+  /** The replies' clock (they go away by themselves: replyhud.ts ReplyTimer), while they're up for answering. */
+  timer: ReplyTimer | null;
+  /** The strip (and chips) are showing; once they've gone a spoken answer still counts until the timer closes. */
+  stripUp: boolean;
 }
 
 export interface DialogueDeps {
@@ -99,6 +107,10 @@ export interface DialogueDeps {
   mayGreet?(p: Person): boolean;
   /** A member of staff just greeted you. */
   greeted?(p: Person): void;
+  /** One of your crew (their name and stand-in voice), for their own voice when they react. */
+  crewOf?(p: Person): { name: string; voice: VoiceId } | null;
+  /** Someone steps aside out of your way ("excuse me": bodies.ts makeWay). */
+  makeWay?(p: Person): void;
   /** Your VR hands (hand tracking answers replies with a pinch). */
   hands?: {
     tracked(side: 'left' | 'right'): boolean;
@@ -135,8 +147,15 @@ export class Dialogue {
   private time = 0;
   /** Called with every line you'd want your friends to hear (reactions, conversation lines, your replies). */
   onSpeak: ((l: SpokenLine) => void) | null = null;
-  /** You insulted a hot-head: it adds to their anger (fights.provoke). */
-  onProvoke: ((p: Person) => void) | null = null;
+  /** You insulted a hot-head: it adds to their anger (fights.provoke), `power` 0..1 (words near them count less than in their face). */
+  onProvoke: ((p: Person, power?: number) => void) | null = null;
+  /** The last thing said near someone that they reacted to (proximity listening: tests and debugging). */
+  lastNear: { heard: string; kind: string; who: string; line: string | null; gesture: NearGesture } | null = null;
+  /** You're hovering a reply chip (desktop): the strip stays while you pick. */
+  private chipsHover = false;
+  /** Mid-pick in VR (a pinch or a face button held). */
+  private vrEngaged = false;
+  private fadeTimer: ReturnType<typeof setTimeout> | undefined;
   /** The last thing understood from your voice (tests and debugging). */
   lastHeard: { heard: string; reply?: string; intent?: Intent } | null = null;
   /**
@@ -151,12 +170,14 @@ export class Dialogue {
     this.chips = document.createElement('div');
     this.chips.id = 'replies';
     document.getElementById('hud')?.appendChild(this.chips);
+    this.chips.addEventListener('pointerenter', () => (this.chipsHover = true));
+    this.chips.addEventListener('pointerleave', () => (this.chipsHover = false));
     this.vrReplies = new ReplyHud(d.scene);
     // Keys 1-3 answer while replies are up (before the tables' chip hotkeys).
     addEventListener(
       'keydown',
       (e) => {
-        if (!this.convo?.replies || e.target instanceof HTMLInputElement) return;
+        if (!this.convo?.replies || !this.convo.stripUp || e.target instanceof HTMLInputElement) return;
         const m = e.code.match(/^Digit([1-3])$/);
         if (!m) return;
         const r = this.convo.replies[Number(m[1]) - 1];
@@ -446,10 +467,21 @@ export class Dialogue {
         if (c.ending) return this.endConvo(null);
         if (c.replies && c.waitingSince === 0) {
           c.waitingSince = this.time;
+          c.timer = new ReplyTimer();
+          c.stripUp = true;
           this.showReplies(c.replies);
           this.listenFor(c, 2);
         }
-        if (c.replies && this.time - c.waitingSince > 15) return this.endConvo(this.byeOf(c.npc).timedOut);
+        // The replies go away by themselves (a moment longer while you're mid-pick or talking); a spoken
+        // answer still counts a little after, then they shrug it off with their own goodbye and move on.
+        if (c.replies && c.timer) {
+          const phase = c.timer.step(dt, this.replyEngaged(), !!this.d.listener?.hearing);
+          if (phase !== 'shown' && c.stripUp) {
+            c.stripUp = false;
+            this.hideReplies(-1, true);
+          }
+          if (phase === 'closed') return this.endConvo(this.byeOf(c.npc).timedOut, true);
+        }
       }
       return;
     }
@@ -509,7 +541,7 @@ export class Dialogue {
     this.prefetchTree(node, this.voiceOf(p));
     // Their circle pauses while they talk to you.
     if (p.talk) this.scenes.delete(p.talk);
-    this.convo = { npc: p, replies: null, readyAt: 0, waitingSince: 0, ending: false, side: 0, party };
+    this.convo = { npc: p, replies: null, readyAt: 0, waitingSince: 0, ending: false, side: 0, party, timer: null, stripUp: false };
     this.say(node);
   }
 
@@ -520,6 +552,8 @@ export class Dialogue {
     c.readyAt = this.time + Math.min(dur, 2.2);
     c.replies = node.replies ?? null;
     c.waitingSince = 0;
+    c.timer = null;
+    c.stripUp = false;
     c.ending = !node.replies;
     if (c.ending) c.readyAt = this.time + dur;
   }
@@ -651,9 +685,11 @@ export class Dialogue {
     this.hideReplies();
     c.side++;
     const dur = this.line(c.npc, text, { voice: true, priority: true, subtitle: true, recordedOnly: true });
-    // The replies (and listening) return once they've said it (updateConvo).
+    // The replies (and listening) return once they've said it (updateConvo), on a fresh clock.
     c.readyAt = this.time + dur + 0.3;
     c.waitingSince = 0;
+    c.timer = null;
+    c.stripUp = false;
   }
 
   /** Rude words: an annoyed comeback in their own recorded voice, the talk is over, and a hot-head gets angrier. */
@@ -725,10 +761,11 @@ export class Dialogue {
     }
   }
 
-  private endConvo(last: string | null) {
+  /** `recordedOnly`: their goodbye only if it's recorded (a caption otherwise, never the robot voice). */
+  private endConvo(last: string | null, recordedOnly = false) {
     const c = this.convo;
     if (!c) return;
-    if (last) this.line(c.npc, last, { voice: c.npc.pos.distanceTo(this.d.feet()) < 4, priority: true, recordedOnly: c.party });
+    if (last) this.line(c.npc, last, { voice: c.npc.pos.distanceTo(this.d.feet()) < 4, priority: true, recordedOnly: c.party || recordedOnly });
     c.npc.attendUntil = this.d.crowd.now + 1.2;
     this.d.listener?.stop();
     this.convo = null;
@@ -868,15 +905,145 @@ export class Dialogue {
     return dur;
   }
 
+  // ---------------------------------------------------------------------------
+  // Things you say near someone (proximity listening: nearlisten.ts)
+  // ---------------------------------------------------------------------------
+
+  /** Whose lines a person speaks with (cast.ts / smalltalk.ts / reactlines.ts ids), and their two voices. */
+  private speakerOf(p: Person): { id: string; voice: VoiceId; alt: VoiceId } | null {
+    const crew = p.role === 'buddy' ? this.d.crewOf?.(p) : null;
+    if (crew) {
+      const id = 'crew_' + crew.name.toLowerCase();
+      return { id, voice: elVoice(id), alt: crew.voice };
+    }
+    if (p.role === 'buddy' || p.driven) return null;
+    if (p.performer === 'singer') return { id: 'nixie', voice: elVoice('nixie'), alt: elVoice('nixie') };
+    if (p.role === 'guard') return { id: 'security', voice: elVoice('security'), alt: STAFF.security };
+    if (p.role === 'pianist') return { id: 'croupier', voice: elVoice('croupier'), alt: STAFF.croupier };
+    const [voice, alt] = this.voicesOf(p);
+    if (p.speaker || p.role === 'bartender' || p.role === 'waiter' || p.role === 'croupier') return { id: voice.replace(/^el_/, ''), voice, alt };
+    return { id: this.character(p).id, voice, alt };
+  }
+
+  /** Can this person react to something said near them right now? */
+  nearEligible(p: Person): boolean {
+    if (p.driven || p.culled || p.away || p.fight || p.photo || silent(p)) return false;
+    if (p.role === 'pianist') return false;
+    if (p === this.convo?.npc) return false;
+    return !!this.speakerOf(p);
+  }
+
+  /**
+   * You said something near `p` (proximity listening: keywords.ts): they
+   * react, facing you, in their own recorded voice (nearlines.ts: the first
+   * fitting line that's recorded) with body language, or with body language
+   * alone. Never the robot voice. "Security!" and "help!" get their shout for
+   * security (react), an insult their comeback (and a hot-head's anger, a
+   * little), "excuse me" a step aside. Your friends see and hear the same.
+   * False when they can't react now.
+   */
+  nearReact(p: Person, hit: KeywordHit, heard: string): boolean {
+    if (this.convo || !this.nearEligible(p)) return false;
+    const sp = this.speakerOf(p)!;
+    const who = this.title(p);
+    const now = this.d.crowd.now;
+    p.attendUntil = Math.max(p.attendUntil, now + 3);
+    this.lookAt = null;
+    // Shouts: their own shout for security (the reaction system), a gasp until it's recorded.
+    if (hit.kind === 'security' || hit.kind === 'help') {
+      this.gesture(p, 'gasp');
+      const dur = this.react(p, 'security');
+      this.lastNear = { heard, kind: hit.kind, who, line: dur > 0 ? this.lastReaction : null, gesture: 'gasp' };
+      if (dur <= 0) this.onSpeak?.({ p, kind: 'cue', text: '', voice: sp.voice, who, volume: 0, gesture: 'gasp' });
+      return true;
+    }
+    if (hit.kind === 'excuse') this.d.makeWay?.(p);
+    const { lines, gesture } = nearChoices(sp.id, hit.kind, hit.place);
+    const party = this.atParty(p);
+    const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
+    // At the party: about the show (their concert lines for a hello, a toast, the music), nothing about the games.
+    let pool = lines;
+    if (party) {
+      const show = p.performer === 'singer' ? NIXIE : this.partyOf(p);
+      const extra = show && (hit.kind === 'party' || hit.kind === 'greet') ? ('quips' in show ? show.quips : show.greet) : show && hit.kind === 'cheers' ? [show.cheers] : [];
+      pool = [...extra, ...lines].filter((l) => partySafe(l));
+    }
+    const text = pool.find(has) ?? null;
+    this.gesture(p, gesture);
+    this.lastNear = { heard, kind: hit.kind, who, line: text, gesture };
+    if (hit.kind === 'insult') {
+      // Annoyed: a hot-head's temper rises a little (words count less than a shove: fight/anger.ts).
+      const id = sp.id;
+      if (!id.startsWith('crew_') && temperament(p.role === 'guard' ? 'guard' : this.isGuest(p) ? id : 'staff').fuse >= 1.5) this.onProvoke?.(p, 0.3);
+      this.globalCd = Math.max(this.globalCd, 15);
+    }
+    if (text && !voices.priorityBusy) {
+      const voice = voices.has(sp.voice, text) ? sp.voice : sp.alt;
+      this.onSpeak?.({ p, kind: 'line', text, voice, alt: sp.alt, who, volume: 1, gesture });
+      const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: 'near', captionFallback: false, recordedOnly: true });
+      voiceArbiter.claim(dur);
+      this.d.crowd.speak(p, dur);
+      if (voices.captions) this.bubble(p, spoken(text), dur + 0.6);
+      // Nobody strikes up a conversation over it.
+      this.globalCd = Math.max(this.globalCd, dur + 4);
+    } else {
+      this.lastNear.line = null;
+      this.onSpeak?.({ p, kind: 'cue', text: '', voice: sp.voice, who, volume: 0, gesture });
+    }
+    return true;
+  }
+
+  /** Body language (nearlines.ts NearGesture): here, and for a friend's game showing the same moment. */
+  gesture(p: Person, g: NearGesture) {
+    switch (g) {
+      case 'wave':
+        p.waveT = Math.max(p.waveT, 1.6);
+        break;
+      case 'nod':
+        p.snapX = -0.2;
+        break;
+      case 'laugh':
+        p.laughT = Math.max(p.laughT, 1.2 + Math.random() * 0.4);
+        break;
+      case 'frown':
+        p.angry = Math.max(p.angry, 0.6);
+        p.snapX = 0.08;
+        break;
+      case 'toast':
+        p.actionKind = 'sip';
+        p.action = 1.4;
+        this.d.sound.play('clink', p.pos.clone().setY(p.pos.y + (p.seated ? 1.0 : 1.3)), { volume: 0.5 });
+        break;
+      case 'cheer':
+        p.cheer = Math.max(p.cheer, 1.2);
+        break;
+      case 'point':
+        p.actionKind = 'reach';
+        p.action = 1.0;
+        break;
+      case 'gasp':
+        p.gaspT = Math.max(p.gaspT, 0.7);
+        break;
+      case 'step':
+        p.snapX = -0.12;
+        break;
+    }
+    p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + 2.5);
+  }
+
   /**
    * A line a friend's game played (someone reacting to them, talking to them, or the friend's own
    * reply): the same recorded take, from that person here (`p`) or else from the spot (`at`, feet).
    * Returns how long it lasts.
    */
-  hear(l: { kind: SpokenLine['kind']; text: string; voice: string; alt?: string; who: string; volume: number }, p: Person | null, at: THREE.Vector3, speaker?: Person | null): number {
+  hear(l: { kind: SpokenLine['kind']; text: string; voice: string; alt?: string; who: string; volume: number; gesture?: NearGesture }, p: Person | null, at: THREE.Vector3, speaker?: Person | null): number {
     // Performing: not a word (whatever a friend's game played).
     if ((p && silent(p)) || (speaker && silent(speaker))) return 0;
     const anchor = p ?? speaker ?? { pos: at, seated: false, look: { height: 1.75 } };
+    // Body language with it (a wave, a laugh, a frown): what your friend's guest did, done here too.
+    const g = l.gesture && NEAR_GESTURES.includes(l.gesture) ? l.gesture : null;
+    if (p && g) this.gesture(p, g);
+    if (l.kind === 'cue') return 0;
     if (l.kind === 'gasp') {
       this.d.sound.play('gasp', anchor.pos.clone().setY(anchor.pos.y + 1.5), { volume: l.volume, rate: l.volume >= 1 ? 0.9 : 1.1 });
       return 0.8;
@@ -1005,6 +1172,9 @@ export class Dialogue {
   // ---------------------------------------------------------------------------
 
   private showReplies(replies: Reply[]) {
+    clearTimeout(this.fadeTimer);
+    this.chips.classList.remove('fading');
+    this.chipsHover = false;
     this.chips.innerHTML = '';
     replies.forEach((r, i) => {
       const b = document.createElement('button');
@@ -1022,12 +1192,37 @@ export class Dialogue {
     document.body.style.setProperty('--replies-h', `${this.chips.offsetHeight}px`);
   }
 
-  private hideReplies(picked = -1) {
-    this.chips.classList.remove('on');
-    this.chips.innerHTML = '';
-    document.body.classList.remove('replying');
+  /** `fade`: they went by themselves (a quick fade on screen; the VR strip always fades). */
+  private hideReplies(picked = -1, fade = false) {
+    clearTimeout(this.fadeTimer);
+    const clear = () => {
+      this.chips.classList.remove('on', 'fading');
+      this.chips.innerHTML = '';
+      document.body.classList.remove('replying');
+      this.chipsHover = false;
+    };
+    if (fade && this.chips.classList.contains('on')) {
+      this.chips.classList.add('fading');
+      this.fadeTimer = setTimeout(clear, REPLY_TIMING.fade * 1000);
+    } else clear();
     this.vrReplies.hide(picked);
     replyPrompt.set(false);
+  }
+
+  /** Are you mid-pick on the replies (hovering a chip, pinching or holding a reply button in VR)? */
+  private replyEngaged() {
+    return this.chipsHover || this.vrEngaged;
+  }
+
+  /** Debug/test: are the reply suggestions showing, and is a spoken answer still taken? */
+  get replyState(): { shown: boolean; answering: boolean } {
+    const c = this.convo;
+    return { shown: !!c?.replies && c.stripUp, answering: !!c?.replies && !!c.timer };
+  }
+
+  /** Debug/test: as if you were hovering the chips (or pinching in VR). */
+  set replyHover(on: boolean) {
+    this.chipsHover = on;
   }
 
   /**
@@ -1037,7 +1232,7 @@ export class Dialogue {
    */
   private updateVrReplies(dt: number) {
     const c = this.convo;
-    const replies = c?.replies && c.waitingSince > 0 && this.d.inXR() ? c.replies : null;
+    const replies = c?.replies && c.waitingSince > 0 && c.stripUp && this.d.inXR() ? c.replies : null;
     const hud = this.vrReplies;
     if (replies && !hud.isShown) {
       hud.show(replies.map((r) => r.label));
@@ -1049,10 +1244,13 @@ export class Dialogue {
     replyPrompt.set(!!replies);
     let input: ReplyInput = replies ? 'buttons' : this.replyInput;
     const progress = [0, 0, 0];
+    this.vrEngaged = false;
     if (replies) {
       this.replyInput = 'buttons';
       // Controller buttons: a fresh press answers.
       const now = replyButtons(this.d.interaction.gamepads());
+      // (A button already down, or a pinch on its way: mid-pick, the strip waits.)
+      if (now.some((b, i) => b && i < replies.length)) this.vrEngaged = true;
       const hit = now.findIndex((down, i) => down && !this.replyPads[i] && i < replies.length);
       this.replyPads = now;
       if (hit >= 0) return this.pick(replies[hit]);
@@ -1069,11 +1267,17 @@ export class Dialogue {
         const got = hold.step(pinchFinger(this.tips, this.tipsHas, hold.finger), dt);
         if (got !== null && got < replies.length) return this.pick(replies[got]);
         for (let i = 0; i < 3; i++) progress[i] = Math.max(progress[i], hold.progress(i));
+        if (hold.finger && hold.finger <= replies.length) this.vrEngaged = true;
       }
     }
     if (!hud.visible && !hud.isShown) return;
     const l = this.d.listener;
     hud.update(dt, this.d.camera, { input, mic: !l?.enabled ? 'off' : l.state === 'listening' ? 'listening' : 'on', progress });
+  }
+
+  /** Is a conversation with you going on? */
+  get inConversation() {
+    return !!this.convo;
   }
 
   /** Debug/test: the VR reply strip. */
