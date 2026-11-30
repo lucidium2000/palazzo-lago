@@ -287,10 +287,27 @@ export class FrontDesk {
         if (!p) break;
         p.away = true;
         p.onPose = (q) => this.poseArm(q, this.reaching.get(q) ?? 0);
+        const id = l.id,
+          idx = this.pools[l.id].length;
+        p.onUpdate = (q, dt) => {
+          const g = this.playing[id][idx];
+          if (g && !q.away) this.place(q, g, dt);
+        };
         this.pools[l.id].push(p);
       }
     }
     return [...this.clerks, ...this.pools.main, ...this.pools.vip];
+  }
+
+  /** Puts a guest's person where the schedule has them now (also as the crowd poses them: no lag behind their bag). */
+  private place(p: Person, g: Guest, dt: number) {
+    const pose = guestPose(g, this.d.now());
+    p.pos.set(pose.x, 0, pose.z);
+    p.moving = pose.moving;
+    if (pose.moving > 0) p.yaw = pose.yaw;
+    else p.yaw += angleTo(p.yaw, pose.yaw) * Math.min(1, dt * 6);
+    p.homeYaw = p.yaw;
+    return pose;
   }
 
   /** A right arm brought forward over the desk (a key card held out, or taken). */
@@ -381,12 +398,7 @@ export class FrontDesk {
           return;
         }
         p.away = false;
-        const pose = guestPose(g, t);
-        p.pos.set(pose.x, 0, pose.z);
-        p.moving = pose.moving;
-        if (pose.moving > 0) p.yaw = pose.yaw;
-        else p.yaw += angleTo(p.yaw, pose.yaw) * Math.min(1, dt * 6);
-        p.homeYaw = p.yaw;
+        const pose = this.place(p, g, dt);
         if (pose.phase === 'desk') {
           const a = clerkAct(g.station, t);
           if (a.act === 'card' && a.k > 0.55) this.reaching.set(p, Math.sin(((a.k - 0.55) / 0.45) * Math.PI));
@@ -484,9 +496,13 @@ export class FrontDesk {
 
   /** The guests' rolling bags: where each one is (beside them standing, rolled behind walking). */
   bags(put: (x: number, z: number, yaw: number, walking: boolean) => void) {
+    const t = this.d.now();
     for (const id of ['main', 'vip'] as const)
       this.pools[id].forEach((p, i) => {
-        if (!p.away && this.playing[id][i]?.bag) put(p.pos.x, p.pos.z, p.yaw, p.moving > 0);
+        const g = this.playing[id][i];
+        if (p.away || !g?.bag) return;
+        const pose = guestPose(g, t);
+        put(pose.x, pose.z, pose.moving > 0 ? pose.yaw : p.yaw, pose.moving > 0);
       });
   }
 }
