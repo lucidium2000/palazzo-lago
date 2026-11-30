@@ -46,6 +46,8 @@ export interface PlayerState {
   seat: string | null;
   /** Sitting on a stool you walked onto: the seat's height (x, z are the stool's centre). */
   st?: number;
+  /** Lying on a bed (bed.ts): [feet heading, mattress top]; x, z are your hips (and `seat` is 'bed'). */
+  ly?: [number, number];
   /** The station they're engaged at (station.ts: a table, bar, counter, the decks, a stool), if any: "who is at the table". */
   at?: string;
   chips: number;

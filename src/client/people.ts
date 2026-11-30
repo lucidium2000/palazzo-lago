@@ -1336,8 +1336,8 @@ export class Crowd {
       rig.root.updateMatrixWorld(true);
     }
     lieLegs(b, p.yaw, p.pos.y + p.seatY - 0.1);
-    // Chin down a little: looking along the body at the pool, not at the stars.
-    b.Head?.rotateX(p.lie * 0.45);
+    // Chin down a little: looking along the body at the pool, not at the stars (flat on a bed: the pillow's lift).
+    b.Head?.rotateX(Math.min(p.lie, 0.95) * 0.45);
   }
 
   private sideAxis = new THREE.Vector3();

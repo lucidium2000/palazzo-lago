@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bodyYaw } from '../bodyframe';
 import { crouchLegs, hipOnSeat } from '../sitpose';
+import { HIP_OVER_MATTRESS, LIE_FLAT, lieWire, readLie } from '../bed';
 import type { Crowd, Person } from '../people';
 import { AVATARS, avatarLook } from './avatars';
 import { Fader } from './fade';
@@ -311,7 +312,9 @@ export class Session {
     const stool = !p.seated && p.stool ? p.stool : null;
     // Playing at a station: where you stand (your body), not your head leaning in over the felt.
     const engaged = p.station?.engaged ?? null;
-    const f = p.seated ? p.seated.position : stool ? new THREE.Vector3(stool.x, p.feetY, stool.z) : engaged ? p.standPoint() : p.feet();
+    // Lying on a bed (bed.ts): where your hips are, flat on the mattress.
+    const lying = p.lying ?? null;
+    const f = lying ? new THREE.Vector3(lying.hips.x, p.feetY, lying.hips.z) : p.seated ? p.seated.position : stool ? new THREE.Vector3(stool.x, p.feetY, stool.z) : engaged ? p.standPoint() : p.feet();
     const camQ = p.camera.getWorldQuaternion(new THREE.Quaternion());
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
@@ -325,8 +328,10 @@ export class Session {
       yaw: Math.round(bodyYaw(dir, up) * 100) / 100,
       pitch: Math.round(Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) * 100) / 100,
       moving: 0,
-      seat: p.seated?.id ?? null,
+      // (Lying: 'bed', so a build that doesn't know `ly` shows you sitting on the bed.)
+      seat: lying ? 'bed' : (p.seated?.id ?? null),
       st: stool ? Math.round(stool.y * 100) / 100 : undefined,
+      ly: lying ? lieWire(lying) : undefined,
       at: engaged?.key,
       chips: Math.round(this.d.bankroll.balance),
       v: this.voice?.enabled ?? false,
@@ -1298,6 +1303,14 @@ export class Session {
       // Swimming: their body lies along the surface, head where theirs is.
       p.swimHead = s.sw ? p.pos.y + (Number(s.hh) || 1.6) : null;
       p.seatY = stool > 0 ? p.pos.y + hipOnSeat(stool) : s.seat === 'roulette' ? 0.66 : 0.62;
+      // Lying on a bed: flat on their back on the mattress, feet down the bed (people.ts recline).
+      const ly = readLie(s.ly);
+      p.lie = ly ? LIE_FLAT : 0;
+      if (ly) {
+        p.seatY = ly.top + HIP_OVER_MATTRESS;
+        r.bodyYaw = ly.yaw;
+        p.yaw = ly.yaw;
+      }
       // The body follows where they look only when they turn far or walk; the head does the rest.
       const headYaw = Number(s.yaw) || 0;
       // Mid-dap: the body squares up to whoever they're dapping.
@@ -1307,7 +1320,7 @@ export class Session {
         r.bodyYaw += Math.atan2(Math.sin(want - r.bodyYaw), Math.cos(want - r.bodyYaw)) * Math.min(1, dt * 10) * r.dap.seq.engage;
       }
       let diff = Math.atan2(Math.sin(headYaw - r.bodyYaw), Math.cos(headYaw - r.bodyYaw));
-      if (!(r.dap && dp) && (Math.abs(diff) > 0.75 || p.moving > 0.3 || seated)) {
+      if (!ly && !(r.dap && dp) && (Math.abs(diff) > 0.75 || p.moving > 0.3 || seated)) {
         r.bodyYaw += diff * Math.min(1, dt * (p.moving > 0.3 ? 8 : 4));
         diff = Math.atan2(Math.sin(headYaw - r.bodyYaw), Math.cos(headYaw - r.bodyYaw));
       }
@@ -1315,8 +1328,9 @@ export class Session {
       dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       p.yaw += dy * Math.min(1, dt * 10);
       p.homeYaw = p.yaw;
-      p.headYaw += (THREE.MathUtils.clamp(diff / 0.8, -1.3, 1.3) - p.headYaw) * Math.min(1, dt * 12);
-      p.headPitch += (THREE.MathUtils.clamp(-s.pitch, -0.6, 0.6) - p.headPitch) * Math.min(1, dt * 12);
+      // (Lying: the head rests on the pillow; where they look up there isn't a turn of the neck.)
+      p.headYaw += ((ly ? 0 : THREE.MathUtils.clamp(diff / 0.8, -1.3, 1.3)) - p.headYaw) * Math.min(1, dt * 12);
+      p.headPitch += ((ly ? 0 : THREE.MathUtils.clamp(-s.pitch, -0.6, 0.6)) - p.headPitch) * Math.min(1, dt * 12);
       // Smooth the hands and the mouth between network updates.
       for (const side of ['l', 'r'] as const) {
         const arr = side === 'l' ? s.lh : s.rh;
