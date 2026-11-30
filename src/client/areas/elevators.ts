@@ -5,6 +5,7 @@ import type { Quality } from '../quality';
 import type { World } from '../world';
 import type { Sound } from '../audio';
 import { canvas } from '../textures';
+import { HOLD_FOR_CREW_SECS, npcsRideTo } from '../crewlift';
 import { Batch, type Mats } from './kit';
 import {
   ARRIVE_OPEN_SECS,
@@ -91,6 +92,8 @@ interface Ride {
   floors: number[];
   hum: { set(v: number, r?: number): void; stop(): void } | null;
   anchor: THREE.Object3D;
+  /** When it was decided (the doors may wait a moment for your crew walking in). */
+  started: number;
 }
 
 /** How a shared elevator talks to the room (net/liftsync.ts). */
@@ -140,8 +143,12 @@ export class Elevators {
   net: LiftNet | null = null;
   /** Where your friends' feet are (so the doors don't close on them). */
   others: () => { x: number; z: number }[] = () => [];
-  /** NPCs who could be standing in a cab (they ride along too). */
+  /** NPCs who could be standing in a cab (they ride along too, never up to your room: crewlift.ts). */
   passengers: () => Passenger[] = () => [];
+  /** NPCs on their way in or out of a car (your crew): idle doors don't shut on them. */
+  holders: () => { x: number; z: number }[] = () => [];
+  /** Your crew walking into `car` as it's about to leave with you: its doors wait for them (a few seconds at most). */
+  boarders: (car: { x: number; z: number }) => { x: number; z: number }[] = () => [];
 
   constructor(
     scene: THREE.Scene,
@@ -413,7 +420,7 @@ export class Elevators {
     this.group.add(anchor);
     const clock = new RideClock();
     clock.t = travelled;
-    this.rides.push({ id, car, to, dest, clock, floors: floorsBetween(LANDINGS[car.landing].floor, LANDINGS[dest].floor), hum: null, anchor });
+    this.rides.push({ id, car, to, dest, clock, floors: floorsBetween(LANDINGS[car.landing].floor, LANDINGS[dest].floor), hum: null, anchor, started: this.time - travelled });
     if (insideCab(car, this.player.feet())) {
       const dir = rideDirection(car.landing, dest);
       this.toast(dir === 'none' ? `Going to ${LANDINGS[dest].label}` : `Going ${dir} to ${LANDINGS[dest].label}`);
@@ -424,6 +431,11 @@ export class Elevators {
   /** You're sealed in a moving car (no jumping out). */
   get riding() {
     return !!this.mine;
+  }
+
+  /** The car whose cab (or doorway) you're standing in, if any (your crew walks in after you). */
+  carAt(p: { x: number; z: number }): Car | null {
+    return this.cars.find((c) => insideCab(c, p) || inDoorway(c, p)) ?? null;
   }
 
   /** Is (x, z) inside any car (or in its doorway)? Teleports shouldn't land you there. */
@@ -468,7 +480,7 @@ export class Elevators {
   update(dt: number) {
     this.time += dt;
     const feet = this.player.feet();
-    const people = [feet, ...this.others()];
+    const people = [feet, ...this.others(), ...this.holders()];
     let doorsMoved = false;
     for (const car of this.cars) {
       if (car.arriveAt && this.time >= car.arriveAt) {
@@ -481,6 +493,8 @@ export class Elevators {
       const occupied = people.some((p) => insideCab(car, p) || inDoorway(car, p));
       if (car.want === 1 && this.time > car.holdUntil && !occupied && !ride) car.want = 0;
       if (ride) car.want = 0;
+      // Leaving with you, the doors wait for your crew still walking in (before the car moves, a few seconds at most).
+      if (ride && ride.car === car && ride.clock.t === 0 && this.time - ride.started < HOLD_FOR_CREW_SECS && insideCab(car, feet) && this.boarders(car).length) car.want = 1;
       const before = car.open;
       car.open = THREE.MathUtils.clamp(car.open + Math.sign(car.want - car.open) * (dt / DOOR_SECS), 0, 1);
       if (before !== car.open) doorsMoved = true;
@@ -537,8 +551,8 @@ export class Elevators {
     const { car, to } = r;
     const dx = to.x - car.x,
       dz = to.z - car.z;
-    // NPCs standing in the cab come too (where they stood).
-    for (const p of this.passengers()) {
+    // NPCs standing in the cab come too (where they stood), but never up to your room.
+    for (const p of npcsRideTo(r.dest) ? this.passengers() : []) {
       if (!insideCab(car, p.pos)) continue;
       p.pos.x += dx;
       p.pos.z += dz;

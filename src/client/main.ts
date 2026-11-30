@@ -9,6 +9,7 @@ import { preloadChips } from './chips';
 import { CrapsTable, FELT_Y, makeCrapsStick } from './craps/table';
 import { handTo } from './gestures';
 import { SuitePerks } from './suiteperks';
+import { npcsRideTo, strangersIn } from './crewlift';
 import { corner } from './hudcorner';
 import { PostFX } from './post';
 import { Dialogue, voiceArbiter } from './dialogue';
@@ -604,15 +605,38 @@ async function main() {
   const waiterTrays = new WaiterTrays({ crowd, lounge, hands, inXR: () => player.inXR, feet: () => player.feet() }, waiters);
   // Your crew for the night, and the shape of the night.
   const crew = new Crew(crowd, world, player, hud, sound, randomLook);
-  // Elevators: NPCs standing in a cab ride along; your crew, if they're with you, come too.
+  // Elevators: NPCs standing in a cab ride along (never up to your room); your crew, if they're with
+  // you when you step into a car, walk in after you and ride (crewlift.ts): only those in the cab come.
   {
     const lifts = areas.elevators;
     const toastRide = lifts.onRide;
     lifts.passengers = () => crowd.people.filter((p) => !p.driven && !crew.buddies.some((b) => b.person === p));
+    lifts.holders = () => crew.inTransit();
+    lifts.boarders = (car) => crew.boarding(car);
+    crew.lift = () => lifts.carAt(player.feet());
     lifts.onRide = (dest, info) => {
       toastRide?.(dest, info);
-      crew.rideAlong(info.from, info.to);
+      const along = crew.rideAlong(info.from, info.to);
+      if (!npcsRideTo(dest)) clearPrivate(dest, along.map((b) => b.person));
     };
+  }
+  /**
+   * Your room is yours: arriving, nobody's there but whoever rode up with you
+   * (`along`) and friends (where they really are, with the crews that came up
+   * with them). Guests never ride up, so this is a safety net; your boys left
+   * up here last time went back down to the casino's lifts while you were away.
+   */
+  function clearPrivate(dest: ReturnType<typeof areas.where>, along: readonly Person[]) {
+    for (const p of strangersIn(crowd.people, (q) => areas.where(new THREE.Vector3(q.x, 0, q.z)) === dest, along)) {
+      if (crew.buddies.some((b) => b.person === p)) {
+        const v = areas.elevators.viewpoint('casino');
+        crew.relocate(p, new THREE.Vector3(v.x, 0, v.z));
+        continue;
+      }
+      p.pos.copy(crowd.randomNode((x) => !onPromenade(x)));
+      p.target = null;
+      p.route = [];
+    }
   }
   // People are solid: you squeeze past them, and push them if you keep going.
   let pushFriend: ((dx: number, dz: number) => void) | null = null;
@@ -941,7 +965,11 @@ async function main() {
     else {
       if (player.seated) player.stand();
       // Far places (the suite, up the tower) are a cut, not a glide through walls.
-      if (item.viewpoint.position.distanceTo(player.feet()) > 40) player.place(item.viewpoint);
+      if (item.viewpoint.position.distanceTo(player.feet()) > 40) {
+        player.place(item.viewpoint);
+        // (Straight to your room: alone, so it's empty.)
+        if (areas.where(item.viewpoint.position) === 'suite') clearPrivate('suite', []);
+      }
       else player.travel(item.viewpoint);
     }
   };
