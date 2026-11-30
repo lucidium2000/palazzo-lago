@@ -93,7 +93,7 @@ function wallBox(
 function frame(b: Batch, m: Mats, d: Door) {
   const hw = d.w / 2,
     H = d.h;
-  // Gilt jambs and a header standing proud of the wall, a lit line down each jamb's inner face and under the header.
+  // Gilt jambs and a header standing proud of the wall, a lit line down the face of each jamb and along the header.
   for (const s of [-1, 1]) {
     wallBox(
       b,
@@ -110,16 +110,16 @@ function frame(b: Batch, m: Mats, d: Door) {
       b,
       m.glowWarm,
       d,
-      s * (hw + 0.005),
-      0.1,
-      H / 2,
-      0.012,
-      H - 0.04,
-      0.05,
+      s * (hw + 0.07),
+      0.17,
+      (H + 0.1) / 2,
+      0.035,
+      H + 0.04,
+      0.02,
     );
   }
   wallBox(b, m.gold, d, 0, 0.06, H + 0.09, d.w + 0.42, 0.18, 0.22);
-  wallBox(b, m.glowWarm, d, 0, 0.1, H - 0.006, d.w, 0.012, 0.05);
+  wallBox(b, m.glowWarm, d, 0, 0.18, H + 0.09, d.w + 0.18, 0.035, 0.02);
   // A stone lintel over that, and the lit canopy (as over the pool doors).
   wallBox(b, m.stone, d, 0, 0.08, H + 0.32, d.w + 0.9, 0.28, 0.18);
   wallBox(b, m.cream, d, 0, 0.62, H + 0.52, d.w + 1.3, 0.1, 1.15);
