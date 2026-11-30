@@ -154,7 +154,7 @@ export const KEYWORDS: readonly { say: string; kind: NearKind }[] = [
 // ---------------------------------------------------------------------------
 
 /** A whole short utterance (an exclamation), optionally with a friendly word around it. */
-const whole = (core: string) => new RegExp(`^((hey|oh|um|uh|well|okay|ok|please|so) )*(${core})( (please|now|man|guys|dude|buddy|pal|everyone|everybody|all|then|again|friend|my friend|mate|bro|folks))*$`);
+const whole = (core: string) => new RegExp(`^((hey|oh|um|uh|ah|er|hmm|well|okay|ok|please|so|a|the) )*(${core})( (please|now|man|guys|dude|buddy|pal|everyone|everybody|all|then|again|friend|my friend|mate|bro|folks))*$`);
 
 const SECURITY = [whole('security( security)*|(somebody |someone )?(call|get) security|where is security|guards?'), /\b(call|get|need) (the )?security\b/];
 const HELP = [whole('help( help)*|help me|(somebody|someone|anybody|anyone) help( me)?|i need help|help us')];

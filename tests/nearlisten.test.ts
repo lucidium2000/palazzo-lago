@@ -135,17 +135,81 @@ describe('proximity gating (nearlisten.ts)', () => {
     expect(L.calls.length).toBe(0);
   });
 
-  it('a recognizer that can’t work here rests a minute before trying again', async () => {
+  it('a recognizer that can’t work right now backs off (2 s, 4 s, 8 s... up to a minute), never gives up for good', async () => {
     const { L, n, flush, tick } = rig();
+    const waits: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      n.update();
+      expect(L.calls.length).toBe(k + 1);
+      L.say(null);
+      await flush();
+      waits.push(Math.round(n.resting));
+      tick(n.resting - 0.1);
+      n.update();
+      expect(L.calls.length, 'still resting').toBe(k + 1);
+      tick(0.2);
+    }
+    expect(waits).toEqual([2, 4, 8, 16, 32, 60, 60, 60]);
+    // Once it works, the backoff starts over.
+    n.update();
+    L.say('');
+    await flush();
+    tick(3);
     n.update();
     L.say(null);
     await flush();
-    tick(30);
+    expect(n.resting).toBe(2);
+  });
+
+  it('keeps listening: each listen that ends is followed by the next; one that ends at once backs off a little', async () => {
+    const { L, n, flush, tick } = rig();
+    for (let k = 0; k < 5; k++) {
+      n.update();
+      tick(NEAR.listenSeconds);
+      L.say('');
+      await flush();
+    }
+    expect(L.calls.length).toBe(5);
+    // Ending the moment it starts, over and over: 2 s, 4 s, 8 s rests.
+    const rests: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      tick(20);
+      n.update();
+      L.say('');
+      await flush();
+      rests.push(n.resting);
+    }
+    expect(rests).toEqual([2, 4, 8]);
+  });
+
+  it('a line playing nearby holds off the next listen but never cuts one short (the echo filter handles it)', async () => {
+    let speaking = false;
+    const { L, n, reacted, flush } = rig({ speaking: () => speaking });
+    speaking = true;
+    n.update();
+    expect(L.calls.length).toBe(0);
+    expect(n.why).toBe('a line is playing');
+    speaking = false;
     n.update();
     expect(L.calls.length).toBe(1);
-    tick(NEAR.unavailableRest);
+    speaking = true;
     n.update();
-    expect(L.calls.length).toBe(2);
+    expect(L.stops).toBe(0);
+    L.say('hello');
+    await flush();
+    expect(reacted.length).toBe(1);
+  });
+
+  it('traces every stage (debug), and reports what it heard (the HUD caption)', async () => {
+    const lines: string[] = [];
+    const heard: [string, string][] = [];
+    const { L, n, flush } = rig({ debug: (m) => lines.push(m), onHeard: (t, o) => heard.push([t, o.did]) });
+    n.update();
+    L.say('hey');
+    await flush();
+    expect(lines).toEqual(['listen', 'heard "hey"', 'matched greet in "hey"', '→ react (greet)']);
+    expect(heard).toEqual([['hey', 'react']]);
+    expect(n.trace.length).toBe(4);
   });
 
   it('hearing a keyword makes the nearest person react', async () => {
@@ -290,6 +354,53 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
     (voices as unknown as { index: Record<string, Record<string, number>> }).index = {};
   });
 
+  it('with no take: still plainly visible: they turn to face you (head, and body when standing), a real nod, a laugh even seated', async () => {
+    const { dlg, p } = await setup();
+    const { Crowd, NOD_T } = await import('../src/client/people');
+    (p as { role: string }).role = 'watch'; // standing still, watching a game
+    p.yaw = Math.PI / 2; // side-on to you (you're at the origin, they're at z = -1.2)
+    dlg.nearReact(p, { kind: 'compliment', text: 'nice suit' }, 'nice suit');
+    expect(dlg.lastNear?.line).toBeNull();
+    expect(p.nodT).toBe(NOD_T);
+    expect(p.attendUntil).toBeGreaterThan(2);
+    expect(p.faceYou).not.toBeNull();
+    // The body turns to you, then back.
+    const step = (Crowd.prototype as unknown as { faceYouStep(this: unknown, q: unknown, dt: number, at: THREE.Vector3, t: number): void }).faceYouStep;
+    const you = new THREE.Vector3(0, 1.6, 0);
+    for (let t = 0; t < 2; t += 0.05) step.call({}, p, 0.05, you, t);
+    expect(Math.abs(Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)))).toBeLessThan(0.05); // (yaw 0: facing +z, toward you)
+    for (let t = 4; t < 7 && p.faceYou; t += 0.05) step.call({}, p, 0.05, you, t);
+    expect(p.yaw).toBeCloseTo(Math.PI / 2, 5);
+    expect(p.faceYou).toBeNull();
+    // Seated: the head turns (no body turn), and a laugh comes with a nod.
+    const { dlg: d2, p: q } = await setup();
+    q.seated = true;
+    d2.nearReact(q, { kind: 'laugh', text: 'haha' }, 'haha');
+    expect(q.faceYou).toBeNull();
+    expect(q.laughT).toBeGreaterThan(1);
+    expect(q.nodT).toBeGreaterThan(0);
+    expect(q.attendUntil).toBeGreaterThan(2);
+  });
+
+  it('every recorded proximity line is really in public/voices (v318): the first choice for each kind plays a take', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { lineId } = await import('../src/client/speech');
+    const { NEAR_LINES } = await import('../src/client/nearlines');
+    const { elVoice } = await import('../src/client/cast');
+    const index = JSON.parse(new TextDecoder().decode(readFileSync('public/voices/index.json'))).voices as Record<string, Record<string, number>>;
+    const missing: string[] = [];
+    let n = 0;
+    for (const [id, kinds] of Object.entries(NEAR_LINES))
+      for (const lines of Object.values(kinds as Record<string, string[]>))
+        for (const l of lines) {
+          n++;
+          const v = elVoice(id);
+          if (!index[v]?.[lineId(v, l)]) missing.push(`${id}: ${l}`);
+        }
+    expect(n).toBeGreaterThan(150);
+    expect(missing).toEqual([]);
+  });
+
   it('an insult: a frown, and a hot-head gets a little angrier (less than a shove in the face)', async () => {
     const { dlg, p, provoked } = await setup();
     // Find a seed played by a hot-head (Sal or Vinnie).
@@ -327,5 +438,109 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
     const { dlg, p } = await setup();
     expect(dlg.hear(back!, p, p.pos)).toBe(0);
     expect(p.laughT).toBeGreaterThan(0);
+  });
+});
+
+describe('what the recognizer hands over (keywords.ts on real transcripts)', () => {
+  it('Web Speech and Vosk style transcripts: case, punctuation, fillers, contractions, numbers, alternatives', async () => {
+    const { keywordOf } = await import('../src/client/keywords');
+    const cases: [string, string][] = [
+      ['Hey.', 'greet'],
+      ['HEY!', 'greet'],
+      ['hey there', 'greet'],
+      ['um hello', 'greet'],
+      ['the hey', 'greet'], // Vosk's grammar likes a stray "the"/"a"
+      ['a hello', 'greet'],
+      ['what is up', 'greet'],
+      ["What's up?", 'greet'],
+      ['whats up', 'greet'],
+      ['ha ha ha', 'laugh'],
+      ['hahaha', 'laugh'],
+      ['nice outfit', 'compliment'],
+      ['where is the bar', 'where'],
+      ["Where's the bathroom?", 'where'],
+      ['come on 7', 'gamble'],
+      ['come on seven', 'gamble'],
+      ['i am feeling lucky', 'gamble'],
+      ["I'm feeling lucky", 'gamble'],
+      ['cheers', 'cheers'],
+      ['thank you', 'thanks'],
+      ['see you later', 'bye'],
+      ['excuse me', 'excuse'],
+      ['hay | hey', 'greet'],
+    ];
+    for (const [t, k] of cases) expect(keywordOf(t)?.kind, t).toBe(k);
+    expect(keywordOf('[unk]')).toBeNull();
+    expect(keywordOf('')).toBeNull();
+  });
+});
+
+describe('gates that must not block a real hello', () => {
+  it('no friends at all, no session: the nearest person reacts', () => {
+    const { n, reacted } = rig({ friends: undefined });
+    expect(n.heard('hey').did).toBe('react');
+    const r2 = rig({ friends: () => [] });
+    expect(r2.n.heard('hello there').did).toBe('react');
+    expect(reacted.length).toBe(1);
+  });
+
+  it('the echo filter lets new words through (and nothing at all when nothing was played)', () => {
+    expect(isEcho('hey', [])).toBe(false);
+    expect(isEcho('hello there', ['Past the slots, on the left.'])).toBe(false);
+    expect(isEcho('nice outfit', ['Welcome to the Palazzo Lago, enjoy your evening.'])).toBe(false);
+    // But the game's own one-word line coming back is an echo, every alternative of it.
+    expect(isEcho('hello', ['Hello!'])).toBe(true);
+    expect(isEcho('hello | hollow', ['Hello!', 'Hollow?'])).toBe(true);
+    expect(isEcho('hello', ['Hello, welcome to the casino, the tables are open'])).toBe(false);
+  });
+});
+
+describe('the listening dot (nearmic.ts): top right, out of the way', () => {
+  beforeAll(() => installFakeDom());
+
+  it('VR: up and to the right of your view, clear of the info panel, inside both headsets’ view', async () => {
+    const { NEAR_DOT, NearMicDot } = await import('../src/client/nearmic');
+    const { CORNER, corner } = await import('../src/client/hudcorner');
+    // Right of the info panel (0.4 m wide at a metre: ±11.3°), and within the XREAL Aura's ~±17° vertical, ±28° horizontal.
+    expect(NEAR_DOT.right).toBeGreaterThanOrEqual(18);
+    expect(NEAR_DOT.right).toBeLessThanOrEqual(25);
+    expect(NEAR_DOT.up).toBeGreaterThanOrEqual(14);
+    expect(NEAR_DOT.up).toBeLessThanOrEqual(17);
+    expect(NEAR_DOT.right - CORNER.right).toBeGreaterThan(12);
+    const scene = new THREE.Scene();
+    const dot = new NearMicDot(scene);
+    const cam = new THREE.PerspectiveCamera();
+    cam.position.set(0, 1.6, 0);
+    cam.updateMatrixWorld();
+    corner.reset();
+    corner.update(0, cam);
+    for (let i = 0; i < 30; i++) dot.update(0.05, 'listening', cam, true);
+    expect(dot.mesh.visible).toBe(true);
+    const rel = dot.mesh.position.clone().sub(cam.position);
+    const right = THREE.MathUtils.radToDeg(Math.atan2(rel.x, -rel.z));
+    const up = THREE.MathUtils.radToDeg(Math.atan2(rel.y, Math.hypot(rel.x, rel.z)));
+    expect(right).toBeCloseTo(NEAR_DOT.right, 0);
+    expect(up).toBeCloseTo(NEAR_DOT.up, 0);
+    // Not in VR: no mesh (the page's dot instead).
+    for (let i = 0; i < 30; i++) dot.update(0.05, 'listening', cam, false);
+    expect(dot.mesh.visible).toBe(false);
+  });
+
+  it('desktop: the CSS puts it in the top-right corner (not the middle), under the top bar, clear of the version label', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = new TextDecoder().decode(readFileSync('src/client/style.css'));
+    const rule = css.match(/#near-mic \{([^}]*)\}/)![1];
+    expect(rule).toMatch(/right:\s*\d+px/);
+    expect(rule).toMatch(/top:\s*\d+px/);
+    expect(rule).not.toMatch(/left:\s*50%/);
+    expect(rule).not.toMatch(/bottom:/);
+    const top = +rule.match(/top:\s*(\d+)px/)![1];
+    expect(top).toBeGreaterThan(20); // the version label is at the very top
+  });
+
+  it('the "heard" caption: short, the first alternative only', async () => {
+    const { heardCaption } = await import('../src/client/nearmic');
+    expect(heardCaption('hey there | hay there')).toBe('heard: “hey there”');
+    expect(heardCaption('a'.repeat(80)).length).toBeLessThan(50);
   });
 });

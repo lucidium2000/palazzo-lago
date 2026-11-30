@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Crowd, Person, Talk } from './people';
+import { NOD_T, type Crowd, type Person, type Talk } from './people';
 import type { Sound } from './audio';
 import type { Hud } from './hud';
 import type { Interaction } from './interaction';
@@ -948,6 +948,9 @@ export class Dialogue {
     const who = this.title(p);
     const now = this.d.crowd.now;
     p.attendUntil = Math.max(p.attendUntil, now + 3);
+    // They turn to you (standing still: the body too, then back; people.ts faceYou).
+    if (!p.seated && !p.faceYou) p.faceYou = { yaw: p.yaw, until: now + 3.5 };
+    else if (p.faceYou) p.faceYou.until = now + 3.5;
     this.lookAt = null;
     // Shouts: their own shout for security (the reaction system), a gasp until it's recorded.
     if (hit.kind === 'security' || hit.kind === 'help') {
@@ -1000,10 +1003,12 @@ export class Dialogue {
         p.waveT = Math.max(p.waveT, 1.6);
         break;
       case 'nod':
-        p.snapX = -0.2;
+        p.nodT = NOD_T;
         break;
       case 'laugh':
         p.laughT = Math.max(p.laughT, 1.2 + Math.random() * 0.4);
+        // (The laugh's body bounce is a standing pose: seated, a nod with it.)
+        if (p.seated) p.nodT = NOD_T;
         break;
       case 'frown':
         p.angry = Math.max(p.angry, 0.6);

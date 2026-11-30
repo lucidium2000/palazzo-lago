@@ -1514,14 +1514,14 @@ body.neon-slam .neon {
   to { opacity: 1; }
 }
 
-/* Proximity listening (nearlisten.ts): a small mic dot, dim while someone's near, brighter while it listens. */
+/* Proximity listening (nearlisten.ts): a small mic dot in the top-right corner (under the top bar's
+   buttons, clear of the version label), dim while someone's near, brighter while it listens. */
 #near-mic {
-  position: absolute;
-  left: 50%;
-  bottom: 140px;
+  position: fixed;
+  top: 64px;
+  right: 16px;
   width: 8px;
   height: 8px;
-  margin-left: -4px;
   border-radius: 50%;
   background: #f3d58a;
   opacity: 0;
@@ -1534,4 +1534,43 @@ body.neon-slam .neon {
 #near-mic.listening {
   opacity: 0.8;
   box-shadow: 0 0 6px rgba(243, 213, 138, 0.8);
+}
+/* What it heard (2 s, quiet): left of the dot. */
+#near-heard {
+  position: fixed;
+  top: 58px;
+  right: 32px;
+  max-width: 46vw;
+  font: italic 12px/20px Georgia, serif;
+  color: rgba(246, 231, 193, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#near-heard.on {
+  opacity: 1;
+}
+#near-heard.hit {
+  color: rgba(243, 213, 138, 0.85);
+}
+
+/* `?debug=near` (nearmic.ts nearDebugOverlay): the proximity listener's steps, small, bottom left. */
+#near-debug {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: 10001;
+  max-width: min(560px, 90vw);
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #cfe8c8;
+  font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
 }

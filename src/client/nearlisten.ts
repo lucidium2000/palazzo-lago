@@ -10,10 +10,12 @@
  * It doesn't overreact:
  * - one reaction per person every `perPerson` seconds, and at most `budget`
  *   in `window` seconds (with `gap` between any two) across everyone;
- * - not while a conversation is running, a line is playing or the recognizer
- *   is busy with something else (a conversation's replies, a menu, the stage
- *   mic: whoever's listening already comes first; this only starts when the
- *   recognizer is idle);
+ * - not while a conversation is running or the recognizer is busy with
+ *   something else (a conversation's replies, a menu, the stage mic: whoever's
+ *   listening already comes first; this only starts when the recognizer is
+ *   idle). A line playing nearby (`speaking`) doesn't start a listen, but it
+ *   doesn't cut one short either: the casino is never quiet for long, and the
+ *   echo filter is what keeps the game's own voices out;
  * - not when a friend is standing closer than the person (you're talking to
  *   your friend), nor while a friend nearby is talking to you on voice chat;
  * - not at the live show or by the PA (`noisy`), nor to the game's own voices
@@ -27,6 +29,15 @@
  * replies on, voice chat not turned off or muted) and only once the mic is
  * already allowed (it never asks for it). On the Quest's offline recognizer
  * (Vosk) it listens with a small grammar: the library's own words.
+ *
+ * It keeps going: a listen that ends (silence, a phrase heard, the recognizer
+ * giving up) is followed by the next one; one that ends at once, or a
+ * recognizer that can't work right now, backs off (2 s, 4 s, 8 s... up to a
+ * minute) instead of either hammering it or giving up for good.
+ *
+ * Every stage is traced (`trace`, and `debug` when given: main.ts shows it with
+ * `?debug=near`): started, what was heard, the match, each gate's decision and
+ * the reaction.
  *
  * Pure logic over small interfaces (no DOM, no three.js), so it's unit tested
  * with a fake recognizer (tests/nearlisten.test.ts).
@@ -45,10 +56,13 @@ export const NEAR = {
   gap: 2.5,
   budget: 6,
   window: 30,
-  /** One background listen (s), and the rest after it when it heard nothing at once. */
-  listenSeconds: 6,
+  /** One background listen (s). */
+  listenSeconds: 8,
+  /** A listen that ended at once (or couldn't start): rest this long, doubling each time in a row (s)... */
   quickRest: 2,
-  /** Recognizer unavailable here: try again after this long (s). */
+  /** ...up to this (s), for one that ended at once... */
+  quickRestMax: 16,
+  /** ...and up to this when the recognizer can't work at all right now (s). */
   unavailableRest: 60,
   /** This many things heard that weren't for anyone within `noiseWindow` s: the room's too loud, rest `noiseRest` s. */
   noiseCount: 4,
@@ -91,8 +105,10 @@ export interface NearListenDeps<P extends NearPersonLike> {
   voiceOn(): boolean;
   /** The mic is already allowed (never asks for it). */
   micOk(): boolean;
-  /** Something else is going on (a conversation, a line playing, the stage mic...). */
+  /** Something else is going on (a conversation, the stage mic...): stop listening. */
   busy(): boolean;
+  /** A line is playing (someone's talking): don't start a listen now, but don't stop one either. */
+  speaking?(): boolean;
   /** Too loud to listen (the live show, by the PA). */
   noisy?(): boolean;
   /** Lines the game just played (so its own voices coming back through the mic don't count). */
@@ -101,6 +117,10 @@ export interface NearListenDeps<P extends NearPersonLike> {
   react(p: P, hit: KeywordHit, heard: string): boolean;
   /** Seconds. */
   now(): number;
+  /** Each stage, for debugging (`?debug=near`). */
+  debug?(msg: string): void;
+  /** Something was heard and judged (the HUD's "heard: …" caption). */
+  onHeard?(text: string, out: NearOutcome, source: 'voice' | 'chat'): void;
 }
 
 /** One reaction per person every so often, and only so many across everyone. */
@@ -135,8 +155,18 @@ const words = (s: string) =>
 
 /** Is `heard` mostly one of the lines the game just played (its own voice coming back through the mic)? */
 export function isEcho(heard: string, lines: readonly string[]): boolean {
+  // (Each alternative on its own: the recognizer's " | ".)
+  const alts = heard.split('|');
+  if (alts.length > 1) return alts.every((a) => isEcho(a, lines));
   const h = words(heard);
-  if (h.length < 2) return false;
+  if (!h.length) return false;
+  if (h.length === 1) {
+    // One word ("hello"): an echo only if a line just played was little more than that word.
+    return lines.some((l) => {
+      const w = words(l);
+      return w.length <= 2 && w.includes(h[0]);
+    });
+  }
   for (const l of lines) {
     const set = new Set(words(l));
     if (!set.size) continue;
@@ -157,6 +187,9 @@ export class NearListen<P extends NearPersonLike> {
   private stopping = false;
   private startedAt = 0;
   private restUntil = -Infinity;
+  /** Listens in a row that ended at once / couldn't start (the backoff doubles with each). */
+  private quickRun = 0;
+  private failRun = 0;
   private noise: number[] = [];
   private limit = new RateLimit<P>();
   /** Who'd answer now (the nearest person in front of you), if anyone. */
@@ -166,8 +199,28 @@ export class NearListen<P extends NearPersonLike> {
   /** Starts and stops of the recognizer (tests and debugging). */
   starts = 0;
   stops = 0;
+  /** The last steps (newest last): what `debug` printed. */
+  readonly trace: string[] = [];
+  /** Why it isn't listening right now (debugging), and the last reason traced. */
+  why = '';
 
   constructor(private d: NearListenDeps<P>) {}
+
+  private dbg(msg: string) {
+    this.trace.push(`${this.d.now().toFixed(1)} ${msg}`);
+    if (this.trace.length > 80) this.trace.shift();
+    this.d.debug?.(msg);
+  }
+
+  /** The words it listens for (Vosk's grammar). */
+  get vocab(): readonly string[] {
+    return KEYWORD_VOCAB;
+  }
+
+  /** Seconds left of a rest (backoff), 0 if none. */
+  get resting() {
+    return Math.max(0, this.restUntil - this.d.now());
+  }
 
   /** For the HUD: 'off' (nobody near or not allowed), 'near' (armed), 'listening' (the mic is on for them). */
   get indicator(): 'off' | 'near' | 'listening' {
@@ -221,20 +274,28 @@ export class NearListen<P extends NearPersonLike> {
     const t = this.d.now();
     const L = this.d.listener;
     this.target = this.pick();
-    const want = !!this.target && this.allowed() && !this.d.busy() && !this.d.noisy?.();
-    if (this.running && !want) {
+    const why = !this.target ? 'nobody near' : !this.allowed() ? 'not allowed (voice/mic settings)' : this.d.busy() ? 'busy' : this.d.noisy?.() ? 'noisy' : '';
+    if (this.running && why) {
       // Nobody near any more (or something else came up): the recognizer stops now.
       if (!this.stopping) {
         this.stopping = true;
         this.stops++;
+        this.dbg(`stop: ${why}`);
         L?.stop();
       }
       return;
     }
-    if (!want || this.running || !L || L.state !== 'idle' || t < this.restUntil) return;
+    if (this.running) return;
+    const wait = why || (!L ? 'no recognizer' : L.state !== 'idle' ? `recognizer ${L.state} (someone else's)` : t < this.restUntil ? 'resting' : this.d.speaking?.() ? 'a line is playing' : '');
+    if (wait !== this.why) {
+      this.why = wait;
+      if (wait && this.target) this.dbg(`waiting: ${wait}`);
+    }
+    if (wait || !L) return;
     this.running = true;
     this.starts++;
     this.startedAt = t;
+    this.dbg('listen');
     void L.listen(KEYWORD_VOCAB, NEAR.listenSeconds, { quiet: true }).then(
       (heard) => this.done(heard),
       () => this.done(null),
@@ -243,18 +304,31 @@ export class NearListen<P extends NearPersonLike> {
 
   private done(heard: string | null) {
     const t = this.d.now();
+    const wasStopping = this.stopping;
     this.running = false;
     this.stopping = false;
     if (heard === null) {
-      // Can't listen here (no recognizer, no mic): don't keep asking.
-      this.restUntil = t + NEAR.unavailableRest;
+      // Can't listen right now (no recognizer, no mic, audio that won't start): back off, longer each time.
+      const rest = Math.min(NEAR.unavailableRest, NEAR.quickRest * 2 ** this.failRun++);
+      this.restUntil = t + rest;
+      this.dbg(`unavailable: retry in ${rest} s`);
       return;
     }
+    this.failRun = 0;
     if (!heard) {
-      // Nothing heard (or stopped); straight away means it gave up at once: a moment's rest.
-      if (t - this.startedAt < 1) this.restUntil = t + NEAR.quickRest;
+      // Nothing heard (or stopped); straight away means it gave up at once: a rest, longer each time in a row.
+      if (t - this.startedAt < 1 && !wasStopping) {
+        const rest = Math.min(NEAR.quickRestMax, NEAR.quickRest * 2 ** this.quickRun++);
+        this.restUntil = t + rest;
+        this.dbg(`ended at once: retry in ${rest} s`);
+      } else {
+        this.quickRun = 0;
+        this.dbg('heard nothing');
+      }
       return;
     }
+    this.quickRun = 0;
+    this.dbg(`heard "${heard}"`);
     this.heard(heard, 'voice');
   }
 
@@ -263,6 +337,8 @@ export class NearListen<P extends NearPersonLike> {
     const out = this.judge(text, source);
     this.log.push({ heard: text, out, source });
     if (this.log.length > 30) this.log.shift();
+    this.dbg(out.did === 'react' ? `→ react (${out.kind})` : `→ ignored (${out.why})`);
+    this.d.onHeard?.(text, out, source);
     return out;
   }
 
@@ -282,6 +358,7 @@ export class NearListen<P extends NearPersonLike> {
       }
     }
     const hit = keywordOf(text);
+    this.dbg(hit ? `matched ${hit.kind} in "${hit.text}"` : 'no keyword');
     if (!hit) {
       if (source === 'voice') this.noisy(t);
       return { did: 'ignored', why: 'nothing' };
@@ -301,6 +378,7 @@ export class NearListen<P extends NearPersonLike> {
     if (this.noise.length >= NEAR.noiseCount) {
       this.noise = [];
       this.restUntil = t + NEAR.noiseRest;
+      this.dbg(`noisy room: resting ${NEAR.noiseRest} s`);
     }
   }
 

@@ -102,6 +102,9 @@ export interface Look {
 
 export { fightPose, type FightPose } from './fightanim';
 
+/** How long a nod lasts (s): Person.nodT. */
+export const NOD_T = 0.9;
+
 export class Person {
   pos = new THREE.Vector3();
   yaw = 0;
@@ -214,6 +217,13 @@ export class Person {
   hush = false;
   /** Talking with you: looks at you until then. */
   attendUntil = 0;
+  /** A nod (seconds left): two dips of the head (proximity reactions: dialogue.ts gesture). */
+  nodT = 0;
+  /**
+   * Turned to face you for a moment (something you said near them: dialogue.ts nearReact): until
+   * `until` (crowd time) they turn toward you, then back to `yaw`. Only someone standing still.
+   */
+  faceYou: { yaw: number; until: number } | null = null;
   /** Saying a line (outside a circle): talking gestures until then. */
   speakUntil = 0;
   /** In a fight (fight/): the fight module moves them and poses their arms; their usual walking stops. */
@@ -854,6 +864,8 @@ export class Crowd {
       p.dabT = Math.max(0, p.dabT - dt);
       p.gaspT = Math.max(0, p.gaspT - dt);
       p.laughT = Math.max(0, p.laughT - dt);
+      p.nodT = Math.max(0, p.nodT - dt);
+      if (p.faceYou) this.faceYouStep(p, dt, playerHead, time);
       if (p.action > 0) p.action = Math.max(0, p.action - dt);
       else p.actionKind = 'none';
       // Drinks get sipped now and then.
@@ -1167,6 +1179,26 @@ export class Crowd {
   private trayMatrix = new THREE.Matrix4();
 
   /** Drives an animated character: blends clips by what the person is doing, then poses bones. */
+  /**
+   * Turned to face you for a moment, then back (p.faceYou). Only while standing still: someone
+   * walking, seated, fighting or driven keeps their own heading (their head still turns: attendUntil).
+   */
+  private faceYouStep(p: Person, dt: number, at: THREE.Vector3, time: number) {
+    const f = p.faceYou!;
+    if (p.seated || p.driven || p.fight || p.moving > 0.3 || p.role === 'wander' || p.role === 'waiter' || p.role === 'pair') {
+      p.faceYou = null;
+      return;
+    }
+    const want = time < f.until ? Math.atan2(at.x - p.pos.x, at.z - p.pos.z) : f.yaw;
+    let dy = want - p.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    p.yaw += dy * Math.min(1, dt * 4);
+    if (time >= f.until && Math.abs(dy) < 0.02) {
+      p.yaw = f.yaw;
+      p.faceYou = null;
+    }
+  }
+
   private poseRig(p: Person, i: number, dt: number, dist: number) {
     const rig = p.rig!;
     const female = (p.look.kind ?? '').startsWith('female');
@@ -1290,6 +1322,13 @@ export class Crowd {
     const look = p.fight && (p.fight.act === 'ko' || p.fight.act === 'getup') ? 0 : 1;
     b.Head?.rotateY(p.headYaw * 0.8 * look);
     b.Head?.rotateX(-p.headPitch * look);
+    if (p.nodT > 0) {
+      // A nod: two dips, 0.9 s.
+      const k = 1 - p.nodT / NOD_T;
+      const dip = Math.max(0, Math.sin(k * Math.PI * 2)) * (1 - k * 0.35);
+      b.Head?.rotateX(0.32 * dip);
+      b.Neck?.rotateX(0.12 * dip);
+    }
     if (p.snapX !== 0 || p.snapY !== 0) {
       // Knocked back by a punch (or turned by a slap).
       b.Head?.rotateX(-p.snapX);

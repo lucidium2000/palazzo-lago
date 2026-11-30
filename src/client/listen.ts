@@ -1,22 +1,57 @@
 /**
- * Listening to you (voice replies to the people you talk to). Two engines:
- * the browser's own speech recognition where it exists and works (desktop and
- * Android Chrome), and Vosk, an offline recognizer running in the headset
- * (Quest Browser has no speech recognition). Vosk's small English model
- * (~40 MB, Apache-2.0) is fetched once, the first time you're asked something.
+ * Listening to you (voice replies to the people you talk to, and proximity
+ * listening: nearlisten.ts). Two engines:
+ * - the browser's own speech recognition (Web Speech) where it exists and
+ *   works: desktop Chrome and Edge;
+ * - Vosk, an offline recognizer running in the page (its small English model,
+ *   ~40 MB, Apache-2.0, is fetched once): the Quest's browser, and inside an
+ *   immersive VR session on any headset, where Web Speech is missing,
+ *   blocked or silent.
+ *
+ * Web Speech can fail without saying so: in some browsers `start()` returns
+ * and then nothing ever happens (no start event, no audio, no error), and on
+ * Android it beeps on every start and stops after every phrase. So the engine
+ * is checked, not trusted: a session that never starts (no start/audiostart
+ * event within a few seconds), a fatal error (network, not-allowed,
+ * service-not-allowed, audio-capture...) or a run of sessions that end at
+ * once without hearing anything marks it failed, and Vosk takes over for the
+ * rest of the visit. Background (quiet) listening on a headset and anything
+ * inside an immersive session uses Vosk first (`chooseEngine`).
+ *
+ * Vosk listens with a small grammar (the words that matter, plus "[unk]" for
+ * anything else) checked to be plain lowercase words (`voskGrammar`); if the
+ * recognizer rejects the grammar it listens freely instead (the keyword
+ * matching downstream copes with anything). A listen resolves with the final
+ * result, or the last partial one if no final came before time ran out.
+ *
+ * The mic reaches Vosk through an AudioWorklet (a ScriptProcessor where there
+ * are none): a ScriptProcessor runs on the main thread and loses audio while
+ * the page is busy rendering VR, which left the recognizer hearing nothing.
+ *
+ * Every step can be traced (`debug`): tests/listen.test.ts and the `?debug=near`
+ * overlay use it.
  */
 
 const MODEL_URL = 'asr/vosk-model-small-en-us-0.15.tar.gz';
 
-type Engine = 'browser' | 'vosk' | 'none';
+export type Engine = 'browser' | 'vosk' | 'none';
 
-interface SpeechRecognitionLike {
+interface SpeechAltLike {
+  transcript: string;
+}
+interface SpeechResultLike extends ArrayLike<SpeechAltLike> {
+  isFinal?: boolean;
+}
+
+export interface SpeechRecognitionLike {
   lang: string;
   interimResults: boolean;
   maxAlternatives: number;
   continuous: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((e: { resultIndex?: number; results: ArrayLike<SpeechResultLike> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
+  onstart?: (() => void) | null;
+  onaudiostart?: (() => void) | null;
   onspeechstart?: (() => void) | null;
   onspeechend?: (() => void) | null;
   onend: (() => void) | null;
@@ -25,15 +60,112 @@ interface SpeechRecognitionLike {
   abort(): void;
 }
 
+/** The bits of vosk-browser's KaldiRecognizer used here. */
+export interface VoskRecLike {
+  on(event: 'result' | 'partialresult' | 'error', cb: (m: { result?: { text?: string; partial?: string }; error?: string }) => void): void;
+  retrieveFinalResult(): void;
+  remove(): void;
+}
+
+/** An open Vosk recognizer fed by the mic; `close()` stops feeding it and removes it. */
+export interface VoskSession {
+  rec: VoskRecLike;
+  close(): void;
+}
+
+/** Why a Vosk session couldn't open: no model here, no mic, audio that won't run, or the grammar refused. */
+export type VoskFail = 'model' | 'mic' | 'audio' | 'grammar';
+
+/** What the listener needs from the browser (real by default; faked in tests). */
+export interface ListenerEnv {
+  browserApi(): (new () => SpeechRecognitionLike) | null;
+  /** In an immersive WebXR session now. */
+  immersive(): boolean;
+  userAgent: string;
+  openVosk(grammar: string | null): Promise<VoskSession | VoskFail>;
+}
+
+/** Web Speech errors that mean it won't work here (as opposed to "nothing was said"). */
+export const BROWSER_FATAL = new Set(['network', 'not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported', 'bad-grammar']);
+
+export const LISTEN = {
+  /** No start/audiostart event this long after `start()`: Web Speech is dead here (s). */
+  browserStartTimeout: 3,
+  /** A Web Speech session that ended this soon without hearing a thing (s)... */
+  browserQuickEnd: 0.8,
+  /** ...this many times in a row: dead too. */
+  browserDeadStreak: 3,
+  /** After a final result, wait this long for more before answering (s). */
+  settle: 0.6,
+  /** When time's up, wait this long for Vosk's final result (s). */
+  finalWait: 0.4,
+  /** The AudioContext must be running within this long (s). */
+  resumeTimeout: 1.5,
+};
+
+/** A headset or phone browser (Quest Browser, Android: Android XR's Chrome, a phone). */
+export function isHeadsetUA(ua: string): boolean {
+  return /OculusBrowser|Quest|Android|Pico|Wolvic/i.test(ua);
+}
+
+/**
+ * Which engine to use for one listen.
+ * - Vosk when there's no Web Speech or it failed here.
+ * - Vosk inside an immersive session (Web Speech is unreliable or blocked
+ *   there on Quest Browser and Android XR).
+ * - Vosk for background listening on a headset/phone (Android's recognizer
+ *   beeps on every start and stops after every phrase).
+ * - Web Speech otherwise. If Vosk can't load, Web Speech (when it hasn't failed).
+ */
+export function chooseEngine(o: { hasBrowser: boolean; browserFailed: boolean; voskFailed: boolean; immersive: boolean; quiet: boolean; ua: string }): Engine {
+  const browserOk = o.hasBrowser && !o.browserFailed;
+  if (o.voskFailed) return browserOk ? 'browser' : 'none';
+  if (!browserOk) return 'vosk';
+  if (o.immersive) return 'vosk';
+  if (o.quiet && isHeadsetUA(o.ua)) return 'vosk';
+  return 'browser';
+}
+
+/**
+ * Vosk's grammar for `vocab`: a JSON list of plain lowercase words (phrases
+ * split into words; anything with characters the model has no words for
+ * dropped), plus "[unk]" for everything else. Null (listen freely) when nothing
+ * is left.
+ */
+export function voskGrammar(vocab: readonly string[]): string | null {
+  const set = new Set<string>();
+  for (const v of vocab)
+    for (const w of v
+      .toLowerCase()
+      .replace(/[^a-z' ]+/g, ' ')
+      .split(/\s+/)) {
+      const t = w.replace(/^'+|'+$/g, '');
+      if (t && /^[a-z]+('[a-z]+)?$/.test(t)) set.add(t);
+    }
+  return set.size ? JSON.stringify([...set, '[unk]']) : null;
+}
+
+/** Vosk's text without its "[unk]"s. */
+const clean = (s: string | undefined) => (s ?? '').replace(/\[unk\]/g, ' ').replace(/\s+/g, ' ').trim();
+
 export class Listener {
   private engine: Engine | null = null;
   private browserFailed = false;
+  private browserDead = 0;
+  private voskFailed = false;
+  /** The grammar was refused: listen freely from now on. */
+  private grammarOff = false;
   private vosk: Promise<import('vosk-browser').Model | null> | null = null;
   private stream: MediaStream | null = null;
   private ctx: AudioContext | null = null;
   private active: (() => void) | null = null;
+  /** Bumped by every listen and stop: a listen that was overtaken (still loading) gives up. */
+  private gen = 0;
+  private env: ListenerEnv;
   /** Shown while listening (e.g. a "listening…" badge). */
   onState: ((s: 'idle' | 'loading' | 'listening') => void) | null = null;
+  /** Each step, for debugging (`?debug=near`, tests). */
+  debug: ((msg: string) => void) | null = null;
   enabled = true;
   /** What it's doing now (the VR reply strip lights its mic while listening). */
   state: 'idle' | 'loading' | 'listening' = 'idle';
@@ -53,6 +185,10 @@ export class Listener {
   private heardSpeech(on = true) {
     this.speaking = on;
     this.speechAt = performance.now() / 1000;
+  }
+
+  private dbg(msg: string) {
+    this.debug?.(msg);
   }
 
   /**
@@ -80,7 +216,7 @@ export class Listener {
     return this.granted.ok || this.hadMic;
   }
 
-  /** The listening going on now is a quiet one (no "listening…" badge or toast: the stage mic's hype lines). */
+  /** The listening going on now is a quiet one (no "listening…" badge or toast: background listening). */
   private quiet = false;
 
   private setState(s: 'idle' | 'loading' | 'listening') {
@@ -88,12 +224,27 @@ export class Listener {
     if (!this.quiet || s === 'idle') this.onState?.(s);
   }
 
-  constructor() {
+  constructor(env?: Partial<ListenerEnv>) {
+    this.env = {
+      browserApi: () => {
+        const w = globalThis as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+        return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+      },
+      immersive: () => false,
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      openVosk: (g) => this.openVoskReal(g),
+      ...env,
+    };
     try {
       this.enabled = localStorage.getItem('palazzo-lago.voiceReplies') !== 'off';
     } catch {
       /* private mode */
     }
+  }
+
+  /** Tell it how to know you're in an immersive session (main.ts: renderer.xr.isPresenting). */
+  setImmersive(f: () => boolean) {
+    this.env.immersive = f;
   }
 
   setEnabled(on: boolean) {
@@ -106,16 +257,24 @@ export class Listener {
     }
   }
 
-  private browserApi(): (new () => SpeechRecognitionLike) | null {
-    const w = globalThis as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
-    return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-  }
-
   /** Stop listening now. */
   stop() {
+    this.gen++;
     this.active?.();
     this.active = null;
     this.setState('idle');
+  }
+
+  /** Which engine the next listen would use (debugging, tests). */
+  nextEngine(quiet: boolean): Engine {
+    return chooseEngine({
+      hasBrowser: !!this.env.browserApi(),
+      browserFailed: this.browserFailed,
+      voskFailed: this.voskFailed,
+      immersive: this.env.immersive(),
+      quiet,
+      ua: this.env.userAgent,
+    });
   }
 
   /**
@@ -126,31 +285,57 @@ export class Listener {
   async listen(vocab: string[], seconds = 7, opts: { quiet?: boolean } = {}): Promise<string | null> {
     if (!this.enabled) return null;
     this.stop();
+    const gen = this.gen;
     this.quiet = !!opts.quiet;
-    const Api = !this.browserFailed ? this.browserApi() : null;
-    if (Api) {
+    let engine = this.nextEngine(this.quiet);
+    this.dbg(`start ${engine}${this.quiet ? ' (quiet)' : ''}`);
+    if (engine === 'browser') {
+      const Api = this.env.browserApi()!;
       const heard = await this.listenBrowser(Api, seconds);
       if (heard !== null) return heard;
-      this.browserFailed = true; // e.g. a browser without its speech service: use Vosk from now on
+      if (gen !== this.gen) return '';
+      engine = this.nextEngine(this.quiet);
+      if (engine !== 'vosk') return null;
+      this.dbg('falling back to vosk');
     }
-    return this.listenVosk(vocab, seconds);
+    if (engine === 'vosk') {
+      const heard = await this.listenVosk(vocab, seconds, gen);
+      if (heard !== null || gen !== this.gen) return heard ?? '';
+      // Vosk can't run here (no model): Web Speech if it's still worth a try.
+      if (this.voskFailed && this.nextEngine(this.quiet) === 'browser') return this.listenBrowser(this.env.browserApi()!, seconds);
+      return null;
+    }
+    this.engine = 'none';
+    return null;
   }
 
   private listenBrowser(Api: new () => SpeechRecognitionLike, seconds: number): Promise<string | null> {
     return new Promise((resolve) => {
       let done = false;
+      let alive = false;
+      let heardAny = false;
+      let partial = '';
+      const t0 = performance.now() / 1000;
       let rec: SpeechRecognitionLike;
       try {
         rec = new Api();
       } catch {
+        this.browserFailed = true;
+        this.dbg('browser: no recognizer');
         resolve(null);
         return;
       }
+      const fail = (why: string) => {
+        this.browserFailed = true;
+        this.dbg(`browser failed: ${why} → vosk from now on`);
+        finish(null);
+      };
       const finish = (v: string | null) => {
         if (done) return;
         done = true;
         clearTimeout(timer);
-        this.active = null;
+        clearTimeout(watchdog);
+        if (this.active === stopMe) this.active = null;
         this.speaking = false;
         this.setState('idle');
         try {
@@ -160,27 +345,66 @@ export class Listener {
         }
         resolve(v);
       };
+      const stopMe = () => finish(partial);
       rec.lang = 'en-US';
-      rec.interimResults = false;
+      rec.interimResults = true;
       rec.maxAlternatives = 3;
       rec.continuous = false;
-      rec.onspeechstart = () => this.heardSpeech(true);
+      rec.onstart = () => (alive = true);
+      rec.onaudiostart = () => (alive = true);
+      rec.onspeechstart = () => {
+        alive = heardAny = true;
+        this.heardSpeech(true);
+      };
       rec.onspeechend = () => this.heardSpeech(false);
       rec.onresult = (e) => {
+        alive = heardAny = true;
         this.hadMic = true;
-        const alts = e.results[0];
-        finish(alts && alts.length ? Array.from({ length: alts.length }, (_, i) => alts[i].transcript).join(' | ') : '');
+        this.browserDead = 0;
+        for (let i = e.resultIndex ?? 0; i < e.results.length; i++) {
+          const alts = e.results[i];
+          if (!alts || !alts.length) continue;
+          const text = Array.from({ length: alts.length }, (_, k) => alts[k].transcript.trim())
+            .filter(Boolean)
+            .join(' | ');
+          // Chrome marks the last one final; some browsers never set isFinal (undefined: take it as final).
+          if (alts.isFinal === false) {
+            partial = alts[0].transcript.trim();
+            this.dbg(`partial "${partial}"`);
+          } else {
+            this.dbg(`final "${text}"`);
+            finish(text);
+            return;
+          }
+        }
       };
-      rec.onerror = (e) => finish(e.error === 'no-speech' || e.error === 'aborted' ? '' : null);
-      rec.onend = () => finish('');
-      const timer = setTimeout(() => finish(''), seconds * 1000);
-      this.active = () => finish('');
+      rec.onerror = (e) => {
+        this.dbg(`browser error: ${e.error}`);
+        if (BROWSER_FATAL.has(e.error)) fail(e.error);
+        else finish(partial);
+      };
+      rec.onend = () => {
+        if (done) return;
+        const quick = performance.now() / 1000 - t0 < LISTEN.browserQuickEnd;
+        if (!heardAny && !partial && quick) {
+          // Ended at once, hearing nothing: once is a hiccup, a run of them means it doesn't work here.
+          if (++this.browserDead >= LISTEN.browserDeadStreak) return fail('ends at once');
+        } else this.browserDead = 0;
+        this.dbg(`browser end${partial ? ` (partial "${partial}")` : ''}`);
+        finish(partial);
+      };
+      const timer = setTimeout(() => finish(partial), seconds * 1000);
+      // start() that returns and then nothing happens (no start event, no audio, no error): dead.
+      const watchdog = setTimeout(() => {
+        if (!alive) fail('never started');
+      }, LISTEN.browserStartTimeout * 1000);
+      this.active = stopMe;
       try {
         rec.start();
         this.engine = 'browser';
         this.setState('listening');
-      } catch {
-        finish(null);
+      } catch (err) {
+        fail(`start threw (${(err as Error)?.name ?? err})`);
       }
     });
   }
@@ -199,88 +423,200 @@ export class Listener {
         const head = await fetch(url, { method: 'HEAD' });
         if (!head.ok) return null;
         const { createModel } = await import('vosk-browser');
-        return await createModel(url, -1);
+        this.dbg('vosk: loading model');
+        const m = await createModel(url, -1);
+        this.dbg('vosk: model ready');
+        return m;
       } catch {
         return null;
       }
     })());
   }
 
-  private async listenVosk(vocab: string[], seconds: number): Promise<string | null> {
-    this.setState('loading');
+  /** The real thing: the model, the mic, an AudioContext feeding a recognizer. */
+  private async openVoskReal(grammar: string | null): Promise<VoskSession | VoskFail> {
     const model = await this.loadVosk();
-    if (!model) {
-      this.setState('idle');
-      this.engine = 'none';
-      return null;
-    }
+    if (!model) return 'model';
     let stream: MediaStream;
     try {
       stream = await this.micStream();
     } catch {
-      this.setState('idle');
-      return null;
+      return 'mic';
     }
-    this.engine = 'vosk';
     this.ctx ??= new AudioContext();
     const ctx = this.ctx;
-    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
-    // A small grammar (the words that matter here, plus "anything else") makes the small model much more accurate.
-    const rec = new model.KaldiRecognizer(ctx.sampleRate, JSON.stringify([...vocab, '[unk]']));
+    if (ctx.state !== 'running') {
+      // (resume() can stay pending forever without a user gesture: don't wait on it for ever.)
+      await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, LISTEN.resumeTimeout * 1000))]);
+      if ((ctx.state as string) !== 'running') return 'audio';
+    }
+    let rec: import('vosk-browser').KaldiRecognizer;
+    try {
+      rec = grammar ? new model.KaldiRecognizer(ctx.sampleRate, grammar) : new model.KaldiRecognizer(ctx.sampleRate);
+    } catch {
+      return grammar ? 'grammar' : 'model';
+    }
     const src = ctx.createMediaStreamSource(stream);
-    const node = ctx.createScriptProcessor(4096, 1, 1);
     const sink = ctx.createGain();
     sink.gain.value = 0;
-    return new Promise((resolve) => {
-      let done = false;
-      let text = '';
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        clearTimeout(quiet);
-        this.active = null;
+    let chunks = 0,
+      peak = 0;
+    const feed = (d: Float32Array) => {
+      try {
+        rec.acceptWaveformFloat(d, ctx.sampleRate);
+      } catch {
+        /* recognizer gone */
+      }
+      if (this.debug) {
+        // (Debugging: is any sound reaching it at all?)
+        for (let i = 0; i < d.length; i += 16) peak = Math.max(peak, Math.abs(d[i]));
+        if (++chunks % 24 === 1) {
+          this.dbg(`vosk audio: ${chunks} chunks, peak ${peak.toFixed(3)}`);
+          peak = 0;
+        }
+      }
+    };
+    // The mic's samples off the audio thread: an AudioWorklet (its messages queue up, so a busy main thread
+    // rendering VR loses no audio), else a ScriptProcessor (older browsers; it drops audio when the page is busy).
+    let node: AudioNode;
+    const worklet = await this.micWorklet(ctx);
+    if (worklet) {
+      const w = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      w.port.onmessage = (e) => feed(e.data as Float32Array);
+      node = w;
+    } else {
+      const sp = ctx.createScriptProcessor(4096, 1, 1);
+      sp.onaudioprocess = (e) => feed(e.inputBuffer.getChannelData(0).slice());
+      node = sp;
+    }
+    this.dbg(`vosk audio via ${worklet ? 'AudioWorklet' : 'ScriptProcessor'}`);
+    src.connect(node);
+    node.connect(sink);
+    sink.connect(ctx.destination);
+    return {
+      rec: rec as unknown as VoskRecLike,
+      close: () => {
         try {
+          if (node instanceof AudioWorkletNode) node.port.onmessage = null;
+          else (node as ScriptProcessorNode).onaudioprocess = null;
           src.disconnect();
           node.disconnect();
+          sink.disconnect();
           rec.remove();
         } catch {
           /* gone */
         }
+      },
+    };
+  }
+
+  private workletReady: Promise<boolean> | null = null;
+  /** Loads the tiny "mic-tap" worklet (once): it hands the main thread 4096-sample chunks. False where there are no worklets. */
+  private micWorklet(ctx: AudioContext): Promise<boolean> {
+    return (this.workletReady ??= (async () => {
+      try {
+        if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return false;
+        const code = `class MicTap extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(4096); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) for (let i = 0; i < ch.length; i++) { this.buf[this.n++] = ch[i]; if (this.n === this.buf.length) { this.port.postMessage(this.buf); this.buf = new Float32Array(4096); this.n = 0; } }
+    return true;
+  }
+}
+registerProcessor('mic-tap', MicTap);`;
+        const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+        await ctx.audioWorklet.addModule(url);
+        URL.revokeObjectURL(url);
+        return true;
+      } catch {
+        return false;
+      }
+    })());
+  }
+
+  private async listenVosk(vocab: string[], seconds: number, gen: number): Promise<string | null> {
+    this.setState('loading');
+    const grammar = this.grammarOff ? null : voskGrammar(vocab);
+    let s = await this.env.openVosk(grammar);
+    if (s === 'grammar') {
+      this.grammarOff = true;
+      this.dbg('vosk: grammar refused → listening freely');
+      s = await this.env.openVosk(null);
+    }
+    if (gen !== this.gen) {
+      // Stopped (or another listen started) while it was loading.
+      if (typeof s !== 'string') s.close();
+      return '';
+    }
+    if (typeof s === 'string') {
+      this.dbg(`vosk unavailable: ${s}`);
+      if (s === 'model') this.voskFailed = true;
+      this.setState('idle');
+      return null;
+    }
+    const sess = s;
+    this.engine = 'vosk';
+    this.hadMic = true;
+    this.dbg(`vosk listening${grammar ? '' : ' (free)'}`);
+    return new Promise((resolve) => {
+      let done = false;
+      let text = '';
+      let partial = '';
+      let settle: ReturnType<typeof setTimeout> | undefined;
+      let tail: ReturnType<typeof setTimeout> | undefined;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        clearTimeout(settle);
+        clearTimeout(tail);
+        if (this.active === finish) this.active = null;
+        sess.close();
+        this.speaking = false;
         this.setState('idle');
-        resolve(text.replace(/\[unk\]/g, '').trim());
+        // The final result; if none came before time ran out, the last partial one.
+        const out = text.trim() || partial;
+        if (!text.trim() && partial) this.dbg(`using partial "${partial}"`);
+        resolve(out);
       };
-      let quiet: ReturnType<typeof setTimeout> | undefined;
-      rec.on('partialresult', (m) => {
-        const t = (m as unknown as { result: { partial: string } }).result?.partial;
-        if (t && t.replace(/\[unk\]/g, '').trim()) this.heardSpeech(false);
+      sess.rec.on('partialresult', (m) => {
+        const t = clean(m.result?.partial);
+        if (t && t !== partial) this.dbg(`partial "${t}"`);
+        if (t) {
+          partial = t;
+          this.heardSpeech(true);
+        }
       });
-      rec.on('result', (m) => {
-        const t = (m as unknown as { result: { text: string } }).result.text;
-        if (t && t.replace(/\[unk\]/g, '').trim()) {
+      sess.rec.on('result', (m) => {
+        const raw = m.result?.text ?? '';
+        const t = clean(raw);
+        if (raw) this.dbg(`final "${raw}"`);
+        this.heardSpeech(false);
+        if (t) {
           text += ' ' + t;
+          partial = '';
           // A short pause after an answer: done.
-          clearTimeout(quiet);
-          quiet = setTimeout(finish, 600);
+          clearTimeout(settle);
+          settle = setTimeout(finish, LISTEN.settle * 1000);
         }
       });
-      node.onaudioprocess = (e) => {
-        try {
-          rec.acceptWaveform(e.inputBuffer);
-        } catch {
-          /* recognizer gone */
+      sess.rec.on('error', (m) => {
+        this.dbg(`vosk error: ${m.error ?? '?'}`);
+        if (grammar && !text && !partial) {
+          // The grammar didn't take: listen freely from the next listen on.
+          this.grammarOff = true;
+          this.dbg('vosk: grammar off from now on');
         }
-      };
-      src.connect(node);
-      node.connect(sink);
-      sink.connect(ctx.destination);
+        finish();
+      });
       const timer = setTimeout(() => {
         try {
-          rec.retrieveFinalResult();
+          sess.rec.retrieveFinalResult();
         } catch {
           /* gone */
         }
-        setTimeout(finish, 400);
+        tail = setTimeout(finish, LISTEN.finalWait * 1000);
       }, seconds * 1000);
       this.active = finish;
       this.setState('listening');
@@ -290,5 +626,10 @@ export class Listener {
   /** Which engine is in use (for the help text / debugging). */
   get using() {
     return this.engine;
+  }
+
+  /** Debug summary. */
+  get status() {
+    return { engine: this.engine, browserFailed: this.browserFailed, voskFailed: this.voskFailed, grammarOff: this.grammarOff, state: this.state };
   }
 }

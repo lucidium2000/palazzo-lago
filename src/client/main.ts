@@ -79,7 +79,7 @@ import { Throwables } from './throwables';
 import { DrinkPhysics } from './drinkphysics';
 import { Listener } from './listen';
 import { NearListen } from './nearlisten';
-import { NearMicDot } from './nearmic';
+import { NearMicDot, nearDebugOverlay } from './nearmic';
 import { Watch } from './watch';
 import { PhotoCams } from './photocam';
 import { elVoice } from './cast';
@@ -738,6 +738,8 @@ async function main() {
   const startChips = bankroll.balance;
   // Answer people out loud (voice replies): browser speech recognition, or offline Vosk on Quest.
   const listener = new Listener();
+  // In an immersive session Web Speech is unreliable (Quest Browser, Android XR): Vosk there (listen.ts).
+  listener.setImmersive(() => renderer.xr.isPresenting);
   let listenHint = 0;
   listener.onState = (st) => {
     document.body.classList.toggle('listening', st === 'listening');
@@ -1253,6 +1255,16 @@ async function main() {
   // Proximity listening (nearlisten.ts): near someone, the mic listens in the background for things you
   // say to them (keywords.ts), and the nearest person reacts. Only with voice on (not off or muted) and the
   // mic already allowed; it runs only while someone's near, never during a conversation or on the stage mic.
+  // `?debug=near`: every step of it (recognizer, what it heard, the match, each gate, the reaction) on screen and in the console.
+  const nearDebug = (new URLSearchParams(location.search).get('debug') ?? '').split(',').includes('near');
+  const nearMic = new NearMicDot(scene, hud.info);
+  const nearTrace = nearDebug ? nearDebugOverlay() : null;
+  if (nearTrace) listener.debug = (m) => nearTrace('rec', m);
+  try {
+    nearMic.showAll = nearDebug || localStorage.getItem('palazzo-lago.nearHeard') === 'on';
+  } catch {
+    nearMic.showAll = nearDebug;
+  }
   const nearListen = new NearListen({
     listener,
     people: () => crowd.people,
@@ -1263,17 +1275,26 @@ async function main() {
       (session?.friendList() ?? []).flatMap((f) => (f.person ? [{ pos: f.person.pos, talking: (session?.voice.remoteLevel(f.id)?.level ?? 0) > 0.08 }] : [])),
     voiceOn: () => voicePref() !== 'off' && !(session?.voice.enabled && session.voice.muted),
     micOk: () => listener.micAllowed() || !!session?.voice.enabled,
-    busy: () => dialogue.inConversation || voiceArbiter.busy() || voices.priorityBusy || party.mic.onMic,
+    // A conversation or the stage mic: not now (the recognizer is theirs). A line playing nearby only holds off the
+    // next listen: in the casino someone's always talking, and the echo filter keeps the game's own voices out.
+    busy: () => dialogue.inConversation || party.mic.onMic,
+    speaking: () => voiceArbiter.busy() || voices.priorityBusy,
     // Her live set (the PA's loud and she's singing): not a word of it is for anyone near you.
     noisy: () => {
       const f = player.feet();
       return party.talk.at(f.x, f.z) && party.talk.phase() === 'live';
     },
     recentLines: () => voices.recentLines(),
-    react: (p, hit, heard) => dialogue.nearReact(p, hit, heard),
+    react: (p, hit, heard) => {
+      const ok = dialogue.nearReact(p, hit, heard);
+      const n = dialogue.lastNear;
+      if (n) nearTrace?.('near', `${n.who}: ${n.line ? `line "${n.line}"` : 'no recorded line'} + ${n.gesture}`);
+      return ok;
+    },
     now: () => performance.now() / 1000,
+    debug: nearTrace ? (m) => nearTrace('near', m) : undefined,
+    onHeard: (text, out, source) => source === 'voice' && nearMic.heard(text, out.did === 'react', player.inXR),
   });
-  const nearMic = new NearMicDot(scene);
   (window as unknown as { casino: Record<string, unknown> }).casino.nearListen = nearListen;
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2020,6 +2041,20 @@ async function main() {
     party.mic.setMonitor(!party.mic.monitor);
     showMonitor();
     vrMenu.redraw();
+  });
+  // Show what the mic hears nearby (even when nobody reacts): helps tell whether hearing works.
+  const nearHeardBtn = document.getElementById('near-heard-toggle');
+  const showNearHeard = () => nearHeardBtn && (nearHeardBtn.textContent = nearMic.showAll ? 'Show heard on' : 'Show heard off');
+  showNearHeard();
+  nearHeardBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    nearMic.showAll = !nearMic.showAll;
+    try {
+      localStorage.setItem('palazzo-lago.nearHeard', nearMic.showAll ? 'on' : 'off');
+    } catch {
+      /* private mode */
+    }
+    showNearHeard();
   });
   const help = document.getElementById('help')!;
   document.getElementById('help-btn')!.addEventListener('click', () => help.classList.toggle('open'));

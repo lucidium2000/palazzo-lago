@@ -1,29 +1,65 @@
 import * as THREE from 'three';
-import { CORNER, corner } from './hudcorner';
+import { corner } from './hudcorner';
 import { OVERLAY_LAYER } from './replyhud';
 
 /**
- * The proximity listener's only sign of life (nearlisten.ts): a small mic dot.
- * On screen, a dot by the bottom of the view (#near-mic, style.css); in VR, a
- * tiny dot in the heads-up corner, under the reply strip. Dim while someone's
- * near and it may listen, brighter while the mic is actually on for them,
- * gone otherwise. No toast, no badge, no sound.
+ * The proximity listener's only sign of life (nearlisten.ts): a small mic dot,
+ * out of the way in the top-right of the view. On screen, a dot in the
+ * top-right corner, under the top bar's buttons and clear of the version label
+ * (#near-mic, style.css); in VR, a tiny head-locked dot up and to the right of
+ * your view (NEAR_DOT). Dim while someone's near and it may listen, brighter
+ * while the mic is actually on for them, gone otherwise. No toast, no badge,
+ * no sound.
+ *
+ * And, when something you said gets a reaction, a short, quiet caption of what
+ * it heard ("heard: 'hey'") for two seconds: by the dot on screen, in the
+ * info panel in VR. With the "show what the mic hears" setting (or
+ * `?debug=near`), what it heard even when nothing matched.
  */
+
+/** Where the VR dot sits: degrees right of and up from the middle of your view. */
+export const NEAR_DOT = { right: 20, up: 15 };
+
+/** How long the "heard: …" caption stays (ms). */
+export const HEARD_MS = 2000;
+
+/** The caption's text: short (a long one is cut), only the first of the recognizer's alternatives. */
+export function heardCaption(text: string, max = 40): string {
+  let t = text.split('|')[0].trim().replace(/\s+/g, ' ');
+  if (t.length > max) t = t.slice(0, max - 1).trimEnd() + '…';
+  return `heard: “${t}”`;
+}
+
+export interface InfoLike {
+  push(text: string, kind: 'caption', ms: number): void;
+}
+
 export class NearMicDot {
   private el: HTMLElement | null = null;
-  private mesh: THREE.Mesh;
+  private cap: HTMLElement | null = null;
+  private capTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly mesh: THREE.Mesh;
   private mat: THREE.MeshBasicMaterial;
   private shown: 'off' | 'near' | 'listening' = 'off';
   private t = 0;
+  /** Show what it heard even when nothing matched (a setting, or `?debug=near`). */
+  showAll = false;
 
-  constructor(scene: THREE.Scene) {
+  constructor(
+    scene: THREE.Scene,
+    private info: InfoLike | null = null,
+  ) {
     try {
       this.el = document.createElement('div');
       this.el.id = 'near-mic';
       this.el.title = 'Listening nearby (voice replies)';
-      document.getElementById('hud')?.appendChild(this.el);
+      this.cap = document.createElement('div');
+      this.cap.id = 'near-heard';
+      const hud = document.getElementById('hud');
+      hud?.appendChild(this.el);
+      hud?.appendChild(this.cap);
     } catch {
-      this.el = null;
+      this.el = this.cap = null;
     }
     this.mat = new THREE.MeshBasicMaterial({ color: 0xf3d58a, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
     this.mesh = new THREE.Mesh(new THREE.CircleGeometry(0.006, 16), this.mat);
@@ -37,11 +73,44 @@ export class NearMicDot {
     scene.add(this.mesh);
   }
 
+  /**
+   * Something was heard near someone. `reacted`: it got a reaction (always
+   * captioned); otherwise only with `showAll`.
+   */
+  heard(text: string, reacted: boolean, xr: boolean) {
+    if (!reacted && !this.showAll) return;
+    const line = heardCaption(text) + (reacted ? '' : ' ·');
+    if (xr) {
+      this.info?.push(line, 'caption', HEARD_MS);
+      return;
+    }
+    if (!this.cap) return;
+    this.cap.textContent = line;
+    this.cap.className = reacted ? 'on hit' : 'on';
+    clearTimeout(this.capTimer);
+    this.capTimer = setTimeout(() => this.cap && (this.cap.className = ''), HEARD_MS);
+  }
+
+  /** Just under the top bar (its buttons wrap onto a second row on a narrow screen). */
+  private tuck() {
+    try {
+      const bar = document.querySelector('#hud .bar.top')?.getBoundingClientRect();
+      const top = bar && bar.bottom > 0 && bar.bottom < 200 ? Math.round(bar.bottom + 8) : 64;
+      this.el!.style.top = `${top}px`;
+      if (this.cap) this.cap.style.top = `${top - 6}px`;
+    } catch {
+      /* no layout */
+    }
+  }
+
   update(dt: number, state: 'off' | 'near' | 'listening', camera: THREE.Camera, xr: boolean) {
     this.t += dt;
     if (state !== this.shown) {
       this.shown = state;
-      if (this.el) this.el.className = state === 'off' ? '' : state;
+      if (this.el) {
+        this.el.className = state === 'off' ? '' : state;
+        if (state !== 'off') this.tuck();
+      }
     }
     const want = state === 'off' ? 0 : state === 'near' ? 0.35 : 0.65 + 0.25 * Math.sin(this.t * 4);
     this.mat.opacity += (want - this.mat.opacity) * Math.min(1, dt * 6);
@@ -49,6 +118,34 @@ export class NearMicDot {
     if (!this.mesh.visible) return;
     camera.layers.enable(OVERLAY_LAYER);
     if (!corner.fresh) corner.update(0, camera);
-    corner.place(this.mesh, CORNER.right, CORNER.replyUp - 9);
+    corner.place(this.mesh, NEAR_DOT.right, NEAR_DOT.up);
   }
+}
+
+/**
+ * `?debug=near`: a small overlay (bottom left) and the console, one line per
+ * step: the recognizer ('rec': engine, start, partial/final results, errors,
+ * fallbacks) and the proximity listener ('near': waiting and why, listen,
+ * heard, matched, each gate's decision, the reaction played). The lines are
+ * also kept in `window.__nearDebug`. Returns the function that adds a line.
+ */
+export function nearDebugOverlay(): (src: 'rec' | 'near', msg: string) => void {
+  const lines: string[] = [];
+  (window as unknown as { __nearDebug: string[] }).__nearDebug = lines;
+  let el: HTMLElement | null = null;
+  try {
+    el = document.createElement('pre');
+    el.id = 'near-debug';
+    document.body.appendChild(el);
+  } catch {
+    el = null;
+  }
+  const t0 = performance.now();
+  return (src, msg) => {
+    const line = `${((performance.now() - t0) / 1000).toFixed(1).padStart(6)} ${src} ${msg}`;
+    lines.push(line);
+    if (lines.length > 200) lines.shift();
+    console.log(`[near] ${src} ${msg}`);
+    if (el) el.textContent = lines.slice(-14).join('\n');
+  };
 }
