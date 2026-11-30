@@ -100,12 +100,36 @@ export class SelfBody {
   }
 
   /**
+   * Runs `fn` with your head shown (it's normally collapsed so you don't see the inside of it):
+   * a photo of you, a selfie, gets your face.
+   */
+  private posedAt = -1e9;
+  withHead<T>(fn: () => T): T {
+    const neck = this.rig?.bones.Neck;
+    // (On a screen the body is posed but hidden, for mirrors and selfies: show it for the shot if it was posed just now.)
+    const posed = performance.now() - this.posedAt < 250;
+    if (!neck || (!this.root.visible && !posed)) return fn();
+    const was = this.root.visible;
+    this.root.visible = true;
+    neck.scale.setScalar(1);
+    this.root.updateMatrixWorld(true);
+    try {
+      return fn();
+    } finally {
+      neck.scale.setScalar(0.001);
+      this.root.visible = was;
+      this.root.updateMatrixWorld(true);
+    }
+  }
+
+  /**
    * Poses the body for this frame. `head` is the headset (camera) world
    * position/direction, `hands` the controllers (null if not tracked), `grip`
    * how hard each grip is squeezed, `speed` walking speed.
    */
   update(dt: number, o: { on: boolean; head: THREE.Vector3; dir: THREE.Vector3; up?: THREE.Vector3; floorY: number; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null }; poses: { l: FingerPose; r: FingerPose }; wrists?: { l: { p: THREE.Vector3; q: THREE.Quaternion } | null; r: { p: THREE.Vector3; q: THREE.Quaternion } | null }; speed: number; swim?: number; seat?: Seat | null; eyeY?: number; crouch?: number; lean?: { dir: THREE.Vector3; angle: number } | null }) {
     this.root.visible = o.on && !!this.rig;
+    this.posedAt = performance.now();
     this.dabLeft = Math.max(0, this.dabLeft - dt);
     const rig = this.rig;
     if (!o.on || !rig) return;
