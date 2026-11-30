@@ -288,6 +288,21 @@ export const NEAR_LINES: Record<NearSpeaker, Lines> = {
     conference: ["Wait, are we supposed to be at a conference? Nobody told me!"],
     excuse: ["Oh! Sorry, sorry! My bad!"],
   },
+  // The Lobby's front desk clerks (frontdesklines.ts): hello back, you're welcome, good night.
+  desk_elena: {
+    greet: ['Good evening! Welcome to Palazzo Lago.'],
+    compliment: ['[laughs softly] Thank you, that\'s very kind.'],
+    thanks: ['My pleasure. Enjoy your stay.'],
+    bye: ['Good night. Enjoy the evening.'],
+    excuse: ['Of course, go right ahead.'],
+  },
+  desk_marco: {
+    greet: ['Hey, good evening! Welcome in.'],
+    compliment: ['[laughs] Thanks! The vest does a lot of the work.'],
+    thanks: ['You got it! Anytime.'],
+    bye: ['Have a great night!'],
+    excuse: ['Sure thing, go ahead.'],
+  },
 };
 
 /** Staff ids with conversations (they answer names, directions). */

@@ -281,5 +281,17 @@
   "voice_id": "GyIXYY876myKNtA1j8NI",
   "name": "Tyler - Energetic Arena Announcer",
   "public_owner_id": "69f5fbc414119c0af0e7fb54f15a33f18105cc5c94ae3a93ce3a942f6e3d40b5"
+ },
+ "el_desk_elena": {
+  "brief": "woman in her thirties, warm, polished, gracious luxury-hotel front desk, clear and soft, neutral American",
+  "stability": 0.5,
+  "similarity_boost": 0.8,
+  "style": 0.3
+ },
+ "el_desk_marco": {
+  "brief": "young man in his twenties, bright, friendly, upbeat, professional luxury-hotel front desk, light Italian-American, neutral American",
+  "stability": 0.5,
+  "similarity_boost": 0.8,
+  "style": 0.35
  }
 }

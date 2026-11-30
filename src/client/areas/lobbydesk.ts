@@ -1,0 +1,495 @@
+import * as THREE from 'three';
+import type { Interaction } from '../interaction';
+import type { Crowd, Look, Person } from '../people';
+import { randomLook, staffLook, swingForward } from '../people';
+import type { Player } from '../player';
+import { elVoice, SPEAKERS } from '../cast';
+import { DESK_LINES, pickRecorded, STATION_SPEAKER } from '../frontdesklines';
+import { mouthOf, voices } from '../voices';
+import { SERIF } from '../panel';
+import type { World } from '../world';
+import { Batch, M, type Mats } from './kit';
+import type { SignAtlas } from './promenade';
+import { ENT_LOBBY, onEntrance } from './entranceplan';
+import {
+  BACK_COUNTER,
+  CLERK_Z,
+  clerkAct,
+  DESK,
+  DESK_WALL_Z,
+  guest,
+  LINES,
+  poolSize,
+  ROPES,
+  SERVE_Z,
+  SIGNS,
+  stanchions,
+  STATIONS,
+  guestPose,
+  type Guest,
+  type LineSpec,
+} from './lobbyplan';
+
+/**
+ * The Lobby's front desk, built and run (the plan and the schedule are in
+ * lobbyplan.ts): the long marble-topped reception desk with its gilt trim,
+ * monitors, key-card encoders and bells, the walnut wall behind it with the
+ * hotel's name, the check-in queue's stanchions and velvet ropes, the
+ * Diamond lane; four clerks in navy blazers; the guests walking in from the
+ * doors with their bags, shuffling up the line, being served (the clerk
+ * types, slides the key card across, the bell dings) and heading for the
+ * lifts.
+ *
+ * Cheap: the desk, the ropes and the posts go into the entrance's one static
+ * batch (its existing materials: no new draws but the monitors' screens),
+ * the bags into the entrance's instanced bags, the key cards into one small
+ * instanced mesh shown only while one's crossing the desk. The people are
+ * the crowd's (its LOD and culling), a handful, reused round a pool.
+ */
+
+/** Colliders: the desk (waist-high: you can walk right up and lean on it), the posts and ropes. */
+export function registerLobbyDesk(world: World) {
+  world.addBox((DESK.x0 + DESK.x1) / 2, (DESK.z0 + DESK.z1) / 2, DESK.x1 - DESK.x0, DESK.z1 - DESK.z0, 0, 'counter');
+  for (const [x, z] of stanchions()) world.addCircle(x, z, 0.13, 'stanchion');
+  for (const [x0, z0, x1, z1] of ROPES) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    world.addBox((x0 + x1) / 2, (z0 + z1) / 2, len, 0.06, -Math.atan2(z1 - z0, x1 - x0), 'rope');
+  }
+  for (const s of [SIGNS.checkin, SIGNS.vip]) world.addCircle(s.x, s.z, 0.14, 'sign');
+}
+
+/** The static desk, wall, ropes and signs, into the entrance's batch and sign atlas. */
+export function buildLobbyDesk(b: Batch, signs: SignAtlas, m: Mats, rope: THREE.Material, dark: THREE.Material) {
+  const D = DESK;
+  const cx = (D.x0 + D.x1) / 2,
+    w = D.x1 - D.x0,
+    d = D.z1 - D.z0;
+  const cz = (D.z0 + D.z1) / 2;
+  // The desk: a walnut body, dark marble panels between gilt pilasters, a cream marble top with a gilt edge.
+  b.box(m.walnut, cx, (D.h - 0.05) / 2, cz, w, D.h - 0.05, d);
+  b.box(m.marble, cx, D.h - 0.025, cz + 0.03, w + 0.12, 0.05, d + 0.14);
+  b.box(m.gold, cx, D.h - 0.06, D.z1 + 0.1, w + 0.12, 0.025, 0.012);
+  b.box(m.gold, cx, 0.06, D.z1 + 0.012, w, 0.12, 0.03);
+  const posts: number[] = [D.x0 + 0.08, D.x1 - 0.08];
+  for (let i = 0; i < STATIONS.length - 1; i++) posts.push((STATIONS[i].x + STATIONS[i + 1].x) / 2);
+  for (const x of posts) b.box(m.gold, x, D.h / 2, D.z1 + 0.02, 0.09, D.h - 0.2, 0.04);
+  for (const s of STATIONS) {
+    // A panel of dark marble on the front, the station's bell and its monitor and card encoder.
+    b.box(m.darkMarble, s.x, 0.6, D.z1 + 0.01, 2.2, 0.72, 0.02);
+    b.add(new THREE.SphereGeometry(0.045, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), m.gold, M(s.x + 0.55, D.h, D.z1 - 0.12));
+    b.add(new THREE.CylinderGeometry(0.05, 0.055, 0.012, 14), dark, M(s.x + 0.55, D.h + 0.006, D.z1 - 0.12));
+    // Monitor (its back to you, its screen to the clerk), on a stand.
+    b.box(dark, s.x - 0.2, D.h + 0.2, cz - 0.1, 0.5, 0.32, 0.03);
+    b.box(dark, s.x - 0.2, D.h + 0.05, cz - 0.06, 0.05, 0.1, 0.05);
+    b.box(m.glow(0x9cc6f0, 0.75), s.x - 0.2, D.h + 0.2, cz - 0.118, 0.46, 0.28, 0.005);
+    // The key-card encoder and a little card tray.
+    b.box(dark, s.x + 0.22, D.h + 0.03, cz - 0.15, 0.12, 0.06, 0.16);
+    b.box(m.gold, s.x + 0.22, D.h + 0.062, cz - 0.15, 0.08, 0.004, 0.05);
+  }
+  // Brochure stands at the desk's ends (signs: the brochures' covers).
+  for (const [x, ry] of [
+    [D.x0 + 0.45, 0.25],
+    [D.x1 - 0.45, -0.25],
+  ] as const) {
+    b.box(m.gold, x, D.h + 0.13, D.z1 - 0.15, 0.36, 0.26, 0.012, ry);
+    signs.add(0.34, 0.24, 300, 212, M(x + Math.sin(ry) * 0.012, D.h + 0.13, D.z1 - 0.15 + Math.cos(ry) * 0.012, ry), (g, w2, h2) => {
+      const covers = ['#2a3a5a', '#7a1a26', '#1e4a3a'];
+      for (let i = 0; i < 3; i++) {
+        const x0 = (i * w2) / 3 + 6;
+        g.fillStyle = covers[i];
+        g.fillRect(x0, 8, w2 / 3 - 12, h2 - 16);
+        g.fillStyle = '#e8c878';
+        g.fillRect(x0 + 8, 24, w2 / 3 - 28, 6);
+        g.font = `600 18px ${SERIF}`;
+        g.textAlign = 'center';
+        g.fillText(['SPA', 'DINE', 'SHOWS'][i], x0 + (w2 / 3 - 12) / 2, h2 - 40);
+      }
+    });
+  }
+  // The back counter along the wall, and the wall itself: walnut panels, gilt reveals, the name lit up.
+  const L = ENT_LOBBY;
+  const wcx = (L.x0 + L.x1) / 2,
+    ww = L.x1 - L.x0;
+  b.box(m.walnut, wcx, BACK_COUNTER.h / 2, BACK_COUNTER.z, D.x1 - D.x0 + 1, BACK_COUNTER.h, BACK_COUNTER.d);
+  b.box(m.marble, wcx, BACK_COUNTER.h + 0.02, BACK_COUNTER.z + 0.02, D.x1 - D.x0 + 1.06, 0.04, BACK_COUNTER.d + 0.06);
+  // (Marble above a walnut dado: the walnut alone read as a dark hole behind the desk.)
+  b.box(m.walnut, wcx, 0.6, DESK_WALL_Z + 0.04, ww, 1.2, 0.06);
+  b.add(new THREE.PlaneGeometry(ww, 2.6), m.marbleWall, M(wcx, 2.5, DESK_WALL_Z + 0.075));
+  for (let x = L.x0 + 1.5; x < L.x1 - 1; x += 3) b.box(m.gold, x, 1.9, DESK_WALL_Z + 0.09, 0.04, 3.8, 0.02);
+  b.box(m.gold, wcx, 1.2, DESK_WALL_Z + 0.09, ww, 0.05, 0.03);
+  b.box(m.gold, wcx, 3.82, DESK_WALL_Z + 0.09, ww, 0.06, 0.06);
+  // The feature panel behind the name: backlit onyx (a warm glow), framed in gilt.
+  b.box(m.gold, wcx, 2.72, DESK_WALL_Z + 0.1, 7.6, 1.5, 0.03);
+  b.box(m.glowWarm, wcx, 2.72, DESK_WALL_Z + 0.12, 7.4, 1.32, 0.02);
+  signs.add(7.0, 1.1, 1600, 252, M(wcx, 2.72, DESK_WALL_Z + 0.14), (g, w2, h2) => {
+    const grd = g.createLinearGradient(0, 0, w2, 0);
+    grd.addColorStop(0, '#1a1006');
+    grd.addColorStop(0.5, '#2a1a0a');
+    grd.addColorStop(1, '#1a1006');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w2, h2);
+    g.fillStyle = '#f2d68e';
+    g.font = `600 132px ${SERIF}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('P A L A Z Z O   L A G O', w2 / 2, h2 / 2 - 22);
+    g.fillStyle = '#c9a050';
+    g.fillRect(w2 / 2 - 360, h2 / 2 + 50, 720, 3);
+    g.font = `italic 500 46px ${SERIF}`;
+    g.fillText('Front Desk  ·  Check-In  ·  Diamond Members', w2 / 2, h2 / 2 + 92);
+  });
+  // A dark marble border on the floor in front of the desk.
+  b.box(m.darkMarble, cx, 0.007, D.z1 + 0.65, w + 0.6, 0.012, 0.5);
+  // The stanchions (gilt posts, weighted bases, ball tops) and their sagging velvet ropes.
+  const post = new THREE.CylinderGeometry(0.028, 0.028, 0.92, 8);
+  const base = new THREE.CylinderGeometry(0.13, 0.15, 0.04, 14);
+  const ball = new THREE.SphereGeometry(0.048, 8, 6);
+  for (const [x, z] of stanchions()) {
+    b.add(post, m.gold, M(x, 0.48, z));
+    b.add(base, m.gold, M(x, 0.02, z));
+    b.add(ball, m.gold, M(x, 0.96, z));
+  }
+  for (const [x0, z0, x1, z1] of ROPES) {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.35));
+    for (let i = 0; i < n; i++) {
+      const ax = x0 + ((x1 - x0) * i) / n,
+        az = z0 + ((z1 - z0) * i) / n,
+        bx = x0 + ((x1 - x0) * (i + 1)) / n,
+        bz = z0 + ((z1 - z0) * (i + 1)) / n;
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(ax, 0.9, az), new THREE.Vector3((ax + bx) / 2, 0.66, (az + bz) / 2), new THREE.Vector3(bx, 0.9, bz));
+      b.add(new THREE.TubeGeometry(curve, 8, 0.022, 6, false), rope);
+    }
+  }
+  // The two signs on gilt posts: "Check-In" and "Diamond Members" (both faces).
+  for (const s of [SIGNS.checkin, SIGNS.vip]) {
+    b.add(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 8), m.gold, M(s.x, 0.65, s.z));
+    b.add(new THREE.CylinderGeometry(0.15, 0.17, 0.04, 14), m.gold, M(s.x, 0.02, s.z));
+    b.box(m.gold, s.x, 1.5, s.z, 0.66, 0.44, 0.03);
+    for (const ry of [0, Math.PI]) {
+      signs.add(0.62, 0.4, 372, 240, M(s.x + Math.sin(ry) * 0.017, 1.5, s.z + Math.cos(ry) * 0.017, ry), (g, w2, h2) => {
+        g.fillStyle = '#120c06';
+        g.fillRect(0, 0, w2, h2);
+        g.strokeStyle = '#c9a050';
+        g.lineWidth = 5;
+        g.strokeRect(8, 8, w2 - 16, h2 - 16);
+        g.fillStyle = '#f2d68e';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        const vip = s === SIGNS.vip;
+        g.font = `600 ${vip ? 50 : 64}px ${SERIF}`;
+        if (vip) {
+          g.fillText('Diamond', w2 / 2, h2 / 2 - 34);
+          g.fillText('Members', w2 / 2, h2 / 2 + 26);
+          // A small diamond.
+          g.beginPath();
+          g.moveTo(w2 / 2, h2 - 46);
+          g.lineTo(w2 / 2 + 14, h2 - 32);
+          g.lineTo(w2 / 2, h2 - 18);
+          g.lineTo(w2 / 2 - 14, h2 - 32);
+          g.closePath();
+          g.fill();
+        } else {
+          g.fillText('Check-In', w2 / 2, h2 / 2 - 14);
+          g.font = `italic 500 30px ${SERIF}`;
+          g.fillStyle = '#d8b868';
+          g.fillText('Please wait here', w2 / 2, h2 / 2 + 50);
+        }
+      });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The people and what they do
+// ---------------------------------------------------------------------------
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** The clerks' uniform: navy blazers, white shirts, a gold tie or scarf. */
+function clerkLook(i: number): Look {
+  const female = STATION_SPEAKER[i] === 'desk_elena';
+  const base = staffLook(female ? 'dealerF' : 'dealer');
+  return { ...base, dress: false, kind: female ? 'female_suit' : 'male_suit', main: 0x18213a, second: 0xf4f1ea, bottom: 0x10141f, accent: 0xc9a050, accentSurf: 'silk', height: female ? 1.68 : 1.8 + i * 0.01 };
+}
+
+export interface DeskDeps {
+  crowd: Crowd;
+  player: Player;
+  interaction: Interaction;
+  /** Room clock (s). */
+  now(): number;
+  /** The bell on the desk (a guest's been given their key). */
+  ding(at: THREE.Vector3): void;
+  /** A short message on screen (your room number). */
+  toast?: (text: string) => void;
+}
+
+export class FrontDesk {
+  readonly clerks: Person[] = [];
+  /** The guests' pools, by line (person i plays guests whose k ≡ i). */
+  readonly pools: Record<'main' | 'vip', Person[]> = { main: [], vip: [] };
+  /** The key cards crossing the desk (one draw, hidden when none). */
+  readonly cards: THREE.InstancedMesh;
+  private cache = new Map<string, Guest>();
+  /** Who each pool person is playing right now (null: away). */
+  private playing: Record<'main' | 'vip', (Guest | null)[]> = { main: [], vip: [] };
+  private lastAct: string[] = STATIONS.map(() => '');
+  private handing = STATIONS.map(() => 0);
+  private reaching = new Map<Person, number>();
+  private greeted = STATIONS.map(() => -1e9);
+  private greetAny = -1e9;
+  private greetN = 0;
+  /** Your own check-in at the desk: its clerk and how far the card's got. */
+  private mine: { i: number; t0: number } | null = null;
+  private checkedIn = false;
+  private time = 0;
+  private side = new THREE.Vector3();
+  private tmp = new THREE.Object3D();
+
+  constructor(
+    private d: DeskDeps,
+    root: THREE.Object3D,
+  ) {
+    this.cards = new THREE.InstancedMesh(new THREE.BoxGeometry(0.085, 0.004, 0.054), new THREE.MeshStandardMaterial({ color: 0xf2e6c4, metalness: 0.4, roughness: 0.35, emissive: 0x3a2c10, emissiveIntensity: 0.4 }), STATIONS.length + 1);
+    this.cards.count = 0;
+    this.cards.visible = false;
+    this.cards.frustumCulled = false;
+    this.cards.raycast = () => {};
+    this.cards.name = 'key-cards';
+    root.add(this.cards);
+    // "Check in" on the desk top (in front of any clerk).
+    const proxy = new THREE.Mesh(new THREE.BoxGeometry(DESK.x1 - DESK.x0, 0.2, DESK.z1 - DESK.z0 + 0.2), new THREE.MeshBasicMaterial({ visible: false }));
+    proxy.position.set((DESK.x0 + DESK.x1) / 2, DESK.h, (DESK.z0 + DESK.z1) / 2);
+    proxy.name = 'front-desk';
+    root.add(proxy);
+    d.interaction.register({
+      object: proxy,
+      label: () => (this.checkedIn ? 'Ask the front desk' : 'Check in'),
+      enabled: () => this.atDesk(this.d.player.feet()) !== null,
+      onSelect: () => this.checkIn(),
+    });
+  }
+
+  /** The clerks and the guests (crowd order: the same on every machine). */
+  populate() {
+    const { crowd } = this.d;
+    STATIONS.forEach((s, i) => {
+      const p = crowd.add('watch', clerkLook(i), new THREE.Vector3(s.x, 0, CLERK_Z), 0);
+      if (!p) return;
+      p.speaker = STATION_SPEAKER[i];
+      p.homeYaw = 0;
+      p.onPose = (q) => this.poseArm(q, this.handing[i]);
+      this.clerks.push(p);
+    });
+    for (const l of [LINES.main, LINES.vip]) {
+      for (let i = 0; i < poolSize(l); i++) {
+        const p = crowd.add('watch', randomLook(), new THREE.Vector3(300, 0, -4000), 0);
+        if (!p) break;
+        p.away = true;
+        p.onPose = (q) => this.poseArm(q, this.reaching.get(q) ?? 0);
+        this.pools[l.id].push(p);
+      }
+    }
+    return [...this.clerks, ...this.pools.main, ...this.pools.vip];
+  }
+
+  /** A right arm brought forward over the desk (a key card held out, or taken). */
+  private poseArm(p: Person, w: number) {
+    if (w <= 0.01 || !p.rig || p.culled) return;
+    const b = p.rig.bones;
+    this.side.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+    swingForward(b['UpperArmR'], this.side, 0.95 * w);
+    swingForward(b['LowerArmR'], this.side, 0.55 * w);
+  }
+
+  private guestOf(l: LineSpec, k: number): Guest {
+    const key = l.id + k;
+    let g = this.cache.get(key);
+    if (!g) {
+      g = guest(l, k);
+      this.cache.set(key, g);
+    }
+    return g;
+  }
+
+  /** The station you're standing at (at the desk's front, within reach of its clerk), or null. */
+  atDesk(f: THREE.Vector3): number | null {
+    if (!onEntrance(f.x) || f.z < DESK.z1 - 0.1 || f.z > DESK.z1 + 1.3 || f.x < DESK.x0 - 0.2 || f.x > DESK.x1 + 0.2) return null;
+    let best = 0;
+    STATIONS.forEach((s, i) => {
+      if (Math.abs(s.x - f.x) < Math.abs(STATIONS[best].x - f.x)) best = i;
+    });
+    return best;
+  }
+
+  private say(i: number, lines: readonly string[]): number {
+    const p = this.clerks[i];
+    if (!p) return 0;
+    const id = STATION_SPEAKER[i];
+    const voice = elVoice(id);
+    // Only a recorded take (in their own voice); otherwise the gesture is the whole greeting.
+    const text = pickRecorded(lines, (t) => voices.has(voice, t), this.greetN++);
+    if (!text) return 0;
+    const who = SPEAKERS.find((s) => s.id === id)?.name ?? 'Front desk';
+    const dur = voices.talk({ who, text, voice, at: mouthOf(p), priority: true, group: id, recordedOnly: true, captionFallback: false });
+    this.d.crowd.speak(p, dur);
+    return dur;
+  }
+
+  /** You check in: the nearest clerk looks up, slides your key across, and (once it's recorded) tells you your room. */
+  checkIn() {
+    const i = this.atDesk(this.d.player.feet());
+    if (i === null) return;
+    const p = this.clerks[i];
+    if (!p) return;
+    p.attendUntil = this.d.crowd.now + 6;
+    p.snapX = -0.18;
+    const lines = DESK_LINES[STATION_SPEAKER[i]];
+    this.say(i, this.checkedIn ? lines.again : lines.checkin);
+    if (!this.checkedIn) {
+      this.mine = { i, t0: this.time };
+      this.d.toast?.('Checked in · Room 3201, the suite on the top floor · your key card');
+    }
+    this.checkedIn = true;
+  }
+
+  update(dt: number, feet: THREE.Vector3, here: boolean) {
+    this.time += dt;
+    const t = this.d.now();
+    const live = new Set<string>();
+    this.reaching.clear();
+    // The guests: each pool person plays whichever guest is theirs now (or is away).
+    for (const l of [LINES.main, LINES.vip]) {
+      const pool = this.pools[l.id];
+      const n = poolSize(l);
+      const kHi = Math.floor(t / l.A) + l.L + 4;
+      const now: (Guest | null)[] = pool.map(() => null);
+      for (let k = kHi - n - 4; k <= kHi; k++) {
+        const g = this.guestOf(l, k);
+        if (t < g.spawn || t >= g.gone) continue;
+        live.add(l.id + k);
+        if (g.slot < pool.length) now[g.slot] = g;
+      }
+      this.playing[l.id] = now;
+      pool.forEach((p, i) => {
+        const g = now[i];
+        if (!g) {
+          if (!p.away) {
+            p.away = true;
+            p.pos.set(300, 0, -4000);
+          }
+          return;
+        }
+        p.away = false;
+        const pose = guestPose(g, t);
+        p.pos.set(pose.x, 0, pose.z);
+        p.moving = pose.moving;
+        if (pose.moving > 0) p.yaw = pose.yaw;
+        else p.yaw += angleTo(p.yaw, pose.yaw) * Math.min(1, dt * 6);
+        p.homeYaw = p.yaw;
+        if (pose.phase === 'desk') {
+          const a = clerkAct(g.station, t);
+          if (a.act === 'card' && a.k > 0.55) this.reaching.set(p, Math.sin(((a.k - 0.55) / 0.45) * Math.PI));
+          if (a.act === 'greet' && this.lastAct[g.station] !== 'greet' && here) this.d.crowd.speak(p, 1.6);
+        }
+      });
+    }
+    for (const k of this.cache.keys()) if (!live.has(k) && this.cache.size > 40) this.cache.delete(k);
+
+    // The clerks: what they're doing for the guest in front of them.
+    let cards = 0;
+    STATIONS.forEach((s, i) => {
+      const p = this.clerks[i];
+      if (!p) return;
+      const a = clerkAct(i, t);
+      const prev = this.lastAct[i];
+      this.lastAct[i] = a.act;
+      let hand = 0;
+      if (a.act === 'wave' && prev !== 'wave' && prev !== '') p.waveT = Math.max(p.waveT, 1.1);
+      if (a.act === 'greet') {
+        if (prev !== 'greet') this.d.crowd.speak(p, 2.4);
+        if (a.k > 0.6 && a.k < 0.7) p.snapX = -0.15;
+      }
+      if (a.act === 'type') {
+        // Typing in bursts (the same bursts on every machine: off the room clock), a word now and then.
+        const ph = Math.sin(t * 0.55 + i * 1.7) + 0.4 * Math.sin(t * 1.3 + i);
+        if (ph > -0.3) {
+          p.action = 0.25;
+          p.actionKind = 'tap';
+        } else if (prev === 'type' && Math.floor(t * 0.2 + i) !== Math.floor((t - dt) * 0.2 + i) && here) this.d.crowd.speak(p, 1.4);
+      }
+      if (a.act === 'card') {
+        hand = Math.sin(Math.min(1, a.k) * Math.PI);
+        if (prev !== 'card' && prev !== '' && here) this.d.ding(new THREE.Vector3(s.x + 0.55, DESK.h + 0.05, DESK.z1 - 0.12));
+        // The card slides across the desk top, from the clerk's hand to the guest's.
+        this.cardAt(cards++, s.x + 0.1, THREE.MathUtils.lerp(CLERK_Z + 0.5, SERVE_Z - 0.38, THREE.MathUtils.smoothstep(a.k, 0.15, 0.85)));
+      }
+      if (a.act === 'nod' && prev !== 'nod') p.snapX = -0.2;
+      // Your own key card.
+      if (this.mine && this.mine.i === i) {
+        const k = (this.time - this.mine.t0) / 2.6;
+        if (k >= 1) this.mine = null;
+        else {
+          hand = Math.max(hand, Math.sin(k * Math.PI));
+          this.cardAt(cards++, s.x - 0.25, THREE.MathUtils.lerp(CLERK_Z + 0.5, DESK.z1 - 0.06, THREE.MathUtils.smoothstep(k, 0.1, 0.8)));
+        }
+      }
+      this.handing[i] = hand;
+      p.pos.set(s.x, 0, CLERK_Z);
+      if (p.attendUntil < this.d.crowd.now) p.yaw += angleTo(p.yaw, 0) * Math.min(1, dt * 3);
+    });
+    this.cards.count = cards;
+    this.cards.visible = cards > 0;
+    if (cards) this.cards.instanceMatrix.needsUpdate = true;
+
+    // Walk up to the desk and the clerk nearest you looks up and greets you (a nod and a wave, words once recorded).
+    if (here) {
+      const i = this.near(feet);
+      if (i !== null && this.time - this.greeted[i] > 50 && this.time - this.greetAny > 8) {
+        this.greeted[i] = this.greetAny = this.time;
+        const p = this.clerks[i];
+        if (p) {
+          p.attendUntil = this.d.crowd.now + 4;
+          p.snapX = -0.16;
+          if (this.handing[i] < 0.05) p.waveT = Math.max(p.waveT, 1.2);
+          const lines = DESK_LINES[STATION_SPEAKER[i]];
+          this.say(i, STATIONS[i].vip ? lines.diamond : lines.greet);
+        }
+      }
+    }
+  }
+
+  /** The clerk whose station you've walked up to (within a couple of metres of the desk), or null. */
+  near(f: THREE.Vector3): number | null {
+    if (!onEntrance(f.x) || f.z > DESK.z1 + 2.4 || f.z < DESK.z1 - 0.2) return null;
+    let best: number | null = null,
+      bd = 2.0;
+    STATIONS.forEach((s, i) => {
+      const dd = Math.abs(s.x - f.x);
+      if (dd < bd) {
+        bd = dd;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  private cardAt(i: number, x: number, z: number) {
+    if (i >= this.cards.instanceMatrix.count) return;
+    this.tmp.position.set(x, DESK.h + 0.004, z);
+    this.tmp.quaternion.setFromAxisAngle(UP, 0.2);
+    this.tmp.updateMatrix();
+    this.cards.setMatrixAt(i, this.tmp.matrix);
+  }
+
+  /** The guests' rolling bags: where each one is (beside them standing, rolled behind walking). */
+  bags(put: (x: number, z: number, yaw: number, walking: boolean) => void) {
+    for (const id of ['main', 'vip'] as const)
+      this.pools[id].forEach((p, i) => {
+        if (!p.away && this.playing[id][i]?.bag) put(p.pos.x, p.pos.z, p.yaw, p.moving > 0);
+      });
+  }
+}
+
+const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+

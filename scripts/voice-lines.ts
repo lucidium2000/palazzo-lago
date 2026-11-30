@@ -210,6 +210,11 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
   }
   // The Promenade's staff: no small talk, just their own lines.
   for (const [who, list] of Object.entries(promenadeLines())) for (const t of list) addEl(elVoice(who), t);
+  // The Lobby's front desk clerks (frontdesklines.ts): a greeting, your check-in, the Diamond desk.
+  {
+    const { deskLines } = await import('../src/client/frontdesklines');
+    for (const [who, list] of Object.entries(deskLines())) for (const t of list) addEl(elVoice(who), t);
+  }
   for (const name of ['rocco', 'dev', 'mikey']) {
     const v = elVoice('crew_' + name);
     for (const list of Object.values(CREW_LINES)) for (const t of list) addEl(v, t);

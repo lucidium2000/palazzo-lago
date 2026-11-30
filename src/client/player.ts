@@ -328,6 +328,17 @@ export class Player {
     }
   }
 
+  /**
+   * Moves you over the floor by (dx, dz), however you're standing (desktop or
+   * VR: the whole rig): something carrying you, like the revolving door's
+   * wing. Small steps, every frame, never a jump.
+   */
+  carryBy(dx: number, dz: number) {
+    if (this.tween || this.seated) return;
+    this.rig.position.x += dx;
+    this.rig.position.z += dz;
+  }
+
   /** Feet position (desktop rig position, or the point under the VR head), at your feet's height. */
   feet(): THREE.Vector3 {
     if (!this.inXR) return this.rig.position.clone().setY(this.feetY);

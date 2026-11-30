@@ -84,7 +84,17 @@ export interface Seat {
   kind: string;
 }
 
+/**
+ * A moving part that takes over walking in and around it (the Lobby's
+ * revolving door: revolvedoor.ts). Given a step (x0, z0) → (x1, z1) for a
+ * body of radius r, it returns null (nothing to do with it), or where the
+ * step ends: `done` when it has the final say (inside it), otherwise the
+ * world goes on to check that point against its walls and floor.
+ */
+export type Mover = (x0: number, z0: number, x1: number, z1: number, r: number) => { x: number; z: number; done: boolean } | null;
+
 export class World {
+  private movers: Mover[] = [];
   /** Areas you can stand in (their union). */
   private walk: Rect[] = [];
   private circles: Circle[] = [];
@@ -96,6 +106,11 @@ export class World {
 
   addWalkable(x0: number, x1: number, z0: number, z1: number) {
     this.walk.push({ x0, x1, z0, z1 });
+  }
+
+  /** A moving part you walk through (see Mover). */
+  addMover(m: Mover) {
+    this.movers.push(m);
   }
 
   addCircle(x: number, z: number, r: number, kind = 'misc') {
@@ -309,6 +324,13 @@ export class World {
    * your head, measured from your eyes, goes over them).
    */
   move(x: number, z: number, dx: number, dz: number, r = 0.25, seats = false, lowR = r): [number, number] {
+    for (const mv of this.movers) {
+      const c = mv(x, z, x + dx, z + dz, r);
+      if (!c) continue;
+      if (c.done) return [c.x, c.z];
+      dx = c.x - x;
+      dz = c.z - z;
+    }
     let [nx, nz] = this.pushOut(x + dx, z + dz, r, seats, lowR);
     if (this.inWalkable(nx, nz, r)) return [nx, nz];
     // Slide along one axis.

@@ -407,6 +407,9 @@ export const SPEAKERS: { id: string; name: string; bio: string; voiceHint: strin
   { id: 'cook_noodles', name: 'Mei', bio: 'Golden Dragon Noodle Bar\'s wok master: calm, precise, dry wit, warm underneath.', voiceHint: 'woman in her thirties, calm, precise, low and dry, quietly funny, neutral American' },
   { id: 'cook_gelato', name: 'Lucia', bio: 'Dolce Vita Gelateria\'s gelataia from Bologna: sunny, sweet, playful, sprinkles in Italian.', voiceHint: 'young woman, bright, sunny, sweet, playful, light Italian accent' },
   { id: 'clerk', name: 'Simone', bio: 'The Lago Luxe boutique\'s clerk: polished, elegant, quietly witty, never pushy.', voiceHint: 'woman in her thirties, polished, elegant, smooth and low, quietly witty, refined American' },
+  // The Lobby's front desk clerks (their lines: frontdesklines.ts).
+  { id: 'desk_elena', name: 'Elena', bio: "Front desk clerk at Palazzo Lago's Lobby, and the Diamond members' host: warm, polished, unhurried, remembers every regular's name.", voiceHint: 'woman in her thirties, warm, polished, gracious luxury-hotel front desk, clear and soft, neutral American' },
+  { id: 'desk_marco', name: 'Marco', bio: "Front desk clerk at Palazzo Lago's Lobby: bright, quick and friendly, a hotel-school smile, never flustered by a long line.", voiceHint: 'young man in his twenties, bright, friendly, upbeat, professional luxury-hotel front desk, light Italian-American, neutral American' },
   // The pool party's DJ on the mic, calling her a minute before her set (party/concertlines.ts MC).
   { id: 'dj', name: 'DJ', bio: "The pool party's resident DJ, on the mic between records: a hype man's voice, big, rhythmic, all about the show.", voiceHint: 'man, Brooklyn accent, energetic, fast, rhythmic, carnival barker, big hype-man announcer on a club PA' },
   // Fight mode's announcer (fight/fightlines.ts ANNOUNCER): an original arcade fighting-game announcer.

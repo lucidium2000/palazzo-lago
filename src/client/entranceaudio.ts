@@ -16,6 +16,9 @@ import type { SimCar, Traffic } from './areas/entrancetraffic';
 
 const BED = 0.2;
 const IDLE = 0.16;
+/** The lobby's soft chatter (round the front desk and its line), and the desk bell. */
+const CHATTER = 0.07;
+const BELL = 0.22;
 
 type Pose = { x: number; z: number; yaw?: number };
 
@@ -26,7 +29,10 @@ export class EntranceSound {
   private bed: THREE.Audio | null = null;
   private idles: { a: THREE.PositionalAudio; o: THREE.Object3D }[] = [];
   private shots: THREE.PositionalAudio[] = [];
-  private buf: Partial<Record<'idle' | 'pass' | 'horn' | 'thunk' | 'latch' | 'whistle' | 'street', AudioBuffer>> = {};
+  private buf: Partial<Record<'idle' | 'pass' | 'horn' | 'thunk' | 'latch' | 'whistle' | 'street' | 'bell', AudioBuffer>> = {};
+  private chatter: { a: THREE.PositionalAudio; o: THREE.Object3D } | null = null;
+  /** Where the lobby's chatter comes from (the front desk's line), set by entrance.ts. */
+  readonly chatterAt = new THREE.Vector3(298.5, 1.4, -11.5);
   private follow: { car: SimCar; o: THREE.Object3D; until: number }[] = [];
   private hornT = 9;
   private clock = 0;
@@ -63,6 +69,11 @@ export class EntranceSound {
     const inside = feet.z < 0 ? 0.35 : 1;
     const p = this.presence;
     this.bed?.setVolume(BED * p * (0.55 + 0.45 * inside));
+    // Indoors, the lobby's murmur (from the desk and its line; through the glass, barely).
+    if (this.chatter) {
+      this.chatter.o.position.copy(this.chatterAt);
+      this.chatter.a.setVolume(CHATTER * p * (feet.z < 0 ? 1 : 0.25));
+    }
     if (!live) {
       for (const i of this.idles) i.a.setVolume(0);
       return;
@@ -112,6 +123,11 @@ export class EntranceSound {
     // The curb-side rear door: right of the car's centre and behind it.
     const pos = new THREE.Vector3(at.x - 0.4 * Math.cos(yaw) - 0.55 * Math.sin(yaw), 0.9, at.z + 0.4 * Math.sin(yaw) - 0.55 * Math.cos(yaw));
     this.shot(kind === 'open' ? 'latch' : 'thunk', pos, kind === 'open' ? 0.35 : 0.6, 0.92 + Math.random() * 0.16, 2, 1.5);
+  }
+
+  /** The front desk's bell: one soft ding (a guest's been given their key). */
+  ding(at: THREE.Vector3) {
+    this.shot('bell', at, BELL, 0.98 + Math.random() * 0.04, 2, 1.4);
   }
 
   /** The valet's whistle (two short blasts). */
@@ -200,7 +216,22 @@ export class EntranceSound {
       this.buf.thunk = mk(renderThunk(sr));
       this.buf.latch = mk(renderLatch(sr));
       this.buf.whistle = mk(renderWhistle(sr));
+      this.buf.bell = mk(renderBell(sr));
     }, 80);
+    setTimeout(() => {
+      const o = new THREE.Object3D();
+      this.root.add(o);
+      const a = new THREE.PositionalAudio(this.sound.listener);
+      a.setRefDistance(4);
+      a.setRolloffFactor(1.2);
+      a.setDistanceModel('inverse');
+      a.setBuffer(mk(renderChatter(sr, 9)));
+      a.setLoop(true);
+      a.setVolume(0);
+      o.add(a);
+      a.play();
+      this.chatter = { a, o };
+    }, 120);
   }
 }
 
@@ -268,6 +299,63 @@ export function renderCityBed(sr: number, seconds: number): Float32Array<ArrayBu
     },
     0.5,
   );
+}
+
+/**
+ * A lobby's soft chatter: a few voices' worth of murmur (noise through a
+ * moving vowel-ish band, in syllable-length bursts, phrases and pauses), no
+ * words in it. A seamless loop.
+ */
+export function renderChatter(sr: number, seconds: number): Float32Array<ArrayBuffer> {
+  return seamless(
+    sr,
+    seconds,
+    (out) => {
+      const r = noise(4242);
+      // Four talkers, each a resonant band with its own pitch, syllable rate and phrasing.
+      const voices = [0, 1, 2, 3].map((k) => ({ f: 380 + k * 140 + Math.abs(r()) * 80, rate: 3.6 + Math.abs(r()) * 1.6, ph: Math.abs(r()) * 6, phrase: 1.8 + Math.abs(r()) * 1.8, off: Math.abs(r()) * 5, y1: 0, y2: 0 }));
+      let lp = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / sr;
+        const x = r();
+        let s = 0;
+        for (const v of voices) {
+          // A two-pole resonator, its centre wandering like vowels.
+          const f = v.f * (1 + 0.25 * Math.sin(2 * Math.PI * 0.9 * t + v.ph));
+          const w = (2 * Math.PI * f) / sr,
+            rr = 0.985;
+          const y = x + 2 * rr * Math.cos(w) * v.y1 - rr * rr * v.y2;
+          v.y2 = v.y1;
+          v.y1 = y;
+          const syll = Math.pow(Math.max(0, Math.sin(Math.PI * v.rate * t + v.ph)), 2);
+          const talking = Math.sin((2 * Math.PI * (t + v.off)) / (v.phrase * 2)) > -0.3 ? 1 : 0.15;
+          s += y * syll * talking;
+        }
+        lp = lp * 0.7 + s * 0.3;
+        out[i] = lp;
+      }
+    },
+    0.45,
+  );
+}
+
+/** A front desk bell: one bright ding (a few inharmonic partials, a quick strike and a long ring). */
+export function renderBell(sr: number): Float32Array<ArrayBuffer> {
+  const n = Math.floor(sr * 1.6);
+  const out = new Float32Array(n);
+  const parts: [number, number, number][] = [
+    [2093, 1, 1.6],
+    [2093 * 2.76, 0.45, 3.2],
+    [2093 * 5.4, 0.2, 6],
+    [2093 * 0.5, 0.15, 1.2],
+  ];
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    let s = 0;
+    for (const [f, g, d] of parts) s += g * Math.sin(2 * Math.PI * f * t) * Math.exp(-t * d);
+    out[i] = s * Math.min(1, t * 2000);
+  }
+  return normalise(out, 0.6);
 }
 
 /** An engine idling: a low firing pulse (about 13 Hz at 800 rpm, four cylinders) with a little roughness. */

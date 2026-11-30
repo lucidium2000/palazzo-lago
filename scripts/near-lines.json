@@ -1,6 +1,6 @@
 {
  "about": "New proximity-listening lines (src/client/nearlines.ts) to record with ElevenLabs (eleven_v3: [tags] are performance directions, not words), grouped by voice. Each take goes to public/voices/<voice>/<id>.mp3 and into public/voices/index.json (tools/voices/render_eleven.py does both; scripts/voice-lines.ts lists these in tools/voices/eleven-lines.json). Until a take is in, the person reacts with an existing recorded line that fits, or body language alone (a wave, a laugh, a nod), never browser TTS.",
- "count": 185,
+ "count": 195,
  "voices": {
   "el_vinnie": {
    "character": "Vinnie",
@@ -1078,6 +1078,70 @@
      "id": "a9a8b2a1",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
      "text": "Oh! Sorry, sorry! My bad!"
+    }
+   ]
+  },
+  "el_desk_elena": {
+   "character": "Elena",
+   "gender": "female",
+   "brief": "woman in her thirties, warm, polished, gracious luxury-hotel front desk, clear and soft, neutral American",
+   "lines": [
+    {
+     "id": "a980a9f3",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Good evening! Welcome to Palazzo Lago."
+    },
+    {
+     "id": "56357e05",
+     "context": "the player just complimented their outfit or look: flattered",
+     "text": "[laughs softly] Thank you, that's very kind."
+    },
+    {
+     "id": "c3d0adf2",
+     "context": "the player just said thank you: \"you're welcome\"",
+     "text": "My pleasure. Enjoy your stay."
+    },
+    {
+     "id": "7ae0d5f5",
+     "context": "bye",
+     "text": "Good night. Enjoy the evening."
+    },
+    {
+     "id": "a27dd899",
+     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
+     "text": "Of course, go right ahead."
+    }
+   ]
+  },
+  "el_desk_marco": {
+   "character": "Marco",
+   "gender": "male",
+   "brief": "young man in his twenties, bright, friendly, upbeat, professional luxury-hotel front desk, light Italian-American, neutral American",
+   "lines": [
+    {
+     "id": "2fa811fa",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Hey, good evening! Welcome in."
+    },
+    {
+     "id": "0e04545c",
+     "context": "the player just complimented their outfit or look: flattered",
+     "text": "[laughs] Thanks! The vest does a lot of the work."
+    },
+    {
+     "id": "b7b22b87",
+     "context": "the player just said thank you: \"you're welcome\"",
+     "text": "You got it! Anytime."
+    },
+    {
+     "id": "84fcbfcc",
+     "context": "bye",
+     "text": "Have a great night!"
+    },
+    {
+     "id": "be65924d",
+     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
+     "text": "Sure thing, go ahead."
     }
    ]
   }

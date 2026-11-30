@@ -38,8 +38,28 @@ import {
   VALET_SPOT,
 } from './entranceplan';
 import { EntranceSound } from '../entranceaudio';
+import { buildLobbyDesk, FrontDesk, registerLobbyDesk } from './lobbydesk';
+import { DESK_CARTS, doorWant, LOBBY_WALK_Z0 } from './lobbyplan';
+import { RevolvingDoor } from './revolvedoor';
 
 export * from './entranceplan';
+
+/** Each world's revolving door (registerEntrance makes it, buildEntrance turns and draws it). */
+const DOORS = new WeakMap<World, RevolvingDoor>();
+/** The revolving door registered in this world (made on first ask). */
+export function revolvingDoorOf(world: World): RevolvingDoor {
+  let d = DOORS.get(world);
+  if (!d) {
+    d = new RevolvingDoor();
+    DOORS.set(world, d);
+    const door = d;
+    world.addMover((x0, z0, x1, z1, r) => door.move(x0, z0, x1, z1, r));
+  }
+  return d;
+}
+
+/** How many of the entrance's people are the front desk's (its clerks and the guests checking in). */
+export const DESK_PEOPLE = 16;
 
 /**
  * The front entrance: the lobby's elevator landing (floor L, the Lobby), its glass
@@ -67,6 +87,8 @@ const PODIUM = { x: 300.6, z: 4.5, w: 0.9, d: 0.55 };
 const CARTS: [number, number, number][] = [
   [287.0, 1.2, 0.1],
   [309.4, 1.25, -0.15],
+  // (And two by the front desk inside.)
+  ...DESK_CARTS,
 ];
 const POTS: [number, number][] = [
   [288.0, 0.9],
@@ -97,13 +119,17 @@ const STANCHIONS: [number, number][] = [
 const LOBBY_URN = { x: 297.8, z: -5.2 };
 
 export function registerEntrance(world: World) {
-  // Lobby (the doors are the only way out: the glass wall stands between).
-  world.addWalkable(L.x0 + 0.3, L.x1 - 0.05, L.z0 + 0.3, FACADE_Z - 0.32);
+  // Lobby (the doors are the only way out: the glass wall stands between), up to the front desk.
+  world.addWalkable(L.x0 + 0.3, L.x1 - 0.05, LOBBY_WALK_Z0, FACADE_Z - 0.32);
   for (const d of SLIDE_DOORS) world.addWalkable(d.x - d.half + 0.12, d.x + d.half - 0.12, FACADE_Z - 0.7, FACADE_Z + 0.7);
   world.addSurface('marble', L.x0, L.x1, L.z0, FACADE_Z);
   world.addCircle(LOBBY_URN.x, LOBBY_URN.z, 0.75, 'planter');
   world.addBox(289.65, -4.4, 0.6, 2.2, 0, 'table');
-  world.addCircle(REVOLVING.x, FACADE_Z, REVOLVING.r + 0.05, 'door');
+  // The revolving door: you walk through it in its compartments (revolvedoor.ts takes over your steps in
+  // and round it); the guests wandering about keep out of it (soft: solid for them, not for you).
+  revolvingDoorOf(world);
+  world.addFurniture(REVOLVING.x, FACADE_Z, REVOLVING.r * 2 + 0.1, REVOLVING.r * 2 + 0.1, 0, 'revolving door');
+  registerLobbyDesk(world);
   // Outside: the sidewalk, the driveway, round the island's ends to the hedges.
   world.addWalkable(SIDEWALK.x0 + 2.4, SIDEWALK.x1 - 2.4, FACADE_Z + 0.3, 19.0);
   world.addSurface('stone', SIDEWALK.x0, SIDEWALK.x1, FACADE_Z, 22);
@@ -437,6 +463,10 @@ export interface EntranceArea {
   toggleDoor(key: string): void;
   /** How far open each automatic sliding door in the facade is (0..1, SLIDE_DOORS order). */
   readonly slideOpen: readonly number[];
+  /** The revolving door (its turn, and walking through it). */
+  door: RevolvingDoor;
+  /** The front desk in the lobby (its clerks and the check-in line), once populated. */
+  desk: FrontDesk | null;
 }
 
 export function buildEntrance(deps: {
@@ -449,6 +479,8 @@ export function buildEntrance(deps: {
   world: World;
   /** Where friends' feet are. */
   others: () => { x: number; z: number }[];
+  /** A short message on screen (checking in at the front desk). */
+  toast?: (text: string) => void;
 }): EntranceArea {
   const { scene, m, interaction, player, world } = deps;
   const root = new THREE.Group();
@@ -474,6 +506,7 @@ export function buildEntrance(deps: {
   const glass = new THREE.MeshStandardMaterial({ color: 0xdfeef4, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.1, envMapIntensity: 0.45, depthWrite: false, side: THREE.DoubleSide });
   const bronze = new THREE.MeshStandardMaterial({ color: 0x6a4a2a, metalness: 0.9, roughness: 0.35, envMapIntensity: 1.2 });
   const blackMetal = new THREE.MeshStandardMaterial({ color: 0x141414, metalness: 0.6, roughness: 0.45 });
+  const rope = new THREE.MeshStandardMaterial({ color: 0x8a0e18, roughness: 0.8, emissive: 0x200204, emissiveIntensity: 0.5 });
   const lantern = m.glow(0xffd8a0, 1.7);
   const led = m.glow(0xffd49a, 2.2);
   const facadeStone = m.stone;
@@ -547,10 +580,12 @@ export function buildEntrance(deps: {
     b.box(m.glowWarm, cx, L.h - 0.02, cz, w - 1.2, 0.01, d - 1.2);
     b.box(m.cream, cx, L.h - 0.16, cz, w - 3, 0.12, d - 3);
     chandelier(b, root, m, ENT_X, L.h - 0.9, -4.4, 1.6);
+    // And one over the front desk's line.
+    chandelier(b, root, m, ENT_X + 0.5, L.h - 0.9, -11.2, 1.4);
+    // The front desk, its wall and the check-in lines (lobbydesk.ts: into this batch, its materials).
+    buildLobbyDesk(b, signs, m, rope, blackMetal);
     // Walls: the back (north) with a gilt-framed mural panel, the west marble, the east round the cars.
     b.add(wallQuad(w, L.h), m.silk, M(cx, L.h / 2, L.z0));
-    b.box(m.gold, cx, 2.2, L.z0 + 0.03, 6.2, 2.6, 0.04);
-    b.box(new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.6, emissive: 0x2a1a0c, emissiveIntensity: 0.6 }), cx, 2.2, L.z0 + 0.06, 5.9, 2.3, 0.02);
     b.add(wallQuad(d, L.h), m.marbleWall, M(L.x0, L.h / 2, cz, Math.PI / 2));
     const eastSeg = (z0: number, z1: number, y0: number, y1: number) => b.add(wallQuad(z1 - z0, y1 - y0), m.silk, M(L.x1, (y0 + y1) / 2, (z0 + z1) / 2, -Math.PI / 2));
     const [za, zb] = ENT_CARS.zs;
@@ -742,6 +777,9 @@ export function buildEntrance(deps: {
       const a = (k / 4) * Math.PI * 2;
       wings.add(new THREE.PlaneGeometry(R - 0.12, H - 0.15), glass, M(Math.cos(a) * (R / 2), H / 2, -Math.sin(a) * (R / 2), a));
       wings.add(new THREE.BoxGeometry(R - 0.1, 0.06, 0.05), m.gold, M(Math.cos(a) * (R / 2), 1.0, -Math.sin(a) * (R / 2), a));
+      // A gilt edge down each wing's outer side, and along its foot (so you see them turn).
+      wings.add(new THREE.BoxGeometry(0.05, H - 0.15, 0.05), m.gold, M(Math.cos(a) * (R - 0.09), H / 2, -Math.sin(a) * (R - 0.09), a));
+      wings.add(new THREE.BoxGeometry(R - 0.1, 0.08, 0.04), m.gold, M(Math.cos(a) * (R / 2), 0.1, -Math.sin(a) * (R / 2), a));
     }
     wings.add(new THREE.CylinderGeometry(0.06, 0.06, H, 8), m.gold, M(0, H / 2, 0));
     wings.build(revolve, 'revolving-wings');
@@ -893,9 +931,12 @@ export function buildEntrance(deps: {
     });
     // Bell carts: a red-carpeted deck, brass uprights and arch, bags piled on.
     const bags = [0x2a1a12, 0x5a1a20, 0x1a2a44, 0xb89a6a, 0x3a3a3c, 0x7a5030];
+    // (One material per colour, shared by every cart: a draw each, not one per bag.)
+    const carpet = new THREE.MeshStandardMaterial({ color: 0x6a1018, roughness: 0.9 });
+    const bagMats = bags.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
     for (const [x, z, yaw] of CARTS) {
       const cm = (lx: number, ly: number, lz: number) => M(x + lx * Math.cos(yaw) + lz * Math.sin(yaw), ly, z - lx * Math.sin(yaw) + lz * Math.cos(yaw), yaw);
-      b.add(new THREE.BoxGeometry(1.2, 0.06, 0.66), new THREE.MeshStandardMaterial({ color: 0x6a1018, roughness: 0.9 }), cm(0, 0.22, 0));
+      b.add(new THREE.BoxGeometry(1.2, 0.06, 0.66), carpet, cm(0, 0.22, 0));
       for (const lx of [-0.56, 0.56]) {
         b.add(new THREE.CylinderGeometry(0.02, 0.02, 1.7, 8), m.gold, cm(lx, 1.05, 0));
         for (const lz of [-0.28, 0.28]) b.add(new THREE.SphereGeometry(0.06, 8, 6), blackMetal, cm(lx, 0.07, lz));
@@ -910,8 +951,7 @@ export function buildEntrance(deps: {
         [0.25, 0.76, 0.4, 0.22, 0.3],
       ];
       for (const [lx, ly, sx, sy, sz] of pile) {
-        const bag = new THREE.MeshStandardMaterial({ color: bags[k++ % bags.length], roughness: 0.6 });
-        b.add(new THREE.BoxGeometry(sx, sy, sz), bag, cm(lx, ly, 0));
+        b.add(new THREE.BoxGeometry(sx, sy, sz), bagMats[k++ % bags.length], cm(lx, ly, 0));
       }
     }
     // Benches (rideshare waiting), an ash urn for the smokers.
@@ -928,7 +968,6 @@ export function buildEntrance(deps: {
       b.add(new THREE.CylinderGeometry(0.14, 0.16, 0.04, 14), m.gold, M(x, 0.02, z));
       b.add(new THREE.SphereGeometry(0.05, 8, 6), m.gold, M(x, 0.97, z));
     }
-    const rope = new THREE.MeshStandardMaterial({ color: 0x8a0e18, roughness: 0.8, emissive: 0x200204, emissiveIntensity: 0.5 });
     for (const [row, list] of [
       [4.25, STANCHIONS.filter(([, z]) => z < 5)],
       [5.6, STANCHIONS.filter(([, z]) => z > 5)],
@@ -1080,6 +1119,8 @@ export function buildEntrance(deps: {
     connect: () => {},
     toggleDoor: () => {},
     slideOpen,
+    door: null as unknown as RevolvingDoor,
+    desk: null,
   };
   area.traffic = new Traffic(area.now());
   const traffic = area.traffic;
@@ -1121,8 +1162,16 @@ export function buildEntrance(deps: {
     net?.emit('valet', { k: key, o: car.playerDoor });
     area.sound.door(car.playerDoor ? 'open' : 'close', traffic.carPose(car, area.now()));
   };
+  /** A friend in the revolving door: where their door stood, and when (room clock). */
+  let revHold: { phi: number; omega: number; t: number } | null = null;
   area.connect = (n) => {
     net = n;
+    n.on('rev', (_f, d) => {
+      const phi = Number(d.p),
+        omega = Number(d.w),
+        at = Number(d.t);
+      if (Number.isFinite(phi) && Number.isFinite(omega)) revHold = { phi, omega, t: Number.isFinite(at) ? Math.min(at, area.now()) : area.now() };
+    });
     n.on('valet', (_f, d) => {
       const car = traffic.here.find((c) => c.key === String(d.k));
       if (!car) return;
@@ -1141,13 +1190,20 @@ export function buildEntrance(deps: {
     new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8).rotateZ(Math.PI / 2).translate(-0.14, 0.04, 0.09),
     new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8).rotateZ(Math.PI / 2).translate(0.14, 0.04, 0.09),
   ])!;
-  const bags = new THREE.InstancedMesh(bagGeo, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.2, envMapIntensity: 1.1 }), 8);
-  const bagColors = [0x1a2236, 0x6a1a22, 0x2a2a2c, 0xb89a6a, 0x1e3a34];
-  for (let i = 0; i < 8; i++) bags.setColorAt(i, new THREE.Color(bagColors[i % bagColors.length]));
+  // (The driveway's guests' bags, then the front desk's guests'.)
+  const BAGS = 8 + 14;
+  const bags = new THREE.InstancedMesh(bagGeo, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.2, envMapIntensity: 1.1 }), BAGS);
+  const bagColors = [0x1a2236, 0x6a1a22, 0x2a2a2c, 0xb89a6a, 0x1e3a34, 0x3a2418, 0x8a8f96];
+  for (let i = 0; i < BAGS; i++) bags.setColorAt(i, new THREE.Color(bagColors[(i * 3) % bagColors.length]));
   bags.count = 0;
   bags.frustumCulled = false;
   bags.raycast = () => {};
   root.add(bags);
+
+  // The front desk: its clerks and the guests checking in (on the room clock, lobbyplan.ts).
+  let desk: FrontDesk | null = null;
+  const door = revolvingDoorOf(world);
+  area.door = door;
 
   area.populate = (crowd, budget) => {
     const people: Person[] = [];
@@ -1155,7 +1211,8 @@ export function buildEntrance(deps: {
       if (p) people.push(p);
       return p;
     };
-    const left = () => budget - people.length;
+    // (The front desk's people come on top, last: DESK_PEOPLE of the budget is theirs.)
+    const left = () => budget - DESK_PEOPLE - people.length;
     // The doorman by the revolving door, in his long coat and cap-less (the models have none).
     const coat: Look = { ...staffLook('waiter'), kind: 'male_suit', dress: false, main: 0x4a0e18, second: 0xe8d8b0, accent: 0xc9a050, height: 1.84 };
     const doorman = keep(crowd.add('watch', coat, new THREE.Vector3(REVOLVING.x + REVOLVING.r + 0.55, 0, 0.75), 0.2));
@@ -1200,6 +1257,9 @@ export function buildEntrance(deps: {
     // Smokers by the urn, friends chatting while they wait for their ride.
     if (left() >= 2) for (const p of crowd.addGroup(URN.x - 0.4, URN.z + 1.3, 2)) keep(p);
     if (left() >= 2) for (const p of crowd.addGroup(285.4, 1.6, Math.min(3, left()), { drinks: 0.3 })) keep(p);
+    desk = new FrontDesk({ crowd, player, interaction, now: area.now, ding: (at) => area.sound.ding(at), toast: deps.toast }, root);
+    area.desk = desk;
+    for (const p of desk.populate()) people.push(p);
     area.cast = { doorman, valets, guests, people };
     return area.cast;
   };
@@ -1208,6 +1268,8 @@ export function buildEntrance(deps: {
   const tmp = new THREE.Object3D();
   let lastT = area.now();
   let here = false;
+  let wasAway = false;
+  let revSent = -1;
   area.update = (dt, feet) => {
     const t = area.now();
     here = onEntrance(feet.x);
@@ -1216,12 +1278,39 @@ export function buildEntrance(deps: {
     if (!here) {
       lastT = t;
       area.sound.update(dt, feet, null, t);
+      if (desk && !wasAway) {
+        for (const p of [...desk.pools.main, ...desk.pools.vip]) p.away = true;
+        wasAway = true;
+      }
       return;
     }
+    wasAway = false;
+    desk?.update(dt, feet, here);
     fleet.update(traffic, t, Math.min(0.1, t - lastT || dt));
     lastT = t;
     city.update(t % 10000);
-    revolve.rotation.y = (t * 0.35) % (Math.PI * 2);
+    // The revolving door: turning for whoever's in it or stepping in (you, friends, guests), carrying
+    // you round in your compartment; with nobody about, its slow idle spin on the room clock.
+    {
+      const friends = deps.others();
+      const walkers: { x: number; z: number }[] = [feet, ...friends];
+      for (const g of traffic.guests) {
+        const p = traffic.guestPose(g, t);
+        if (!p.hidden) walkers.push(p);
+      }
+      if (desk) for (const p of [...desk.pools.main, ...desk.pools.vip]) if (!p.away) walkers.push(p.pos);
+      const hold = revHold && t - revHold.t < 1.2 && !door.inside(feet.x, feet.z) ? { phi: revHold.phi + revHold.omega * (t - revHold.t), omega: revHold.omega } : null;
+      const before = door.phi;
+      door.step(Math.min(dt, 0.1), walkers, doorWant(t), t, hold);
+      const c = door.carry(feet.x, feet.z, 0.25, before);
+      if (c) player.carryBy(c[0] - feet.x, c[1] - feet.z);
+      revolve.rotation.y = door.phi;
+      // In it: tell the others where it is (their doors follow yours).
+      if (net && door.inside(feet.x, feet.z) && t - revSent > 0.2) {
+        revSent = t;
+        net.emit('rev', { p: +door.phi.toFixed(4), w: +door.omega.toFixed(4), t: +t.toFixed(3) });
+      }
+    }
     (spray.userData.tex as THREE.Texture).offset.y = (t * 0.9) % 1;
     traffic3.update(t);
     // Sliding doors open for anyone near.
@@ -1297,6 +1386,17 @@ export function buildEntrance(deps: {
       tmp.updateMatrix();
       bags.setMatrixAt(n++, tmp.matrix);
     }
+    desk?.bags((x, z, yaw, walking) => {
+      if (n >= BAGS) return;
+      const fx = Math.sin(yaw),
+        fz = Math.cos(yaw);
+      const back = walking ? 0.55 : 0.05,
+        side = walking ? 0.22 : 0.42;
+      tmp.position.set(x - fx * back - fz * side, 0, z - fz * back + fx * side);
+      tmp.rotation.set(walking ? -0.45 : 0, yaw, 0, 'YXZ');
+      tmp.updateMatrix();
+      bags.setMatrixAt(n++, tmp.matrix);
+    });
     bags.count = n;
     bags.instanceMatrix.needsUpdate = true;
     // What the schedule did this frame: valets wave and whistle, doors thunk, cars come and go.

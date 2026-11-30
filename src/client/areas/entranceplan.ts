@@ -8,8 +8,11 @@
  * (east, x ≈ 300, out of the camera's range of everything else), reached only
  * by elevator ("L", the Lobby: the ground floor).
  *
- *    z = -8.5 ┌──────────── Main lobby (elevator landing) ─────────║ cars (east wall, x = 307)
- *             │   console            chandelier                   ║
+ *    z = -17  ┌──── back wall: PALAZZO LAGO ──────────────────────┐
+ *             │ [Diamond]══[ clerk ]═[ clerk ]═[ clerk ]══ front desk ┐ (lobbyplan.ts)
+ *             │  VIP lane     ╞═ check-in queue (switchback) ═╡       │
+ *    z = -8.5 │   console            chandelier                   ║ cars (east wall, x = 307)
+ *             │                       (urn)                       ║
  *    z = 0    └══ glass ══[ slide ]══( revolving )══[ slide ]══════┘   facade
  *             sidewalk (canopy above)    doorman   podium   taxi stand · queue →
  *    z = 6.5  ── curb ──[bay 3][bay 2][bay 1]─[valet car]─[taxi][taxi][taxi][taxi][taxi]──
@@ -27,7 +30,7 @@
 /** Centre of the entrance (the revolving door's x). */
 export const ENT_X = 298;
 /** The lobby inside (the elevator landing), its facade at z1. */
-export const ENT_LOBBY = { x0: 289, x1: 307, z0: -8.5, z1: 0, h: 5.2 };
+export const ENT_LOBBY = { x0: 289, x1: 307, z0: -17, z1: 0, h: 5.4 };
 /** The elevator bank in the lobby's east wall (doors on the wall, cabs extending east). */
 export const ENT_CARS = { doorX: 307, zs: [-6.2, -3.6] };
 /** The glass facade line. */
@@ -64,9 +67,9 @@ export const BLVD = { z0: 26, z1: 50, median: [36.2, 39.8] as [number, number], 
 /** Where the walk stops: the sidewalk and the driveway (you may cross to the island). */
 export const ENT_WALK = { x0: 264, x1: 336, z0: 0, z1: 21.5 };
 
-/** How many staff and guests the entrance adds to the crowd (on top of the floor's). */
+/** How many staff and guests the entrance adds to the crowd (on top of the floor's): the driveway's, and the front desk's 16 (entrance.ts DESK_PEOPLE). */
 export function entranceShare(people: number) {
-  return people >= 45 ? 16 : 14;
+  return (people >= 45 ? 16 : 14) + 16;
 }
 
 /** Is (x) the entrance? (It's the only thing out here.) */
