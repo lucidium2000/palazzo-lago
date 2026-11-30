@@ -22,7 +22,14 @@ import { reach } from './net/embody';
  * size): where your ankles rest standing still, and the furthest ahead one
  * goes while you walk.
  */
-export const STRIDE = { rest: -0.04, ahead: 0.03, back: 0.7 };
+export const STRIDE: Stride = { rest: -0.04, ahead: 0.03, back: 0.7 };
+
+/** Where an ankle rests, the furthest ahead it goes and how much of the back half of a step it keeps (see foldStride). */
+export interface Stride {
+  rest: number;
+  ahead: number;
+  back: number;
+}
 
 /**
  * Where an ankle `a` metres ahead of your neck (negative: behind) in the clip
@@ -45,18 +52,19 @@ const _p = new THREE.Vector3();
  * Folds the animated stride (after the mixer, with world matrices current):
  * each ankle moves back along `fwd` per foldStride, measured from `neck`, and
  * the leg reaches it by IK. `scale` is your size (the offsets are at an
- * average size); `weight` how much you're walking (0 leaves the legs alone).
+ * average size); `weight` how much you're walking (0 leaves the legs alone);
+ * `limits` the stride (measured from `neck`), or one per foot.
  */
-export function tuckStride(b: Bones, neck: THREE.Vector3, fwd: THREE.Vector3, scale: number, weight: number) {
+export function tuckStride(b: Bones, neck: THREE.Vector3, fwd: THREE.Vector3, scale: number, weight: number, limits: Stride | ((side: 'L' | 'R') => Stride) = STRIDE) {
   if (weight <= 0.001) return;
-  for (const s of ['L', 'R']) {
+  for (const s of ['L', 'R'] as const) {
     const upper = b[`UpperLeg${s}`],
       lower = b[`LowerLeg${s}`],
       foot = b[`Foot${s}`];
     if (!upper || !lower || !foot) continue;
     foot.getWorldPosition(_f);
     const a = ((_f.x - neck.x) * fwd.x + (_f.z - neck.z) * fwd.z) / scale;
-    const shift = (foldStride(a) - a) * scale;
+    const shift = (foldStride(a, typeof limits === 'function' ? limits(s) : limits) - a) * scale;
     if (Math.abs(shift) < 1e-4) continue;
     _t.copy(_f).addScaledVector(fwd, shift);
     // Knees forward, as in the clip.

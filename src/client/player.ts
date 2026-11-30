@@ -253,6 +253,12 @@ export class Player {
     return this.speedNow;
   }
 
+  /** The way you're walking on the floor (unit, world; VR: where the stick or the fist walk takes you), for your body. */
+  get moveDir(): THREE.Vector3 {
+    const d = this.inXR ? this.xrDir : this.lastDir;
+    return new THREE.Vector3(d.x, 0, d.y);
+  }
+
   get inXR() {
     return this.renderer.xr.isPresenting;
   }

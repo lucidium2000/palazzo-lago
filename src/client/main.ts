@@ -2306,6 +2306,10 @@ async function main() {
     interaction.update();
     player.update(dt, interaction);
     player.rig.updateMatrixWorld(true);
+    // Again, now the rig has moved: the frame is drawn from the XR cameras placed here, and everything
+    // that follows you (your body, hands, held things) is placed from where the rig is now. Placed only
+    // before the move, a run drew your body 4 cm (a frame's travel) ahead of the eyes you saw it from.
+    if (renderer.xr.isPresenting) renderer.xr.updateCamera(camera);
     camera.getWorldPosition(head);
     hands.head.copy(head);
     hands.update();
@@ -2369,7 +2373,7 @@ async function main() {
         const camQ = camera.getWorldQuaternion(new THREE.Quaternion());
         const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
-        selfBody.update(dt, { on, head, dir, up, floorY: player.floorY, hands: { l: hands.wrist('left'), r: hands.wrist('right') }, poses: fingerPoses(), wrists: { l: hands.wristPose('left'), r: hands.wristPose('right') }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, swim: player.swimming ? 1 : 0, seat: player.stool, eyeY: party.selfEye(head.y), crouch: player.crouch.drop, lean: session?.selfLean() ?? null });
+        selfBody.update(dt, { on, head, dir, up, floorY: player.floorY, hands: { l: hands.wrist('left'), r: hands.wrist('right') }, poses: fingerPoses(), wrists: { l: hands.wristPose('left'), r: hands.wristPose('right') }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, move: player.moveDir, swim: player.swimming ? 1 : 0, seat: player.stool, eyeY: party.selfEye(head.y), crouch: player.crouch.drop, lean: session?.selfLean() ?? null });
       } else if (shopMirror.wantsSelf) {
         // On a screen in the boutique: your body, posed for its mirror only (shopmirror.ts shows it there).
         const head = camera.getWorldPosition(new THREE.Vector3());

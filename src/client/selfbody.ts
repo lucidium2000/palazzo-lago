@@ -11,6 +11,7 @@ import { bodyYaw as facing, neckPivot } from './bodyframe';
 import { DAB_SECONDS, dabWeight, poseDab } from './dab';
 import { leanChest } from './dap';
 import { tuckStride } from './stride';
+import { GAIT_SWING, KeepBehind, MOVE_MARGIN, makeHull, reachAlong, upright, type Hull } from './behind';
 
 /**
  * Your own body in VR: the character you picked, standing under your headset
@@ -32,6 +33,8 @@ const HIDDEN_HAND = 0.001;
 /** The forearm runs this far into the hand model (past its open wrist), metres. */
 export const ARM_INTO_HAND = 0.035;
 const FIST: FingerPose = [1, 1, 1, 1, 1];
+/** Bones the clips animate that the body bends after them while you move. */
+const CLIP_BONES = ['Abdomen', 'UpperLegL', 'UpperLegR', 'LowerLegL', 'LowerLegR', 'FootL', 'FootR'];
 
 export class SelfBody {
   private rig: ReturnType<typeof spawnCharacter> | null = null;
@@ -49,6 +52,11 @@ export class SelfBody {
   private avatar = -1;
   /** Seconds left in a dab with a friend (dab.ts). */
   private dabLeft = 0;
+  /** Your character's outline, and how far back it's held while you move (behind.ts). */
+  private hull: Hull | null = null;
+  private keep = new KeepBehind();
+  /** The clips' own pose of the bones we bend (see update: the mixer only writes a value that changed). */
+  private clipPose: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
   readonly root = new THREE.Group();
   /** Dancing (party/index.ts): bends the knees and sways the hips after the clip, before the arms reach your hands. */
   onDance: ((rig: { root: THREE.Object3D; bones: Record<string, THREE.Object3D | undefined> }, yaw: number, dt: number) => void) | null = null;
@@ -95,6 +103,9 @@ export class SelfBody {
     }
     this.root.add(rig.root);
     this.rig = rig;
+    this.hull = rig.mesh ? makeHull(rig.mesh) : null;
+    this.clipPose = CLIP_BONES.flatMap((n) => (rig.bones[n] ? [{ bone: rig.bones[n], q: rig.bones[n].quaternion.clone(), p: rig.bones[n].position.clone() }] : []));
+    this.keep.held = 0;
     this.skin = skinTone(rig.mesh);
     if (this.skin) this.onSkin?.(this.skin);
   }
@@ -102,9 +113,10 @@ export class SelfBody {
   /**
    * Poses the body for this frame. `head` is the headset (camera) world
    * position/direction, `hands` the controllers (null if not tracked), `grip`
-   * how hard each grip is squeezed, `speed` walking speed.
+   * how hard each grip is squeezed, `speed` walking speed, `move` the way
+   * you're walking (level, unit; your facing if not given).
    */
-  update(dt: number, o: { on: boolean; head: THREE.Vector3; dir: THREE.Vector3; up?: THREE.Vector3; floorY: number; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null }; poses: { l: FingerPose; r: FingerPose }; wrists?: { l: { p: THREE.Vector3; q: THREE.Quaternion } | null; r: { p: THREE.Vector3; q: THREE.Quaternion } | null }; speed: number; swim?: number; seat?: Seat | null; eyeY?: number; crouch?: number; lean?: { dir: THREE.Vector3; angle: number } | null }) {
+  update(dt: number, o: { on: boolean; head: THREE.Vector3; dir: THREE.Vector3; up?: THREE.Vector3; floorY: number; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null }; poses: { l: FingerPose; r: FingerPose }; wrists?: { l: { p: THREE.Vector3; q: THREE.Quaternion } | null; r: { p: THREE.Vector3; q: THREE.Quaternion } | null }; speed: number; move?: THREE.Vector3 | null; swim?: number; seat?: Seat | null; eyeY?: number; crouch?: number; lean?: { dir: THREE.Vector3; angle: number } | null }) {
     this.root.visible = o.on && !!this.rig;
     this.dabLeft = Math.max(0, this.dabLeft - dt);
     const rig = this.rig;
@@ -159,9 +171,11 @@ export class SelfBody {
       rig.root.position.lerp(flat, sw);
     }
     const a = rig.actions;
-    // Walk and run blend with your real speed (strides match the ground you cover).
-    const run = THREE.MathUtils.clamp((o.speed - 1.8) / 0.8, 0, 1);
-    let walk = THREE.MathUtils.clamp(o.speed / 0.9, 0, 1) * (1 - run) * (1 - sit);
+    // Gliding on the stick (not sitting, not swimming): how much your body keeps behind your eyes (behind.ts).
+    const moving = sit === 0 && sw < 0.05 ? THREE.MathUtils.clamp((o.speed - 0.05) / 0.5, 0, 1) : 0;
+    // Walk and run blend with your real speed, their swing shortened: the stick moves you, not your feet.
+    const run = THREE.MathUtils.clamp((o.speed - 1.8) / 0.8, 0, 1) * GAIT_SWING;
+    let walk = THREE.MathUtils.clamp(o.speed / 0.9, 0, 1) * (1 - run / GAIT_SWING) * (1 - sit) * GAIT_SWING;
     // A steady flutter kick while swimming (the walk cycle, quick and small).
     if (this.swimBlend > 0.3) walk = Math.max(walk, 0.7);
     a.Idle_Neutral?.setEffectiveWeight(1 - walk - run);
@@ -169,7 +183,11 @@ export class SelfBody {
     a.Run?.setEffectiveWeight(run * (1 - sit));
     if (a.Walk) a.Walk.timeScale = THREE.MathUtils.clamp(o.speed / (1.15 * sc), 0.45, 1.6);
     if (a.Run) a.Run.timeScale = THREE.MathUtils.clamp(o.speed / (3.2 * sc), 0.6, 1.5);
+    // The mixer leaves a bone alone when its clip value hasn't changed since it last wrote it, so a
+    // bend from last frame (the upright torso, the tucked stride) would stay on: start from the clips' pose.
+    for (const c of this.clipPose) c.bone.quaternion.copy(c.q), c.bone.position.copy(c.p);
     rig.mixer.update(dt);
+    for (const c of this.clipPose) c.q.copy(c.bone.quaternion), c.p.copy(c.bone.position);
     const b = rig.bones;
     // Hide the head from the inside (collapse it), keep the neck. The
     // character's own hands collapse into the wrists too: you see the real
@@ -177,9 +195,25 @@ export class SelfBody {
     // (The neck too: with the body set back you'd look down into it.)
     b.Neck?.scale.setScalar(0.001);
     rig.root.updateMatrixWorld(true);
-    // Walking: your feet step under you, never out ahead of your eyes (stride.ts).
-    if (this.swimBlend < 0.05) {
-      tuckStride(b, new THREE.Vector3(neckAt.x, neckAt.y, neckAt.z), fwd, sc, Math.min(1, (walk + run * (1 - sit)) * 4));
+    // Moving: the torso upright (no running lean under your chin)...
+    if (moving > 0) {
+      upright(b, fwd, moving);
+      rig.root.updateMatrixWorld(true);
+    }
+    // ...and your feet under you, the toes never out ahead of your eyes (stride.ts).
+    // (Walking backwards, the back half of each step is the one ahead: shortened more.)
+    const way = o.move && o.move.lengthSq() > 1e-6 ? o.move.clone().setY(0).normalize() : fwd;
+    if (moving > 0) {
+      const hull = this.hull;
+      const ankle = new THREE.Vector3();
+      const back = 0.7 - 0.4 * Math.max(0, -way.dot(fwd));
+      tuckStride(b, o.head, fwd, sc, moving, (s) => {
+        const foot = b[`Foot${s}`]!;
+        foot.getWorldPosition(ankle);
+        const toe = hull ? Math.max(0, reachAlong(hull, ankle, fwd, (n) => n === `Foot${s}`)) : 0.2 * sc;
+        const ahead = (MOVE_MARGIN - 0.01 - toe) / sc;
+        return { rest: ahead - 0.06, ahead, back };
+      });
       rig.root.updateMatrixWorld(true);
     }
     if (sit > 0) {
@@ -209,6 +243,10 @@ export class SelfBody {
     if (o.lean && o.lean.angle > 0.001 && sit === 0 && this.swimBlend < 0.05) {
       leanChest(b, o.lean.dir, o.lean.angle);
       rig.root.updateMatrixWorld(true);
+    }
+    // Moving: the whole body back along the way you go until none of it is ahead of your eyes (behind.ts).
+    if (this.hull) {
+      this.keep.apply(this.hull, rig.root, o.head, way, fwd, moving, dt);
     }
     const left = new THREE.Vector3(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw));
     for (const [side, S, dir] of [['l', 'L', 1], ['r', 'R', -1]] as const) {

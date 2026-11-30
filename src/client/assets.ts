@@ -203,7 +203,7 @@ class Assets {
 }
 
 /** Merges a character's skinned pieces into one SkinnedMesh (one draw call per person). */
-function mergeCharacter(scene: THREE.Object3D, mat: THREE.Material): THREE.Object3D {
+export function mergeCharacter(scene: THREE.Object3D, mat: THREE.Material): THREE.Object3D {
   const parts: THREE.SkinnedMesh[] = [];
   scene.traverse((o) => {
     if ((o as THREE.SkinnedMesh).isSkinnedMesh) parts.push(o as THREE.SkinnedMesh);
