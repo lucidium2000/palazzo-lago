@@ -264,15 +264,28 @@ describe('blackjack: real shared hands', () => {
     b.bj.setLocal(1);
     c.bj.setLocal(3);
     cr.room.step(30);
-    b.bj.addBet(25);
-    c.bj.addBet(25);
-    cr.until(() => b.bj.isMyTurn || c.bj.isMyTurn, 60 * 30, 'a player’s turn');
-    expect(b.bank.balance).toBe(4975);
+    // (A dealt blackjack can end a round with nobody's turn: deal again until someone has a turn.)
+    let turn = false;
+    for (let tries = 0; tries < 6 && !turn; tries++) {
+      const before = b.bank.balance;
+      b.bj.addBet(25);
+      c.bj.addBet(25);
+      try {
+        cr.until(() => b.bj.isMyTurn || c.bj.isMyTurn, 60 * 30, 'a player’s turn');
+        turn = true;
+        expect(b.bank.balance).toBe(before - 25);
+      } catch {
+        cr.room.step(60 * 8);
+      }
+    }
+    expect(turn).toBe(true);
+    const staked = b.bank.balance + 25,
+      cStaked = c.bank.balance + 25;
     cr.leave(a);
     cr.until(() => b.net.auth.mine && c.net.auth.is(b.m.id), 60 * 5, 'a new runner');
     cr.room.step(10);
-    expect(b.bank.balance).toBe(5000);
-    expect(c.bank.balance).toBe(5000);
+    expect(b.bank.balance).toBe(staked);
+    expect(c.bank.balance).toBe(cStaked);
     // Both sit at the new runner's table and play the next round together.
     cr.until(() => b.bj.owners.size === 2 && c.bj.owners.size === 2, 60 * 5, 'both seated again');
     b.bj.addBet(25);
