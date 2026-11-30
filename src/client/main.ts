@@ -9,6 +9,8 @@ import { preloadChips } from './chips';
 import { CrapsTable, FELT_Y, makeCrapsStick } from './craps/table';
 import { handTo } from './gestures';
 import { SuitePerks } from './suiteperks';
+import { npcsRideTo, strangersIn } from './crewlift';
+import { LieTrigger, lieSpot, SUITE_BED } from './bed';
 import { corner } from './hudcorner';
 import { PostFX } from './post';
 import { Dialogue, voiceArbiter } from './dialogue';
@@ -327,6 +329,32 @@ async function main() {
   });
   const slotRows = new SlotRows(ctx, crowd, world);
   // The suite's speaker and minibar, and music in the lift cars.
+  // Suite 3201's bed: walk onto it (or select it) and you lie down; walk (or select it again) and you get up.
+  const lieTrigger = new LieTrigger();
+  let lieFor: () => { hips: THREE.Vector3; yaw: number; top: number } | null = () => null;
+  {
+    const B = SUITE_BED;
+    const xs = B.pillows.map((p) => p.head.x);
+    const bedProxy = new THREE.Mesh(new THREE.BoxGeometry(Math.max(...xs) - Math.min(...xs) + 1.0, 0.3, 2.1), new THREE.MeshBasicMaterial({ visible: false }));
+    bedProxy.position.set((Math.max(...xs) + Math.min(...xs)) / 2, B.top + 0.05, B.pillows[0].head.z - 0.95);
+    bedProxy.name = 'suite-bed';
+    scene.add(bedProxy);
+    interaction.register({
+      object: bedProxy,
+      label: () => (player.lying ? 'Get up' : 'Lie down'),
+      // (From beside the bed, not from across the room.)
+      enabled: () => !!player.lying || player.feet().distanceTo(bedProxy.position.clone().setY(player.feet().y)) < 2.6,
+      onSelect: (e) => {
+        if (player.lying) player.getUp();
+        else player.lieDown(lieSpot(B, e.hit.point));
+      },
+    });
+    /** Lying on the bed: where your body lies (selfbody.ts). */
+    lieFor = () => (player.lying ? { hips: new THREE.Vector3(player.lying.hips.x, player.floorY + player.lying.hipY, player.lying.hips.z), yaw: player.lying.yaw, top: player.floorY + player.lying.top } : null);
+    player.onLie = (spot) => {
+      if (spot) hud.toast(player.inXR ? 'Lying down · walk, or select the bed, to get up' : 'Lying down · walk (W) to get up', 'info');
+    };
+  }
   const suitePerks = new SuitePerks({ scene, sound, hud, interaction, lounge, feet: () => player.feet(), inLift: (x, z) => areas.elevators.inCab(x, z) });
 
   // Walking routes through the open floor; edges are found automatically.
@@ -604,15 +632,38 @@ async function main() {
   const waiterTrays = new WaiterTrays({ crowd, lounge, hands, inXR: () => player.inXR, feet: () => player.feet() }, waiters);
   // Your crew for the night, and the shape of the night.
   const crew = new Crew(crowd, world, player, hud, sound, randomLook);
-  // Elevators: NPCs standing in a cab ride along; your crew, if they're with you, come too.
+  // Elevators: NPCs standing in a cab ride along (never up to your room); your crew, if they're with
+  // you when you step into a car, walk in after you and ride (crewlift.ts): only those in the cab come.
   {
     const lifts = areas.elevators;
     const toastRide = lifts.onRide;
     lifts.passengers = () => crowd.people.filter((p) => !p.driven && !crew.buddies.some((b) => b.person === p));
+    lifts.holders = () => crew.inTransit();
+    lifts.boarders = (car) => crew.boarding(car);
+    crew.lift = () => lifts.carAt(player.feet());
     lifts.onRide = (dest, info) => {
       toastRide?.(dest, info);
-      crew.rideAlong(info.from, info.to);
+      const along = crew.rideAlong(info.from, info.to);
+      if (!npcsRideTo(dest)) clearPrivate(dest, along.map((b) => b.person));
     };
+  }
+  /**
+   * Your room is yours: arriving, nobody's there but whoever rode up with you
+   * (`along`) and friends (where they really are, with the crews that came up
+   * with them). Guests never ride up, so this is a safety net; your boys left
+   * up here last time went back down to the casino's lifts while you were away.
+   */
+  function clearPrivate(dest: ReturnType<typeof areas.where>, along: readonly Person[]) {
+    for (const p of strangersIn(crowd.people, (q) => areas.where(new THREE.Vector3(q.x, 0, q.z)) === dest, along)) {
+      if (crew.buddies.some((b) => b.person === p)) {
+        const v = areas.elevators.viewpoint('casino');
+        crew.relocate(p, new THREE.Vector3(v.x, 0, v.z));
+        continue;
+      }
+      p.pos.copy(crowd.randomNode((x) => !onPromenade(x)));
+      p.target = null;
+      p.route = [];
+    }
   }
   // People are solid: you squeeze past them, and push them if you keep going.
   let pushFriend: ((dx: number, dz: number) => void) | null = null;
@@ -941,7 +992,11 @@ async function main() {
     else {
       if (player.seated) player.stand();
       // Far places (the suite, up the tower) are a cut, not a glide through walls.
-      if (item.viewpoint.position.distanceTo(player.feet()) > 40) player.place(item.viewpoint);
+      if (item.viewpoint.position.distanceTo(player.feet()) > 40) {
+        player.place(item.viewpoint);
+        // (Straight to your room: alone, so it's empty.)
+        if (areas.where(item.viewpoint.position) === 'suite') clearPrivate('suite', []);
+      }
       else player.travel(item.viewpoint);
     }
   };
@@ -2346,6 +2401,12 @@ async function main() {
     if (renderer.xr.isPresenting) renderer.xr.updateCamera(camera);
     interaction.update();
     player.update(dt, interaction);
+    {
+      // Stopped on the bed: you lie down (bed.ts).
+      const st = player.stool;
+      const spot = lieTrigger.update(dt, { lying: !!player.lying, onBed: st && st.kind === 'bed' ? st : null, speed: player.speed });
+      if (spot) player.lieDown(spot);
+    }
     player.rig.updateMatrixWorld(true);
     // Again, now the rig has moved: the frame is drawn from the XR cameras placed here, and everything
     // that follows you (your body, hands, held things) is placed from where the rig is now. Placed only
@@ -2414,14 +2475,14 @@ async function main() {
         const camQ = camera.getWorldQuaternion(new THREE.Quaternion());
         const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
-        selfBody.update(dt, { on, head, dir, up, floorY: player.floorY, hands: { l: hands.wrist('left'), r: hands.wrist('right') }, poses: fingerPoses(), wrists: { l: hands.wristPose('left'), r: hands.wristPose('right') }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, move: player.moveDir, swim: player.swimming ? 1 : 0, seat: player.stool, eyeY: party.selfEye(head.y), crouch: player.crouch.drop, lean: session?.selfLean() ?? null });
+        selfBody.update(dt, { on, head, dir, up, floorY: player.floorY, hands: { l: hands.wrist('left'), r: hands.wrist('right') }, poses: fingerPoses(), wrists: { l: hands.wristPose('left'), r: hands.wristPose('right') }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, move: player.moveDir, swim: player.swimming ? 1 : 0, seat: player.stool, eyeY: party.selfEye(head.y), crouch: player.crouch.drop, lean: session?.selfLean() ?? null, lie: lieFor() });
       } else if (shopMirror.wantsSelf || photoCams.wantsSelf) {
         // On a screen in the boutique: your body, posed for its mirror only (shopmirror.ts shows it there).
         const head = camera.getWorldPosition(new THREE.Vector3());
         const camQ = camera.getWorldQuaternion(new THREE.Quaternion());
         const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
-        selfBody.update(dt, { on: true, head, dir, up, floorY: player.floorY, hands: { l: null, r: null }, poses: { l: [...OPEN] as FingerPose, r: [...OPEN] as FingerPose }, speed: player.speed, seat: player.stool, crouch: player.crouch.drop });
+        selfBody.update(dt, { on: true, head, dir, up, floorY: player.floorY, hands: { l: null, r: null }, poses: { l: [...OPEN] as FingerPose, r: [...OPEN] as FingerPose }, speed: player.speed, seat: player.stool, crouch: player.crouch.drop, lie: lieFor() });
         selfBody.root.visible = false;
       } else selfBody.update(dt, { on: false, head: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), floorY: 0, hands: { l: null, r: null }, poses: { l: [...OPEN] as FingerPose, r: [...OPEN] as FingerPose }, speed: 0 });
       // Dabbing on a screen: your view tucks down into the elbow for the beat (never in VR: the headset is your head).
@@ -2533,7 +2594,7 @@ async function main() {
       head,
       hands: player.inXR ? { l: hands.wrist('left'), r: hands.wrist('right') } : null,
       xr: player.inXR,
-      dancingAllowed: !player.seated && !player.stool && !player.swimming,
+      dancingAllowed: !player.seated && !player.stool && !player.lying && !player.swimming,
       atConsole: player.station.engaged?.kind === 'dj booth',
     });
     {

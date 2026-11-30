@@ -7,6 +7,7 @@ import type { Session } from '../net/session';
 import type { PlayerState } from '../net/transport';
 import type { Crowd, Person } from '../people';
 import { Audience } from './audience';
+import { PartyDoors } from './doorway';
 import { Band } from './band';
 import { BeatClock, SYNTH_SET, beatAt, plainArrangement, type Arrangement, type Beat } from './beat';
 import { DESK_MOVES, Dancer, MOVE_NAMES, type Move } from './dance';
@@ -224,6 +225,8 @@ export class Party {
   readonly dj: DjControl;
   /** The countdown to her walk-on (countdown.ts), and its LED board on her stage's truss. */
   readonly board: CountBoard;
+  /** The doors on either side of the deck her extra crowd comes and goes by (entrances.ts). */
+  readonly doors: PartyDoors;
   countdown: Countdown = { on: false, secs: 0, label: '', big: null, now: false };
   private statusText: string | null = null;
   /** Each of her songs' maps (songmaps.ts), once they're worked out (kept: they're small). */
@@ -279,6 +282,7 @@ export class Party {
     this.hype = new ConcertHype({ scene: d.scene, sound: d.sound, crowd: d.crowd, audience: this.audience, singer: this.stage.singer, band: d.performers?.band ?? [], dj: d.performers?.dj ?? null, isFree: d.isFree, her: () => this.stage.herAt });
     this.dj = new DjControl({ camera: d.camera, sound: d.sound, crowd: d.crowd, hype: this.hype, lights: this.lights, hands: d.hands, interaction: d.interaction, now: () => this.roomWall() });
     this.board = new CountBoard(d.scene);
+    this.doors = new PartyDoors(d.scene);
     const at = new THREE.Vector3();
     this.talk = { phase: () => this.hype.phase, at: (x, z) => d.where(at.set(x, 0, z)) === 'pool' };
     // The DJ booth's two stacks (the decks), and the two line arrays at her stage (her set): the same
@@ -832,7 +836,9 @@ export class Party {
       this.d.status?.(status);
     }
     const called = night.phase === 'called' || night.phase === 'fade' || night.phase === 'walkon';
-    this.hype.update(dt, { beat: b, onBeat: this.clock.onBeat, onBar: this.clock.onBar, ready: this.liveReady, live, song, into: prog.into, toLive: prog.next, bar: 240 / this.clock.bpm, called, presence: this.presence, you: you.feet, toWalkOn: toWalk, dj: this.dj.hypeIn });
+    this.hype.update(dt, { beat: b, onBeat: this.clock.onBeat, onBar: this.clock.onBar, ready: this.liveReady, live, song, into: prog.into, toLive: prog.next, bar: 240 / this.clock.bpm, called, presence: this.presence, you: you.feet, toWalkOn: toWalk, dj: this.dj.hypeIn, since: night.since });
+    // The doors her crowd comes and goes by slide open for whoever's at them.
+    this.doors.update(dt, this.audience?.extrasAt() ?? [], this.hype.back?.fansAt() ?? []);
     if (this.stage.live && this.presence > 0.5 && this.announced !== prog.set) {
       this.announced = prog.set;
       this.d.toast(`Live on the pool stage: ${HEADLINER.name}`);

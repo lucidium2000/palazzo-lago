@@ -768,7 +768,7 @@ export function buildAlley(scene: THREE.Scene, q: Quality, m: Mats): Alley {
       g.font = `600 40px ${SANS}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText('ELEVATORS  ·  B', w / 2, h / 2 + 2);
+      g.fillText('ELEVATORS  ·  3', w / 2, h / 2 + 2);
     });
   }
   // Sconces between the posters: brass fans with a warm glow washing up the panelling.

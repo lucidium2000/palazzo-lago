@@ -5,7 +5,8 @@ import { reach, setFingers } from './net/embody';
 import type { FingerPose } from './fingers';
 import { skinTone } from './posedhand';
 import { POSE, lookPaint } from './people';
-import { crouchLegs, hipOnSeat, leanToward, sitLegs, standLegs } from './sitpose';
+import { crouchLegs, hipOnSeat, leanToward, lieLegs, sitLegs, standLegs } from './sitpose';
+import { LIE_FLAT } from './bed';
 import type { Seat } from './world';
 import { bodyYaw as facing, neckPivot } from './bodyframe';
 import { DAB_SECONDS, dabWeight, poseDab } from './dab';
@@ -139,7 +140,7 @@ export class SelfBody {
    * how hard each grip is squeezed, `speed` walking speed, `move` the way
    * you're walking (level, unit; your facing if not given).
    */
-  update(dt: number, o: { on: boolean; head: THREE.Vector3; dir: THREE.Vector3; up?: THREE.Vector3; floorY: number; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null }; poses: { l: FingerPose; r: FingerPose }; wrists?: { l: { p: THREE.Vector3; q: THREE.Quaternion } | null; r: { p: THREE.Vector3; q: THREE.Quaternion } | null }; speed: number; move?: THREE.Vector3 | null; swim?: number; seat?: Seat | null; eyeY?: number; crouch?: number; lean?: { dir: THREE.Vector3; angle: number } | null }) {
+  update(dt: number, o: { on: boolean; head: THREE.Vector3; dir: THREE.Vector3; up?: THREE.Vector3; floorY: number; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null }; poses: { l: FingerPose; r: FingerPose }; wrists?: { l: { p: THREE.Vector3; q: THREE.Quaternion } | null; r: { p: THREE.Vector3; q: THREE.Quaternion } | null }; speed: number; move?: THREE.Vector3 | null; swim?: number; seat?: Seat | null; eyeY?: number; crouch?: number; lean?: { dir: THREE.Vector3; angle: number } | null; lie?: { hips: THREE.Vector3; yaw: number; top: number } | null }) {
     this.root.visible = o.on && !!this.rig;
     this.posedAt = performance.now();
     this.dabLeft = Math.max(0, this.dabLeft - dt);
@@ -158,7 +159,9 @@ export class SelfBody {
     this.sitBlend += ((o.seat ? 1 : 0) - this.sitBlend) * Math.min(1, dt * 5);
     if (this.sitBlend < 0.005 && !o.seat) this.sitBlend = 0;
     const sit = this.sitOn ? this.sitBlend : 0;
-    if (sit === 0) this.standScale = THREE.MathUtils.clamp(eye / ((female ? 1.72 : 1.82) * 0.93), 0.75, 1.25);
+    // (Lying down your head is at the pillow: your size stays what it was.)
+    const lie = o.lie ?? null;
+    if (sit === 0 && !lie) this.standScale = THREE.MathUtils.clamp(eye / ((female ? 1.72 : 1.82) * 0.93), 0.75, 1.25);
     const sc = this.standScale;
     rig.root.scale.setScalar(sc);
     // The body turns with you when you look far to one side or walk.
@@ -166,7 +169,8 @@ export class SelfBody {
     const up = o.up ?? new THREE.Vector3(0, 1, 0);
     const headYaw = facing(o.dir, up);
     const diff = Math.atan2(Math.sin(headYaw - this.bodyYaw), Math.cos(headYaw - this.bodyYaw));
-    if (Math.abs(diff) > 0.6 || o.speed > 0.2) this.bodyYaw += diff * Math.min(1, dt * (o.speed > 0.2 ? 8 : 3));
+    if (lie) this.bodyYaw = lie.yaw;
+    else if (Math.abs(diff) > 0.6 || o.speed > 0.2) this.bodyYaw += diff * Math.min(1, dt * (o.speed > 0.2 ? 8 : 3));
     const fwd = new THREE.Vector3(Math.sin(this.bodyYaw), 0, Math.cos(this.bodyYaw));
     // The body hangs from your neck's pivot (not your eyes, which swing forward
     // as you nod), set a little behind it as your real one is.
@@ -219,6 +223,25 @@ export class SelfBody {
     // (The neck too: with the body set back you'd look down into it.)
     b.Neck?.scale.setScalar(0.001);
     rig.root.updateMatrixWorld(true);
+    if (lie) {
+      // Lying on a bed: flat on your back, hips on the mattress where the bed says, legs out along it
+      // (the same pose friends see: people.ts recline). Your head is the headset, at the pillow.
+      rig.root.rotation.x = -LIE_FLAT;
+      rig.root.updateMatrixWorld(true);
+      const ul = b.UpperLegL,
+        ur = b.UpperLegR;
+      if (ul && ur) {
+        const mid = ul.getWorldPosition(new THREE.Vector3()).add(ur.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+        rig.root.position.add(lie.hips.clone().sub(mid));
+        rig.root.updateMatrixWorld(true);
+      }
+      lieLegs(b, lie.yaw, lie.top);
+      rig.root.updateMatrixWorld(true);
+      if (this.sitOn) {
+        this.sitOn = null;
+        this.sitBlend = 0;
+      }
+    }
     // Moving: the torso upright (no running lean under your chin)...
     if (moving > 0) {
       upright(b, fwd, moving);
@@ -240,7 +263,9 @@ export class SelfBody {
       });
       rig.root.updateMatrixWorld(true);
     }
-    if (sit > 0) {
+    if (lie) {
+      // (Posed above.)
+    } else if (sit > 0) {
       // Seated: thighs along the seat, shins down to the floor; the torso leans
       // from the hips toward your real head (under and a little behind your eyes).
       sitLegs(b, this.bodyYaw, o.floorY, sit);
@@ -251,25 +276,25 @@ export class SelfBody {
       standLegs(b);
       this.sitOn = null;
     }
-    if (sit === 0 && this.swimBlend < 0.05 && this.onDance) {
+    if (!lie && sit === 0 && this.swimBlend < 0.05 && this.onDance) {
       this.onDance(rig, this.bodyYaw, dt);
       rig.root.updateMatrixWorld(true);
     }
     // Crouching: hips down, knees bent, feet still on the floor.
-    if (sit === 0 && this.swimBlend < 0.05 && crouch > 0.005) crouchLegs(rig.root, b, this.bodyYaw, crouch, o.speed > 0.2);
+    if (!lie && sit === 0 && this.swimBlend < 0.05 && crouch > 0.005) crouchLegs(rig.root, b, this.bodyYaw, crouch, o.speed > 0.2);
     // Dabbing: the chest leans into the tucked elbow (the arms still reach your real hands, next).
     const dab = this.dabbing;
-    if (dab > 0 && this.swimBlend < 0.05) {
+    if (dab > 0 && this.swimBlend < 0.05 && !lie) {
       poseDab(b, this.bodyYaw, sc, dab, { arms: false, head: false, lean: 0.18 });
       rig.root.updateMatrixWorld(true);
     }
     // Dapping up a friend: the chest leans in for the shoulder bump (your head and arms stay your own).
-    if (o.lean && o.lean.angle > 0.001 && sit === 0 && this.swimBlend < 0.05) {
+    if (o.lean && o.lean.angle > 0.001 && sit === 0 && this.swimBlend < 0.05 && !lie) {
       leanChest(b, o.lean.dir, o.lean.angle);
       rig.root.updateMatrixWorld(true);
     }
     // Moving: the whole body back along the way you go until none of it is ahead of your eyes (behind.ts).
-    if (this.hull) {
+    if (this.hull && !lie) {
       this.keep.apply(this.hull, rig.root, o.head, way, fwd, moving, dt);
     }
     const left = new THREE.Vector3(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw));
@@ -280,7 +305,8 @@ export class SelfBody {
       const upper = b[`UpperArm${S}`],
         lower = b[`LowerArm${S}`],
         end = b[`Wrist${S}`];
-      if (target && upper && lower && end) {
+      // (Lying: your arms stay by your sides unless your hands come up off the mattress.)
+      if (target && upper && lower && end && !(lie && target.y < lie.top + 0.08)) {
         const shoulder = upper.getWorldPosition(new THREE.Vector3());
         const pole = shoulder.clone().add(new THREE.Vector3(0, -0.6, 0)).addScaledVector(fwd, -0.3).addScaledVector(left, 0.45 * dir);
         reach(upper, lower, end, target, pole, 1);

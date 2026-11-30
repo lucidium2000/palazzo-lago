@@ -7,6 +7,8 @@ import { Batch, M, nightSky, plane, type Mats } from './kit';
 import { flowers } from './hotel';
 import { assets } from '../assets';
 import { ROUND_TOP } from '../barcounter';
+import { HEDGE_GAP } from '../party/entrances';
+import { registerDoorStatics } from './pooldoors';
 
 /**
  * The pool deck at night, Vegas pool-party style, in an Italian garden: a lit
@@ -94,6 +96,11 @@ const PALMS: [number, number][] = [
   [33, -10],
   [52, -25],
 ];
+/** The west hedge's two runs either side of the gap at the casino's side door. */
+const westHedge = (): [number, number][] => [
+  [-35, HEDGE_GAP.z0 - 0.5],
+  [HEDGE_GAP.z1 + 0.5, -1],
+];
 const palmScale = (i: number) => 0.9 + ((i * 37) % 10) / 25;
 const URNS: [number, number][] = [
   [26, -15],
@@ -158,7 +165,10 @@ export function registerPool(world: World) {
   }
   for (const [x, z] of TRUSS) world.addCircle(x, z, 0.09, 'stage');
   // Hedges along both long sides.
-  for (const x of [22.7, 61.3]) world.addBox(x, -18, 1.0, 34, 0, 'hedge');
+  // (The west one has a gap by her stage, for the casino's side door: party/entrances.ts.)
+  world.addBox(61.3, -18, 1.0, 34, 0, 'hedge');
+  for (const [z0, z1] of westHedge()) world.addBox(22.7, (z0 + z1) / 2, 1.0, z1 - z0, 0, 'hedge');
+  registerDoorStatics(world);
   // Loungers (seat and raised back), umbrella poles, palms, urns, light poles.
   // Loungers: walk onto one and you sit on it, facing along it (guests still walk round them).
   for (const sp of loungerSpots()) {
@@ -393,7 +403,7 @@ export function buildPool(scene: THREE.Scene, q: Quality, m: Mats): PoolArea {
 
   // Hedges, urns and a stone balustrade over the lake.
   const hedge = new THREE.MeshStandardMaterial({ color: 0x24502a, roughness: 0.9, emissive: 0x0a200c, emissiveIntensity: 0.6 });
-  b.box(hedge, 22.7, 0.55, -18, 1.0, 1.1, 34);
+  for (const [z0, z1] of westHedge()) b.box(hedge, 22.7, 0.55, (z0 + z1) / 2, 1.0, 1.1, z1 - z0);
   b.box(hedge, 61.3, 0.55, -18, 1.0, 1.1, 34);
   for (let x = DECK.x0 + 1; x < DECK.x1 - 0.5; x += 2) b.box(m.stone, x, 0.5, DECK.z0 + 0.2, 0.18, 0.8, 0.18);
   b.box(m.stone, cx, 0.95, DECK.z0 + 0.2, W, 0.12, 0.35);
@@ -530,7 +540,7 @@ export function buildPool(scene: THREE.Scene, q: Quality, m: Mats): PoolArea {
   face(L.zs[0] + 0.83, L.zs[1] - 0.83, 0, 9);
   face(L.zs[1] + 0.83, -3.3, 0, 9);
   face(L.zs[0] - 0.83, L.zs[1] + 0.83, 2.6, 9);
-  const liftSign = textSign('Tower Lifts', { width: 1.6, px: 110, sub: 'ROOM  ·  PROMENADE  ·  LOBBY  ·  BOWLING', bg: 'rgba(16,10,8,0.85)' });
+  const liftSign = textSign('Tower Lifts', { width: 1.6, px: 110, sub: 'ROOM  ·  BOWLING  ·  PROMENADE  ·  LOBBY', bg: 'rgba(16,10,8,0.85)' });
   liftSign.position.set(L.doorX - 0.17, 3.6, -6.3);
   liftSign.rotation.y = -Math.PI / 2;
   root.add(liftSign);

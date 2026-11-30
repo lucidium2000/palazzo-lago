@@ -110,7 +110,7 @@ export interface Areas {
   promenadeCast: PromenadeCast | null;
   /** The front entrance: the porte-cochère, the taxi line and the rideshare bays. */
   entrance: EntranceArea;
-  /** Palazzo Lanes, the bowling lounge on the lower level. */
+  /** Palazzo Lanes, the bowling lounge on floor 3 (above the Promenade). */
   bowling: BowlingArea;
 }
 
@@ -165,7 +165,7 @@ export function buildAreas(deps: {
     if (dest === 'entrance') deps.toast('Lobby · out through the glass doors to the taxis and rideshare');
     if (dest === 'bowling') deps.toast('Palazzo Lanes · eight lanes, the bar and the lounge');
   };
-  // The lower level: the bowling lounge.
+  // Floor 3: the bowling lounge.
   const bowling = buildBowling({ scene, q, m, interaction: deps.interaction, sound: deps.sound, player: deps.player, hands: deps.hands, dom: deps.dom, toast: deps.toast });
   // The ground floor's lobby and the driveway out front (its cars run on everyone's shared clock).
   const entrance = buildEntrance({ scene, q, m, interaction: deps.interaction, sound: deps.sound, player: deps.player, world: deps.world, others: () => lifts.others(), toast: deps.toast });
@@ -177,14 +177,15 @@ export function buildAreas(deps: {
     label,
     viewpoint: { id, label, position: new THREE.Vector3(x, 0, z), yaw, pitch, eye: 1.65 },
   });
+  // (In the tower's order, bottom to top, like the lift panel read upwards: Lobby, Casino / Pool, Promenade, Bowling, your room.)
   const nav = [
+    vp('entrance', 'Lobby', 300.5, 3.6, Math.PI + 0.55, -0.04),
     vp('elevators', 'Elevators', 33, 8.5, -Math.PI / 2 + 0.25),
     vp('pool', 'Pool Deck', 36, -4.5, 0.05, -0.05),
-    vp('suite', 'Suite 3201', SUITE.x1 - 1.6, 1.2, Math.PI / 2 + 0.5, -0.05),
     vp('promenade', 'Promenade', PROM_CARS.doorX - 2.6, 0, Math.PI / 2, -0.04),
     vp('arcade', 'Arcade', -622.75, 3.2, Math.PI, -0.05),
-    vp('entrance', 'Lobby', 300.5, 3.6, Math.PI + 0.55, -0.04),
     vp('bowling', 'Palazzo Lanes', FOUL_X + 6.4, 2.2, RIG_FACE_PINS + 0.1, -0.06),
+    vp('suite', 'Suite 3201', SUITE.x1 - 1.6, 1.2, Math.PI / 2 + 0.5, -0.05),
   ];
 
   const where = (f: THREE.Vector3): ReturnType<Areas['where']> => {

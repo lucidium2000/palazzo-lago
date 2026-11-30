@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { STAGE, POOL } from '../areas/pool';
 import type { Beat } from './beat';
 import type { DjPose } from './djcrowd';
+import { along, entrancePath, pathLength, sideFor, type Side } from './entrances';
 
 /**
  * The back of her crowd: dozens more concert-goers filling the deck behind
@@ -9,11 +10,15 @@ import type { DjPose } from './djcrowd';
  * for all of them (bodies, arms, phones), instanced, posed on the CPU each
  * frame with a few matrices apiece (no skeletons, no animation mixers).
  *
- * They start drifting in from the deck's east and west edges half a minute
- * before her set (so the deck fills up while you wait), stand facing her,
+ * They start filing in through the doors on either side of the deck half a
+ * minute before her set (entrances.ts: out of the casino by her stage, out of
+ * the hotel at the deck's far corner; a steady stream, side by side, along
+ * the deck's walkways to their places), so the deck fills up while you wait;
+ * they stand facing her,
  * bounce on the beat, jump in the choruses, clap along in the build-ups, throw
  * their hands up, film her on their phones (a lit screen held up at eye
- * level), and drift off again after her set. Where everyone is comes from the
+ * level), and after her set walk back the way they came, in through the
+ * doors. Where everyone is comes from the
  * shared clock (seconds to / into / since her set), like audience.ts, so a
  * room sees the same crowd. You (and anyone walking through) can squeeze
  * past: they step aside and drift back.
@@ -26,13 +31,10 @@ export function backCount(people: number): number {
   return people >= 60 ? 96 : people >= 50 ? 72 : people >= 40 ? 56 : 40;
 }
 
-/** Walking pace (m/s), and over how long they arrive (s, from half a minute before her set). */
-const PACE = 1.1;
+/** Walking pace (m/s), and over how long they come through the doors (s, from half a minute before her set). */
+const PACE = 1.2;
 const FIRST = -30;
-const ARRIVE_OVER = 80;
-/** Where they come in (and leave): the deck's east and west edges. */
-const EAST_X = 58.5;
-const WEST_X = 25.5;
+const ARRIVE_OVER = 60;
 /** Pushed aside: their body's reach (m), and how fast they drift back (m/s). */
 const REACH = 0.48;
 const DRIFT = 0.4;
@@ -80,7 +82,9 @@ export function backAt(go: number, back: number, len: number, t: number, since: 
 
 interface Fan {
   spot: THREE.Vector2;
-  entryX: number;
+  /** The door they use, and their whole way in from round the corner inside it. */
+  side: Side;
+  path: THREE.Vector2[];
   go: number;
   back: number;
   len: number;
@@ -210,6 +214,7 @@ export class BackCrowd {
   private dir = new THREE.Vector3();
   private down = new THREE.Vector3(0, -1, 0);
   private up = new THREE.Vector3(0, 1, 0);
+  private at = new THREE.Vector2();
   private time = 0;
   /** How many are on the deck now. */
   here = 0;
@@ -220,13 +225,17 @@ export class BackCrowd {
     let seed = 9137;
     const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     spots.forEach((spot, k) => {
-      const entryX = spot.x < STAGE.spot.x + (r() - 0.5) * 3 ? WEST_X : EAST_X;
+      const side = sideFor(spot, STAGE.spot.x, (r() - 0.5) * 3);
+      // (Spread across the walkways, two or three abreast.)
+      const path = entrancePath(side, spot, (r() - 0.5) * 0.36);
       this.fans.push({
         spot,
-        entryX,
-        go: FIRST + (k * ARRIVE_OVER) / Math.max(1, n) + r() * 3,
+        side,
+        path,
+        // Through the door: one after another, both doors streaming all through the ramp.
+        go: FIRST + (k * ARRIVE_OVER) / Math.max(1, n) + r() * 1.5,
         back: 2 + r() * 40,
-        len: Math.abs(spot.x - entryX),
+        len: pathLength(path),
         energy: 0.6 + r() * 0.6,
         eager: r(),
         lag: (r() - 0.5) * 0.12,
@@ -312,16 +321,17 @@ export class BackCrowd {
       here = 0;
     const t = Number.isFinite(o.into) ? o.into : o.toLive < 60 ? -o.toLive : NaN;
     for (const f of this.fans) {
-      const { f: along, walking, leaving } = backAt(f.go, f.back, f.len, t, Number.isFinite(t) ? NaN : o.since);
-      f.here = along > 0;
+      const { f: along01, walking, leaving } = backAt(f.go, f.back, f.len, t, Number.isFinite(t) ? NaN : o.since);
+      f.here = along01 > 0;
       if (!f.here) {
         f.ox = f.oz = 0;
         continue;
       }
       here++;
-      // Where they are: on their way in (along their row from the deck's edge), or at their place.
-      const bx = f.entryX + (f.spot.x - f.entryX) * along,
-        bz = f.spot.y;
+      // Where they are: on their way in (from inside, through the door, along the deck), or at their place.
+      const heading = along(f.path, along01 * f.len, this.at);
+      const bx = this.at.x,
+        bz = this.at.y;
       // Make way for anyone close (you, friends, someone walking through), then drift back.
       let pushed = false;
       for (const a of o.avoid) {
@@ -349,7 +359,7 @@ export class BackCrowd {
       if (!o.show) continue;
 
       // Their body: facing her (or the way they're walking), bouncing on the beat, jumping in a chorus.
-      const yaw = walking ? (f.entryX < f.spot.x !== leaving ? Math.PI / 2 : -Math.PI / 2) : Math.atan2(o.her.x - x, o.her.z - z);
+      const yaw = walking ? heading + (leaving ? Math.PI : 0) : Math.atan2(o.her.x - x, o.her.z - z);
       const ph = b.beats + f.lag;
       const g = 0.5 + 0.5 * Math.cos(ph * Math.PI * 2);
       const e = walking ? 0 : f.energy * (0.35 + 0.65 * o.energy);
@@ -411,6 +421,14 @@ export class BackCrowd {
       mesh.count = c;
       if (c > 0) mesh.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  /** Where the fans out and about are (for the doors: party/doorway.ts). Reuses its array. */
+  private near: { x: number; z: number }[] = [];
+  fansAt(): readonly { x: number; z: number }[] {
+    this.near.length = 0;
+    for (const f of this.fans) if (f.here) this.near.push(f);
+    return this.near;
   }
 
   /** A random fan on the deck now (for a whoop), or null. */

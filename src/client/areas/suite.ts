@@ -18,27 +18,43 @@ export function registerSuite(world: World) {
   const S = SUITE;
   world.addWalkable(S.x0 + 0.35, S.x1 - 0.3, S.z0 + 0.35, S.z1 - 0.3);
   world.addSurface('carpet', S.x0, S.x1, S.z0, S.z1);
-  world.addBox(592.2, -3.0, 3.0, 1.22, 0, 'sofa'); // sofa (seat and back)
-  world.addBox(589.95, -1.6, 1.1, 2.4, 0, 'sofa'); // sofa return
+  // The sofa and its return: the backs are solid; the cushions you walk onto and sit on, like a stool.
+  world.addBox(592.2, -3.5, 3.0, 0.25, 0, 'sofa');
+  world.addFurniture(592.2, -3.0, 3.0, 0.8, 0, 'sofa');
+  for (const x of [591.3, 592.2, 593.1]) world.addSeat(x, -2.95, 0.4, 0.44, null, 'sofa');
+  world.addBox(589.6, -1.6, 0.25, 2.4, 0, 'sofa');
+  world.addFurniture(590.05, -1.6, 0.85, 2.4, 0, 'sofa');
+  for (const z of [-2.0, -1.05]) world.addSeat(590.05, z, 0.4, 0.44, null, 'sofa');
   world.addBox(592.2, -1.2, 1.3, 0.7, 0, 'table'); // coffee table
-  // The bed: walk onto it and you sit on it (a stool's way); the headboard stays solid.
+  // The bed: walk onto it and you lie down on it (bed.ts, a stool's way); the headboard stays solid.
   world.addFurniture(593.2, 3.85, 2.4, 2.25, 0, 'bed');
   world.addBox(593.2, 5.12, 2.4, 0.2, 0, 'headboard');
   for (const x of [592.65, 593.75]) for (const z of [3.25, 4.3]) world.addSeat(x, z, 0.58, 0.6, null, 'bed');
   world.addBox(598.5, -5.3, 2.7, 0.7, 0, 'bar'); // minibar
   world.addBox(596.8, -1.0, 1.4, 0.9, 0, 'table'); // dining table
-  // Armchairs by the coffee table (seat and back), turned toward the sofa.
+  // Armchairs by the coffee table, turned toward the sofa: a solid back, a seat you sit on.
   for (const [x, z, ry] of [
     [594.5, -1.6, -Math.PI / 2],
     [594.5, -0.2, -Math.PI / 2 - 0.4],
-  ]) world.addBox(x, z, 0.9, 0.9, ry, 'armchair');
-  // Dining chairs (seat and back).
+  ]) {
+    const fx = Math.sin(ry),
+      fz = Math.cos(ry);
+    world.addBox(x - fx * 0.35, z - fz * 0.35, 0.9, 0.2, ry, 'armchair');
+    world.addFurniture(x + fx * 0.07, z + fz * 0.07, 0.9, 0.72, ry, 'armchair');
+    world.addSeat(x + fx * 0.08, z + fz * 0.08, 0.36, 0.5, null, 'armchair');
+  }
+  // Dining chairs: a solid back, a seat you sit on (facing the table).
   for (const [x, z] of [
     [596.3, -1.7],
     [597.3, -1.7],
     [596.3, -0.3],
     [597.3, -0.3],
-  ]) world.addBox(x, z + (z < -1 ? -0.03 : 0.03), 0.47, 0.52, 0, 'chair');
+  ]) {
+    const away = z < -1 ? -1 : 1;
+    world.addBox(x, z + away * 0.2, 0.47, 0.1, 0, 'chair');
+    world.addFurniture(x, z, 0.47, 0.45, 0, 'chair');
+    world.addSeat(x, z, 0.24, 0.49, null, 'chair');
+  }
   for (const x of [591.7, 594.7]) world.addBox(x, 4.9, 0.58, 0.48, 0, 'nightstand');
   world.addBox(593.2, 2.35, 1.62, 0.48, 0, 'bench'); // bench at the foot of the bed
   for (const [x, z] of [

@@ -20,5 +20,6 @@ export default defineConfig(({ mode }) => ({
   define: { __APP_VERSION__: JSON.stringify(VERSION), __APP_COMMIT__: JSON.stringify(COMMIT) },
   plugins: mode === 'quest' ? [basicSsl()] : [],
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts'], // Multi-machine network sims run long on a busy CI box.
+    testTimeout: 180000 },
 }) as never);

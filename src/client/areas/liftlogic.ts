@@ -11,24 +11,30 @@ export type LandingId = 'casino' | 'pool' | 'promenade' | 'suite' | 'entrance' |
 /**
  * Every landing: its name (toasts, the call-plate tooltip), the short mark on
  * the indicators and the panel's buttons, its floor, and the name on the
- * panel. The casino lobby and the pool deck are the same floor of the hotel
- * (the deck is out through the lobby's glass doors), so they share one
- * button, "Casino / Pool"; the pool deck's own cars are still there, and in
- * them that button just opens the doors.
+ * panel. Bottom to top the tower goes: the Lobby (L, the street entrance),
+ * Casino / Pool (1), the Promenade (2), Palazzo Lanes (3), and up at the top
+ * your room, 3201 (32). The casino lobby and the pool deck are the same floor
+ * of the hotel (the deck is out through the lobby's glass doors), so they
+ * share one button, "Casino / Pool"; the pool deck's own cars are still there,
+ * and in them that button just opens the doors.
+ *
+ * (The ids are what goes over the wire, so they never change: only the order,
+ * the floors and the marks. Where an area physically sits in the world has
+ * nothing to do with its floor: the lanes are built out west on the ground.)
  */
 export const LANDINGS: Record<LandingId, { label: string; short: string; floor: number; panel: string }> = {
-  /** (First: the indicator shows a floor's first one-letter mark, so floor 1 counts as "C".) */
-  casino: { label: 'Casino / Pool', short: 'C', floor: 1, panel: 'Casino / Pool' },
-  /** The pool deck's own bank, on the casino floor: no button of its own. */
-  pool: { label: 'Pool Deck', short: 'P', floor: 1, panel: 'Casino / Pool' },
-  /** The mezzanine promenade: food court, the boutique and the arcade. */
-  promenade: { label: 'Promenade', short: 'M', floor: 2, panel: 'Promenade' },
-  /** Your room: Suite 3201, high in the tower. */
-  suite: { label: 'Room 3201', short: '32', floor: 32, panel: 'Room 3201' },
   /** The ground floor: the hotel lobby and the front entrance outside (taxis, rideshare, valet). */
   entrance: { label: 'Lobby', short: 'L', floor: 0, panel: 'Lobby' },
-  /** The lower level: Palazzo Lanes, the bowling lounge. */
-  bowling: { label: 'Palazzo Lanes', short: 'B', floor: -1, panel: 'Bowling' },
+  /** The casino floor: the casino lobby's lifts (first of the floor's banks: the indicator shows its mark). */
+  casino: { label: 'Casino / Pool', short: '1', floor: 1, panel: 'Casino / Pool' },
+  /** The pool deck's own bank, on the casino floor: no button of its own. */
+  pool: { label: 'Pool Deck', short: '1', floor: 1, panel: 'Casino / Pool' },
+  /** The Promenade, one up from the casino: food court, the boutique and the arcade. */
+  promenade: { label: 'Promenade', short: '2', floor: 2, panel: 'Promenade' },
+  /** Palazzo Lanes, the bowling lounge, above the Promenade. */
+  bowling: { label: 'Palazzo Lanes', short: '3', floor: 3, panel: 'Bowling' },
+  /** Your room: Suite 3201, high in the tower. */
+  suite: { label: 'Room 3201', short: '32', floor: 32, panel: 'Room 3201' },
 };
 
 export const isLanding = (v: unknown): v is LandingId => v === 'casino' || v === 'pool' || v === 'promenade' || v === 'suite' || v === 'entrance' || v === 'bowling';
@@ -40,13 +46,12 @@ export const HALF = 0.95;
 /**
  * The floor panel inside the cab (metres): a brass plate on the side wall,
  * centred at shoulder height. Six rows, top to bottom like a real panel (the
- * room, the Promenade, Casino / Pool, the lobby, the lanes below, then the
- * doors), each a round button with its name beside it. Sized for a
+ * room, the lanes, the Promenade, Casino / Pool, the lobby, then the doors), each a round button with its name beside it. Sized for a
  * fingertip: 7 cm buttons, 3.5 cm apart, and a 1 cm strip between rows that
  * presses nothing (a poke that lands between two rows picks neither, never
  * the wrong one).
  */
-export const PANEL_ROWS = ['suite', 'promenade', 'casino', 'entrance', 'bowling', 'open'] as const;
+export const PANEL_ROWS = ['suite', 'bowling', 'promenade', 'casino', 'entrance', 'open'] as const;
 export type PanelRow = (typeof PANEL_ROWS)[number];
 export const PANEL = {
   w: 0.3,
@@ -130,11 +135,21 @@ export function floorsBetween(from: number, to: number): number[] {
   return Array.from({ length: steps + 1 }, (_, i) => Math.round(from + ((to - from) * i) / steps));
 }
 
-/** What the indicator shows for a floor: a landing's letter (B, L, C, M), else the number. */
+/** What the indicator shows for a floor: a landing's mark (L for the lobby, 1, 2, 3, 32), else the number. */
 export function floorLabel(n: number): string {
-  for (const l of Object.values(LANDINGS)) if (l.floor === n && l.short.length === 1) return l.short;
+  for (const l of Object.values(LANDINGS)) if (l.floor === n) return l.short;
   return String(n);
 }
+
+/** Which way a ride from `from` to `to` goes (by floor; 'none': the same floor, e.g. the casino and the pool deck). */
+export function rideDirection(from: LandingId, to: LandingId): 'up' | 'down' | 'none' {
+  const a = LANDINGS[from].floor,
+    b = LANDINGS[to].floor;
+  return b > a ? 'up' : b < a ? 'down' : 'none';
+}
+
+/** The arrow an indicator shows while a car travels (or '' when it doesn't). */
+export const rideArrow = (from: LandingId, to: LandingId) => ({ up: '▲', down: '▼', none: '' })[rideDirection(from, to)];
 
 /** Feet inside a car's cab (past the door line)? */
 export function insideCab(car: { x: number; z: number }, p: { x: number; z: number }): boolean {

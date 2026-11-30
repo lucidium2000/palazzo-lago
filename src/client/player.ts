@@ -8,6 +8,8 @@ import { PadLocomotion } from './padmove';
 import { controllerJump, keysLoco, locoActive, stickDir } from './locofallback';
 import type { XrLocoInput } from './xrlocoinput';
 import { IntentGate, StationLock, type Engaged, type StationEvent } from './station';
+import { deskLieView, GetUpIntent, vrLieDrop, vrLieYaw, type LieSpot } from './bed';
+import { Fader } from './net/fade';
 
 /**
  * The player. Desktop: first-person walking (mouse-look with pointer lock, or
@@ -108,6 +110,17 @@ export class Player {
   stool: Seat | null = null;
   /** Easing your eyes back up after a stool (desktop). */
   private stoolEyeT = false;
+  /**
+   * Lying on a bed (bed.ts), or null. On a screen the view lies back; in VR
+   * the rig is lowered and turned so your eyes are at the pillow (your real
+   * head is never turned). Walking (or selecting the bed) gets you up.
+   */
+  lying: LieSpot | null = null;
+  /** You lay down (a spot) or got up (null). */
+  onLie: ((spot: LieSpot | null) => void) | null = null;
+  private getUpIntent = new GetUpIntent();
+  /** VR: a short fade through black while you lie down and get up (comfort). */
+  private lieFade: Fader;
   current: Viewpoint | null = null;
   onArrive: ((v: Viewpoint) => void) | null = null;
   onStep: ((surface: Surface, run: boolean) => void) | null = null;
@@ -246,6 +259,7 @@ export class Player {
     this.vignette.visible = false;
     this.vignette.raycast = () => {};
     camera.add(this.vignette);
+    this.lieFade = new Fader(camera, 0.25);
   }
 
   /** Current walking speed (m/s), for the body's walk animation. */
@@ -283,7 +297,8 @@ export class Player {
       if (this.inXR) return;
       this.tween = null;
       this.rig.rotation.y -= dx * k;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.3, 1.1);
+      // (Lying on your back you can look straight up, and on up over your head.)
+      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.3, this.lying ? 1.55 : 1.1);
       this.applyDesktopCamera();
     };
     interaction.onDrag = (dx, dy) => look(-dx, -dy, 0.004);
@@ -647,6 +662,7 @@ export class Player {
   /** Jump straight to a viewpoint (start-up, VR travel). */
   place(v0: Viewpoint) {
     const v = this.inXR ? v0 : framed(v0, this.camera.aspect);
+    this.endLie();
     this.tween = null;
     this.current = v0;
     this.leaveStation();
@@ -676,6 +692,7 @@ export class Player {
   /** Glide to a viewpoint on desktop; instant in VR (comfort). */
   travel(v0: Viewpoint) {
     if (this.inXR) return this.place(v0);
+    this.endLie();
     const v = framed(v0, this.camera.aspect);
     const from: Viewpoint = {
       id: 'from',
@@ -709,12 +726,103 @@ export class Player {
     this.onStand?.();
   }
 
+  /**
+   * Lie down on a bed (bed.ts): on a screen the view eases down onto the
+   * pillow and tips back to the ceiling; in VR, behind a short fade, the rig
+   * turns and lowers so your eyes are at the pillow, facing down the bed.
+   */
+  lieDown(spot: LieSpot) {
+    if (this.lying || this.seated || this.lieFade.busy) return;
+    const go = () => {
+      this.leaveStation();
+      this.stool = null;
+      this.stoolEyeT = false;
+      this.speedNow = 0;
+      this.crouch.reset();
+      this.current = null;
+      this.lying = spot;
+      this.getUpIntent.reset();
+      this.feetY = this.world.groundAt(spot.head.x, spot.head.z);
+      this.velY = 0;
+      this.airborne = false;
+      if (this.inXR) {
+        this.tween = null;
+        this.teleportHeadTo(new THREE.Vector3(spot.head.x, 0, spot.head.z), vrLieYaw(spot));
+        this.seatDrop = vrLieDrop(THREE.MathUtils.clamp(this.camera.position.y, 0.1, 2.4), spot);
+        this.applyY();
+      } else {
+        const v = deskLieView(spot);
+        const from: Viewpoint = { id: 'from', label: '', position: this.rig.position.clone(), yaw: this.rig.rotation.y, pitch: this.pitch, eye: this.eye };
+        let dyaw = v.yaw - from.yaw;
+        dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+        this.tween = { from, to: { id: 'lie', label: '', position: new THREE.Vector3(v.x, this.feetY, v.z), yaw: from.yaw + dyaw, pitch: v.pitch, eye: v.eye }, t: 0, dur: 0.9 };
+      }
+      this.onLie?.(spot);
+    };
+    if (this.inXR) this.lieFade.run(go);
+    else go();
+  }
+
+  /** Get up off the bed: standing beside it on your side, facing away from it (VR: behind a short fade). */
+  getUp() {
+    const spot = this.lying;
+    if (!spot || this.lieFade.busy) return;
+    const go = () => {
+      if (this.lying !== spot) return;
+      this.endLie();
+      const out = new THREE.Vector3(spot.out.x, 0, spot.out.z);
+      this.feetY = this.world.groundAt(out.x, out.z);
+      if (this.inXR) {
+        this.teleportHeadTo(out);
+        this.applyY();
+      } else {
+        // (On a screen too it's a cut in the dark: walking input you're holding to get up can't fight a glide.)
+        this.tween = null;
+        this.rig.position.set(out.x, this.feetY, out.z);
+        // Facing away from the bed (the camera's yaw for that heading).
+        this.rig.rotation.y = spot.outYaw + Math.PI;
+        this.pitch = -0.05;
+        this.eye = EYE;
+        this.applyDesktopCamera();
+      }
+    };
+    // A short fade through black, in VR for comfort and on a screen for the cut.
+    this.lieFade.run(go);
+  }
+
+  /** No longer lying (got up, or gone somewhere else at once: a viewpoint, a teleport). */
+  private endLie() {
+    if (!this.lying) return;
+    this.lying = null;
+    this.seatDrop = 0;
+    this.onLie?.(null);
+  }
+
+  /** Lying there: nothing moves you; walking (a clear push, once you've let go after lying down) gets you up. */
+  private updateLying(dt: number, interaction: Interaction) {
+    this.speedNow = 0;
+    this.stool = null;
+    let pushing: boolean;
+    if (this.inXR) {
+      const loco = this.pad.read(this.xrLoco?.sources() ?? interaction.gamepads());
+      const fb = locoActive(loco) ? null : (this.xrLoco?.read(dt, this.pad.anyStick) ?? null);
+      pushing = Math.hypot(loco.moveX, loco.moveY) > 0.5 || !!loco.gait || !!fb?.gait || locoActive(keysLoco(this.keys));
+    } else {
+      const k = this.keys;
+      pushing = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((c) => k.has(c)) || this.stick.length() > 0.5;
+    }
+    if (this.getUpIntent.update(dt, pushing)) this.getUp();
+    // (VR: the rig stays where lying put it; your real head moves the view.)
+    if (this.inXR) this.applyY();
+  }
+
   /** Teleport so the player's head ends up over the given floor point. */
   teleportTo(point: THREE.Vector3) {
     const spot = this.world.settle(point.x, point.z, RADIUS, false, REACH_RADIUS);
     if (!spot) return;
     const p = new THREE.Vector3(spot[0], 0, spot[1]);
     this.current = null;
+    this.endLie();
     // A teleport away releases you from the station at once.
     this.leaveStation();
     if (this.inXR) {
@@ -784,6 +892,12 @@ export class Player {
       this.feetY = this.rig.position.y;
       this.velY = 0;
       this.airborne = false;
+    }
+    this.lieFade.update(dt);
+    if (this.lying) {
+      this.updateLying(dt, interaction);
+      if (!this.inXR && !this.tween) this.applyDesktopCamera();
+      return;
     }
     this.crouchBtn = this.inXR ? interaction.gamepads().some(({ handedness, gamepad }) => handedness === 'right' && !!gamepad.buttons[3]?.pressed) : this.keys.has('KeyC');
     // Knocked out: you stay where you are (nothing moves you, nothing turns you) until you come round.
