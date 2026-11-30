@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANDINGS, PANEL, PANEL_ROWS, canSend, panelDest, panelRowAt, panelRowH, panelRowY, canRide, destSlot, floorLabel, floorsBetween, inDoorway, insideCab, readSlot, readSnapshot, RideClock, TRAVEL_SECS, type CarRef } from '../src/client/areas/liftlogic';
+import { LANDINGS, PANEL, PANEL_ROWS, canSend, rideArrow, rideDirection, panelDest, panelRowAt, panelRowH, panelRowY, canRide, destSlot, floorLabel, floorsBetween, inDoorway, insideCab, readSlot, readSnapshot, RideClock, TRAVEL_SECS, type CarRef } from '../src/client/areas/liftlogic';
 
 // The real layout: four casino cars, two at the pool, one in the suite.
 const CARS: CarRef[] = [
@@ -32,10 +32,11 @@ describe('elevator routes', () => {
     expect(up.length).toBe(9);
     for (let i = 1; i < up.length; i++) expect(up[i]).toBeGreaterThan(up[i - 1]);
     expect(floorsBetween(32, 2).at(-1)).toBe(2);
-    expect(floorLabel(1)).toBe('C');
-    expect(floorLabel(2)).toBe('M');
     expect(floorLabel(0)).toBe('L');
-    expect(floorLabel(-1)).toBe('B');
+    expect(floorLabel(1)).toBe('1');
+    expect(floorLabel(2)).toBe('2');
+    expect(floorLabel(3)).toBe('3');
+    expect(floorLabel(17)).toBe('17');
     expect(floorLabel(32)).toBe('32');
   });
 });
@@ -141,7 +142,7 @@ describe('late joiners', () => {
 
 describe('the floor panel in the cab', () => {
   it('has fingertip-sized buttons (4 cm+) with at least 1 cm between them', () => {
-    expect(PANEL_ROWS).toEqual(['suite', 'promenade', 'casino', 'entrance', 'bowling', 'open']);
+    expect(PANEL_ROWS).toEqual(['suite', 'bowling', 'promenade', 'casino', 'entrance', 'open']);
     expect(PANEL.button).toBeGreaterThanOrEqual(0.04);
     expect(panelRowH() - PANEL.button).toBeGreaterThanOrEqual(0.01);
     // The whole row is pressable bar the dead strip: the pressable band is at least the button.
@@ -168,8 +169,9 @@ describe('the panel\'s floors', () => {
   const ALL = ['casino', 'pool', 'promenade', 'suite', 'entrance', 'bowling'] as const;
   const rows = PANEL_ROWS.filter((r) => r !== 'open');
 
-  it('names them Room, Promenade, Casino / Pool, Lobby, Bowling (one button for the casino floor)', () => {
-    expect(rows.map((r) => LANDINGS[r].panel)).toEqual(['Room 3201', 'Promenade', 'Casino / Pool', 'Lobby', 'Bowling']);
+  it('names them Room 3201, Bowling, Promenade, Casino / Pool, Lobby top to bottom (one button for the casino floor)', () => {
+    expect(rows.map((r) => LANDINGS[r].panel)).toEqual(['Room 3201', 'Bowling', 'Promenade', 'Casino / Pool', 'Lobby']);
+    expect(rows.map((r) => LANDINGS[r].short)).toEqual(['32', '3', '2', '1', 'L']);
     expect(LANDINGS.entrance.label).toBe('Lobby');
     expect(LANDINGS.entrance.short).toBe('L');
     expect(PANEL_ROWS).not.toContain('pool');
@@ -214,5 +216,45 @@ describe('the panel\'s floors', () => {
         rides++;
       }
     expect(rides).toBe(cars.length * 4); // five floor buttons in every car, one of them "here" (in a pool car, Casino / Pool)
+  });
+});
+
+describe('the tower, bottom to top: Lobby, Casino / Pool, Promenade, Bowling, Room 3201', () => {
+  const ORDER = ['entrance', 'casino', 'promenade', 'bowling', 'suite'] as const;
+
+  it('stacks the floors in that order (the pool deck is the casino floor)', () => {
+    const floors = ORDER.map((l) => LANDINGS[l].floor);
+    for (let i = 1; i < floors.length; i++) expect(floors[i]).toBeGreaterThan(floors[i - 1]);
+    expect(LANDINGS.entrance.floor).toBe(0);
+    expect(LANDINGS.pool.floor).toBe(LANDINGS.casino.floor);
+    // The panel reads the same order top to bottom (then the doors).
+    expect(PANEL_ROWS.filter((r) => r !== 'open')).toEqual([...ORDER].reverse());
+  });
+
+  it('every pair of floors rides the right way, and the indicator counts that way', () => {
+    const ALL = [...ORDER, 'pool'] as const;
+    const rank = (l: (typeof ALL)[number]) => (l === 'pool' ? 1 : ORDER.indexOf(l));
+    let pairs = 0;
+    for (const a of ALL)
+      for (const b of ALL) {
+        if (a === b) continue;
+        const want = rank(b) > rank(a) ? 'up' : rank(b) < rank(a) ? 'down' : 'none';
+        expect(rideDirection(a, b), `${a} → ${b}`).toBe(want);
+        expect(rideArrow(a, b)).toBe(want === 'up' ? '▲' : want === 'down' ? '▼' : '');
+        const counted = floorsBetween(LANDINGS[a].floor, LANDINGS[b].floor);
+        expect(counted[0]).toBe(LANDINGS[a].floor);
+        expect(counted.at(-1)).toBe(LANDINGS[b].floor);
+        if (want !== 'none') for (let i = 1; i < counted.length; i++) expect(Math.sign(counted[i] - counted[i - 1])).toBe(want === 'up' ? 1 : -1);
+        pairs++;
+      }
+    expect(pairs).toBe(30);
+    // Some by name.
+    expect(rideDirection('entrance', 'casino')).toBe('up');
+    expect(rideDirection('bowling', 'promenade')).toBe('down');
+    expect(rideDirection('promenade', 'bowling')).toBe('up');
+    expect(rideDirection('suite', 'entrance')).toBe('down');
+    expect(rideDirection('bowling', 'suite')).toBe('up');
+    expect(floorsBetween(LANDINGS.entrance.floor, LANDINGS.bowling.floor).map(floorLabel)).toEqual(['L', '1', '2', '3']);
+    expect(floorsBetween(LANDINGS.suite.floor, LANDINGS.bowling.floor).map(floorLabel).at(-1)).toBe('3');
   });
 });

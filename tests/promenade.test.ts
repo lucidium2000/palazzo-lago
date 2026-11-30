@@ -160,10 +160,11 @@ describe('Promenade elevators', () => {
     expect(isLanding('promenade')).toBe(true);
   });
 
-  it('counts C, M on the way up (the pool deck is the casino floor)', () => {
-    expect(LANDINGS.promenade.short).toBe('M');
-    expect(floorLabel(LANDINGS.promenade.floor)).toBe('M');
-    expect(floorsBetween(LANDINGS.casino.floor, LANDINGS.promenade.floor).map(floorLabel)).toEqual(['C', 'M']);
+  it('counts 1, 2 on the way up (the pool deck is the casino floor)', () => {
+    expect(LANDINGS.promenade.short).toBe('2');
+    expect(floorLabel(LANDINGS.promenade.floor)).toBe('2');
+    expect(floorsBetween(LANDINGS.casino.floor, LANDINGS.promenade.floor).map(floorLabel)).toEqual(['1', '2']);
+    expect(floorsBetween(LANDINGS.pool.floor, LANDINGS.promenade.floor).map(floorLabel)).toEqual(['1', '2']);
     expect(floorLabel(32)).toBe('32');
   });
 });

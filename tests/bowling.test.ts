@@ -294,14 +294,15 @@ describe('Palazzo Lanes layout', () => {
   });
 });
 
-describe('floor B in the elevators', () => {
+describe('floor 3 in the elevators', () => {
   it('is a landing on every panel, reached from every landing', async () => {
     const { destSlot, floorLabel, isLanding, LANDINGS, PANEL_ROWS } = await import('../src/client/areas/liftlogic');
     const { BOWL_CARS } = await import('../src/client/bowling/plan');
     expect(isLanding('bowling')).toBe(true);
     expect(PANEL_ROWS).toContain('bowling');
-    expect(LANDINGS.bowling.short).toBe('B');
-    expect(floorLabel(LANDINGS.bowling.floor)).toBe('B');
+    expect(LANDINGS.bowling.short).toBe('3');
+    expect(floorLabel(LANDINGS.bowling.floor)).toBe('3');
+    expect(LANDINGS.bowling.floor).toBeGreaterThan(LANDINGS.promenade.floor);
     const cars = [
       { landing: 'casino' as const, index: 0, slot: 0, x: 42, z: 2.2 },
       { landing: 'suite' as const, index: 0, slot: 1, x: 600, z: 3.4 },

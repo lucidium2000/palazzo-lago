@@ -1,6 +1,6 @@
 /**
- * Palazzo Lanes, the resort's boutique bowling lounge on the lower level
- * (floor "B"): pure numbers, no three.js, so tests can check them.
+ * Palazzo Lanes, the resort's boutique bowling lounge on floor 3, above the
+ * Promenade (button "3" in the lifts): pure numbers, no three.js, so tests can check them.
  *
  * Like the suite, the Promenade and the Main Entrance it lives far from the
  * casino in the world (west, x ≈ -300, between the casino and the Promenade

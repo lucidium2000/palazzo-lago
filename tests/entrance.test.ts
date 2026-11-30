@@ -46,8 +46,8 @@ describe('Main Entrance landing', () => {
     expect(LANDINGS.entrance.label).toBe('Lobby');
     expect(LANDINGS.entrance.short).toBe('L');
     expect(floorLabel(LANDINGS.entrance.floor)).toBe('L');
-    expect(floorsBetween(LANDINGS.casino.floor, LANDINGS.entrance.floor).map(floorLabel)).toEqual(['C', 'L']);
-    expect(floorsBetween(LANDINGS.entrance.floor, LANDINGS.promenade.floor).map(floorLabel)).toEqual(['L', 'C', 'M']);
+    expect(floorsBetween(LANDINGS.casino.floor, LANDINGS.entrance.floor).map(floorLabel)).toEqual(['1', 'L']);
+    expect(floorsBetween(LANDINGS.entrance.floor, LANDINGS.promenade.floor).map(floorLabel)).toEqual(['L', '1', '2']);
   });
 
   it('lies far from everything else (its own floor)', () => {

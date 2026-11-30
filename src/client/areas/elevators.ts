@@ -28,6 +28,8 @@ import {
   panelRowH,
   panelRowY,
   readSnapshot,
+  rideArrow,
+  rideDirection,
   RideClock,
   type LandingId,
   type LiftSnapshot,
@@ -74,6 +76,8 @@ interface Car {
   arriveAt: number;
   slot: number;
   display: string;
+  /** While on a ride: the arrow beside the floor number (▲ up, ▼ down), else ''. */
+  arrow: string;
   /** The call plate's material (lit while the car is on its way). */
   plateMat: THREE.MeshBasicMaterial | null;
 }
@@ -149,7 +153,7 @@ export class Elevators {
     private toast: (t: string) => void,
     landings: { id: LandingId; doorX: number; zs: number[] }[],
   ) {
-    for (const l of landings) l.zs.forEach((z, i) => this.cars.push({ landing: l.id, index: i, x: l.doorX, z, open: 0, want: 0, holdUntil: 0, arriveAt: 0, slot: this.cars.length, display: LANDINGS[l.id].short, plateMat: null }));
+    for (const l of landings) l.zs.forEach((z, i) => this.cars.push({ landing: l.id, index: i, x: l.doorX, z, open: 0, want: 0, holdUntil: 0, arriveAt: 0, slot: this.cars.length, display: LANDINGS[l.id].short, arrow: '', plateMat: null }));
     const [c] = canvas(256, 64 * this.cars.length);
     this.atlas = c;
     this.atlasTex = new THREE.CanvasTexture(c);
@@ -397,9 +401,11 @@ export class Elevators {
     if (this.rideOf(to)) return;
     if (this.pending?.car === car) this.pending = null;
     // Both cars shut: this one leaves, its twin is the car arriving at the other end.
+    const arrow = rideArrow(car.landing, dest);
     for (const c of [car, to]) {
       c.want = 0;
       c.arriveAt = 0;
+      c.arrow = arrow;
       this.setLit(c, false);
     }
     const anchor = new THREE.Object3D();
@@ -408,7 +414,11 @@ export class Elevators {
     const clock = new RideClock();
     clock.t = travelled;
     this.rides.push({ id, car, to, dest, clock, floors: floorsBetween(LANDINGS[car.landing].floor, LANDINGS[dest].floor), hum: null, anchor });
-    if (insideCab(car, this.player.feet())) this.toast(`Going to ${LANDINGS[dest].label}`);
+    if (insideCab(car, this.player.feet())) {
+      const dir = rideDirection(car.landing, dest);
+      this.toast(dir === 'none' ? `Going to ${LANDINGS[dest].label}` : `Going ${dir} to ${LANDINGS[dest].label}`);
+    }
+    this.drawAtlas();
   }
 
   /** You're sealed in a moving car (no jumping out). */
@@ -546,6 +556,7 @@ export class Elevators {
     // The car is at the other landing now: the one left behind shows where it went.
     to.display = LANDINGS[r.dest].short;
     car.display = LANDINGS[r.dest].short;
+    to.arrow = car.arrow = '';
     to.open = 0;
     to.arriveAt = this.time + ARRIVE_OPEN_SECS;
     r.hum?.stop();
@@ -601,6 +612,18 @@ export class Elevators {
       } else {
         g.font = 'bold 50px Georgia, serif';
         g.fillText(c.display, 128, y + 34);
+        // Travelling: which way, a small arrow either side of the number (drawn, like the call arrow).
+        if (c.arrow) {
+          const up = c.arrow === '▲';
+          for (const ax of [44, 212]) {
+            g.beginPath();
+            g.moveTo(ax, y + (up ? 16 : 48));
+            g.lineTo(ax - 14, y + (up ? 44 : 20));
+            g.lineTo(ax + 14, y + (up ? 44 : 20));
+            g.closePath();
+            g.fill();
+          }
+        }
       }
     });
     this.atlasTex.needsUpdate = true;
