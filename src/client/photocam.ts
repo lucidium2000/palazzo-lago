@@ -31,6 +31,8 @@ export interface PhotoCamDeps {
   toast(text: string): void;
   /** Your name and player colour (the caption under your photos). */
   author?(): { name: string; color: number };
+  /** Draws a frame through a camera with you in it (your head shown) and no name tags. */
+  framed?<T>(draw: () => T): T;
 }
 
 interface Cam {
@@ -75,6 +77,10 @@ const SCREEN_W = 160,
 export class PhotoCams {
   readonly photos: Photo[] = [];
   private cams: Cam[] = [];
+  /** A camera in your hand is turned on you (a selfie): your body needs posing even on a screen. */
+  get wantsSelf(): boolean {
+    return this.cams.some((c) => !!c.held && c.selfie);
+  }
   private view: THREE.WebGLRenderTarget;
   private shotCam = new THREE.PerspectiveCamera(58, 4 / 3, 0.05, 200);
   private viewIn = 0;
@@ -298,7 +304,19 @@ export class PhotoCams {
     const prev = r.getRenderTarget();
     r.xr.enabled = false;
     r.setRenderTarget(target);
-    r.render(this.d.scene, cam);
+    // No name tags in a photo (or on its screen).
+    const tags: THREE.Object3D[] = [];
+    this.d.scene.traverseVisible((o) => {
+      if (o.userData.nameTag) tags.push(o);
+    });
+    for (const t of tags) t.visible = false;
+    try {
+      const draw = () => r.render(this.d.scene, cam);
+      if (this.d.framed) this.d.framed(draw);
+      else draw();
+    } finally {
+      for (const t of tags) t.visible = true;
+    }
     r.setRenderTarget(prev);
     r.xr.enabled = xr;
   }

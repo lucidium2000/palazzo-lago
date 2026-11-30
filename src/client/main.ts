@@ -1571,6 +1571,7 @@ async function main() {
       onFlash: (at) => session?.emit('flash', { p: at.toArray().map((v) => Math.round(v * 100) / 100) }),
       toast: (t) => hud.toast(t, 'info'),
       author: () => ({ name: me.name, color: session?.color ?? PLAYER_COLORS[0] }),
+      framed: (draw) => selfBody.withHead(draw),
     },
     [
       { p: new THREE.Vector3(Lounge.COUNTER_X + 0.3, Lounge.TOP + 0.038, Lounge.COUNTER_Z0 + 0.5), yaw: Math.PI / 2 },
@@ -2374,7 +2375,7 @@ async function main() {
         const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
         selfBody.update(dt, { on, head, dir, up, floorY: player.floorY, hands: { l: hands.wrist('left'), r: hands.wrist('right') }, poses: fingerPoses(), wrists: { l: hands.wristPose('left'), r: hands.wristPose('right') }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, move: player.moveDir, swim: player.swimming ? 1 : 0, seat: player.stool, eyeY: party.selfEye(head.y), crouch: player.crouch.drop, lean: session?.selfLean() ?? null });
-      } else if (shopMirror.wantsSelf) {
+      } else if (shopMirror.wantsSelf || photoCams.wantsSelf) {
         // On a screen in the boutique: your body, posed for its mirror only (shopmirror.ts shows it there).
         const head = camera.getWorldPosition(new THREE.Vector3());
         const camQ = camera.getWorldQuaternion(new THREE.Quaternion());

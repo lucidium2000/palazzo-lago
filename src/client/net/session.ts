@@ -1430,7 +1430,10 @@ function label(text: string, opts: { bg: string; fg: string; font: string; pad: 
 /** A friend's name tag in their colour. `ghost`: the faint copy drawn through walls. */
 function nameTag(name: string, color: number, ghost = false) {
   const c = cssColor(color);
-  return label(name, { bg: 'rgba(20,12,8,0.82)', fg: '#fff1d0', font: 'italic 600 36px Georgia, serif', pad: 34, height: 0.16, edge: c, dot: c, ghost });
+  const s = label(name, { bg: 'rgba(20,12,8,0.82)', fg: '#fff1d0', font: 'italic 600 36px Georgia, serif', pad: 34, height: 0.16, edge: c, dot: c, ghost });
+  // (Photos leave name tags out: photocam.ts hides everything marked so.)
+  s.userData.nameTag = true;
+  return s;
 }
 
 function bubble(text: string) {
