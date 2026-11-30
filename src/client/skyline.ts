@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { TierName } from './quality';
+import { buildHorizon, buildLandmarks, COMPRESS_GLSL, type Frame, KIND, LED_GLSL, lightsMesh, type Placed, stripSpots } from './vegas';
 
 /**
  * A cheap 3D Strip skyline for the views from the terrace, the pool deck, the
@@ -8,9 +10,16 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  *  1. one InstancedMesh of unit boxes: the towers (and their setbacks), the
  *     dark city ground with its street grid, and the glowing boulevards with
  *     moving traffic, all told apart by a per-instance `aInfo.x` kind;
- *  2. one merged mesh of landmark silhouettes (original designs: a needle
- *     tower, twin crescents, a sail, an observation wheel, a domed hotel and a
- *     stepped deco tower) sharing the same shader through per-vertex attributes.
+ *  2. one merged mesh of the Strip's landmarks (vegas.ts: the lattice tower
+ *     across the lake, the glass pyramid and its sphinx, the Manhattan
+ *     cluster, the castle, the classical towers, the bell tower, the bronze
+ *     curves, the wheel, the LED orb, the tower at the north end) and the
+ *     mountain ridges, sharing the same shader through per-vertex attributes;
+ *  3. one additive mesh: the pyramid's beam, beacons, glows, aircraft.
+ *
+ * Landmarks stand at their real bearings from the hotel (the Bellagio's place
+ * on the Strip), kilometres out where they really are far: the vertex shader
+ * pulls anything past ~330 m back inside the camera's far plane (depth only).
  *
  * Windows come from a small canvas atlas (4x4 facade styles) mapped in world
  * units, so every face of any shape gets real-sized floors and bays; mip
@@ -36,14 +45,18 @@ export interface CityOptions {
   /** Mirror the city in water at this height (an additive, rippled reflection pass). */
   mirrorY?: number;
   name?: string;
+  /** Quality tier: mobile and Quest 2 get fewer far towers and simpler landmarks. Defaults to the last one given. */
+  detail?: TierName;
 }
+
+/** The tier the first city was built for (the casino's): the other cities follow it. */
+let defaultDetail: TierName = 'quest3';
 
 export interface City {
   group: THREE.Group;
   update(t: number): void;
 }
 
-const KIND = { tower: 0, ground: 1, boulevard: 2, facade: 4, neon: 5, solid: 6 } as const;
 
 let atlasTex: THREE.Texture | null = null;
 /** One clock for every city's traffic (the casino's update drives it). */
@@ -129,6 +142,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vN;
   varying vec4 vInfo;
   varying vec3 vColor;
+  ${COMPRESS_GLSL}
   void main() {
     mat4 m = modelMatrix;
     #ifdef USE_INSTANCING
@@ -145,7 +159,7 @@ const vertexShader = /* glsl */ `
       w.y = 2.0 * uMirrorY - w.y;
       w.x += sin(w.y * 0.45 + uTime * 1.7) * (0.15 + below * 0.012);
     #endif
-    gl_Position = projectionMatrix * viewMatrix * w;
+    gl_Position = projectionMatrix * compressView(viewMatrix * w);
   }`;
 
 const fragmentShader = /* glsl */ `
@@ -161,6 +175,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vColor;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  ${LED_GLSL}
 
   // A soft line of half-width w around multiples of 'period', faded to its average
   // brightness once a pixel covers too much of the period (no shimmer at grazing angles).
@@ -236,12 +251,54 @@ const fragmentShader = /* glsl */ `
       col = vec3(0.05, 0.03, 0.02) + vec3(1.0, 0.6, 0.28) * (glow * 0.45 + median * 0.9 + sideLamps * 0.9) + lights * lane * car * 1.6;
     } else if (kind < 5.5) {
       col = vColor;
-    } else {
+    } else if (kind < 6.5) {
       col = vColor * (0.6 + 0.4 * smoothstep(-0.2, 0.8, n.y));
+    } else if (kind < 7.5) {
+      // Gold lattice; for a few seconds every 50 s it sparkles all over.
+      col = vColor * (0.78 + 0.22 * abs(n.x));
+      float cyc = fract(uTime / 50.0);
+      float show = smoothstep(0.0, 0.01, cyc) * (1.0 - smoothstep(0.2, 0.22, cyc));
+      vec3 cell = floor(vWorld * 1.4);
+      float tw = step(0.88, hash(cell.xz + cell.y * 17.0 + floor(uTime * 9.0)));
+      tw = mix(tw, 0.12, clamp(length(fwidth(vWorld)) / 1.2, 0.0, 1.0));
+      col += vec3(2.6, 2.5, 2.3) * tw * show;
+    } else if (kind < 8.5) {
+      col = ledColor(n, uTime);
+    } else if (kind < 9.5) {
+      // Colour chasing round the wheel (aInfo.y, .w: cos and sin of the angle round the hub).
+      float a = atan(vInfo.w, vInfo.y) / 6.2831;
+      col = vColor * (ledPal(a * 2.0 - uTime * 0.08) * 1.5 + 0.12);
+    } else if (kind < 10.5) {
+      col = vColor;
+    } else if (kind < 11.5) {
+      // Black glass: faint rows of rooms up the slope, a cool sheen.
+      vec2 t = normalize(vec2(-n.z, n.x) + 1e-4);
+      vec2 cell = vec2(dot(vWorld.xz, t) / 3.2, (vWorld.y - uGround) / 3.0);
+      float lit = step(0.8, hash(floor(cell) + vInfo.z));
+      float fw = max(fwidth(cell.x), fwidth(cell.y));
+      lit = mix(lit, 0.08, clamp(fw * 2.0, 0.0, 1.0));
+      col = vColor + vec3(1.0, 0.75, 0.45) * lit * 0.16 + vec3(0.006, 0.008, 0.018) * smoothstep(0.0, 1.0, n.y);
+    } else {
+      // The balloon: blue gores, gold seams, a ring of chasing bulbs round its widest part.
+      float az = atan(n.z, n.x) / 6.2831;
+      float gore = abs(fract(az * 12.0) - 0.5);
+      float seam = smoothstep(0.4, 0.48, gore);
+      float chase = step(0.5, fract(az * 40.0 - uTime * 1.5));
+      chase = mix(chase, 0.5, clamp(fwidth(az * 40.0) * 2.0, 0.0, 1.0));
+      float band = smoothstep(0.12, 0.06, abs(n.y - 0.1));
+      col = mix(vColor * (0.6 + 0.4 * n.y), vec3(1.6, 1.05, 0.4), seam) + vec3(2.0, 1.5, 0.7) * chase * band;
     }
     float d = distance(cameraPosition, vWorld);
     float haze = smoothstep(uHazeNear, uHazeFar, d);
-    col = mix(col, uHaze, haze * 0.75);
+    bool light = abs(kind - 5.0) < 0.5 || (kind > 6.5 && kind < 9.5) || kind > 12.5;
+    if (abs(kind - 10.0) < 0.5) {
+      // Ridges: no haze, just dark against the glow.
+    } else if (abs(kind - 11.0) < 0.5) {
+      // Black glass stays black.
+      col = mix(col, uHaze, haze * 0.12);
+    } else if (light) col = col * (1.0 - 0.25 * haze) + uHaze * haze * 0.15;
+    // The landmarks' own walls (facade, solid) keep more of their light than the generic towers.
+    else col = mix(col, uHaze, haze * (kind > 3.5 ? 0.35 : mix(0.75, 0.6, smoothstep(uHazeFar, uHazeFar * 3.0, d))));
     #ifdef MIRROR
       // Dimmer, and fading the further down the reflection goes.
       col *= 0.42 * exp(-max(vWorld.y - uGround, 0.0) / 160.0);
@@ -297,9 +354,29 @@ export function buildCity(o: CityOptions): City {
   const insts: Inst[] = [];
   const cx = o.center.x,
     cz = o.center.y;
+  if (o.detail) defaultDetail = o.detail;
+  const lite = (o.detail ?? defaultDetail) === 'mobile' || (o.detail ?? defaultDetail) === 'quest2';
+
+  // The Strip's landmarks at their real bearings from the hotel. The lake and the suite look
+  // east across the water (east is -z, north -x); the entrance faces the boulevard (east +z).
+  const frame: Frame =
+    o.layout === 'lake'
+      ? { origin: new THREE.Vector2(5, -16), rot: Math.PI / 2 }
+      : o.layout === 'ring'
+        ? { origin: new THREE.Vector2(cx, cz), rot: Math.PI / 2 }
+        : { origin: new THREE.Vector2(cx, cz), rot: -Math.PI / 2 };
+  const landmarks: THREE.BufferGeometry[] = [];
+  const { lights, placed } = buildLandmarks(G, frame, lite, landmarks);
+  buildHorizon(G, frame, lite, landmarks, lights);
+  const keep: [number, number, number][] = placed.map((p) => [p.x, p.z, p.radius]);
+  // The viewer's height above the city's ground, for the view corridors.
+  const eyeH = o.layout === 'ring' ? 101 : o.layout === 'lake' ? 8.6 : 1.7;
+  /** Would a generic tower here hide most of a landmark from the hotel? */
+  const blocks = (x: number, z: number, h: number) => blocksView(placed, frame, eyeH, x, z, h);
 
   const tower = (x: number, z: number, w: number, d: number, h: number, yaw: number, tile: number, neon: boolean) => {
     const seed = rnd();
+    if (blocks(x, z, h)) return;
     const col = neon ? NEONS[Math.floor(rnd() * NEONS.length)] : ([0, 0, 0] as [number, number, number]);
     insts.push({ x, y: G + h / 2, z, sx: w, sy: h, sz: d, yaw, info: [KIND.tower, tile, seed, G + h], color: col });
     // A setback tier on some taller towers.
@@ -312,6 +389,7 @@ export function buildCity(o: CityOptions): City {
   const yTower = (x: number, z: number, h: number, yaw: number, tile: number) => {
     const col = NEONS[Math.floor(rnd() * NEONS.length)];
     const seed = rnd();
+    if (blocks(x, z, h)) return;
     for (let k = 0; k < 3; k++) {
       const a = yaw + (k * Math.PI * 2) / 3;
       const len = 34,
@@ -320,19 +398,54 @@ export function buildCity(o: CityOptions): City {
     }
   };
   const tileFor = (style: number) => style * 4 + Math.floor(rnd() * 4);
-  const flat = (x0: number, x1: number, z0: number, z1: number) =>
-    insts.push({ x: (x0 + x1) / 2, y: G - 0.5, z: (z0 + z1) / 2, sx: x1 - x0, sy: 1, sz: z1 - z0, yaw: 0, info: [KIND.ground, 0, rnd() * 50, 0], color: [0, 0, 0] });
+  /**
+   * Splits a ground rectangle into tiles that get smaller toward where the shader starts pulling
+   * the distance in (~300 m): its depth is per vertex, so big triangles reaching past it would
+   * be drawn too near (over what stands on them).
+   */
+  const ox = frame.origin.x,
+    oz = frame.origin.y;
+  const tiles = (x0: number, x1: number, z0: number, z1: number, out: [number, number, number, number][]) => {
+    const dx = Math.max(Math.abs(x0 - ox), Math.abs(x1 - ox)),
+      dz = Math.max(Math.abs(z0 - oz), Math.abs(z1 - oz));
+    const nx = ox < x0 ? x0 - ox : ox > x1 ? ox - x1 : 0,
+      nz = oz < z0 ? z0 - oz : oz > z1 ? oz - z1 : 0;
+    const dMin = Math.hypot(nx, nz),
+      size = Math.max(x1 - x0, z1 - z0);
+    if (Math.hypot(dx, dz) < 280 || size <= Math.max(40, dMin * 0.25)) {
+      out.push([x0, x1, z0, z1]);
+      return;
+    }
+    if (x1 - x0 >= z1 - z0) {
+      const m = (x0 + x1) / 2;
+      tiles(x0, m, z0, z1, out);
+      tiles(m, x1, z0, z1, out);
+    } else {
+      const m = (z0 + z1) / 2;
+      tiles(x0, x1, z0, m, out);
+      tiles(x0, x1, m, z1, out);
+    }
+  };
+  const flat = (x0: number, x1: number, z0: number, z1: number) => {
+    const seed = rnd() * 50;
+    const out: [number, number, number, number][] = [];
+    tiles(x0, x1, z0, z1, out);
+    for (const [a0, a1, b0, b1] of out)
+      insts.push({ x: (a0 + a1) / 2, y: G - 0.5, z: (b0 + b1) / 2, sx: a1 - a0, sy: 1, sz: b1 - b0, yaw: 0, info: [KIND.ground, 0, seed, 0], color: [0, 0, 0] });
+  };
   const boulevard = (alongX: boolean, centre: number, a0: number, a1: number) => {
-    const len = a1 - a0,
-      mid = (a0 + a1) / 2;
-    insts.push(
-      alongX
-        ? { x: mid, y: G + 0.02, z: centre, sx: len, sy: 0.1, sz: 26, yaw: 0, info: [KIND.boulevard, 0, 0, centre], color: [0, 0, 0] }
-        : { x: centre, y: G + 0.02, z: mid, sx: 26, sy: 0.1, sz: len, yaw: 0, info: [KIND.boulevard, 1, 0, centre], color: [0, 0, 0] },
-    );
+    // In pieces, like the ground (see tiles).
+    const out: [number, number, number, number][] = [];
+    if (alongX) tiles(a0, a1, centre - 13, centre + 13, out);
+    else tiles(centre - 13, centre + 13, a0, a1, out);
+    for (const [x0, x1, z0, z1] of out)
+      insts.push(
+        alongX
+          ? { x: (x0 + x1) / 2, y: G + 0.02, z: centre, sx: x1 - x0, sy: 0.1, sz: 26, yaw: 0, info: [KIND.boulevard, 0, 0, centre], color: [0, 0, 0] }
+          : { x: centre, y: G + 0.02, z: (z0 + z1) / 2, sx: 26, sy: 0.1, sz: z1 - z0, yaw: 0, info: [KIND.boulevard, 1, 0, centre], color: [0, 0, 0] },
+      );
   };
 
-  const landmarks: THREE.BufferGeometry[] = [];
   const free = (x: number, z: number, keep: [number, number, number][]) => keep.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r);
 
   if (o.layout === 'lake') {
@@ -352,15 +465,6 @@ export function buildCity(o: CityOptions): City {
     boulevard(true, SHORE - 9, -R, R);
     boulevard(false, SX, -R, SHORE - 9);
     boulevard(false, -170, -R, SHORE - 9);
-    const lm = placeLandmarks(G, rnd, landmarks, [
-      ['needle', -185, -262],
-      ['crescents', -20, -232],
-      ['sail', SX + 52, -214],
-      ['wheel', -95, -196],
-      ['dome', -262, -205],
-      ['deco', SX - 46, -305],
-    ], 0.66);
-    const keep: [number, number, number][] = lm;
     const inRange = (x: number, z: number) => Math.hypot(x - cx, z - cz) < R;
     // Resort towers lining both sides of the Strip.
     for (const side of [-1, 1])
@@ -416,15 +520,7 @@ export function buildCity(o: CityOptions): City {
     tower(cx, cz - 52, 92, 26, 118, 0, 0 * 4 + 1, true);
     tower(cx - 58, cz - 44, 40, 24, 96, -0.35, 0 * 4 + 2, false);
     tower(cx + 58, cz - 44, 40, 24, 96, 0.35, 0 * 4 + 0, false);
-    const lm = placeLandmarks(G, rnd, landmarks, [
-      ['needle', cx - 170, cz + 300],
-      ['crescents', cx + 40, cz + 190],
-      ['sail', cx + 200, cz + 150],
-      ['wheel', cx - 120, cz + 150],
-      ['dome', cx - 260, cz - 120],
-      ['deco', cx + 250, cz - 150],
-    ], 0.8);
-    const keep: [number, number, number][] = [...lm, [cx, cz - 48, 80]];
+    keep.push([cx, cz - 48, 80]);
     // Resorts across the boulevard: big neon-crowned towers set back behind their own forecourts.
     for (let x = cx - 220; x < cx + 220; x += 34 + rnd() * 26) {
       const z = cz + 78 + rnd() * 26;
@@ -460,25 +556,44 @@ export function buildCity(o: CityOptions): City {
     boulevard(false, cx - 190, cz - R, cz + R);
     boulevard(true, cz + 150, cx - R, cx + R);
     boulevard(true, cz - 240, cx - R, cx + R);
-    const lm = placeLandmarks(G, rnd, landmarks, [
-      ['needle', cx + 60, cz - 300],
-      ['crescents', cx - 260, cz + 40],
-      ['sail', cx - 150, cz - 200],
-      ['wheel', cx + 210, cz + 190],
-      ['dome', cx - 120, cz + 260],
-      ['deco', cx + 260, cz - 120],
-    ]);
     for (let k = 0; k < 420; k++) {
       const a = rnd() * Math.PI * 2,
         r = R0 + Math.sqrt(rnd()) * (R - R0 - 20);
       const x = cx + Math.cos(a) * r,
         z = cz + Math.sin(a) * r;
-      if (!free(x, z, lm) || Math.abs(x - (cx - 190)) < 22 || Math.abs(z - (cz + 150)) < 22 || Math.abs(z - (cz - 240)) < 22) continue;
+      if (!free(x, z, keep) || Math.abs(x - (cx - 190)) < 22 || Math.abs(z - (cz + 150)) < 22 || Math.abs(z - (cz - 240)) < 22) continue;
       const tall = rnd() < 0.25;
       const h = tall ? 90 + rnd() * 150 : 14 + rnd() * rnd() * 90;
       if (tall && rnd() < 0.2) yTower(x, z, h, rnd() * Math.PI, tileFor(2));
       else tower(x, z, 14 + rnd() * 30, 14 + rnd() * 30, h, rnd() < 0.25 ? rnd() * 0.8 : 0, tileFor(Math.floor(rnd() * 4)), tall ? rnd() < 0.6 : rnd() < 0.1);
     }
+  }
+
+  // The city's own extent (what it was before the far ground and the far Strip were added): its
+  // bounds for frustum and portal culling (cull.ts), shared by the landmarks and the lights, so
+  // all of the skyline is culled together, as before. (You're always inside it when you see it.)
+  const near = new THREE.Box3();
+  for (const it of insts) {
+    const r = Math.hypot(it.sx, it.sz) / 2;
+    near.expandByPoint(new THREE.Vector3(it.x - r, it.y - it.sy / 2, it.z - r));
+    near.expandByPoint(new THREE.Vector3(it.x + r, it.y + it.sy / 2, it.z + r));
+  }
+  const nearSphere = near.getBoundingSphere(new THREE.Sphere());
+  // The valley's lights out to the ridges, round the city's own ground (never under the lake).
+  {
+    const F = 3200;
+    const [x0, x1, z0, z1] = o.layout === 'lake' ? [-335, 335, -335, 70] : [cx - 360, cx + 360, cz - 360, cz + 360];
+    flat(-F + cx, x0, -F + cz, F + cz);
+    flat(x1, F + cx, -F + cz, F + cz);
+    flat(x0, x1, -F + cz, z0);
+    if (o.layout !== 'lake') flat(x0, x1, z1, F + cz);
+  }
+  // Resorts lining the Strip beyond the city's own blocks, north and south to the far landmarks.
+  for (const sp of stripSpots(frame, rnd, lite ? 80 : 40, 360 / 0.55)) {
+    if (!free(sp.x, sp.z, keep)) continue;
+    const h = 35 + rnd() * 95;
+    if (rnd() < 0.2) yTower(sp.x, sp.z, h, rnd() * Math.PI, tileFor(2));
+    else tower(sp.x, sp.z, 22 + rnd() * 30, 22 + rnd() * 30, h, rnd() * Math.PI, tileFor(rnd() < 0.4 ? 2 : rnd() < 0.5 ? 3 : 0), rnd() < 0.55);
   }
 
   const mat = cityMaterial(o);
@@ -499,7 +614,7 @@ export function buildCity(o: CityOptions): City {
   });
   box.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
   box.setAttribute('aColor', new THREE.InstancedBufferAttribute(color, 3));
-  mesh.computeBoundingSphere();
+  mesh.boundingSphere = nearSphere.clone();
   mesh.name = 'city';
 
   const group = new THREE.Group();
@@ -509,6 +624,9 @@ export function buildCity(o: CityOptions): City {
   if (lmGeo) {
     const lm = new THREE.Mesh(lmGeo, mat);
     lm.name = 'landmarks';
+    // Its bounds reach the ridges kilometres out, past the far plane: always drawn.
+    lm.frustumCulled = false;
+    lm.userData.cullSphere = nearSphere;
     group.add(lm);
   }
   if (o.mirrorY !== undefined) {
@@ -530,6 +648,11 @@ export function buildCity(o: CityOptions): City {
       group.add(lr);
     }
   }
+  const glow = lightsMesh(lights, cityTime, { near: o.hazeNear, far: o.hazeFar }, frame);
+  if (glow) {
+    glow.userData.cullSphere = nearSphere;
+    group.add(glow);
+  }
   // Never merged into the static batches (they keep only position/normal/uv), never picked.
   group.userData.dynamic = true;
   group.traverse((c) => {
@@ -546,129 +669,32 @@ export function buildCity(o: CityOptions): City {
   };
 }
 
-/** Tags a geometry with the city attributes and moves it into place. */
-function part(geo: THREE.BufferGeometry, kind: number, color: [number, number, number], tile = 0, seed = 0, top = 0): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-  const n = g.attributes.position.count;
-  const info = new Float32Array(n * 4),
-    col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    info.set([kind, tile, seed, top], i * 4);
-    col.set(color, i * 3);
-  }
-  g.setAttribute('aInfo', new THREE.BufferAttribute(info, 4));
-  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
-  return g;
-}
-
-/** Extrudes a plan shape (x, z) up from y0 by h. */
-function extrudeUp(shape: THREE.Shape, y0: number, h: number, x: number, z: number): THREE.BufferGeometry {
-  const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 24 });
-  g.rotateX(-Math.PI / 2);
-  g.translate(x, y0, z);
-  return g;
-}
-
-type LandmarkName = 'needle' | 'crescents' | 'sail' | 'wheel' | 'dome' | 'deco';
-
-/** Adds the landmark silhouettes; returns keep-out circles for the generic towers. */
-function placeLandmarks(G: number, rnd: () => number, all: THREE.BufferGeometry[], list: [LandmarkName, number, number][], scale = 1): [number, number, number][] {
-  const keep: [number, number, number][] = [];
-  const dark: [number, number, number] = [0.025, 0.022, 0.035];
-  for (const [name, x, z] of list) {
-    const out: THREE.BufferGeometry[] = [];
-    if (name === 'needle') {
-      // A slender observation tower: tapering shaft, a lit three-tier pod, a spire with a beacon.
-      out.push(part(new THREE.CylinderGeometry(4, 9, 220, 12).translate(x, G + 110, z), KIND.solid, dark));
-      for (const [y, r, h] of [[200, 15, 9], [209, 18, 7], [216, 13, 6]] as const)
-        out.push(part(new THREE.CylinderGeometry(r, r * 0.92, h, 24).translate(x, G + y + h / 2, z), KIND.facade, [1, 1, 1], 2 * 4 + 1, 0.3, 0));
-      out.push(part(new THREE.TorusGeometry(18.4, 0.7, 6, 40).rotateX(Math.PI / 2).translate(x, G + 209.5, z), KIND.neon, [0.3, 0.85, 1.4]));
-      out.push(part(new THREE.CylinderGeometry(0.4, 1.6, 46, 6).translate(x, G + 245, z), KIND.solid, [0.06, 0.06, 0.08]));
-      out.push(part(new THREE.SphereGeometry(1.6, 8, 6).translate(x, G + 269, z), KIND.neon, [2.0, 0.2, 0.15]));
-      // Light strips up the shaft.
-      for (let k = 0; k < 3; k++) {
-        const a = (k / 3) * Math.PI * 2;
-        out.push(part(new THREE.BoxGeometry(0.9, 196, 0.9).translate(x + Math.cos(a) * 6.6, G + 100, z + Math.sin(a) * 6.6), KIND.neon, [1.1, 0.75, 0.4]));
-      }
-      keep.push([x, z, 34]);
-    } else if (name === 'crescents') {
-      // Two curved slab towers facing each other across a forecourt.
-      for (const [dir, h] of [[1, 150], [-1, 128]] as const) {
-        const sh = new THREE.Shape();
-        const R = 64,
-          T = 15,
-          a0 = -0.6,
-          a1 = 0.6;
-        sh.absarc(0, 0, R, a0, a1, false);
-        sh.absarc(0, 0, R - T, a1, a0, true);
-        const g = extrudeUp(sh, G, h, 0, 0);
-        g.rotateY(dir > 0 ? 0 : Math.PI);
-        g.translate(x - dir * 48, 0, z);
-        out.push(part(g, KIND.facade, [1, 1, 1], 3 * 4 + (dir > 0 ? 0 : 2), 0.5 + dir * 0.2, 0));
-        const cap = extrudeUp(sh, G + h, 2.4, 0, 0);
-        cap.rotateY(dir > 0 ? 0 : Math.PI);
-        cap.translate(x - dir * 48, 0, z);
-        out.push(part(cap, KIND.neon, [1.6, 1.05, 0.45]));
-      }
-      keep.push([x, z, 70]);
-    } else if (name === 'sail') {
-      // A glass tower whose plan is a curved sail; its spine glows.
-      const sh = new THREE.Shape();
-      sh.moveTo(-22, -14);
-      sh.quadraticCurveTo(4, -22, 26, 6);
-      sh.quadraticCurveTo(0, 2, -22, 14);
-      sh.closePath();
-      out.push(part(extrudeUp(sh, G, 178, x, z), KIND.facade, [1, 1, 1], 1 * 4 + 2, 0.7, 0));
-      out.push(part(new THREE.BoxGeometry(1.2, 190, 1.2).translate(x - 22, G + 95, z), KIND.neon, [0.7, 0.9, 1.6]));
-      out.push(part(new THREE.ConeGeometry(4, 26, 6).translate(x + 4, G + 191, z), KIND.solid, [0.08, 0.08, 0.1]));
-      keep.push([x, z, 40]);
-    } else if (name === 'wheel') {
-      // An observation wheel by the shore, its rim and spokes outlined in light.
-      const r = 46,
-        hub = G + r + 10;
-      out.push(part(new THREE.TorusGeometry(r, 1.3, 6, 72).translate(x, hub, z), KIND.neon, [1.5, 0.3, 0.9]));
-      out.push(part(new THREE.TorusGeometry(r - 4, 0.6, 4, 72).translate(x, hub, z), KIND.neon, [0.9, 0.25, 1.2]));
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
-        const sp = new THREE.BoxGeometry(0.8, r, 0.8);
-        sp.translate(0, r / 2, 0);
-        sp.rotateZ(a);
-        sp.translate(x, hub, z);
-        out.push(part(sp, KIND.neon, [0.85, 0.55, 1.1]));
-        out.push(part(new THREE.BoxGeometry(3, 2.6, 3).translate(x + Math.sin(-a) * (r + 2.4), hub + Math.cos(a) * (r + 2.4), z), KIND.neon, [1.4, 1.25, 1.0]));
-      }
-      for (const s of [-1, 1]) {
-        const leg = new THREE.BoxGeometry(2, (r + 12) * 1.08, 2);
-        leg.translate(0, -(r + 12) * 0.54, 0);
-        leg.rotateZ(s * 0.38);
-        leg.translate(x, hub, z + 3);
-        out.push(part(leg, KIND.solid, [0.1, 0.08, 0.12]));
-      }
-      keep.push([x, z, 40]);
-    } else if (name === 'dome') {
-      // A broad round hotel crowned by a dome with a gilt ring.
-      out.push(part(new THREE.CylinderGeometry(30, 32, 108, 32, 1, true).translate(x, G + 54, z), KIND.facade, [1, 1, 1], 0 * 4 + 3, 0.2, 0));
-      out.push(part(new THREE.SphereGeometry(30, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, G + 108, z), KIND.solid, [0.12, 0.09, 0.06]));
-      out.push(part(new THREE.TorusGeometry(30.4, 0.9, 6, 48).rotateX(Math.PI / 2).translate(x, G + 108.5, z), KIND.neon, [1.7, 1.15, 0.5]));
-      out.push(part(new THREE.CylinderGeometry(2.4, 3, 10, 12).translate(x, G + 143, z), KIND.neon, [1.6, 1.2, 0.7]));
-      keep.push([x, z, 42]);
-    } else {
-      // A stepped deco tower with a lit pyramidal crown.
-      let y = G;
-      for (const [w, h] of [[46, 96], [34, 54], [24, 34]] as const) {
-        out.push(part(new THREE.BoxGeometry(w, h, w).translate(x, y + h / 2, z), KIND.facade, [1, 1, 1], 3 * 4 + 1, rnd(), 0));
-        out.push(part(new THREE.BoxGeometry(w + 0.6, 1.2, w + 0.6).translate(x, y + h, z), KIND.neon, [1.6, 1.1, 0.5]));
-        y += h;
-      }
-      out.push(part(new THREE.ConeGeometry(16, 30, 4).rotateY(Math.PI / 4).translate(x, y + 15, z), KIND.neon, [0.9, 0.62, 0.25]));
-      out.push(part(new THREE.CylinderGeometry(0.3, 0.8, 20, 6).translate(x, y + 40, z), KIND.solid, [0.1, 0.1, 0.12]));
-      keep.push([x, z, 40]);
+/**
+ * Would a generic tower at (x, z), h high, stand in front of a landmark and hide most of it
+ * from the hotel? (Then it's left out: a view corridor.)
+ */
+function blocksView(placed: Placed[], f: Frame, eyeH: number, x: number, z: number, h: number): boolean {
+  const ox = f.origin.x,
+    oz = f.origin.y;
+  const dt = Math.hypot(x - ox, z - oz);
+  const bt = Math.atan2(z - oz, x - ox);
+  for (const p of placed) {
+    const dp = Math.hypot(p.x - ox, p.z - oz);
+    // Looking down from high up, the near ones stand clear anyway.
+    if (eyeH > 50 && dp < 400) continue;
+    let da = Math.abs(Math.atan2(p.z - oz, p.x - ox) - bt);
+    da = Math.min(da, Math.PI * 2 - da);
+    // (From high up, narrower corridors: you see over most of the city anyway.)
+    if (da > (eyeH > 50 ? Math.atan2(p.radius * 0.5, dp) + 0.012 : Math.atan2(p.radius * 0.8 + 14, dp) + 0.05)) continue;
+    const el = Math.atan2(h - eyeH, dt);
+    if (dt < dp - p.radius * 0.5) {
+      // In front: far ones should stand clear above it; near ones may have their feet hidden.
+      const frac = eyeH > 50 ? 0.85 : dp > 500 ? 0.25 : 0.45;
+      if (el > Math.atan2(p.height * frac - eyeH, dp)) return true;
+    } else if (dt < dp + 300 && el > Math.atan2(p.height * 0.7 - eyeH, dp)) {
+      // Just behind and as tall: it would swallow the silhouette.
+      return true;
     }
-    // Scale each landmark about its foot (the lake view is seen from closer than the suite's).
-    const m = new THREE.Matrix4().makeTranslation(x, G, z).multiply(new THREE.Matrix4().makeScale(scale, scale, scale)).multiply(new THREE.Matrix4().makeTranslation(-x, -G, -z));
-    for (const g of out) all.push(scale === 1 ? g : g.applyMatrix4(m));
-    keep[keep.length - 1][2] *= scale;
   }
-  return keep;
+  return false;
 }

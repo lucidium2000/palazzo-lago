@@ -620,7 +620,7 @@ export function buildCasino(scene: THREE.Scene, renderer: THREE.WebGLRenderer, q
   // The Strip across the lake: real 3D towers, landmarks and boulevards (two draw calls),
   // so the view has parallax from the terrace, the windows and the pool deck.
   // It's its own top-level group: it stays drawn from the pool deck, where the casino is culled.
-  const city = buildCity({ ground: LAKE_Y + 0.4, layout: 'lake', center: new THREE.Vector2(10, -20), seed: 7, hazeNear: 110, hazeFar: 400, mirrorY: LAKE_Y });
+  const city = buildCity({ ground: LAKE_Y + 0.4, layout: 'lake', center: new THREE.Vector2(10, -20), seed: 7, hazeNear: 110, hazeFar: 400, mirrorY: LAKE_Y, detail: q.name });
   scene.add(city.group);
   // High anisotropy keeps the light streaks crisp at grazing angles (blurred, they read as a brown band).
   const reflTex = toTexture(lakeReflection(1024, 512), { aniso: Math.min(16, renderer.capabilities.getMaxAnisotropy()) });
