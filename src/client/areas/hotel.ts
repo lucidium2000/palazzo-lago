@@ -5,6 +5,8 @@ import type { World } from '../world';
 import { canvas, toTexture } from '../textures';
 import { batchSprites } from '../merge';
 import { Batch, M, plane, wallQuad, type Mats } from './kit';
+import { DOORS } from '../party/entrances';
+import { doorStatics } from './pooldoors';
 
 /**
  * The way to the hotel: a grand corridor through the casino's east wall to the
@@ -205,21 +207,40 @@ export function buildHotel(scene: THREE.Scene, q: Quality, m: Mats): THREE.Group
     b.add(g, towerMat2, M((x0 + x1) / 2, (y0 + y1) / 2, L.z0 - 0.12));
   };
   facade(18, POOL_DOOR.x0 - 0.1, 0, 72);
-  facade(POOL_DOOR.x1 + 0.1, 66, 0, 72);
+  // (With the hotel's side door onto the deck's north-east corner cut out of it: party/entrances.ts.)
+  const ex0 = DOORS.east.x - DOORS.east.w / 2,
+    ex1 = DOORS.east.x + DOORS.east.w / 2;
+  facade(POOL_DOOR.x1 + 0.1, ex0, 0, 72);
+  facade(ex1, 66, 0, 72);
+  facade(ex0, ex1, DOORS.east.h, 72);
   facade(POOL_DOOR.x0 - 0.1, POOL_DOOR.x1 + 0.1, POOL_DOOR.h + 0.15, 72);
   // Stone base and canopy over the pool doors.
   b.box(m.stone, (18 + POOL_DOOR.x0) / 2 - 0.1, 1.6, L.z0 - 0.25, POOL_DOOR.x0 - 18 - 0.2, 3.2, 0.2);
-  b.box(m.stone, (POOL_DOOR.x1 + 66) / 2 + 0.1, 1.6, L.z0 - 0.25, 66 - POOL_DOOR.x1 - 0.2, 3.2, 0.2);
+  b.box(m.stone, (POOL_DOOR.x1 + 0.2 + ex0) / 2, 1.6, L.z0 - 0.25, ex0 - POOL_DOOR.x1 - 0.2, 3.2, 0.2);
+  b.box(m.stone, (ex1 + 66) / 2, 1.6, L.z0 - 0.25, 66 - ex1, 3.2, 0.2);
+  b.box(m.stone, (ex0 + ex1) / 2, (DOORS.east.h + 3.2) / 2, L.z0 - 0.25, ex1 - ex0, 3.2 - DOORS.east.h, 0.2);
   b.box(m.cream, 36, POOL_DOOR.h + 0.35, L.z0 - 1.0, 5, 0.12, 2.0);
   b.box(m.glowWarm, 36, POOL_DOOR.h + 0.28, L.z0 - 1.0, 4.4, 0.01, 1.6);
   // Casino building's east face (west edge of the pool deck).
   const casinoTex = toTexture(arcade(1024, 512));
   casinoTex.wrapS = THREE.RepeatWrapping;
-  const cg = new THREE.PlaneGeometry(40, 14);
-  const cuv = cg.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < cuv.count; i++) cuv.setX(i, cuv.getX(i) * 5);
-  cg.rotateY(Math.PI / 2);
-  b.add(cg, new THREE.MeshBasicMaterial({ map: casinoTex }), M(21.9, 7, -18));
+  // (z 2 to -38, 14 m up, a repeat of four arched bays every 8 m; the side door by her stage is cut
+  // into one of the bays: party/entrances.ts.)
+  const casinoMat = new THREE.MeshBasicMaterial({ map: casinoTex });
+  const casinoFace = (z0: number, z1: number, y0: number, y1: number) => {
+    const g = new THREE.PlaneGeometry(z1 - z0, y1 - y0);
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    // (Facing +x, its left edge is the north one: u runs south from z 2.)
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (2 - (z1 - uv.getX(i) * (z1 - z0))) / 8, (y0 + uv.getY(i) * (y1 - y0)) / 14);
+    g.rotateY(Math.PI / 2);
+    b.add(g, casinoMat, M(21.9, (y0 + y1) / 2, (z0 + z1) / 2));
+  };
+  const wz0 = DOORS.west.z - DOORS.west.w / 2,
+    wz1 = DOORS.west.z + DOORS.west.w / 2;
+  casinoFace(-38, wz0, 0, 14);
+  casinoFace(wz1, 2, 0, 14);
+  casinoFace(wz0, wz1, DOORS.west.h, 14);
+  doorStatics(b, m);
   // Holes in the lobby east wall are framed by the elevator module.
   b.build(root, 'hotel-static', { byColor: true });
   // The chandeliers' glows as one draw.

@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { STAGE } from '../areas/pool';
 import type { Person } from '../people';
+import { along, entrancePath, pathLength, sideFor, type Side } from './entrances';
 
 /**
  * Her audience. Once the DJ's called her ("in one minute"), the dancers on his
  * floor drift over to her stage a few at a time (never all at once: each sets
  * off at their own moment through the minute, in no particular order, at a
- * stroll), and as many again wander in from the deck's east and west edges and
- * join them, everyone in their place by the time the DJ's faded out, all
- * facing her. When her set ends the newcomers drift off the way they came (and
- * are away again: not drawn, not animated) and the dancers go back to the
- * DJ's floor.
+ * stroll), and as many again come out through the doors on either side of
+ * the deck (entrances.ts: the casino's, by her stage, and the hotel's, at the
+ * deck's far corner) and join them, everyone in their place by the time the
+ * DJ's faded out, all facing her. When her set ends the newcomers walk back
+ * in through the doors they came out of (and are away again once round the
+ * corner inside: not drawn, not animated) and the dancers go back to the DJ's
+ * floor.
  *
  * Where everyone is comes from the shared clock alone (seconds since they
  * started gathering, or since her set ended: schedule.ts nightAt), each
@@ -38,6 +41,9 @@ interface Walker {
   extra: boolean;
   /** Which way they face at home. */
   homeYaw: number;
+  /** Their walking pace there (m/s), and the door they use (extras). */
+  pace: number;
+  side: Side | null;
   /** The whole way (home, via, spot) and its length. */
   path: THREE.Vector2[];
   L: number;
@@ -62,6 +68,8 @@ const JUMP = 0.5;
 /** Walking pace (m/s): strolling over to her stage, and heading back after. */
 const PACE = 0.85;
 const BACK_PACE = 1.05;
+/** The extras' pace in from the doors (they've further to come: the hotel's is across the deck). */
+const EXTRA_PACE = 1.2;
 /** How long they have to gather by default (s: the call to the end of the DJ's fade). */
 export const GATHER_OVER = 63;
 /** Everyone's in their place this long before the gathering's over (s). */
@@ -72,9 +80,6 @@ export function gatherOrder(k: number, n: number): number {
   // A golden-ratio stride: evenly spread through the minute, neighbours on the floor far apart in it.
   return (k * 0.6180339887) % 1;
 }
-/** Where the extras come in: the deck's east and west edges, and the turn toward the stage from each. */
-const EAST = [new THREE.Vector2(60.2, -29.6), new THREE.Vector2(48.2, -29.3)];
-const WEST = [new THREE.Vector2(23.9, -30.6), new THREE.Vector2(38.4, -30.0)];
 /** The corner from the DJ's floor round to the front of her stage. */
 const CORNER = new THREE.Vector2(46.9, -29.2);
 
@@ -99,26 +104,6 @@ export function audienceSpots(free: (x: number, z: number) => boolean, avoid: TH
   return out.sort((a, b) => a.score - b.score).map((o) => o.v);
 }
 
-/** Along a path (points) at distance `d` (clamped): the point, and the heading there. */
-function along(pts: THREE.Vector2[], d: number, out: THREE.Vector2): number {
-  let left = Math.max(0, d);
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const a = pts[i],
-      b = pts[i + 1];
-    const len = a.distanceTo(b);
-    if (left <= len || i + 2 === pts.length) {
-      const f = len > 0 ? Math.min(1, left / len) : 1;
-      out.set(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
-      return Math.atan2(b.x - a.x, b.y - a.y);
-    }
-    left -= len;
-  }
-  out.copy(pts[pts.length - 1]);
-  return 0;
-}
-
-const pathLength = (pts: THREE.Vector2[]) => pts.reduce((s, p, i) => (i ? s + p.distanceTo(pts[i - 1]) : 0), 0);
-
 export class Audience {
   private walkers: Walker[] = [];
   private v = new THREE.Vector2();
@@ -142,21 +127,24 @@ export class Audience {
       const home = new THREE.Vector2(p.pos.x, p.pos.z);
       const fan = near(p);
       const spot = fan ? home.clone() : (spots[s++] ?? home.clone());
-      this.walkers.push({ p, home, via: fan || home.x < CORNER.x ? [] : [CORNER], spot, go: gatherOrder(k, dancers.length), back: 3 + k * 1.8, extra: false, homeYaw: p.homeYaw ?? djYaw, path: [], L: 0, ox: 0, oz: 0, lastX: NaN, lastZ: NaN });
+      this.walkers.push({ p, home, via: fan || home.x < CORNER.x ? [] : [CORNER], spot, go: gatherOrder(k, dancers.length), back: 3 + k * 1.8, extra: false, homeYaw: p.homeYaw ?? djYaw, pace: PACE, side: null, path: [], L: 0, ox: 0, oz: 0, lastX: NaN, lastZ: NaN });
     });
     extras.forEach((p, k) => {
       const spot = spots[s++];
       if (!spot) return;
-      const [entry, turn] = k % 2 ? WEST : EAST;
-      this.walkers.push({ p, home: entry.clone(), via: [turn], spot, go: 0.15 + 0.85 * gatherOrder(k, extras.length), back: 3 + k * 1.4, extra: true, homeYaw: djYaw, path: [], L: 0, ox: 0, oz: 0, lastX: NaN, lastZ: NaN });
+      // Out through the door on their side of her stage, a little to one side of the others.
+      const side = sideFor(spot, STAGE.spot.x);
+      const path = entrancePath(side, spot, (((k * 0.6180339887) % 1) - 0.5) * 0.3);
+      this.walkers.push({ p, home: path[0], via: path.slice(1, -1), spot, go: 0.15 + 0.85 * gatherOrder(k, extras.length), back: 3 + k * 1.4, extra: true, homeYaw: djYaw, pace: EXTRA_PACE, side, path: [], L: 0, ox: 0, oz: 0, lastX: NaN, lastZ: NaN });
       p.away = true;
+      p.pos.set(path[0].x, 0, path[0].y);
     });
     for (const w of this.walkers) {
       w.path = [w.home, ...w.via, w.spot];
       w.L = pathLength(w.path);
       w.p.placed = true;
       // When they set off (s): their share of the gathering, early enough to be in place before it's over.
-      const latest = Math.max(0, over - SETTLE - w.L / PACE);
+      const latest = Math.max(0, over - SETTLE - w.L / w.pace);
       w.go = Math.min(latest, w.go * latest);
     }
   }
@@ -173,7 +161,7 @@ export class Audience {
       const path = w.path,
         L = w.L;
       let d: number;
-      if (t.gather >= 0) d = (t.gather - w.go) * PACE;
+      if (t.gather >= 0) d = (t.gather - w.go) * w.pace;
       else if (Number.isFinite(t.since)) d = L - (t.since - w.back) * BACK_PACE;
       else d = -1;
       const at = THREE.MathUtils.clamp(d, 0, L);
@@ -223,7 +211,7 @@ export class Audience {
       w.lastZ = p.pos.z;
       let want: number;
       if (walking) {
-        const pace = t.gather >= 0 ? PACE : BACK_PACE;
+        const pace = t.gather >= 0 ? w.pace : BACK_PACE;
         want = t.gather >= 0 ? heading : heading + Math.PI;
         p.moving = pace;
         p.walkPhase += pace * dt * 5.2;
@@ -252,6 +240,19 @@ export class Audience {
 
   /** Everyone (dancers and extras) and where they're headed (tests and debugging). */
   get members() {
-    return this.walkers.map((w) => ({ extra: w.extra, go: +w.go.toFixed(2), arrive: +(w.go + w.L / PACE).toFixed(2), home: w.home.toArray(), spot: w.spot.toArray(), away: w.p.away, at: [+w.p.pos.x.toFixed(2), +w.p.pos.z.toFixed(2)] }));
+    return this.walkers.map((w) => ({ extra: w.extra, side: w.side, go: +w.go.toFixed(2), arrive: +(w.go + w.L / w.pace).toFixed(2), home: w.home.toArray(), spot: w.spot.toArray(), away: w.p.away, at: [+w.p.pos.x.toFixed(2), +w.p.pos.z.toFixed(2)] }));
+  }
+
+  /** Each extra's whole way in (inside the building, through the door, to their place): tests. */
+  get routes(): { side: Side; path: THREE.Vector2[]; go: number; back: number; pace: number; backPace: number }[] {
+    return this.walkers.filter((w) => w.extra && w.side).map((w) => ({ side: w.side as Side, path: w.path, go: w.go, back: w.back, pace: w.pace, backPace: BACK_PACE }));
+  }
+
+  /** Where the extras out and about are (for the doors: party/doorway.ts). Reuses its array. */
+  private near: { x: number; z: number }[] = [];
+  extrasAt(): readonly { x: number; z: number }[] {
+    this.near.length = 0;
+    for (const w of this.walkers) if (w.extra && !w.p.away) this.near.push(w.p.pos);
+    return this.near;
   }
 }

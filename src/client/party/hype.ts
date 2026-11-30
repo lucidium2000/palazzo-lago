@@ -72,6 +72,8 @@ export interface HypeUpdate {
   you: THREE.Vector3;
   /** Seconds until she walks on (countdown.ts toWalkOn; Infinity / negative: not counting). */
   toWalkOn?: number;
+  /** Seconds since her last set ended on the room's night clock (schedule.ts nightAt: the fans at the back leave by it). */
+  since?: number;
   /** The DJ's crowd control (djcrowd.ts): how worked up he's got them, hushed ("get down"), and each back-row fan's move. */
   dj?: { energy: number; quiet: number; fan: ((x: number, z: number, yaw: number, seed: number) => DjPose | null) | null } | null;
 }
@@ -364,7 +366,7 @@ export class ConcertHype {
         beat: b,
         into,
         toLive: o.toLive,
-        since: Number.isFinite(this.endedAt) ? since : Infinity,
+        since: o.since ?? (Number.isFinite(this.endedAt) ? since : Infinity),
         energy: this.energy,
         clap,
         chorus,
