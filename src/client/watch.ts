@@ -32,9 +32,62 @@ export interface WatchDeps {
 
 const FACE = 256;
 
+/**
+ * The dial's turn in the face's own plane (radians, about the face normal):
+ * a quarter turn counter-clockwise as you look at it, so the crown and
+ * 3 o'clock point at your hand and 12 o'clock across the wrist, like a real
+ * watch: raise your forearm across your chest to read it and the dial is
+ * upright. (Without it 12 o'clock pointed at your fingers and the dial read
+ * sideways.)
+ */
+export const DIAL_TURN = Math.PI / 2;
+
+/**
+ * The watch's orientation on a wrist joint (WebXR / OpenXR joint frame: -Z
+ * toward the fingers, +Y out of the back of the hand). Group axes: +Y along
+ * the forearm toward the fingers (the strap's axis), +Z out of the back of the
+ * wrist (the face looks this way), +X across the wrist.
+ */
+export function watchQuat(wristQ: THREE.Quaternion, out = new THREE.Quaternion()): THREE.Quaternion {
+  const back = new THREE.Vector3(0, 1, 0).applyQuaternion(wristQ);
+  const fingers = new THREE.Vector3(0, 0, -1).applyQuaternion(wristQ);
+  const x = new THREE.Vector3().crossVectors(fingers, back).normalize();
+  return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, fingers, back));
+}
+
+/** Where the dial's 12 o'clock points (world), for a watch group at orientation `q`. */
+export function dialTwelve(q: THREE.Quaternion, out = new THREE.Vector3()): THREE.Vector3 {
+  return out.set(-Math.sin(DIAL_TURN), Math.cos(DIAL_TURN), 0).applyQuaternion(q);
+}
+
+/**
+ * How far round the dial's 12 o'clock points from where you face (radians,
+ * clockwise seen from above): the dial draws "ahead" this much
+ * counter-clockwise of 12 so its arrows point the right way in the world.
+ * It fades to 0 (ahead = 12, like a map held up) as the dial turns upright
+ * and 12 stops pointing anywhere along the ground.
+ */
+export function dialYaw(twelve: THREE.Vector3, ahead: THREE.Vector3): number {
+  const ux = twelve.x,
+    uz = twelve.z,
+    fx = ahead.x,
+    fz = ahead.z;
+  const h = Math.hypot(ux, uz),
+    hf = Math.hypot(fx, fz);
+  if (h < 1e-6 || hf < 1e-6) return 0;
+  // (u × f).y over u · f, in the ground plane.
+  const yaw = Math.atan2(uz * fx - ux * fz, ux * fx + uz * fz);
+  const k = THREE.MathUtils.smoothstep(h, 0.3, 0.7);
+  return yaw * k;
+}
+
 export class Watch {
   readonly group = new THREE.Group();
   private face: THREE.Mesh;
+  /** The face and crown, turned as a unit by DIAL_TURN (the case and strap stay put). */
+  readonly dial = new THREE.Group();
+  /** Clockwise yaw of 12 o'clock from where you face, for the arrows (see dialYaw). */
+  private yaw = 0;
   private canvas = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
   private tex: THREE.CanvasTexture;
@@ -63,7 +116,9 @@ export class Watch {
     this.faceMat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true });
     this.face = new THREE.Mesh(new THREE.CircleGeometry(0.019, 32), this.faceMat);
     this.face.position.z = 0.0042;
-    this.group.add(caseM, bezel, band, crown, this.face);
+    this.dial.rotation.z = DIAL_TURN;
+    this.dial.add(crown, this.face);
+    this.group.add(caseM, bezel, band, this.dial);
     this.group.traverse((o) => {
       o.userData.noLand = true;
       if (o !== this.face) o.raycast = () => {};
@@ -87,9 +142,8 @@ export class Watch {
     const back = new THREE.Vector3(0, 1, 0).applyQuaternion(w.q);
     const up = new THREE.Vector3(0, 0, 1).applyQuaternion(w.q);
     this.group.position.copy(w.p).addScaledVector(back, 0.024).addScaledVector(up, 0.035);
-    // Face looks out of the back of the wrist, 12 o'clock toward the fingers.
-    const m = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up.clone().negate(), back).normalize(), up.clone().negate(), back);
-    this.group.quaternion.setFromRotationMatrix(m);
+    // Face looks out of the back of the wrist, the strap round it; the dial turned so it reads like a real watch.
+    watchQuat(w.q, this.group.quaternion);
     // Raise to wake: brighter (and redrawn more often) when you look at it.
     const eye = this.d.camera.getWorldPosition(new THREE.Vector3());
     const toEye = eye.sub(this.group.position);
@@ -99,6 +153,8 @@ export class Watch {
     this.redrawIn -= dt;
     if (this.redrawIn <= 0) {
       this.redrawIn = looking ? 0.25 : 2;
+      const ahead = this.d.camera.getWorldDirection(new THREE.Vector3());
+      this.yaw = dialYaw(dialTwelve(this.group.quaternion), ahead);
       this.draw(looking);
     }
   }
@@ -132,12 +188,13 @@ export class Watch {
     g.fillStyle = '#d4a94e';
     g.font = '600 28px Georgia, serif';
     g.fillText('$' + Math.round(this.d.chips()).toLocaleString('en-US'), c, 118);
-    // Friends: a coloured pip round the dial toward each of them (ahead = up), then the
-    // nearest with an arrow, distance and where they are (up to seven friends: the
-    // nearest two and "+N more" when there are more than three).
+    // Friends: a coloured pip round the dial toward each of them (pointing their way in
+    // the world: see dialYaw; ahead = 12 when the dial is upright), then the nearest with
+    // an arrow, distance and where they are (up to seven friends: the nearest two and
+    // "+N more" when there are more than three).
     const all = [...this.d.friends()].sort((a, b) => a.distance - b.distance);
     for (const f of all) {
-      const a = -f.bearing;
+      const a = -f.bearing - this.yaw;
       g.fillStyle = f.color;
       g.beginPath();
       g.arc(c + Math.sin(a) * (c - 32), c - Math.cos(a) * (c - 32), 5, 0, Math.PI * 2);
@@ -155,7 +212,7 @@ export class Watch {
       const ax = 62;
       g.save();
       g.translate(ax, y - 8);
-      g.rotate(-f.bearing);
+      g.rotate(-f.bearing - this.yaw);
       g.fillStyle = f.color;
       g.beginPath();
       g.moveTo(0, -12);

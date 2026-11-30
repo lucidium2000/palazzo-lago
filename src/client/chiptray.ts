@@ -11,7 +11,8 @@ import { CHIP_COLORS, chipLabel, type ChipDenom } from './textures';
 /**
  * Your wallet, in the palm of your hand (VR). Turn your left hand palm up and
  * open, and a little round chip tray pops up just above it: one short stack
- * per denomination you can afford, your balance over the middle.
+ * per denomination you can afford, each with its value on its top chip, and
+ * your balance written large across the empty middle of the tray.
  *
  *  - Pinch / grab a stack with your other hand: a chip of it comes out into
  *    your hand. Keep your hand there and more come (like scooping from the rail).
@@ -28,7 +29,7 @@ import { CHIP_COLORS, chipLabel, type ChipDenom } from './textures';
  *
  * Sitting in at a table that plays with table chips (poker: table stakes), the
  * tray deals from your stack there instead (`stack`): same gestures, the
- * balance over the middle is your stack, and chips let go of over your betting
+ * figure in the middle is your stack, and chips let go of over your betting
  * line are your bet; anywhere else they simply go back to the stack (they
  * never left it: nothing moves in the wallet's books).
  */
@@ -86,11 +87,70 @@ interface Carry {
 export const SCOOP_EVERY = 0.3;
 
 const PLATE_R = 0.085;
-const SLOT_R = 0.056;
+/** Ring the stacks sit round (far enough out to leave the middle free for your balance). */
+const SLOT_R = 0.059;
+/** The value label on top of each stack: a square this wide, centred on the chip face. */
+const LABEL_W = CHIP_RADIUS * 1.6;
+/** The label atlas: one cell per denomination. */
+const LABEL_CELL = 128;
+const LABEL_COLS = 4;
 const SHOW = 4;
 const CARRY_MAX = 30;
 const hex = (d: ChipDenom) => new THREE.Color(CHIP_COLORS[d][0]);
 const chipGeo = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT * 0.97, 16);
+
+/**
+ * Your balance as the tray shows it: whole dollars with thousands separators
+ * ("$2,000"; cents only under $1,000, "$12.50"), and abbreviated once it gets
+ * long ("$125.5K", "$1.25M"). Rounded down, so it never shows more than you have.
+ */
+export function trayMoney(n: number): string {
+  const v = Math.max(0, Number.isFinite(n) ? n : 0);
+  const trim = (x: number, dp: number) => x.toFixed(dp).replace(/\.?0+$/, '');
+  if (v >= 1e6) return `$${trim(Math.floor(v / 1e4) / 100, 2)}M`;
+  if (v >= 1e5) return `$${trim(Math.floor(v / 100) / 10, 1)}K`;
+  if (v >= 1000) return '$' + Math.floor(v).toLocaleString('en-US');
+  const c = Math.floor(v * 100 + 1e-6) / 100;
+  return '$' + (c % 1 ? c.toFixed(2) : String(c));
+}
+
+/** Text colour and outline for a chip's value, by how light the chip is: dark on light chips, white on dark. */
+export function labelInk(base: string): { fill: string; stroke: string } {
+  const c = new THREE.Color(base);
+  const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return lum > 0.45 ? { fill: '#15141b', stroke: 'rgba(255,255,255,0.85)' } : { fill: '#ffffff', stroke: 'rgba(10,8,12,0.9)' };
+}
+
+/**
+ * Draws each denomination's value into its own cell of a label atlas
+ * (`LABEL_COLS` across, `cell` px square): bold, centred, sized to fit the
+ * chip's inner circle, outlined for contrast against the chip's colour.
+ */
+export function drawChipLabels(g: CanvasRenderingContext2D, denoms: readonly ChipDenom[], cell = LABEL_CELL) {
+  g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  denoms.forEach((den, i) => {
+    const cx = (i % LABEL_COLS) * cell + cell / 2,
+      cy = Math.floor(i / LABEL_COLS) * cell + cell / 2;
+    const text = chipLabel(den);
+    const ink = labelInk(CHIP_COLORS[den][0]);
+    let px = Math.round(cell * 0.56);
+    g.font = `800 ${px}px "Helvetica Neue", Arial, sans-serif`;
+    const w = g.measureText(text).width;
+    const max = cell * 0.74;
+    if (w > max) {
+      px = Math.floor((px * max) / w);
+      g.font = `800 ${px}px "Helvetica Neue", Arial, sans-serif`;
+    }
+    g.lineWidth = Math.max(4, px * 0.16);
+    g.strokeStyle = ink.stroke;
+    g.strokeText(text, cx, cy + px * 0.04);
+    g.fillStyle = ink.fill;
+    g.fillText(text, cx, cy + px * 0.04);
+  });
+}
 
 /** "+$25" floating up and fading, over where chips went home. */
 export class ChipPopups {
@@ -134,7 +194,7 @@ export class ChipTray {
   readonly grabbables: Grabbable[] = [];
   private stacks: THREE.InstancedMesh;
   private face: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; key: string };
-  private balance = new TextSprite(0.026, '#ffd98a');
+  private labels: THREE.Mesh[] = [];
   private carries = new Map<Hand, Carry>();
   private o = new THREE.Object3D();
   private shown = 0;
@@ -168,8 +228,30 @@ export class ChipTray {
     this.stacks.count = 0;
     this.stacks.frustumCulled = false;
     this.stacks.raycast = () => {};
-    this.balance.sprite.position.set(0, 0.045, 0);
-    g.add(plate, rim, this.stacks, this.balance.sprite);
+    g.add(plate, rim, this.stacks);
+    // Each stack's value on its top chip (one atlas, a cell per denomination).
+    const lc = document.createElement('canvas');
+    lc.width = LABEL_COLS * LABEL_CELL;
+    lc.height = Math.ceil(d.denoms.length / LABEL_COLS) * LABEL_CELL;
+    drawChipLabels(lc.getContext('2d')!, d.denoms);
+    const ltex = new THREE.CanvasTexture(lc);
+    ltex.colorSpace = THREE.SRGBColorSpace;
+    ltex.anisotropy = 4;
+    const rows = lc.height / LABEL_CELL;
+    d.denoms.forEach((den, i) => {
+      // Flat on the chip, the top of the text away from you (local -z).
+      const geo = new THREE.PlaneGeometry(LABEL_W, LABEL_W).rotateX(-Math.PI / 2);
+      const u0 = (i % LABEL_COLS) / LABEL_COLS,
+        v0 = 1 - (Math.floor(i / LABEL_COLS) + 1) / rows;
+      const uv = geo.attributes.uv as THREE.BufferAttribute;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) / LABEL_COLS, v0 + uv.getY(k) / rows);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: ltex, transparent: true, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.name = `chip-label-${chipLabel(den)}`;
+      m.raycast = () => {};
+      m.renderOrder = 3;
+      this.labels.push(m);
+      g.add(m);
+    });
     d.denoms.forEach((den, i) => this.grabbables.push(this.slotGrabbable(den, i)));
   }
 
@@ -460,13 +542,21 @@ export class ChipTray {
         this.stacks.setColorAt(k, hex(den));
         k++;
       }
+      // Its value on the top chip (on the empty pocket, faded, when you can't take one).
+      const lab = this.labels[i];
+      lab.position.set(v.x, n * CHIP_HEIGHT + 0.0009, v.z);
+      (lab.material as THREE.MeshBasicMaterial).opacity = n > 0 ? 1 : 0.32;
     });
     this.stacks.count = k;
     this.stacks.instanceMatrix.needsUpdate = true;
     if (this.stacks.instanceColor) this.stacks.instanceColor.needsUpdate = true;
-    const src = this.stack;
-    this.balance.set(src ? `Stack ${money(this.available(src))}` : money(this.d.ledger.spendable));
     this.drawFace();
+  }
+
+  /** What the middle of the tray says: your balance (at poker, your stack). */
+  get balanceText(): string {
+    const src = this.stack;
+    return trayMoney(src ? this.available(src) : this.d.ledger.spendable);
   }
 
   private drawFace() {
@@ -474,7 +564,8 @@ export class ChipTray {
     const sel = this.d.selected();
     const avail = ds.map((_, i) => this.visibleCount(i) > 0);
     const src = this.stack;
-    const key = `${sel}|${avail.join('')}|${!!src}`;
+    const bal = this.balanceText;
+    const key = `${sel}|${avail.join('')}|${!!src}|${bal}`;
     if (key === this.face.key) return;
     this.face.key = key;
     const g = this.face.ctx;
@@ -509,15 +600,32 @@ export class ChipTray {
         g.lineWidth = 8;
         g.stroke();
       }
-      // Its value, toward the middle of the tray.
-      const lx = R + px(v.x) * 0.48,
-        ly = R + px(v.z) * 0.48 + 6;
-      g.fillStyle = avail[i] ? (den === sel ? '#ffe08a' : '#f3e7c8') : 'rgba(243,231,200,0.3)';
-      g.font = `600 ${den >= 1000 ? 30 : 34}px Georgia, serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(chipLabel(den), lx, ly);
     });
+    // Your balance, large, across the empty middle (the chips carry their own values).
+    const inner = px(SLOT_R - CHIP_RADIUS) - 10;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(0,0,0,0.22)';
+    g.beginPath();
+    g.arc(R, R, inner, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(212,169,78,0.85)';
+    g.font = '700 24px "Helvetica Neue", Arial, sans-serif';
+    g.fillText(src ? 'S T A C K' : 'B A L A N C E', R, R - 50);
+    let fs = 92;
+    g.font = `700 ${fs}px Georgia, serif`;
+    const maxW = inner * 1.78;
+    const w = g.measureText(bal).width;
+    if (w > maxW) {
+      fs = Math.floor((fs * maxW) / w);
+      g.font = `700 ${fs}px Georgia, serif`;
+    }
+    g.lineJoin = 'round';
+    g.lineWidth = 8;
+    g.strokeStyle = 'rgba(4,20,11,0.9)';
+    g.strokeText(bal, R, R + 14);
+    g.fillStyle = '#ffe3a0';
+    g.fillText(bal, R, R + 14);
     this.face.tex.needsUpdate = true;
   }
 
