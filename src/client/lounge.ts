@@ -26,7 +26,7 @@ import { characterFor, elVoice } from './cast';
 import type { Throwables } from './throwables';
 import { beats, next as nextClaim, readGen, UNCLAIMED, type Claim } from './net/claim';
 import { Buzz } from './buzz';
-import { drinkingRate, lipsAt, swallow } from './sipping';
+import { atFace, drinkingRate, lipsAt, swallow } from './sipping';
 
 /**
  * The lounge: Bar Lago along the west wall (order a drink, hold it, sip it),
@@ -222,6 +222,9 @@ export class Drink {
   private topR = 0.04;
   private foam: THREE.Mesh | null = null;
   private ice: THREE.Mesh[] = [];
+  private garnish: THREE.Mesh | null = null;
+  /** Held up at your face: what's inside isn't drawn (it would fill your view like a splash). */
+  private atFace = false;
 
   constructor(readonly kind: DrinkKind) {
     this.strength = kind.alcohol;
@@ -289,6 +292,7 @@ export class Drink {
         g.rotation.set(0, 0, -1.2);
       }
       this.group.add(g);
+      this.garnish = g;
     }
     this.setLevel(1);
   }
@@ -296,14 +300,23 @@ export class Drink {
   setLevel(l: number) {
     this.level = Math.max(0, l);
     const h = (this.liquidTop - this.liquidBottom) * this.level;
-    this.liquid.visible = this.level > 0.02;
+    const show = !this.atFace;
+    this.liquid.visible = show && this.level > 0.02;
     this.liquid.scale.set(1, Math.max(0.001, h), 1);
     this.liquid.position.y = this.liquidBottom;
     if (this.foam) {
-      this.foam.visible = this.level > 0.05;
+      this.foam.visible = show && this.level > 0.05;
       this.foam.position.y = this.liquidBottom + h + 0.004;
     }
-    for (const i of this.ice) i.visible = this.level > 0.08 || i.position.y < 0.04;
+    for (const i of this.ice) i.visible = show && (this.level > 0.08 || i.position.y < 0.04);
+    if (this.garnish) this.garnish.visible = show;
+  }
+
+  /** Up at your face (your own glass): hide the drink inside, so it doesn't fill your view as you sip. */
+  setAtFace(on: boolean) {
+    if (on === this.atFace) return;
+    this.atFace = on;
+    this.setLevel(this.level);
   }
 
   /** Standard drinks still in the glass. */
@@ -1509,6 +1522,11 @@ export class Lounge {
   private drinkHeld(dt: number) {
     // Not at your lips any more (let go, thrown, out of VR): it pours again.
     for (const d of Drink.all) if (d.drinking && d !== this.desktopDrink && !this.d.hands.hands.some((h) => h.carried === d.group)) d.drinking = false;
+    const eye = this.d.player.camera.getWorldPosition(new THREE.Vector3());
+    for (const d of Drink.all) {
+      const mineHeld = !d.remote && (d === this.desktopDrink || this.d.hands.hands.some((h) => h.carried === d.group));
+      d.setAtFace(mineHeld && atFace(d.group.localToWorld(new THREE.Vector3(0, d.rimHeight * 0.6, 0)), eye));
+    }
     if (!this.d.player.inXR) return;
     const cam = this.d.player.camera;
     const lips = lipsAt(this.d.hands.head, cam.getWorldQuaternion(new THREE.Quaternion()));

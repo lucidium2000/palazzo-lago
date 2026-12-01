@@ -16,7 +16,7 @@ import * as THREE from 'three';
 export const LIPS_DOWN = 0.085;
 export const LIPS_AHEAD = 0.07;
 /** The rim this close to your lips counts as at your mouth (m): the headset's visor and the controller are in the way of the real thing. */
-export const AT_LIPS = 0.12;
+export const AT_LIPS = 0.16;
 /** Tilt (from upright) a full glass needs to drink from, and a nearly empty one. */
 export const TILT_FULL = (35 * Math.PI) / 180;
 export const TILT_EMPTY = (80 * Math.PI) / 180;
@@ -68,4 +68,22 @@ export function drinkingRate(rim: THREE.Vector3, up: THREE.Vector3, level: numbe
 export function swallow(level: number, rate: number, dt: number): number {
   if (rate <= 0 || level <= 0 || dt <= 0) return 0;
   return Math.min(level, rate * dt);
+}
+
+/** Your own glass this close to your eyes (m) is at your face: you see the glass, not a wall of drink. */
+export const FACE_NEAR = 0.17;
+
+/** Is a glass (its middle, world) up at your face? */
+export function atFace(glassMid: THREE.Vector3, eye: THREE.Vector3): boolean {
+  return glassMid.distanceTo(eye) < FACE_NEAR;
+}
+
+/**
+ * Your own glass held up around your mouth (rim near your lips, not up over
+ * your head): it never pours, tipped or not. You're drinking, or about to, and
+ * a stray stream there would land in your eyes.
+ */
+export const MOUTH_ZONE = 0.24;
+export function atMouth(rim: THREE.Vector3, eye: THREE.Vector3, lips: THREE.Vector3): boolean {
+  return rim.distanceTo(lips) < MOUTH_ZONE && rim.y < eye.y + 0.04;
 }

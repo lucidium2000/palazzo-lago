@@ -6,6 +6,7 @@ import type { Crowd, Person } from './people';
 import type { Sound } from './audio';
 import type { World } from './world';
 import { silent } from './party/partytalk';
+import { atMouth, lipsAt } from './sipping';
 
 /**
  * Drinks obey physics:
@@ -172,6 +173,12 @@ export class DrinkPhysics {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
     // Past ~80° from upright it spills; upside down it pours fast.
     if (up.y > 0.17) return;
+    // Your own, held up at your mouth (VR): you're drinking or about to, never a stream into your eyes.
+    if (!dr.remote && this.d.inXR()) {
+      const top = dr.group.localToWorld(new THREE.Vector3(0, dr.rimHeight, 0));
+      const eye = this.d.camera.getWorldPosition(new THREE.Vector3());
+      if (atMouth(top, eye, lipsAt(this.d.hands.head ?? eye, this.d.camera.getWorldQuaternion(new THREE.Quaternion())))) return;
+    }
     const tilt = THREE.MathUtils.clamp((0.17 - up.y) / 1.17, 0, 1);
     const rate = 0.12 + 0.75 * tilt; // glass-fulls per second
     if (!dr.remote) dr.setLevel(dr.level - (rate * dt) / (dr.capacity ?? 1));
@@ -252,7 +259,8 @@ export class DrinkPhysics {
         continue;
       }
       // Into your own face (pouring over your head, in VR).
-      if (this.d.inXR() && dp.p.distanceTo(eye) < 0.13 && dp.mine) {
+      // (Only from above: a glass tipped over your head. A glass at your mouth doesn't pour at all.)
+      if (this.d.inXR() && dp.mine && dp.v.y < 0 && dp.p.y > eye.y - 0.02 && dp.p.distanceTo(eye) < 0.13) {
         if (this.veilA < 0.4) this.soaked(dp.color.getHex());
         dp.t = 99;
         continue;

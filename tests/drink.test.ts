@@ -483,6 +483,7 @@ describe('a glass held to your mouth in VR (lounge.ts)', () => {
     const drops = () => (phys as unknown as { drops: unknown[] }).drops.length;
     const upside = { group: new THREE.Group(), level: 1, setLevel() {}, rimHeight: 0.1, rimRadius: 0.03, color: 0xffffff, remote: false, drinking: true };
     upside.group.rotation.x = 2.5;
+    upside.group.position.set(0.6, -0.4, -0.6); // out at arm's length (at your mouth it never pours: drinkface.test.ts)
     scene.add(upside.group);
     upside.group.updateMatrixWorld(true);
     pour(upside);
