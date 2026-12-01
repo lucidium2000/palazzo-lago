@@ -108,6 +108,8 @@ const CANON = new Map<string, string>();
 for (const g of SYNONYMS) for (const w of g) CANON.set(stem(w), g[0]);
 /** The word's meaning: its synonym group, or its stem. */
 const canon = (w: string) => CANON.get(stem(w)) ?? CANON.get(w) ?? stem(w);
+/** A word's meaning (its synonym group's head word, or its stem): intents.ts matches on it too. */
+export const canonOf = canon;
 
 /** A sound-alike key: voiced and unvoiced consonants merged, vowels dropped ("craps" = "crabs", "roulette" = "rule it"). */
 export function phonetic(w: string): string {
