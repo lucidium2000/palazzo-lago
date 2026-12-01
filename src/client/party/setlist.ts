@@ -169,6 +169,40 @@ export function concertLength(songs: (SongPlan | null)[]): number {
   return songs.reduce((s, p) => s + (p ? p.length : 0), 0);
 }
 
+/**
+ * Her set is cut short: "Chasing Dawn" fades out over its last SET_FADE s and
+ * is gone SET_CUT s after it starts (the fade ends at the cut), then the crowd's
+ * ovation (schedule.ts OVATION) and the DJ's back.
+ */
+export const SET_CUT = 150;
+export const SET_FADE = 5;
+
+/** Her set's music as it's played (s): her songs back to back, cut at `cut`. */
+export function setLength(songs: (SongPlan | null)[], cut = SET_CUT): number {
+  return Math.min(concertLength(songs), cut);
+}
+
+/**
+ * Her music's level `into` s into her set (1 .. 0: the fade-out ending at the
+ * cut, a fader's curve; 0 from the cut on). The audio thread does the same
+ * (scratch.ts DeckDSP.cutGain).
+ */
+export function setFade(into: number, cut = SET_CUT, fade = SET_FADE): number {
+  if (!(fade > 0)) return into < cut ? 1 : 0;
+  const x = Math.min(1, Math.max(0, (cut - into) / fade));
+  return x * x;
+}
+
+/** How many whole bars of song `i` are heard before the set's cut (all of them if it ends first). */
+export function playedBars(songs: (SongPlan | null)[], i: number, cut = SET_CUT): number {
+  const p = songs[i];
+  if (!p) return 0;
+  let start = 0;
+  for (let k = 0; k < i; k++) start += songs[k]?.length ?? 0;
+  if (start + p.length <= cut + 1e-9) return p.bars;
+  return Math.max(0, Math.min(p.bars, Math.floor((cut - start) / p.bar + 1e-9)));
+}
+
 /** Which song (and how far into it, s) at `into` seconds into his set; -1 past the music. */
 export function songAt(songs: (SongPlan | null)[], into: number): { song: number; t: number } {
   let t = into;

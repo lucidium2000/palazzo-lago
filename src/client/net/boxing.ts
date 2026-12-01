@@ -9,6 +9,7 @@ import type { Player } from '../player';
 import type { You } from '../fight/you';
 import { boneFromPose, handSide, headTurn, slapSnap, type SlapDetector } from '../fight/slap';
 import { punchImpact, speedOf } from '../fight/impact';
+import { awayFrom } from '../fight/finisher';
 
 /**
  * Boxing with your friend. In VR, make a fist and throw a real punch: a fast
@@ -95,6 +96,13 @@ export class Boxing {
   guardUp: (() => boolean) | null = null;
   /** Fight mode: a big hit (the bars shake, a freeze of a couple of frames). */
   onImpact: ((k: number) => void) | null = null;
+  /**
+   * An uppercut landing on you from this friend, just before it's taken (null
+   * after): if it knocks you out, fight/fights.ts tells the room it was the
+   * finisher (fight/finisher.ts: your avatar thrown back `x, z` on their
+   * screens; your own view never moves).
+   */
+  armFinisher: ((x: { by: string; x: number; z: number } | null) => void) | null = null;
 
   /** A new round: they're back to full (their own machine resets them; this is what we know of it until they say). */
   setTheirs(id: string, hp: number) {
@@ -349,21 +357,34 @@ export class Boxing {
     if (!slap && this.gate && !this.gate(f.id)) return;
     // A punch: its damage from its speed and where it landed (impact.ts); your hands up by your face take most of it.
     let hurt: Parameters<You['hurt']>[0] = { zone, power, blocked, slap };
+    let upper = false;
+    const dd = Array.isArray(data.d) ? data.d.map(Number) : [];
     if (!slap) {
       const guard = blocked || !!this.guardUp?.();
-      const dd = Array.isArray(data.d) ? data.d.map(Number) : [];
       // Their drink weakens it (as they say, within reason); yours makes it hurt a little more.
       const imp = punchImpact({ speed: Number(data.sp) || speedOf(power), spot: guard ? 'guard' : zone, dir: { x: dd[0] || 0, y: dd[1] || 0, z: dd[2] || 0 }, drunk: fistsFor(THREE.MathUtils.clamp(Number(data.dk) || 0, 0, FULL_DRUNK)), taken: myFists().taken });
-      hurt = { zone, power: imp.power, blocked: guard, amount: imp.damage, crit: imp.crit };
-      // An uppercut: you hear the crack right in your head.
-      if (imp.uppercut) {
-        this.d.sound.playLocal('crack', 1.4, 0.9);
-        this.d.sound.playLocal('crack', 1.0, 0.62);
-      }
+      hurt = { zone, power: imp.power, blocked: guard, amount: imp.damage, crit: imp.crit, uppercut: imp.uppercut };
+      upper = imp.uppercut;
       if (!guard) this.onImpact?.(imp.crit ? 0.9 : imp.power * 0.8);
       if (!guard) this.onExchange?.(f.id, f.name);
     }
+    // An uppercut: if it puts you down, you fly back on everyone else's screen (away from them).
+    if (upper && f.person) {
+      const me = this.d.player.feet();
+      const a = awayFrom(f.person.pos.x, f.person.pos.z, me.x, me.z, dd[0] || 0, dd[2] || 0);
+      this.armFinisher?.({ by: f.id, x: a.x, z: a.z });
+    }
     const r = this.d.you.hurt(hurt);
+    this.armFinisher?.(null);
+    // An uppercut: the knockout hit (recorded) if it finished you, else the crack, right in your head.
+    if (upper && r.ko) {
+      this.d.sound.playLocal('uppercutKO', 1.3);
+      this.d.haptic('left', 1, 320);
+      this.d.haptic('right', 1, 320);
+    } else if (upper) {
+      this.d.sound.playLocal('crack', 1.4, 0.9);
+      this.d.sound.playLocal('crack', 1.0, 0.62);
+    }
     if (slap) {
       // You feel it: a loud smack right at your face, a red flare on that side, your head knocked the way their hand went.
       this.d.sound.playLocal('slap', Math.min(1.6, 0.9 + power * 0.7), 0.9 + power * 0.25);

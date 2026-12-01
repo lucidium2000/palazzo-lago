@@ -275,12 +275,12 @@ round clock in a gold diamond), then ROUND 1 and FIGHT! with the announcer, and 
 own track) kicks in. In VR the bars and calls are two panels in the world a little above your eye line,
 turning to follow you only once you've looked well away; nothing ever moves your view.
 
-- **Rounds** (`fight/rounds.ts`): best of three, 45 s on the clock. A knockout wins the round ("K.O.!",
+- **Rounds** (`fight/rounds.ts`): one round, 45 s on the clock. A knockout wins it ("K.O.!",
   with a slow-motion beat for the people, never your head tracking), else most health left when the clock
-  runs out ("TIME!"). The one who went down gets up groggy, both are back to full, then ROUND 2, and with
-  one each, the FINAL ROUND. Then YOU WIN / YOU LOSE / PERFECT (the deciding round won without a scratch),
-  or DRAW. Walking off, putting your hands down and backing away, security turning up, or your friend
-  leaving ends it early: FIGHT OVER. Punches don't count before the bell or between rounds.
+  runs out ("TIME!"). Then YOU WIN / YOU LOSE / PERFECT (won without a scratch), or DRAW. (The round
+  machinery still supports best of three via `MATCH_RULES`.) Walking off, putting your hands down and
+  backing away, security turning up, or your friend leaving ends it early: FIGHT OVER. Punches don't
+  count before the bell.
 - **Punches** (`fight/impact.ts`): the damage is the fist's kinetic energy (its speed at contact, with
   1.6 kg of hand and forearm behind it) against a solid 6.5 m/s punch; head shots hurt more than body
   shots; a head shot over 5.4 m/s is a crit (×1.5, a stagger, a crack), a body shot over 6 m/s winds them.

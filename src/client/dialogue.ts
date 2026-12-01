@@ -3,7 +3,7 @@ import { NOD_T, type Crowd, type Person, type Talk } from './people';
 import type { Sound } from './audio';
 import type { Hud } from './hud';
 import type { Interaction } from './interaction';
-import { PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer, replyButtons, replyPrompt, type ReplyInput } from './replyhud';
+import { micWorking, PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer, replyButtons, replyPrompt, SPEAK_PROMPT, VOICE_TIMING, type ReplyInput } from './replyhud';
 import type { KeywordHit } from './keywords';
 import { nearChoices, NEAR_GESTURES, type NearGesture } from './nearlines';
 import { EXCHANGES, OPENERS, PASSING, WIN_REACTIONS, type Audience, type Ctx, type Exchange, type Node, type Reply } from './dialogueLines';
@@ -80,6 +80,10 @@ interface Convo {
   timer: ReplyTimer | null;
   /** The strip (and chips) are showing; once they've gone a spoken answer still counts until the timer closes. */
   stripUp: boolean;
+  /** The mic works: no suggestions, only the prompt to say it out loud (replyhud.ts micWorking). */
+  voice: boolean;
+  /** Listening came back "can't listen here" in this conversation: the suggestions, then. */
+  micFailed: boolean;
 }
 
 export interface DialogueDeps {
@@ -178,7 +182,7 @@ export class Dialogue {
     addEventListener(
       'keydown',
       (e) => {
-        if (!this.convo?.replies || !this.convo.stripUp || e.target instanceof HTMLInputElement) return;
+        if (!this.convo?.replies || !this.convo.stripUp || this.convo.voice || e.target instanceof HTMLInputElement) return;
         const m = e.code.match(/^Digit([1-3])$/);
         if (!m) return;
         const r = this.convo.replies[Number(m[1]) - 1];
@@ -468,16 +472,26 @@ export class Dialogue {
         if (c.ending) return this.endConvo(null);
         if (c.replies && c.waitingSince === 0) {
           c.waitingSince = this.time;
-          c.timer = new ReplyTimer();
+          c.voice = this.micOk(c);
+          c.timer = new ReplyTimer(c.voice ? VOICE_TIMING : REPLY_TIMING);
           c.stripUp = true;
-          this.showReplies(c.replies);
+          this.showReplies(c.replies, c.voice);
           this.listenFor(c, 2);
+        } else if (c.replies && c.stripUp) {
+          // The mic starts working (you allowed it) or turns out not to: the prompt to speak, or the suggestions, on a fresh clock.
+          const v = this.micOk(c);
+          if (v !== c.voice) {
+            c.voice = v;
+            c.timer = new ReplyTimer(v ? VOICE_TIMING : REPLY_TIMING);
+            this.showReplies(c.replies, v);
+          }
         }
         // The replies go away by themselves (a moment longer while you're mid-pick or talking); a spoken
         // answer still counts a little after, then they shrug it off with their own goodbye and move on.
         if (c.replies && c.timer) {
           const phase = c.timer.step(dt, this.replyEngaged(), !!this.d.listener?.hearing);
-          if (phase !== 'shown' && c.stripUp) {
+          // (The prompt to speak stays up for as long as your spoken answer counts.)
+          if (phase !== 'shown' && c.stripUp && !c.voice) {
             c.stripUp = false;
             this.hideReplies(-1, true);
           }
@@ -542,7 +556,7 @@ export class Dialogue {
     this.prefetchTree(node, this.voiceOf(p));
     // Their circle pauses while they talk to you.
     if (p.talk) this.scenes.delete(p.talk);
-    this.convo = { npc: p, replies: null, readyAt: 0, waitingSince: 0, ending: false, side: 0, party, timer: null, stripUp: false };
+    this.convo = { npc: p, replies: null, readyAt: 0, waitingSince: 0, ending: false, side: 0, party, timer: null, stripUp: false, voice: false, micFailed: false };
     this.say(node);
   }
 
@@ -575,7 +589,11 @@ export class Dialogue {
     if (!l?.enabled || !replies) return;
     void l.listen(vocabulary(replies), 7).then((heard) => {
       if (this.convo !== c || c.replies !== replies) return;
-      if (heard === null) return; // can't listen here: the reply buttons still work
+      if (heard === null) {
+        // Can't listen here: the suggestions (and the reply buttons) instead.
+        c.micFailed = true;
+        return;
+      }
       if (!heard) {
         if (tries > 1) this.listenFor(c, tries - 1);
         return;
@@ -794,7 +812,7 @@ export class Dialogue {
       dur = voices.talk({ who: this.title(p), text, voice, at: mouthOf(p), priority: o.priority, group: o.priority ? 'convo' : undefined, captionFallback: false });
       if (o.priority) voiceArbiter.claim(dur);
     } else {
-      if (o.subtitle || (o.recordedOnly && !o.quiet)) this.d.hud.say(this.title(p), spoken(text));
+      if (o.subtitle || (o.recordedOnly && !o.quiet)) this.d.hud.say(this.title(p), spoken(text), { at: p.pos, direct: p === this.convo?.npc });
       if (o.voice && !o.recordedOnly && (o.priority || !voiceArbiter.busy())) this.voice(p, text, 1, !!o.priority);
     }
     this.d.crowd.speak(p, dur);
@@ -1173,9 +1191,9 @@ export class Dialogue {
   }
 
   private bubble(p: Person, text: string, seconds: number) {
-    // VR: the words go in the heads-up corner with the other captions, not over their head.
+    // VR: the words go in the info strip with the other captions, not over their head (only from someone near you, or the one you're talking with).
     if (this.d.hud.presenting) {
-      this.d.hud.say(this.title(p), text);
+      this.d.hud.say(this.title(p), text, { at: p.pos, direct: p === this.convo?.npc });
       return;
     }
     this.clearBubble(p);
@@ -1197,12 +1215,27 @@ export class Dialogue {
   // Reply UI: chips on screen, a head-locked strip in VR
   // ---------------------------------------------------------------------------
 
-  private showReplies(replies: Reply[]) {
+  /** Can you answer this conversation out loud right now (replyhud.ts micWorking)? */
+  private micOk(c: Convo) {
+    const l = this.d.listener;
+    if (!l) return false;
+    return micWorking({ enabled: l.enabled, state: l.state, allowed: l.micAllowed(), dead: l.nextEngine(false) === 'none', failed: c.micFailed });
+  }
+
+  /** `voice`: the mic works, so no suggestions: one obvious prompt to say your answer out loud. */
+  private showReplies(replies: Reply[], voice = false) {
     clearTimeout(this.fadeTimer);
     this.chips.classList.remove('fading');
+    this.chips.classList.toggle('voice', voice);
     this.chipsHover = false;
     this.chips.innerHTML = '';
-    replies.forEach((r, i) => {
+    if (voice) {
+      const d = document.createElement('div');
+      d.className = 'reply speak';
+      d.innerHTML = `<span class="mic">🎤</span> <b>${SPEAK_PROMPT.title}</b> · ${SPEAK_PROMPT.sub}`;
+      this.chips.appendChild(d);
+    }
+    if (!voice) replies.forEach((r, i) => {
       const b = document.createElement('button');
       b.className = 'reply';
       b.innerHTML = `<b>${i + 1}</b> ${escapeHtml(r.label)}`;
@@ -1222,7 +1255,7 @@ export class Dialogue {
   private hideReplies(picked = -1, fade = false) {
     clearTimeout(this.fadeTimer);
     const clear = () => {
-      this.chips.classList.remove('on', 'fading');
+      this.chips.classList.remove('on', 'fading', 'voice');
       this.chips.innerHTML = '';
       document.body.classList.remove('replying');
       this.chipsHover = false;
@@ -1246,6 +1279,12 @@ export class Dialogue {
     return { shown: !!c?.replies && c.stripUp, answering: !!c?.replies && !!c.timer };
   }
 
+  /** Debug/test: what's up while you answer: the suggestions, or (the mic works) the prompt to speak. */
+  get replyMode(): 'suggest' | 'voice' | null {
+    const c = this.convo;
+    return c?.replies && c.stripUp ? (c.voice ? 'voice' : 'suggest') : null;
+  }
+
   /** Debug/test: as if you were hovering the chips (or pinching in VR). */
   set replyHover(on: boolean) {
     this.chipsHover = on;
@@ -1258,15 +1297,18 @@ export class Dialogue {
    */
   private updateVrReplies(dt: number) {
     const c = this.convo;
-    const replies = c?.replies && c.waitingSince > 0 && c.stripUp && this.d.inXR() ? c.replies : null;
+    const up = c?.replies && c.waitingSince > 0 && c.stripUp && this.d.inXR() ? c.replies : null;
+    // The mic works: the strip only says to speak (the buttons and pinches go back to what they do).
+    const mode = c?.voice ? 'voice' : 'suggest';
+    const replies = up && mode === 'suggest' ? up : null;
     const hud = this.vrReplies;
-    if (replies && !hud.isShown) {
-      hud.show(replies.map((r) => r.label));
+    if (up && (!hud.isShown || hud.mode !== mode)) {
+      hud.show(up.map((r) => r.label), mode);
       // Buttons or pinches already held don't count: let go and press again.
       this.replyPads = [true, true, true];
       this.pinches.left.block();
       this.pinches.right.block();
-    } else if (!replies && hud.isShown) hud.hide();
+    } else if (!up && hud.isShown) hud.hide();
     replyPrompt.set(!!replies);
     let input: ReplyInput = replies ? 'buttons' : this.replyInput;
     const progress = [0, 0, 0];

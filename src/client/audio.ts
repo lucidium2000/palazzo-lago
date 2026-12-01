@@ -65,15 +65,22 @@ type SoundName =
   | 'adlib'
   | CrowdSfx
   | FightSfx
-  | SampleName;
+  | SampleName
+  | RecordedOnly;
 
 /** Recorded effects (public/audio/<name>.mp3) and the synthesized sound that stands in for each until it's loaded. */
 const SAMPLES = { jackpot: 'winBig', crowdCheer: 'cheer', applause: 'cheer' } as const;
 type SampleName = keyof typeof SAMPLES;
 const SAMPLE_FILES: Record<SampleName, string> = { jackpot: 'jackpot', crowdCheer: 'cheer', applause: 'applause' };
-/** Synthesized sounds a recording (public/audio/<file>.mp3) replaces once it's loaded: the slap is a real smack. */
-const RECORDED = { slap: 'slap' } as const;
+/**
+ * Sounds a recording (public/audio/<file>.mp3) plays once it's loaded: the slap is a real smack, and an
+ * uppercut that knocks someone out (fight/finisher.ts) the owner's knockout hit.
+ */
+const RECORDED = { slap: 'slap', uppercutKO: 'uppercut_ko' } as const;
 type RecordedName = keyof typeof RECORDED;
+/** Recorded-only sounds (nothing synthesized of their own) and what stands in until the file is in. */
+type RecordedOnly = 'uppercutKO';
+const STAND_IN: Record<RecordedOnly, SoundName> = { uppercutKO: 'crack' };
 
 const rand = (() => {
   let s = 12345;
@@ -97,7 +104,7 @@ function bell(f: number, t: number, decay = 0.4) {
   return (Math.sin(2 * Math.PI * f * t) + 0.35 * Math.sin(2 * Math.PI * f * 2.01 * t) + 0.15 * Math.sin(2 * Math.PI * f * 3.02 * t)) * env(t, 0.004, decay);
 }
 
-type Buffers = Record<Exclude<SoundName, SampleName | CrowdSfx | FightSfx>, AudioBuffer> & { variants: Partial<Record<SoundName, AudioBuffer[]>> };
+type Buffers = Record<Exclude<SoundName, SampleName | CrowdSfx | FightSfx | RecordedOnly>, AudioBuffer> & { variants: Partial<Record<SoundName, AudioBuffer[]>> };
 
 function buildBuffers(ctx: BaseAudioContext): Buffers {
   // One-pole filters, stateful per buffer.
@@ -591,7 +598,7 @@ const AMB_FLOOR = 0.115;
 /** The recorded room under the procedural floor (floor_loop.mp3), mixed low. */
 const AMB_ROOM = 0.06;
 
-const pick = (b: Buffers, name: Exclude<SoundName, SampleName | CrowdSfx | FightSfx>) => {
+const pick = (b: Buffers, name: Exclude<SoundName, SampleName | CrowdSfx | FightSfx | RecordedOnly>) => {
   const v = b.variants[name];
   return v ? v[Math.floor(Math.random() * v.length)] : b[name];
 };
@@ -713,6 +720,7 @@ export class Sound {
   private bufferOf(name: SoundName): AudioBuffer {
     const rec = name in RECORDED ? this.recorded[name as RecordedName] : undefined;
     if (rec) return rec;
+    if (name in STAND_IN) return this.bufferOf(STAND_IN[name as RecordedOnly]);
     if (name in SAMPLES) {
       const s = name as SampleName;
       return this.samples[s] ?? pick(this.ensure(), SAMPLES[s]);
@@ -725,7 +733,7 @@ export class Sound {
       const v = this.fightVariants(name as FightSfx);
       return v[Math.floor(Math.random() * v.length)];
     }
-    return pick(this.ensure(), name as Exclude<SoundName, SampleName | CrowdSfx | FightSfx>);
+    return pick(this.ensure(), name as Exclude<SoundName, SampleName | CrowdSfx | FightSfx | RecordedOnly>);
   }
 
   /** The concert crowd's sounds (party/crowdsfx.ts): synthesized the first time the party wants them. */
@@ -811,8 +819,30 @@ export class Sound {
     this.listener.setMasterVolume(m ? 0 : 1);
   }
 
-  /** Plays a one-shot at a world position (or attached to an object). */
-  play(name: SoundName, at?: THREE.Vector3 | THREE.Object3D, opts: { volume?: number; rate?: number; ref?: number; rolloff?: number } = {}) {
+  /**
+   * The loud bus: a limiter (nothing much past -1 dBFS) for one-shots played
+   * hot (`loud`: the pool crowd's ovation, at up to ~1.6), so they're big
+   * without clipping.
+   */
+  private loudBus: AudioNode | null = null;
+  private routed = new WeakMap<THREE.PositionalAudio, AudioNode>();
+  private loudIn(): AudioNode {
+    if (!this.loudBus) {
+      const ctx = this.listener.context;
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -4;
+      lim.knee.value = 2;
+      lim.ratio.value = 20;
+      lim.attack.value = 0.002;
+      lim.release.value = 0.2;
+      lim.connect(this.listener.getInput());
+      this.loudBus = lim;
+    }
+    return this.loudBus;
+  }
+
+  /** Plays a one-shot at a world position (or attached to an object); `loud`: through the limiter (volume over 1). */
+  play(name: SoundName, at?: THREE.Vector3 | THREE.Object3D, opts: { volume?: number; rate?: number; ref?: number; rolloff?: number; loud?: boolean } = {}) {
     if (this.listener.context.state !== 'running') return null;
     let a = this.pool.find((p) => !p.isPlaying);
     if (!a) {
@@ -831,6 +861,13 @@ export class Sound {
       a.position.copy(at ?? new THREE.Vector3());
       this.scene.add(a);
     }
+    // (Straight to the listener, or through the loud bus's limiter.)
+    const route = opts.loud ? this.loudIn() : this.listener.getInput();
+    if ((this.routed.get(a) ?? this.listener.getInput()) !== route) {
+      a.gain.disconnect();
+      a.gain.connect(route);
+    }
+    this.routed.set(a, route);
     a.setBuffer(this.bufferOf(name));
     a.setLoop(false);
     a.setVolume(opts.volume ?? 1);

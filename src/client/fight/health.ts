@@ -24,6 +24,8 @@ export interface Blow {
   stagger?: boolean;
   /** A crit (impact.ts). */
   crit?: boolean;
+  /** An uppercut (impact.ts): if it knocks them out, the finisher (finisher.ts). */
+  uppercut?: boolean;
 }
 
 /** Damage one blow does (health points out of 100). */

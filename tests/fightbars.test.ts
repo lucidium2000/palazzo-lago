@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MATCH_RULES, MAX_ROUNDS, TO_WIN } from '../src/client/fight/rounds';
 import * as THREE from 'three';
 import { Health, damage } from '../src/client/fight/health';
 import { BAR_EASE, easeBar } from '../src/client/fight/fighthud';
@@ -184,6 +185,10 @@ describe('health: exact, so an empty bar is a knockout', () => {
 });
 
 describe('the power bars: a guest fight (the one running it, and a friend watching)', () => {
+  // These drive the longer format (best of three) the round machinery still supports; play is one round.
+  beforeEach(() => Object.assign(MATCH_RULES, { toWin: 2, maxRounds: 5 }));
+  afterEach(() => Object.assign(MATCH_RULES, { toWin: TO_WIN, maxRounds: MAX_ROUNDS }));
+
   it('jab, crit, uppercut, blocked, slap: each bar is health / max after every hit; K.O. exactly at zero; ROUND 2 refills both exactly when health resets', async () => {
     const { room } = await import('./helpers/sessionnet');
     const r = await room([
@@ -315,6 +320,10 @@ describe('the power bars: a guest fight (the one running it, and a friend watchi
 });
 
 describe('the power bars: two players boxing, a third watching (three machines)', () => {
+  // These drive the longer format (best of three) the round machinery still supports; play is one round.
+  beforeEach(() => Object.assign(MATCH_RULES, { toWin: 2, maxRounds: 5 }));
+  afterEach(() => Object.assign(MATCH_RULES, { toWin: TO_WIN, maxRounds: MAX_ROUNDS }));
+
   it('identical numbers everywhere after every hit, each fighter on their own left; K.O. at zero; ROUND 2 refills both', async () => {
     const { room } = await import('./helpers/sessionnet');
     const r = await room([

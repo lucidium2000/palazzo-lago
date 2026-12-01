@@ -183,6 +183,11 @@ export class FightMode {
     return 1;
   }
 
+  /** Slow the people's clock for `s` seconds (an uppercut knockout's flight: fight/finisher.ts). Never your view. */
+  slowMo(s: number) {
+    this.slowT = Math.max(this.slowT, s);
+  }
+
   /** A big hit: freeze the fighters for a couple of frames, shake the bars, a rumble in your hands. */
   impact(k: number) {
     if (k >= 0.65) this.stopT = Math.max(this.stopT, 0.045 + 0.03 * Math.min(1, k - 0.65));

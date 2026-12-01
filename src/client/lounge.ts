@@ -362,6 +362,8 @@ export class Lounge {
   private tipped = 0;
   /** The glass in your VR hand, if any. */
   private vrHeld: Drink | null = null;
+  /** When you last let go of each glass (VR): it isn't handed straight back to you a moment later. */
+  private letGo = new WeakMap<Drink, number>();
   private cheersCooldown = 0;
   private cheersHintShown = false;
   /** How drunk you are (buzz.ts): what you drink goes in here; drunk.ts shows it. */
@@ -1042,6 +1044,9 @@ export class Lounge {
       onSelect: (e) => {
         // VR: point at a glass and pull the trigger, and it comes to a free hand.
         if (e.source === 'xr') {
+          // Not one you just let go of (still falling, or a moment after): a pinch or trigger as you open
+          // your hand would put it straight back in it.
+          if (this.falling.some((f) => f.obj === drink.group) || performance.now() - (this.letGo.get(drink) ?? -1e9) < 900) return;
           if (resting() && !this.holder(drink)) {
             if (this.handOver(drink, grab) && drink.id) this.dsend(drink, { k: 'take', id: drink.id }, 'take');
           }
@@ -1066,6 +1071,7 @@ export class Lounge {
       },
       // (Bring it to your mouth and tip it to drink: see drinkHeld, every frame.)
       release: (hand, _pos, carried) => {
+        this.letGo.set(drink, performance.now());
         if (this.vrHeld === drink) this.vrHeld = null;
         if (!carried) return;
         // Let go while moving: it flies (your hand's speed, a touch of extra so throws feel right).

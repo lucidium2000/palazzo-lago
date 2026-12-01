@@ -168,7 +168,8 @@ class Voices {
     const dur = this.duration(o.voice, text);
     const shown = text.replace(/\s*\[[^\]]+\]\s*/g, ' ').replace(/\s+/g, ' ').trim();
     const est = 0.9 + shown.length * 0.06;
-    if (this.captions || (dur === null && o.captionFallback !== false)) this.hud?.say(o.who, shown);
+    // (In VR only from someone near you or talking with you: Hud.say.)
+    if (this.captions || (dur === null && o.captionFallback !== false)) this.hud?.say(o.who, shown, { at: o.at ?? null, direct: !!o.priority });
     const s = this.sound;
     if (!s || s.muted) return dur ?? est;
     if (dur === null) {

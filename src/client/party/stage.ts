@@ -13,7 +13,7 @@ import { fitToVocals, micFree, routineFor, songEndBar, stepAt, type At, type Ste
 import { frameAt, lastAt, type SongMaps } from './songmaps';
 import { reachArm, turnWorld, type ShowPose } from './showanim';
 import { MIC, MicGrip, gripFingers, palmFrame, type PalmFrame } from './micgrip';
-import { INDEX_SONGS, type SongPlan } from './setlist';
+import { INDEX_SONGS, playedBars, type SongPlan } from './setlist';
 
 export { HEADLINER };
 
@@ -38,8 +38,10 @@ export { HEADLINER };
  * over the crowd, spins, a hair flip, a crowd call; back to the stand for the
  * next verse; the final pose as the music lets go, a bow, a wordless call or
  * two. The pool cheers the big moves (crowd.react) and the end of the song
- * (cheer.mp3); at the end of her set she waves goodbye to applause
- * (applause.mp3). Her audience gathers in front of her (audience.ts).
+ * (cheer.mp3); at the end of her set (her music faded out at the cut:
+ * setlist.ts SET_CUT) she waves goodbye and walks off to the crowd's
+ * ovation (hype.ts ovation(), on the shared timeline). Her audience gathers
+ * in front of her (audience.ts).
  *
  * The show around her: a neon marquee with her name over the band, two follow
  * spots from the front truss that track her across the stage, four beams
@@ -215,7 +217,9 @@ export class Stage {
     this.songPlans = songs;
     this.routines = songs.map((p, i) => {
       if (!p) return [];
-      const parts = p.info.map((b) => b.part);
+      // Only the bars heard before her set's cut (setlist.ts SET_CUT): a song cut short ends her
+      // routine there, the final pose landing as the music fades out and a bow as it goes.
+      const parts = p.info.map((b) => b.part).slice(0, Math.max(8, playedBars(songs, i)));
       const r = routineFor(parts, songEndBar(parts));
       const m = this.maps[i];
       return m ? fitToVocals(r, m.beatVocal) : r;
@@ -673,8 +677,8 @@ export class Stage {
     // The crowd's out on the deck in front of the stage: it carries.
     const far = { ref: 6, rolloff: 1 };
     if (what === 'song') this.d.sound.play('crowdCheer', at, { volume: 1, ...far });
-    else this.d.sound.play('applause', at, { volume: what === 'off' ? 1 : 0.85, ...far });
-    if (what === 'off') this.d.sound.play('crowdCheer', at, { volume: 0.6, ...far });
+    else if (what === 'on') this.d.sound.play('applause', at, { volume: 0.85, ...far });
+    // (Her set's over: the ovation's sound is the party's, on the shared timeline: hype.ts ovation().)
     this.reacted.push(what);
     if (this.reacted.length > 16) this.reacted.shift();
     if (!this.singer) return;

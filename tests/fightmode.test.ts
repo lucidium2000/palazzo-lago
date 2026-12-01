@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MATCH_RULES, MAX_ROUNDS, TO_WIN } from '../src/client/fight/rounds';
 import { BLOCK_THROUGH, CRIT_SPEED, MIN_SPEED, punchImpact, spotOf } from '../src/client/fight/impact';
 import { MATCH_PHASES, MT, Match, MatchView, ROUND_TIME, hudState, readSnap, roundLabel, type MatchEvent, type MatchInput } from '../src/client/fight/rounds';
 import { FIGHTER_LEVEL, FightMusic, MusicCue, SPECTATOR_FAR, SPECTATOR_LEVEL, loopRegion, musicTarget } from '../src/client/fight/fightmusic';
@@ -28,6 +29,10 @@ function run(m: Match, secs: number, inp: Partial<MatchInput> | (() => Partial<M
 }
 
 describe('fight mode: the round state machine', () => {
+  // These drive the longer format (best of three) the round machinery still supports; play is one round.
+  beforeEach(() => Object.assign(MATCH_RULES, { toWin: 2, maxRounds: 5 }));
+  afterEach(() => Object.assign(MATCH_RULES, { toWin: TO_WIN, maxRounds: MAX_ROUNDS }));
+
   it('intro, ROUND 1, FIGHT, then punches count', () => {
     const m = new Match('A:1', A, B);
     expect(m.phase).toBe('intro');
@@ -254,6 +259,10 @@ describe('fight mode: smarter guests', () => {
 });
 
 describe('fight mode over the network: the rounds and the HUD', () => {
+  // These drive the longer format (best of three) the round machinery still supports; play is one round.
+  beforeEach(() => Object.assign(MATCH_RULES, { toWin: 2, maxRounds: 5 }));
+  afterEach(() => Object.assign(MATCH_RULES, { toWin: TO_WIN, maxRounds: MAX_ROUNDS }));
+
   it('a friend follows the match from snapshots (newest wins) and their HUD shows the same fight', () => {
     const m = new Match('A:1', { id: 'p:A', name: 'Ann' }, { id: 'p:B', name: 'Bo' });
     const wire = () => readSnap(JSON.parse(JSON.stringify(m.snapshot())))!;
@@ -452,3 +461,23 @@ export function ctx2d(): unknown {
 }
 
 beforeAll(() => installDom());
+
+describe('fight mode: one round (as played)', () => {
+  it('a knockout in round 1 takes the match; no round 2; the banner says ROUND 1, never FINAL ROUND', () => {
+    expect(MATCH_RULES).toEqual({ toWin: 1, maxRounds: 1 });
+    expect(roundLabel(1, [0, 0])).toBe('ROUND 1');
+    const m = new Match('A:1', { id: 'p:A', name: 'Ann' }, { id: 'p:B', name: 'Bo' });
+    const ev: MatchEvent[] = [];
+    const fresh: MatchInput = { hp: [1, 1], down: [false, false], up: [true, true] };
+    const step = (dt: number, inp: MatchInput = fresh) => ev.push(...m.update(dt, inp));
+    let guard = 0;
+    while (!m.live && guard++ < 2000) step(0.05);
+    expect(m.round).toBe(1);
+    const bDown: MatchInput = { hp: [1, 0], down: [false, true], up: [true, false] };
+    guard = 0;
+    while (m.on && guard++ < 4000) step(0.05, bDown);
+    expect(m.round).toBe(1);
+    expect(m.winner).toBe(0);
+    expect(ev.filter((e) => e.k === 'round').length).toBe(1);
+  });
+});

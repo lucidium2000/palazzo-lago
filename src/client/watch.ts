@@ -30,6 +30,12 @@ export interface WatchDeps {
   /** How drunk you are (buzz.ts): standard drinks in you, being sick / on a breather, and the luck it brings (+%). Drawn as glasses filling in, "luck … +30%" either side. */
   buzz?(): { level: number; sick: boolean; luck?: number };
   friends(): WatchFriend[];
+  /**
+   * A quiet line at the top of the dial (VR): the countdown to her walk-on, or
+   * the latest ambient news (luck, the DJ, a friend's win) that the info strip
+   * in your view leaves out. Persistent status lives on the body, not in your view.
+   */
+  note?(): string | null;
   onTap(): void;
 }
 
@@ -182,6 +188,15 @@ export class Watch {
       g.moveTo(c + Math.sin(a) * (c - 8), c - Math.cos(a) * (c - 8));
       g.lineTo(c + Math.sin(a) * (c - (i % 3 === 0 ? 24 : 16)), c - Math.cos(a) * (c - (i % 3 === 0 ? 24 : 16)));
       g.stroke();
+    }
+    const note = this.d.note?.();
+    if (note) {
+      g.textAlign = 'center';
+      g.fillStyle = '#e4e6f2';
+      g.font = '600 17px system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+      let t = note;
+      while (t.length > 4 && g.measureText(t).width > 176) t = t.slice(0, -2).trimEnd() + '…';
+      g.fillText(t, c, 44);
     }
     const now = new Date();
     g.textAlign = 'center';

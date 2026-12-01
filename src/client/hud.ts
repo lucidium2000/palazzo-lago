@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { corner, InfoHud } from './hudcorner';
+import { captionPriority, classify, type InfoPriority } from './vrinfo';
 import type { Bankroll } from '../rules/bankroll';
 import { money } from './game';
 import type { Interaction } from './interaction';
@@ -8,6 +9,16 @@ import type { Viewpoint } from './player';
 import { replyPrompt } from './replyhud';
 
 export type ToastKind = 'info' | 'win' | 'warn';
+
+/** Optional extras for a caption (all optional: `say(speaker, text)` works as before). */
+export interface SayOpts {
+  /** Where the speaker is (their mouth, or their position): far-off people don't flood the VR strip, and one out of view gets an arrow. */
+  at?: (() => { x: number; y: number; z: number } | null) | { x: number; y: number; z: number } | null;
+  /** You're talking with them (always shown). */
+  direct?: boolean;
+  /** Overrides the VR priority (vrinfo.ts): e.g. the MC's countdown call is critical. */
+  priority?: InfoPriority;
+}
 
 /** A button in the on-screen game controls (chips, SPIN, bet −/+ …). */
 export interface Control {
@@ -51,7 +62,7 @@ export class Hud {
   private balanceEl: HTMLElement;
   private toastEl: HTMLElement;
   private navEl: HTMLElement;
-  /** VR: toasts, captions and banners in the top-right corner of your view (hudcorner.ts). */
+  /** VR: toasts, captions and banners in the info strip, lower centre of your view (hudcorner.ts, vrinfo.ts). */
   readonly info: InfoHud;
   private lastUpdate = 0;
   readonly wrist: CanvasPanel;
@@ -103,8 +114,9 @@ export class Hud {
   private statusEl: HTMLElement | null = null;
   /**
    * A quiet line in the top-right corner (the countdown to her walk-on while
-   * you're out at the pool): on a screen under the top bar, in VR at the foot
-   * of the corner's info panel. null clears it.
+   * you're out at the pool): on a screen under the top bar; in VR on your
+   * watch (persistent status belongs on the body, not in your view: see
+   * watchLine). null clears it.
    */
   setStatus(text: string | null) {
     if (!this.statusEl && text) {
@@ -117,7 +129,28 @@ export class Hud {
       this.statusEl.textContent = text ?? '';
       this.statusEl.classList.toggle('on', !!text);
     }
+    if (text && !this.info.statusLine && this.presenting) this.vrPush(text, 'info', 'ambient');
     this.info.setStatus(text);
+  }
+
+  /** The last ambient VR message (for the watch) and until when (ms). */
+  private note: { text: string; until: number } | null = null;
+
+  /**
+   * The watch's quiet line (VR): the latest ambient message for a few seconds
+   * (luck, the DJ, a friend's win), otherwise the status (the countdown).
+   */
+  watchLine(): string | null {
+    if (this.note && performance.now() < this.note.until) return this.note.text;
+    return this.info.statusLine;
+  }
+
+  /** VR: one message into the info strip (ambient ones also go to the watch). */
+  private vrPush(text: string, kind: 'info' | 'win' | 'warn' | 'caption', priority: InfoPriority, speaker?: string, at?: SayOpts['at']) {
+    if (!this.presenting) return;
+    if (priority === 'ambient') this.note = { text: speaker ? `${speaker}: ${text}` : text, until: performance.now() + 12000 };
+    const fn = typeof at === 'function' ? at : at ? () => at : null;
+    this.info.push(text, kind, undefined, { priority, speaker, at: fn });
   }
 
   /** On-screen controls for the game you are at (re-rendered only when they change). */
@@ -188,13 +221,22 @@ export class Hud {
   private controlsShape = '';
   private inputFns = new Map<string, (v: number) => void>();
 
-  /** A spoken line from a person, shown as a subtitle (and as a toast in VR). */
-  say(speaker: string, text: string) {
+  /**
+   * A spoken line from a person, shown as a subtitle (and as a caption in VR,
+   * if they're near you or you're talking with them: see SayOpts).
+   */
+  say(speaker: string, text: string, opts: SayOpts = {}) {
     this.subtitleEl.innerHTML = `<b>${speaker}</b> ${text}`;
     this.subtitleEl.classList.add('on');
     clearTimeout(this.subtitleTimer);
     this.subtitleTimer = window.setTimeout(() => this.subtitleEl.classList.remove('on'), 3800);
-    if (this.renderer.xr.isPresenting) this.info.push(`${speaker}: ${text}`, 'caption', 3800);
+    if (!this.presenting) return;
+    let pr: InfoPriority | null | undefined = opts.priority;
+    if (!pr) {
+      const p = typeof opts.at === 'function' ? opts.at() : opts.at;
+      pr = captionPriority(speaker, p ? Math.hypot(p.x - corner.head.x, p.z - corner.head.z) : null, opts.direct);
+    }
+    if (pr) this.vrPush(text, 'caption', pr, speaker, opts.at);
   }
 
   /** The big moment: BIG WIN, ON FIRE, goal complete. */
@@ -205,7 +247,7 @@ export class Hud {
     this.bannerEl.classList.add('on');
     clearTimeout(this.bannerTimer);
     this.bannerTimer = window.setTimeout(() => this.bannerEl.classList.remove('on'), 3000);
-    if (this.renderer.xr.isPresenting) this.info.push(sub ? `${title} · ${sub}` : title, 'win', 3200);
+    this.vrPush(sub ? `${title} · ${sub}` : title, 'win', 'normal');
   }
 
   setGoals(goals: Goal[]) {
@@ -302,9 +344,9 @@ export class Hud {
     this.vrMessage(text, kind);
   }
 
-  /** VR: a message in the top-right corner of your view. */
+  /** VR: a message in the info strip, as important as its text says (vrinfo.ts PRIORITY_RULES). */
   private vrMessage(text: string, kind: ToastKind) {
-    this.info.push(text, kind === 'win' ? 'win' : kind === 'warn' ? 'warn' : 'info', 3000);
+    this.vrPush(text, kind, classify(text, kind));
   }
 
   /** Are you in VR right now? */
@@ -384,11 +426,14 @@ export class Hud {
     if (this.wristAttached) this.wrist.mesh.visible = this.wristOpen;
     // (Where the menu is: a first-time hint by the watch, see hints.ts.)
 
-    // The heads-up corner (top right of your view): it follows your gaze, then the info panel takes its place.
+    // The heads-up column (lower centre of your view): it follows your gaze lazily, then the info strip takes its place.
     const now = performance.now();
     const dt = this.lastUpdate ? Math.min(0.1, (now - this.lastUpdate) / 1000) : 0;
     this.lastUpdate = now;
-    if (this.renderer.xr.isPresenting) corner.update(dt, camera);
+    if (this.renderer.xr.isPresenting) {
+      corner.setView(this.renderer.xr.getCamera());
+      corner.update(dt, camera);
+    }
     this.info.update(this.renderer.xr.isPresenting);
   }
 }

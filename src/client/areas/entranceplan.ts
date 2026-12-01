@@ -321,3 +321,30 @@ export function taxiKind(n: number): 'taxiY' | 'taxiBW' {
 
 /** Are the indicators lit (a shared blink, about 1.4 Hz)? */
 export const blinkOn = (t: number) => t * 1.4 - Math.floor(t * 1.4) < 0.5;
+
+// ---------------------------------------------------------------------------
+// Arriving: where you start the night
+// ---------------------------------------------------------------------------
+
+/**
+ * Where players start: on the sidewalk at the curb's edge, just out of a taxi,
+ * looking up at the hotel (towards the revolving door). Spots along the curb
+ * by the valet stand, short of the taxi line, about a step apart, so friends
+ * arriving together don't stand in each other (spot i, from 0; past the last,
+ * round again a little further back from the curb).
+ */
+export const ARRIVAL_XS = [302.0, 303.2, 300.8, 304.4, 299.6, 298.4];
+export const ARRIVAL_Z = CURB_Z - 0.55;
+
+/** Arrival spot i: where to stand and the view's yaw (looking at the revolving door: the camera looks down −z at yaw 0). */
+export function arrivalSpot(i: number): { x: number; z: number; yaw: number } {
+  const n = ARRIVAL_XS.length;
+  const k = ((Math.floor(i) % n) + n) % n;
+  const row = Math.floor(Math.max(0, i) / n) % 3;
+  const x = ARRIVAL_XS[k],
+    z = ARRIVAL_Z - row * 0.9;
+  // Towards the revolving door (its lobby side): dx, dz from here.
+  const dx = REVOLVING.x - x,
+    dz = FACADE_Z - z;
+  return { x, z, yaw: Math.atan2(-dx, -dz) };
+}

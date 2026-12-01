@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import concertJson from '../scripts/concert-lines.json?raw';
 import voiceIndex from '../public/voices/index.json?raw';
 import castJson from '../tools/voices/eleven-cast.json?raw';
@@ -11,6 +11,7 @@ import { CONCERT, CREW_PARTY, GAMBLING, MC, NIXIE, PARTY_PHASES, concertLinesOf,
 import { chatterPool, onStage, partyReactions, partySafe, phaseAt, silent } from '../src/client/party/partytalk';
 import { backAt, backCount, backSpots } from '../src/client/party/backcrowd';
 import { ConcertHype } from '../src/client/party/hype';
+import { OVATION } from '../src/client/party/schedule';
 import { audienceSpots } from '../src/client/party/audience';
 import { renderCrowdSfx, CROWD_SFX } from '../src/client/party/crowdsfx';
 import { REACTIONS } from '../src/client/reactlines';
@@ -151,6 +152,59 @@ describe('the performers say nothing while they perform', () => {
     expect(singer.hush).toBe(false);
     expect(hype.phase).toBe('after');
     expect(silent(singer)).toBe(false);
+  });
+
+  it('the ovation as her music fades out: everyone\'s hands up (not the performers), the applause hot through the limiter, louder than any cheer', () => {
+    vi.useFakeTimers();
+    try {
+      const played: { n: string; v: number; loud: boolean }[] = [];
+      const sound = {
+        play: (n: string, _at: unknown, o: { volume?: number; loud?: boolean } = {}) => (played.push({ n, v: o.volume ?? 1, loud: !!o.loud }), null),
+        ambientAt: () => ({ gain: { gain: { setTargetAtTime() {} } } }),
+        listener: { context: { currentTime: 0 } },
+      };
+      const mk = (x: number, z: number, performer?: 'singer' | 'band') => {
+        const p = new Person('watch', look);
+        p.pos.set(x, 0, z);
+        p.uid = Math.round(x * 100 + z);
+        if (performer) p.performer = performer;
+        return p;
+      };
+      const guests = Array.from({ length: 24 }, (_, k) => mk(STAGE.spot.x - 6 + (k % 6) * 2, STAGE.z1 + 2 + Math.floor(k / 6) * 3));
+      const far = mk(STAGE.spot.x + 30, STAGE.z1 + 20);
+      const singer = mk(STAGE.spot.x, STAGE.z1 - 1, 'singer');
+      const keys = mk(STAGE.spot.x + 1, STAGE.z1 - 2, 'band');
+      const crowd = { people: [...guests, far, singer, keys], tierPeople: 34, react() {} };
+      const hype = new ConcertHype({ scene: new THREE.Scene(), sound: sound as never, crowd: crowd as never, audience: null, singer, band: [keys], dj: null });
+      hype.ovation(true, 1234);
+      vi.advanceTimersByTime(10000);
+      expect(hype.log).toContain('ovation');
+      expect(hype.energy).toBe(1);
+      // Everyone (nearly), hands up for most of it; never the performers.
+      const up = guests.filter((p) => p.cheerNext > 0);
+      expect(up.length).toBeGreaterThanOrEqual(20);
+      for (const p of up) expect(p.cheerNext).toBeGreaterThanOrEqual(OVATION.len - 2);
+      expect(far.cheerNext).toBeGreaterThan(0);
+      expect(singer.cheerNext + keys.cheerNext).toBe(0);
+      // The recorded applause (twice, to carry it), the roar and the cheer: loud, through the limiter.
+      const hot = played.filter((p) => p.loud);
+      expect(hot.filter((p) => p.n === 'applause')).toHaveLength(2);
+      expect(hot.some((p) => p.n === 'crowdRoar')).toBe(true);
+      expect(hot.some((p) => p.n === 'crowdCheer')).toBe(true);
+      const top = Math.max(...hot.map((p) => p.v));
+      expect(top).toBeCloseTo(OVATION.gain, 6);
+      expect(top).toBeLessThanOrEqual(1.6);
+      // Louder than the walk-on (the loudest cheer before it, at 1).
+      expect(top).toBeGreaterThan(1.2);
+      expect(played.filter((p) => p.n.startsWith('whoo')).length).toBeGreaterThan(2);
+      // Away from the party: the energy, the hands (same on every machine), no sound.
+      played.length = 0;
+      hype.ovation(false, 99);
+      vi.advanceTimersByTime(10000);
+      expect(played).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('knows the moment of the night', () => {

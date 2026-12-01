@@ -21,7 +21,8 @@ import { Dialogue, voiceArbiter } from './dialogue';
 import { AREA_NODES, buildAreas, PROMENADE_NODES, registerAreas } from './areas';
 import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
-import { onEntrance } from './areas/entranceplan';
+import { arrivalSpot, onEntrance } from './areas/entranceplan';
+import { theKeyCard } from './keycard';
 import { onBowling } from './bowling/plan';
 import { Boutique, FoodCourt, Wardrobe, WearView } from './promenadelife';
 import { ShopMirror } from './shopmirror';
@@ -645,8 +646,12 @@ async function main() {
     lifts.holders = () => crew.inTransit();
     lifts.boarders = (car) => crew.boarding(car);
     crew.lift = () => lifts.carAt(player.feet());
+    // Floors past the lobby and the casino / pool need your room key card (the front desk's, keycard.ts), or a friend with one in the car.
+    const keyCard = theKeyCard();
+    lifts.hasKey = () => keyCard.has;
     lifts.onRide = (dest, info) => {
       toastRide?.(dest, info);
+      if (dest === 'suite') keyCard.used();
       const along = crew.rideAlong(info.from, info.to);
       if (!npcsRideTo(dest)) clearPrivate(dest, along.map((b) => b.person));
     };
@@ -749,7 +754,7 @@ async function main() {
     document.body.classList.toggle('listening', st === 'listening');
     if (st === 'listening' && performance.now() - listenHint > 20000) {
       listenHint = performance.now();
-      hud.toast('🎤 Listening… answer out loud (or pick a reply)', 'info');
+      hud.toast('🎤 Listening… say your answer out loud', 'info');
     }
   };
   lounge.listener = listener;
@@ -862,7 +867,8 @@ async function main() {
     interaction,
     travel: (v) => player.travel(v),
     isFree: (x, z) => world.isFree(x, z, 0.24, true),
-    say: (who, text) => hud.say(who, text),
+    // (The party only says the MC's countdown call this way: critical in the VR info strip.)
+    say: (who, text) => hud.say(who, text, { priority: 'critical' }),
     status: (text) => hud.setStatus(text),
     listener,
   });
@@ -1001,7 +1007,14 @@ async function main() {
       else player.travel(item.viewpoint);
     }
   };
-  player.place(lobby);
+  // You arrive by taxi: on the curb out front, looking up at the hotel (a spot of your own along it, so
+  // friends don't land in each other). `?start=casino` starts in the casino lobby as before.
+  const arrive = (i: number): Viewpoint => {
+    const a = arrivalSpot(i);
+    return { id: 'arrival', label: 'Arrival', position: new THREE.Vector3(a.x, 0, a.z), yaw: a.yaw, pitch: -0.02, eye: 1.65 };
+  };
+  const arrival = arrive(Math.floor(Math.random() * 6));
+  player.place(new URLSearchParams(location.search).get('start') === 'casino' ? lobby : arrival);
   player.current = null;
 
   /**
@@ -1297,6 +1310,7 @@ async function main() {
     onHeard: (text, out, source) => source === 'voice' && nearMic.heard(text, out.did === 'react', player.inXR),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.nearListen = nearListen;
+  (window as unknown as { casino: Record<string, unknown> }).casino.nearMic = nearMic;
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     // Typed near someone: the same keywords get the same reactions.
@@ -1508,6 +1522,21 @@ async function main() {
     });
     liftSync?.dispose();
     liftSync = new LiftSync(session, areas.elevators);
+    // Still standing where you arrived: move to your own spot on the curb once the room's given you a slot.
+    {
+      const s0 = session;
+      const t0 = performance.now();
+      const spread = setInterval(() => {
+        if (session !== s0 || performance.now() - t0 > 20000) return clearInterval(spread);
+        if (s0.slot < 0) return;
+        clearInterval(spread);
+        if (player.feet().distanceTo(arrival.position) > 0.3 || player.seated) return;
+        const mine = arrive(s0.slot);
+        arrival.position.copy(mine.position);
+        arrival.yaw = mine.yaw;
+        player.place(arrival);
+      }, 500);
+    }
     // Palazzo Lanes: friends on your lane, the ball and the pins streamed from whoever's bowling.
     bowlSync?.dispose();
     bowlSync = new BowlSync(session, areas.bowling.game);
@@ -1579,6 +1608,7 @@ async function main() {
     boxing.onExchange = (id, name) => fights.pvpExchange(id, name);
     boxing.guardUp = () => fights.guardUp();
     boxing.onImpact = (k) => fights.mode.impact(k);
+    boxing.armFinisher = (x) => fights.armFinisher(x);
     (window as unknown as { casino: Record<string, unknown> }).casino.boxing = boxing;
     pianoSync?.dispose();
     pianoSync = piano ? new PianoSync(session, piano) : null;
@@ -1671,6 +1701,7 @@ async function main() {
     buzz: () => ({ level: lounge.buzz.level, sick: lounge.buzz.phase !== 'ok', luck: luckPct(luckFor(lounge.buzz.level)) }),
     // Bearings from the session: 0 ahead, positive to your right (clockwise, like a watch hand).
     friends: () => (session ? session.friendDirections().map((f) => ({ name: f.name, color: typeof f.color === 'number' ? '#' + f.color.toString(16).padStart(6, '0') : String(f.color), bearing: -f.bearing, distance: f.distance, area: f.area, talking: f.talking })) : []),
+    note: () => (player.inXR ? hud.watchLine() : null),
     onTap: () => hud.toggleWrist(),
   });
   // Cameras to pick up and take photos with (hands first); K on a screen. Photos go on a board by the bar.
