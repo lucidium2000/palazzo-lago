@@ -134,9 +134,9 @@ describe('your turn at the front desk (lobbydesk.ts)', () => {
       step(3, check);
       walk(env, walkTo(station), 0.7, check);
       step(2, check);
-      expect(d.yourTurn).toBe(true);
-      d.checkIn();
+      // Walking up and standing there was enough (no button): the key card's yours.
       expect(key.has).toBe(true);
+      expect(d.checkIn()).toBe('again');
       step(3, check);
       expect(closest).toBeGreaterThanOrEqual(0.5);
       expect([...new Set(servedFirst)]).toEqual([]);

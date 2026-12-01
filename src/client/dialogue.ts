@@ -121,6 +121,8 @@ export interface DialogueDeps {
   makeWay?(p: Person): void;
   /** "Let's take a selfie": a photo of you with them (photocam.ts). True if one was taken. */
   selfie?(p: Person): boolean;
+  /** Said in a conversation but for the place, not the person (asking to check in at the front desk): true, handled. */
+  intercept?(heard: string): boolean;
   /** Your VR hands (hand tracking answers replies with a pinch). */
   hands?: {
     tracked(side: 'left' | 'right'): boolean;
@@ -617,6 +619,15 @@ export class Dialogue {
     const c = this.convo;
     const replies = c?.replies;
     if (!c || !replies) return;
+    // Asking to check in, near the front desk: the desk answers it (and the conversation wraps up).
+    if (this.d.intercept?.(heard)) {
+      this.lastHeard = { heard, reply: 'check_in' };
+      this.d.listener?.stop();
+      this.hideReplies();
+      c.replies = null;
+      this.endConvo(null);
+      return;
+    }
     // The bartender: a drink by name is an order.
     if (this.isBartender(c.npc) && this.d.orderDrink?.(heard)) {
       this.lastHeard = { heard, intent: undefined, reply: 'order' };

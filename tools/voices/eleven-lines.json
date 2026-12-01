@@ -7032,6 +7032,12 @@
   "p": 1
  },
  {
+  "id": "6502f026",
+  "voice": "el_desk_elena",
+  "text": "Just a moment, please. Join the line and I will be right with you.",
+  "p": 1
+ },
+ {
   "id": "7ac6367e",
   "voice": "el_desk_elena",
   "text": "The main entrance is right through the revolving door.",
@@ -7110,6 +7116,12 @@
   "p": 1
  },
  {
+  "id": "d797e1e1",
+  "voice": "el_desk_elena",
+  "text": "Of course. If you'd join the line just there, we'll call you right up.",
+  "p": 1
+ },
+ {
   "id": "f5b37230",
   "voice": "el_desk_elena",
   "text": "Good evening. So nice to have you with us again.",
@@ -7173,6 +7185,12 @@
   "id": "45f71165",
   "voice": "el_desk_marco",
   "text": "You got it.",
+  "p": 1
+ },
+ {
+  "id": "47da850b",
+  "voice": "el_desk_marco",
+  "text": "One sec! Grab a spot in the line and we will call you up.",
   "p": 1
  },
  {
@@ -7251,6 +7269,12 @@
   "id": "c1d3afb6",
   "voice": "el_desk_marco",
   "text": "Great to meet you!",
+  "p": 1
+ },
+ {
+  "id": "c7747b78",
+  "voice": "el_desk_marco",
+  "text": "Sure! Hop in the line right there, we'll call you up in a sec.",
   "p": 1
  },
  {
@@ -28476,6 +28500,12 @@
   "p": 1
  },
  {
+  "id": "02cc18e5",
+  "voice": "el_waiter",
+  "text": "Evening, and welcome to the Palazzo Lago! The front desk is just inside, straight ahead.",
+  "p": 1
+ },
+ {
   "id": "041a4242",
   "voice": "el_waiter",
   "text": "The pool party's tonight, out past the lobby. Highly recommended.",
@@ -28620,6 +28650,12 @@
   "p": 1
  },
  {
+  "id": "6df575ca",
+  "voice": "el_waiter",
+  "text": "Welcome to the Palazzo Lago! Check-in's straight ahead, right through the doors.",
+  "p": 1
+ },
+ {
   "id": "7acf1384",
   "voice": "el_waiter",
   "text": "[startled] Oh! Who threw that?",
@@ -28665,6 +28701,12 @@
   "id": "8fedad2a",
   "voice": "el_waiter",
   "text": "Theo, at your service.",
+  "p": 1
+ },
+ {
+  "id": "93ef808a",
+  "voice": "el_waiter",
+  "text": "Welcome to the Palazzo Lago!",
   "p": 1
  },
  {

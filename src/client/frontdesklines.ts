@@ -26,6 +26,10 @@ export interface DeskLines {
   checkin: string[];
   /** You come back to the desk already checked in. */
   again: string[];
+  /** You ask to check in from across the lobby (it's your turn, or nobody's waiting): come on up. */
+  come: string[];
+  /** You ask to check in while others are still waiting: the line, please (they'll call you up). */
+  queue: string[];
 }
 
 export const DESK_LINES: Record<DeskSpeaker, DeskLines> = {
@@ -38,6 +42,8 @@ export const DESK_LINES: Record<DeskSpeaker, DeskLines> = {
       "Here's your key. Thirty-two oh-one, top floor. The elevators are just behind you.",
     ],
     again: ['Everything all right with the suite? Just let us know.', 'Thirty-two oh-one, top floor. The elevators are to your right.'],
+    come: ["Of course. Step up to the desk and I'll take care of you."],
+    queue: ["Of course. If you'd join the line just there, we'll call you right up.", 'Just a moment, please. Join the line and I will be right with you.'],
   },
   // Marco: bright, quick, friendly; a hotel-school smile.
   desk_marco: {
@@ -48,6 +54,8 @@ export const DESK_LINES: Record<DeskSpeaker, DeskLines> = {
       'Here you go, your key card. Suite thirty-two oh-one. Have a wonderful stay!',
     ],
     again: ["Need anything else? We're here all night.", 'Elevators are right over there. Top floor, thirty-two oh-one.'],
+    come: ['Sure thing! Come on up to the desk.'],
+    queue: ["Sure! Hop in the line right there, we'll call you up in a sec.", 'One sec! Grab a spot in the line and we will call you up.'],
   },
 };
 

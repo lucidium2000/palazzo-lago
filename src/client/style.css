@@ -705,6 +705,46 @@ button.primary {
   background: var(--gold);
 }
 
+/* The night's next objective (arrival.ts), a quiet line under "Tonight". */
+#objective {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  top: 112px;
+  display: none;
+  align-items: baseline;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 5px 12px 5px 10px;
+  border-radius: 10px;
+  background: rgba(14, 10, 8, 0.62);
+  border: 1px solid rgba(216, 178, 90, 0.35);
+  color: #f3e6c4;
+  font-size: 13px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+#objective.on {
+  display: flex;
+  animation: objective-in 0.5s ease-out;
+}
+#objective b {
+  flex: none;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#objective b::before {
+  content: '◆ ';
+}
+@keyframes objective-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 640px) {
+  #objective { top: 96px; font-size: 12px; }
+}
+
 /* ---------- Touch: joystick and context button ---------- */
 #touch {
   display: none;
@@ -1420,6 +1460,70 @@ body.neon-slam .neon {
   border-radius: 50%;
   background: radial-gradient(#fff 0, #ffe9b0 30%, rgba(255, 200, 90, 0) 70%);
 }
+/* The trip as it loads (intro.ts TRIP): flight, landing, a ride, arriving. */
+#loading .trip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+#loading .trip li {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  font: 600 11px var(--neon-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(243, 220, 196, 0.38);
+  transition: color 0.5s;
+}
+#loading .trip li + li::before {
+  content: '';
+  position: absolute;
+  left: -14%;
+  width: 18%;
+  top: 50%;
+  border-top: 1px dashed rgba(255, 140, 200, 0.28);
+}
+#loading .trip svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#loading .trip li.done {
+  color: #e8c46c;
+}
+#loading .trip li.on {
+  color: #ffd7ec;
+  text-shadow: 0 0 10px rgba(255, 60, 160, 0.8);
+}
+#loading .trip li.on svg {
+  filter: drop-shadow(0 0 5px rgba(255, 80, 170, 0.9));
+  animation: trip-bob 1.6s ease-in-out infinite alternate;
+}
+#loading.arrived .trip li {
+  color: #e8c46c;
+}
+#loading.arrived .sub {
+  color: #ffe2a0;
+  text-shadow: 0 0 10px rgba(255, 190, 70, 0.6);
+}
+@keyframes trip-bob {
+  from { transform: translateY(1px); }
+  to { transform: translateY(-2px); }
+}
 #loading .row {
   display: flex;
   align-items: baseline;
@@ -1527,11 +1631,14 @@ body.neon-slam .neon {
   #loading .sub { font-size: 12px; white-space: normal; line-height: 1.3; text-wrap: balance; }
   #loading .quip { font-size: 14px; }
   #loading .tip { font-size: 12px; }
+  #loading .trip span { display: none; }
+  #loading .trip li.on span { display: inline; }
 }
 /* Safe for everyone: no flicker or slam with reduced motion, a slow glow instead. */
 @media (prefers-reduced-motion: reduce) {
   .neon-tm i,
   #loading .quip.in,
+  #loading .trip li.on svg,
   body.neon-slam .neon {
     animation: none !important;
   }
