@@ -777,7 +777,8 @@ async function main() {
     concertLive: () => party.onAir === 'live',
     atDecks: () => party.decks.atDecks,
     busy: () => fights.active,
-    viewFinale: () => player.travel({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 19), yaw: 0, pitch: 0.32, eye: 1.65 }),
+    // A cut, not a glide: a glide stops at the first nudge from the crowd around you.
+    viewFinale: () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 19), yaw: 0, pitch: 0.32, eye: 1.65 }),
     refreshGoals: () => night.refresh(),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
