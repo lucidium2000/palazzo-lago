@@ -988,6 +988,36 @@ body.listening #replies::before {
   margin-bottom: 4px;
   text-align: center;
 }
+/* The mic works: no suggestions, one obvious prompt to say it out loud (dialogue.ts showReplies), its mic pulsing while it listens. */
+#replies .speak {
+  pointer-events: none;
+  font: 600 17px Georgia, serif;
+  color: #fbf1d6;
+  text-align: center;
+  padding: 12px 20px;
+  border-radius: 16px;
+  border: 2px solid #f3d58a;
+  background: rgba(14, 10, 8, 0.86);
+}
+#replies .speak b {
+  color: #fff3d0;
+}
+#replies .speak .mic {
+  display: inline-block;
+  font-size: 22px;
+  opacity: 0.6;
+}
+body.listening #replies.voice::before {
+  content: none;
+}
+body.listening #replies .speak .mic {
+  opacity: 1;
+  animation: mic-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes mic-pulse {
+  from { transform: scale(0.9); }
+  to { transform: scale(1.2); }
+}
 
 /* Photos gallery (desktop). */
 #photos { position: fixed; inset: 0; display: none; place-items: center; background: rgba(8, 6, 4, 0.72); z-index: 60; }
@@ -1610,4 +1640,26 @@ body.neon-slam .neon {
   font-weight: 600;
   margin-left: 6px;
   color: #9fd28a;
+}
+
+/* Your room's key card (keycard.ts): a small card bottom left while you have it. */
+#keycard {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #c9a050;
+  background: linear-gradient(135deg, #f2e6c4, #d8c08a);
+  color: #2a1e0c;
+  font: 600 13px Georgia, serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+#keycard.on {
+  display: block;
+}
+body.touch #keycard {
+  bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 150px);
 }

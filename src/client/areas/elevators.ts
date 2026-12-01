@@ -6,6 +6,7 @@ import type { World } from '../world';
 import type { Sound } from '../audio';
 import { canvas } from '../textures';
 import { HOLD_FOR_CREW_SECS, npcsRideTo } from '../crewlift';
+import { liftAllowed, NO_KEY } from '../keycard';
 import { Batch, type Mats } from './kit';
 import {
   ARRIVE_OPEN_SECS,
@@ -147,6 +148,10 @@ export class Elevators {
   passengers: () => Passenger[] = () => [];
   /** NPCs on their way in or out of a car (your crew): idle doors don't shut on them. */
   holders: () => { x: number; z: number }[] = () => [];
+  /** Do you have a room key card (keycard.ts)? Every floor but the lobby and the casino / pool needs one (or a friend with one in the cab). */
+  hasKey: () => boolean = () => true;
+  /** Where friends holding a key card are (one in your cab swipes the whole car up). */
+  keyFriends: () => { x: number; z: number }[] = () => [];
   /** Your crew walking into `car` as it's about to leave with you: its doors wait for them (a few seconds at most). */
   boarders: (car: { x: number; z: number }) => { x: number; z: number }[] = () => [];
 
@@ -342,6 +347,7 @@ export class Elevators {
       this.toast('Step into the elevator first');
       return;
     }
+    if (!this.keyOk(car, dest)) return;
     if (this.net && !this.net.host) {
       if (this.pending?.car === car && this.time - this.pending.at < ASK_SECS) return;
       // Nobody to ask (the host dropped out, the room is between hosts): this one's mine to decide.
@@ -352,6 +358,14 @@ export class Elevators {
       return;
     }
     if (!this.hostRide(car.slot, dest)) this.toast('The elevator is busy');
+  }
+
+  /** Floors past the lobby and the casino / pool need a room key card (yours, or a friend's in the cab): without one, a buzz and why. */
+  keyOk(car: Car, dest: LandingId): boolean {
+    if (liftAllowed(dest, { mine: this.hasKey(), friendInCab: this.keyFriends().some((p) => insideCab(car, p)) })) return true;
+    this.toast(NO_KEY);
+    this.sound.play('denied', new THREE.Vector3(car.x + 0.1, 1.3, car.z), { volume: 0.7 });
+    return false;
   }
 
   /** A guest goes ahead on its own (no host answered): if the car is free here, it goes, and everyone hears. */
