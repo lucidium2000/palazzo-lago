@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Interaction } from '../interaction';
 import type { Crowd, Look, Person } from '../people';
-import { randomLook, staffLook, swingForward } from '../people';
+import { NOD_T, randomLook, staffLook, swingForward } from '../people';
 import type { Player } from '../player';
 import { elVoice, SPEAKERS } from '../cast';
 import { DESK_LINES, pickRecorded, STATION_SPEAKER } from '../frontdesklines';
@@ -19,6 +19,7 @@ import {
   DESK_WALL_Z,
   guest,
   LINES,
+  MAZE,
   poolSize,
   ROPES,
   SERVE_Z,
@@ -26,9 +27,27 @@ import {
   stanchions,
   STATIONS,
   guestPose,
+  serveTime,
   type Guest,
+  type GuestPose,
   type LineSpec,
 } from './lobbyplan';
+import { alongPath, IN_LANE, playerAtFront, playersInLine, pointAlong, queueYield, stepRound, walkRound } from './lobbyqueue';
+
+/** Where a guest's person is shown (the schedule's place, or making room for a player: lobbyqueue.ts). */
+interface Shown {
+  x: number;
+  z: number;
+  yaw: number;
+  moving: number;
+  /** Along the line (m from its head), or NaN when not in it. */
+  s: number;
+  /** When they last acknowledged a player in their way (crowd time). */
+  ack: number;
+  /** What the schedule has them doing (debugging). */
+  phase: string;
+}
+
 
 /**
  * The Lobby's front desk, built and run (the plan and the schedule are in
@@ -222,6 +241,8 @@ export interface DeskDeps {
   ding(at: THREE.Vector3): void;
   /** A short message on screen (your room number). */
   toast?: (text: string) => void;
+  /** Where friends' feet are (people in line too: the guests make room for them). */
+  others?: () => { x: number; z: number }[];
 }
 
 export class FrontDesk {
@@ -243,6 +264,13 @@ export class FrontDesk {
   private mine: { i: number; t0: number } | null = null;
   private checkedIn = false;
   private time = 0;
+  /** Where each guest's person is shown (making room for players in line, stepping round them). */
+  private shown = new Map<Person, Shown>();
+  /** Guests called to the desk but waiting behind a player at the front of the line (their station serves the player). */
+  private held = new Set<string>();
+  private heldStations = new Set<number>();
+  /** When a clerk last called you up from the front of the line. */
+  private calledAt = -1e9;
   private side = new THREE.Vector3();
   private tmp = new THREE.Object3D();
 
@@ -291,7 +319,7 @@ export class FrontDesk {
           idx = this.pools[l.id].length;
         p.onUpdate = (q, dt) => {
           const g = this.playing[id][idx];
-          if (g && !q.away) this.place(q, g, dt);
+          if (g && !q.away) this.place(q, dt);
         };
         this.pools[l.id].push(p);
       }
@@ -299,15 +327,113 @@ export class FrontDesk {
     return [...this.clerks, ...this.pools.main, ...this.pools.vip];
   }
 
-  /** Puts a guest's person where the schedule has them now (also as the crowd poses them: no lag behind their bag). */
-  private place(p: Person, g: Guest, dt: number) {
-    const pose = guestPose(g, this.d.now());
-    p.pos.set(pose.x, 0, pose.z);
-    p.moving = pose.moving;
-    if (pose.moving > 0) p.yaw = pose.yaw;
-    else p.yaw += angleTo(p.yaw, pose.yaw) * Math.min(1, dt * 6);
+  /** Puts a guest's person where they're shown now (also as the crowd poses them: no lag behind their bag). */
+  private place(p: Person, dt: number) {
+    const sh = this.shown.get(p);
+    if (!sh) return;
+    p.pos.set(sh.x, 0, sh.z);
+    p.moving = sh.moving;
+    if (sh.moving > 0) p.yaw = sh.yaw;
+    else p.yaw += angleTo(p.yaw, sh.yaw) * Math.min(1, dt * 6);
     p.homeYaw = p.yaw;
-    return pose;
+  }
+
+  /**
+   * Where a line's guests are shown this frame: the schedule's place, unless a
+   * player's in the way. Players in the line are people in it (lobbyqueue.ts):
+   * the guests behind them keep a step back and shuffle up only as they do,
+   * and a guest called to the desk waits behind a player at the front (their
+   * clerk serves the player); anyone walking past steps round a player.
+   */
+  private makeRoom(l: LineSpec, ps: { p: Person; g: Guest; pose: GuestPose; fresh: boolean }[], players: { x: number; z: number }[], local: { x: number; z: number } | null, t: number, dt: number) {
+    const inLine = playersInLine(l.queue, players);
+    const prevOf = (e: { p: Person; fresh: boolean }) => (e.fresh ? NaN : (this.shown.get(e.p)?.s ?? NaN));
+    // A player's at the front: at the head, or with nobody left waiting ahead of them.
+    const front = playerAtFront(inLine) || (inLine.length > 0 && !ps.some((e) => e.pose.phase === 'queue' && prevOf(e) < inLine[0]));
+    type E = { p: Person; g: Guest; pose: GuestPose; fresh: boolean; want: number; prev: number; held: boolean };
+    const line: E[] = [];
+    const past: E[] = [];
+    for (const e of ps) {
+      const prev = prevOf(e);
+      const key = l.id + e.g.k;
+      let want = NaN,
+        held = false;
+      if (e.pose.phase === 'queue') want = alongPath(l.queue, e.pose.x, e.pose.z).s;
+      else if (e.pose.phase === 'in') {
+        // Walking up the lanes to the back of the line: in it already (behind anyone standing there).
+        const a = alongPath(l.queue, e.pose.x, e.pose.z);
+        if (a.off < IN_LANE && a.s < l.queue.length + 0.3) want = a.s;
+      } else if (e.pose.phase === 'desk' && Number.isFinite(prev) && t < e.g.serve + 0.6 * serveTime(l)) {
+        // Called to the desk with a player ahead at the front: they wait (and the clerk takes the player), or
+        // while that player's at their station being served.
+        const st = STATIONS[e.g.station];
+        const ahead = front && inLine.some((s) => s < prev);
+        // (On the way up to the desk too: anywhere out in front of the line's front rope, near their station.)
+        const atStation = this.held.has(key) && players.some((q) => q.z < MAZE.front + 0.2 && Math.hypot(q.x - st.x, q.z - SERVE_Z) < 3.6);
+        if (ahead || atStation) {
+          held = true;
+          want = 0;
+        }
+      }
+      if (held) this.held.add(key);
+      else this.held.delete(key);
+      (Number.isFinite(want) ? line : past).push({ ...e, want, prev, held });
+    }
+    // Front first (the one called to the desk ahead of the new head of the line).
+    line.sort((a, b) => a.want - b.want || Number(b.held) - Number(a.held));
+    const at = queueYield(line, inLine);
+    line.forEach((e, i) => {
+      const s = at[i];
+      const room = e.held || s > e.want + 0.02;
+      const q = room ? pointAlong(l.queue, s) : { x: e.pose.x, z: e.pose.z };
+      this.show(e.p, e.pose, q.x, q.z, s, room, room ? pointAlong(l.queue, s - 0.6) : null, e.fresh, players, local, dt);
+      if (e.held) this.heldStations.add(e.g.station);
+    });
+    for (const e of past) {
+      // At the desk being served stays put; walking anywhere, round a player in the way.
+      const r = e.pose.phase === 'desk' && t >= e.g.atDesk ? { x: e.pose.x, z: e.pose.z, moved: false } : stepRound(e.pose.x, e.pose.z, e.pose.yaw, players);
+      this.show(e.p, e.pose, r.x, r.z, NaN, r.moved, null, e.fresh, players, local, dt);
+    }
+  }
+
+  /** Moves a guest's shown place toward (x, z) at a walk (no jumps), facing where they go, or `face` standing aside. */
+  private show(p: Person, pose: GuestPose, x: number, z: number, s: number, aside: boolean, face: { x: number; z: number } | null, fresh: boolean, players: { x: number; z: number }[], local: { x: number; z: number } | null, dt: number) {
+    let sh = this.shown.get(p);
+    if (!sh || fresh || Math.hypot(sh.x - x, sh.z - z) > 4) {
+      sh = { x, z, yaw: pose.yaw, moving: pose.moving, s, ack: sh?.ack ?? -1e9, phase: pose.phase };
+      this.shown.set(p, sh);
+      return;
+    }
+    // Walking (catching up after waiting in line too): round a player on the way, not through them.
+    const w = walkRound(sh.x, sh.z, x, z, players, Math.max(1.6, pose.moving * 1.4) * dt);
+    const nx = w.x,
+      nz = w.z;
+    if (w.moved) aside = true;
+    const dx = nx - sh.x,
+      dz = nz - sh.z;
+    const v = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
+    sh.x = nx;
+    sh.z = nz;
+    sh.s = s;
+    sh.phase = pose.phase;
+    if (!aside && Math.hypot(nx - x, nz - z) < 0.02) {
+      sh.moving = pose.moving;
+      sh.yaw = pose.yaw;
+    } else {
+      sh.moving = v > 0.2 ? Math.min(1.4, v) : 0;
+      if (sh.moving > 0) sh.yaw = Math.atan2(dx, dz);
+      else if (face) sh.yaw = Math.atan2(face.x - nx, face.z - nz);
+    }
+    if (!aside) return;
+    // Making room for someone: a glance and a nod for them (the guests have no recorded words of their own).
+    const now = this.d.crowd.now;
+    if (!local || now - sh.ack < 10) return;
+    let near = Infinity;
+    for (const q of players) near = Math.min(near, Math.hypot(q.x - nx, q.z - nz));
+    if (Math.hypot(local.x - nx, local.z - nz) > Math.min(2.2, near + 0.05)) return;
+    sh.ack = now;
+    p.attendUntil = now + 1.8;
+    p.nodT = NOD_T;
   }
 
   /** A right arm brought forward over the desk (a key card held out, or taken). */
@@ -375,6 +501,11 @@ export class FrontDesk {
     const t = this.d.now();
     const live = new Set<string>();
     this.reaching.clear();
+    // Everyone who might be standing in line: you and your friends.
+    const local = here ? { x: feet.x, z: feet.z } : null;
+    const players = [...(local ? [local] : []), ...(this.d.others?.() ?? [])];
+    const wasHeld = new Set(this.heldStations);
+    this.heldStations.clear();
     // The guests: each pool person plays whichever guest is theirs now (or is away).
     for (const l of [LINES.main, LINES.vip]) {
       const pool = this.pools[l.id];
@@ -388,6 +519,7 @@ export class FrontDesk {
         if (g.slot < pool.length) now[g.slot] = g;
       }
       this.playing[l.id] = now;
+      const cur: { p: Person; g: Guest; pose: GuestPose; fresh: boolean }[] = [];
       pool.forEach((p, i) => {
         const g = now[i];
         if (!g) {
@@ -395,25 +527,38 @@ export class FrontDesk {
             p.away = true;
             p.pos.set(300, 0, -4000);
           }
+          this.shown.delete(p);
           return;
         }
+        const fresh = p.away;
         p.away = false;
-        const pose = this.place(p, g, dt);
-        if (pose.phase === 'desk') {
+        cur.push({ p, g, pose: guestPose(g, t), fresh });
+      });
+      this.makeRoom(l, cur, players, local, t, dt);
+      for (const { p, g, pose } of cur) {
+        this.place(p, dt);
+        if (pose.phase === 'desk' && !this.held.has(l.id + g.k)) {
           const a = clerkAct(g.station, t);
           if (a.act === 'card' && a.k > 0.55) this.reaching.set(p, Math.sin(((a.k - 0.55) / 0.45) * Math.PI));
           if (a.act === 'greet' && this.lastAct[g.station] !== 'greet' && here) this.d.crowd.speak(p, 1.6);
         }
-      });
+      }
     }
     for (const k of this.cache.keys()) if (!live.has(k) && this.cache.size > 40) this.cache.delete(k);
+    for (const k of this.held) if (!live.has(k)) this.held.delete(k);
 
     // The clerks: what they're doing for the guest in front of them.
     let cards = 0;
     STATIONS.forEach((s, i) => {
       const p = this.clerks[i];
       if (!p) return;
-      const a = clerkAct(i, t);
+      // Their guest's waiting behind a player at the front of the line: the clerk takes the player instead.
+      const a = this.heldStations.has(i) ? { act: 'idle' as const, guest: null, k: 0 } : clerkAct(i, t);
+      if (this.heldStations.has(i) && !wasHeld.has(i)) this.callUp(i, players, local);
+      if (this.heldStations.has(i) && local) {
+        const f = alongPath((s.vip ? LINES.vip : LINES.main).queue, local.x, local.z);
+        if (this.atDesk(feet) === i || (f.off < IN_LANE && f.s < 0.45)) p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + 0.5);
+      }
       const prev = this.lastAct[i];
       this.lastAct[i] = a.act;
       let hand = 0;
@@ -471,6 +616,24 @@ export class FrontDesk {
     }
   }
 
+  /** A player's at the front of the line when station i calls the next one: the clerk looks up and waves them over. */
+  private callUp(i: number, players: { x: number; z: number }[], local: { x: number; z: number } | null) {
+    const p = this.clerks[i];
+    if (!p) return;
+    p.waveT = Math.max(p.waveT, 1.2);
+    p.snapX = -0.16;
+    if (!local || !players.length) return;
+    const f = alongPath((STATIONS[i].vip ? LINES.vip : LINES.main).queue, local.x, local.z);
+    if (f.off > IN_LANE || f.s > 0.45) return;
+    // It's you: they call you up (a greeting once it's recorded), and say so on screen.
+    p.attendUntil = this.d.crowd.now + 4;
+    if (this.time - this.calledAt < 25) return;
+    const lines = DESK_LINES[STATION_SPEAKER[i]];
+    if (!this.checkedIn) this.say(i, STATIONS[i].vip ? lines.diamond : lines.greet);
+    this.calledAt = this.time;
+    this.d.toast?.(this.checkedIn ? 'The front desk waves you over' : "You're next · the front desk waves you up to check in");
+  }
+
   /** The clerk whose station you've walked up to (within a couple of metres of the desk), or null. */
   near(f: THREE.Vector3): number | null {
     if (!onEntrance(f.x) || f.z > DESK.z1 + 2.4 || f.z < DESK.z1 - 0.2) return null;
@@ -501,6 +664,11 @@ export class FrontDesk {
       this.pools[id].forEach((p, i) => {
         const g = this.playing[id][i];
         if (p.away || !g?.bag) return;
+        const sh = this.shown.get(p);
+        if (sh) {
+          put(sh.x, sh.z, sh.moving > 0 ? sh.yaw : p.yaw, sh.moving > 0);
+          return;
+        }
         const pose = guestPose(g, t);
         put(pose.x, pose.z, pose.moving > 0 ? pose.yaw : p.yaw, pose.moving > 0);
       });
