@@ -631,9 +631,25 @@ export function buildCity(o: CityOptions): City {
   }
   if (o.mirrorY !== undefined) {
     const mm = cityMaterial(o, true);
-    const refl = new THREE.InstancedMesh(box, mm, insts.length);
-    refl.instanceMatrix = mesh.instanceMatrix;
-    refl.count = mesh.count;
+    // Only what stands up out of the ground: the ground and the roads hide their own reflections, and
+    // drawn into it they were the biggest triangles there (hundreds of metres a side, filling the
+    // windows' view of the lake) only for every pixel of them to be discarded.
+    const up = insts.flatMap((it, i) => (it.info[0] === KIND.ground || it.info[0] === KIND.boulevard ? [] : [i]));
+    const rbox = new THREE.BoxGeometry(1, 1, 1);
+    rbox.deleteAttribute('uv');
+    const rInfo = new Float32Array(up.length * 4),
+      rColor = new Float32Array(up.length * 3);
+    up.forEach((i, k) => {
+      rInfo.set(info.subarray(i * 4, i * 4 + 4), k * 4);
+      rColor.set(color.subarray(i * 3, i * 3 + 3), k * 3);
+    });
+    rbox.setAttribute('aInfo', new THREE.InstancedBufferAttribute(rInfo, 4));
+    rbox.setAttribute('aColor', new THREE.InstancedBufferAttribute(rColor, 3));
+    const refl = new THREE.InstancedMesh(rbox, mm, up.length);
+    up.forEach((i, k) => {
+      mesh.getMatrixAt(i, m4);
+      refl.setMatrixAt(k, m4);
+    });
     // Bounds cover the city and its reflection.
     refl.boundingSphere = mesh.boundingSphere!.clone();
     refl.boundingSphere.radius *= 1.5;
