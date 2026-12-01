@@ -61,6 +61,8 @@ export interface LastNightDeps {
   atDecks(): boolean;
   /** Busy with something that shouldn't be talked over (a fight). */
   busy(): boolean;
+  /** Put you on the curb facing the hotel for the finale (a viewpoint, as the map does). */
+  viewFinale(): void;
   /** The goals list should be redrawn (Night owns it). */
   refreshGoals(): void;
 }
@@ -185,6 +187,8 @@ export class LastNight {
       else this.d.hud.say(who, line);
     };
     steps.push({ at: 0, run: () => say('Rocco', "Let's go watch it.") });
+    // Out from under the canopy, to the curb where you can see the tower.
+    steps.push({ at: 1.5, run: () => this.d.viewFinale() });
     steps.push({ at: 2.5, run: () => this.d.hud.banner('FIRST LIGHT', 'The crowd gathers on the lakefront') });
     steps.push({ at: 7, run: () => this.d.hud.say('Security', 'Everybody back behind the line, please. Two minutes.') });
     steps.push({ at: 11, run: () => say('Mikey', 'I can\'t believe they\'re actually doing it.') });
@@ -502,9 +506,9 @@ class Dust {
       const m = new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0, fog: false });
       const s = new THREE.Sprite(m);
       const a = Math.random() * Math.PI * 2;
-      s.position.set(REVOLVING.x + Math.cos(a) * (4 + Math.random() * 14), 6 + Math.random() * 40, FACADE_Z - 18 + Math.sin(a) * 8);
-      s.userData.v = new THREE.Vector3(Math.cos(a) * 2.2, 1.5 + Math.random() * 2.5, Math.sin(a) * 1.2 + 1.4);
-      s.userData.s0 = 8 + Math.random() * 10;
+      s.position.set(REVOLVING.x + Math.cos(a) * (3 + Math.random() * 16), 12 + Math.random() * 55, FACADE_Z - 8 + Math.sin(a) * 5);
+      s.userData.v = new THREE.Vector3(Math.cos(a) * 2.2, 1.5 + Math.random() * 2.5, Math.sin(a) * 0.8 + 0.8);
+      s.userData.s0 = 12 + Math.random() * 12;
       s.scale.setScalar(s.userData.s0);
       s.renderOrder = 5;
       scene.add(s);

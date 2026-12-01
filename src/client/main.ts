@@ -21,7 +21,7 @@ import { Dialogue, voiceArbiter } from './dialogue';
 import { AREA_NODES, buildAreas, PROMENADE_NODES, registerAreas } from './areas';
 import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
-import { arrivalSpot, onEntrance } from './areas/entranceplan';
+import { arrivalSpot, onEntrance, REVOLVING } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
 import { onBowling } from './bowling/plan';
 import { Boutique, FoodCourt, Wardrobe, WearView } from './promenadelife';
@@ -777,6 +777,7 @@ async function main() {
     concertLive: () => party.onAir === 'live',
     atDecks: () => party.decks.atDecks,
     busy: () => fights.active,
+    viewFinale: () => player.travel({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 19), yaw: 0, pitch: 0.32, eye: 1.65 }),
     refreshGoals: () => night.refresh(),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
