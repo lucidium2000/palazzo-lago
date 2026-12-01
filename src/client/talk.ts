@@ -258,7 +258,7 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
     case 'tell_about_self':
       return { tiers: [it.id === 'tell_good' ? own(id, 'glad') : [], own(id, 'ack'), own(id, 'glad')] };
     case 'tell_bad':
-      return { tiers: [own(id, 'sympathy'), crew ? CREW_LINES.loss : [], own(id, 'ack')] };
+      return { tiers: [own(id, 'sympathy'), crew ? CREW_LINES.loss : []] };
     case 'tell_bored':
       return { tiers: [own(id, 'steer'), crew ? (t.party ? CREW_PARTY.dj : CREW_LINES.idle) : [], own(id, 'plan'), own(id, 'good_here'), own(id, 'ack')] };
     case 'disagree':
@@ -331,7 +331,7 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
     case 'i_won':
       return { tiers: [own(id, 'won'), crew ? [...CREW_LINES.win, ...CREW_LINES.bigwin] : [], g ? g.win : [], own(id, 'glad')], gesture: 'cheer' };
     case 'i_lost':
-      return { tiers: [crew ? [...CREW_LINES.loss, ...CREW_LINES.bigloss] : [], own(id, 'sympathy'), own(id, 'ack')] };
+      return { tiers: [crew ? [...CREW_LINES.loss, ...CREW_LINES.bigloss] : [], own(id, 'sympathy')] };
     case 'lend_money':
       return { tiers: [own(id, 'lend'), [STAFF_WHERE.cashier].filter(() => staffTalk !== null), own(id, 'dunno')], gesture: 'laugh' };
     case 'cash_chips':
