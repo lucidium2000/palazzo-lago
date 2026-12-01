@@ -4,8 +4,11 @@ import type { Sound } from './audio';
 import type { Hud } from './hud';
 import type { Interaction } from './interaction';
 import { micWorking, PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer, replyButtons, replyPrompt, SPEAK_PROMPT, VOICE_TIMING, type ReplyInput } from './replyhud';
-import type { KeywordHit } from './keywords';
-import { nearChoices, NEAR_GESTURES, type NearGesture } from './nearlines';
+import type { NearHit } from './nearlisten';
+import { NEAR_GESTURES, type NearGesture } from './nearlines';
+import { asIntent } from './intents';
+import { respond, TalkMemory } from './talk';
+import { bareLine, isTalkLine } from './talklines';
 import { EXCHANGES, OPENERS, PASSING, WIN_REACTIONS, type Audience, type Ctx, type Exchange, type Node, type Reply } from './dialogueLines';
 import { CONVO_BYE, HUH_LINES, STAFF, sceneVoice, type VoiceId } from './speech';
 import { stance as stanceOf, understand, vocabulary, type Intent } from './understand';
@@ -116,6 +119,8 @@ export interface DialogueDeps {
   crewOf?(p: Person): { name: string; voice: VoiceId } | null;
   /** Someone steps aside out of your way ("excuse me": bodies.ts makeWay). */
   makeWay?(p: Person): void;
+  /** "Let's take a selfie": a photo of you with them (photocam.ts). True if one was taken. */
+  selfie?(p: Person): boolean;
   /** Your VR hands (hand tracking answers replies with a pinch). */
   hands?: {
     tracked(side: 'left' | 'right'): boolean;
@@ -155,7 +160,9 @@ export class Dialogue {
   /** You insulted a hot-head: it adds to their anger (fights.provoke), `power` 0..1 (words near them count less than in their face). */
   onProvoke: ((p: Person, power?: number) => void) | null = null;
   /** The last thing said near someone that they reacted to (proximity listening: tests and debugging). */
-  lastNear: { heard: string; kind: string; who: string; line: string | null; gesture: NearGesture } | null = null;
+  lastNear: { heard: string; kind: string; who: string; line: string | null; gesture: NearGesture; intent?: string | null } | null = null;
+  /** What each person remembers of you (talk.ts): your name, your hello, your drink, their last lines. */
+  readonly talkMem = new TalkMemory<Person>();
   /** You're hovering a reply chip (desktop): the strip stays while you pick. */
   private chipsHover = false;
   /** Mid-pick in VR (a pinch or a face button held). */
@@ -973,15 +980,18 @@ export class Dialogue {
   }
 
   /**
-   * You said something near `p` (proximity listening: keywords.ts): they
-   * react, facing you, in their own recorded voice (nearlines.ts: the first
-   * fitting line that's recorded) with body language, or with body language
-   * alone. Never the robot voice. "Security!" and "help!" get their shout for
-   * security (react), an insult their comeback (and a hot-head's anger, a
-   * little), "excuse me" a step aside. Your friends see and hear the same.
-   * False when they can't react now.
+   * You said something near `p` (proximity listening: intents.ts, or a
+   * keywords.ts kind from an older caller): they react, facing you, with what
+   * talk.ts picks for who they are and what they remember of you: their own
+   * recorded line (a new line not recorded yet is a caption, never the robot
+   * voice), body language, and what it really does (the bartender pours the
+   * drink you named, a point for directions, a clink, a photo, a high five, a
+   * dance, a step aside). "Security!" and "help!" get their shout for security
+   * (react), an insult their comeback (and a hot-head's anger, a little).
+   * When it was plainly said to them and nothing fit, an acknowledgement.
+   * Your friends see and hear the same. False when they can't react now.
    */
-  nearReact(p: Person, hit: KeywordHit, heard: string): boolean {
+  nearReact(p: Person, hit: NearHit, heard: string): boolean {
     if (this.convo || !this.nearEligible(p)) return false;
     const sp = this.speakerOf(p)!;
     const who = this.title(p);
@@ -999,33 +1009,77 @@ export class Dialogue {
       if (dur <= 0) this.onSpeak?.({ p, kind: 'cue', text: '', voice: sp.voice, who, volume: 0, gesture: 'gasp' });
       return true;
     }
-    if (hit.kind === 'excuse') this.d.makeWay?.(p);
-    const { lines, gesture } = nearChoices(sp.id, hit.kind, hit.place);
     const party = this.atParty(p);
     const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
+    const intent = hit.intent !== undefined ? hit.intent : hit.kind === 'ack' ? null : asIntent(hit.kind, hit.text, hit.place);
+    const out = respond({
+      id: sp.id,
+      heard,
+      hit: intent,
+      addressed: !!hit.addressed,
+      party,
+      phase: this.party?.phase(),
+      mem: this.talkMem.of(p),
+      now,
+      has,
+      // Older near lines (nearlines.ts) only when recorded; talk.ts's new lines may be a caption until then.
+      usable: (l) => has(bareLine(l)) || isTalkLine(l),
+    });
+    if (!out) return false;
     // At the party: about the show (their concert lines for a hello, a toast, the music), nothing about the games.
-    let pool = lines;
-    if (party) {
+    let text = out.line;
+    if (party && !out.take && (hit.kind === 'party' || hit.kind === 'greet' || hit.kind === 'cheers')) {
       const show = p.performer === 'singer' ? NIXIE : this.partyOf(p);
       const extra = show && (hit.kind === 'party' || hit.kind === 'greet') ? ('quips' in show ? show.quips : show.greet) : show && hit.kind === 'cheers' ? [show.cheers] : [];
-      pool = [...extra, ...lines].filter((l) => partySafe(l));
+      text = extra.filter((l) => partySafe(l)).find(has) ?? text;
     }
-    const text = pool.find(has) ?? null;
-    this.gesture(p, gesture);
-    this.lastNear = { heard, kind: hit.kind, who, line: text, gesture };
-    if (hit.kind === 'insult') {
-      // Annoyed: a hot-head's temper rises a little (words count less than a shove: fight/anger.ts).
-      const id = sp.id;
-      if (!id.startsWith('crew_') && temperament(p.role === 'guard' ? 'guard' : this.isGuest(p) ? id : 'staff').fuse >= 1.5) this.onProvoke?.(p, 0.3);
-      this.globalCd = Math.max(this.globalCd, 15);
+    // A line counts when it's recorded, or a new one (a caption until it is); the older near lines need their take.
+    if (text && !has(text) && !isTalkLine(text, this.talkMem.of(p).name)) text = null;
+    const gesture = out.gesture;
+    this.gesture(p, out.act === 'highfive' ? 'wave' : gesture);
+    this.lastNear = { heard, kind: String(hit.kind), who, line: text, gesture, intent: out.intent };
+    let acted = false;
+    switch (out.act) {
+      case 'makeWay':
+        this.d.makeWay?.(p);
+        break;
+      case 'provoke': {
+        // Annoyed: a hot-head's temper rises a little (words count less than a shove: fight/anger.ts).
+        const id = sp.id;
+        if (!id.startsWith('crew_') && temperament(p.role === 'guard' ? 'guard' : this.isGuest(p) ? id : 'staff').fuse >= 1.5) this.onProvoke?.(p, 0.3);
+        this.globalCd = Math.max(this.globalCd, 15);
+        break;
+      }
+      case 'order':
+      case 'another':
+      case 'water':
+        // The bartender pours it (lounge.ts voiceOrder: she says her own line for it).
+        acted = !!this.d.orderDrink?.(out.act === 'order' ? heard : (out.drink ?? 'water'));
+        if (acted) text = null;
+        else if (!text) text = this.recordedFirst(p, ['Evening! What can I get you?'], []);
+        break;
+      case 'selfie':
+        acted = !!this.d.selfie?.(p);
+        p.cheer = Math.max(p.cheer, 1.6);
+        break;
+      case 'dance':
+        p.cheer = Math.max(p.cheer, 3.5);
+        break;
+      case 'highfive':
+        p.cheer = Math.max(p.cheer, 1.0);
+        this.d.sound.play('dab', p.pos.clone().setY(p.pos.y + 1.5), { volume: 0.6 });
+        break;
     }
+    void acted;
+    this.lastNear.line = text;
     if (text && !voices.priorityBusy) {
       const voice = voices.has(sp.voice, text) ? sp.voice : sp.alt;
       this.onSpeak?.({ p, kind: 'line', text, voice, alt: sp.alt, who, volume: 1, gesture });
-      const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: 'near', captionFallback: false, recordedOnly: true });
+      // Recorded: their voice. Not yet: a caption (never the robot voice).
+      const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: 'near', captionFallback: true, recordedOnly: true });
       voiceArbiter.claim(dur);
       this.d.crowd.speak(p, dur);
-      if (voices.captions) this.bubble(p, spoken(text), dur + 0.6);
+      if (voices.captions || !has(text)) this.bubble(p, spoken(text), dur + 0.6);
       // Nobody strikes up a conversation over it.
       this.globalCd = Math.max(this.globalCd, dur + 4);
     } else {

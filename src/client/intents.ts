@@ -175,6 +175,8 @@ export interface IntentDef {
   negOk?: boolean;
   /** Scores a little lower or higher than its words alone (a tie-break between near twins). */
   bias?: number;
+  /** Little words ("yeah", "wait", "damn"): only answered when plainly said to them (nearlisten.ts). */
+  weak?: boolean;
 }
 
 /**
@@ -202,14 +204,14 @@ export const INTENTS: IntentDef[] = [
   { id: 'tell_birthday', say: 'it is my birthday|today is my birthday|it is my birthday today|birthday boy|birthday girl|i am celebrating my birthday|it is my friends birthday|i am turning <number>|i turn <number> today|i am <number> today', gesture: 'cheer' },
   { id: 'tell_bachelor', say: 'it is my bachelor party|bachelor party|we are here for a bachelor party|bachelorette party|i am getting married|i am the groom|i am the bride|my buddy is getting married|last night of freedom', gesture: 'cheer' },
   { id: 'ask_time', say: 'what time is it|do you have the time|how late is it|is it late|what is the time|is it midnight yet|how late does it go|when does it close|what time does it close', gesture: 'nod' },
-  { id: 'tell_tired', say: 'i am tired|i am exhausted|i am so tired|long day|i need sleep|i need a nap|i could sleep|i am beat|i am wiped|so sleepy|i am sleepy|i am dead', gesture: 'nod' },
-  { id: 'tell_good', say: 'i am good|i am great|doing great|doing good|i am doing well|having a blast|i am having a great time|i am having fun|not bad|pretty good|can not complain|living the dream|never better|i am awesome|best night ever|i am fine thanks', gesture: 'nod', negOk: true, bias: -0.05 },
+  { id: 'tell_tired', weak: true, say: 'i am tired|i am exhausted|i am so tired|long day|i need sleep|i need a nap|i could sleep|i am beat|i am wiped|so sleepy|i am sleepy|i am dead', gesture: 'nod' },
+  { id: 'tell_good', weak: true, say: 'i am good|i am great|doing great|doing good|i am doing well|having a blast|i am having a great time|i am having fun|not bad|pretty good|can not complain|living the dream|never better|i am awesome|best night ever|i am fine thanks', gesture: 'nod', negOk: true, bias: -0.05 },
   { id: 'tell_bad', say: 'not great|i am not great|rough night|bad night|i am sad|not so good|i am not doing well|i have had better nights|terrible night|i am miserable|worst night ever|i am having a bad night|not good|it has been rough|it has been a rough one', gesture: 'nod', negOk: true },
-  { id: 'tell_bored', say: 'i am bored|this is boring|so boring|nothing to do|i am so bored|this is dead|it is dead in here|there is nothing to do|i am bored out of my mind', gesture: 'nod' },
+  { id: 'tell_bored', weak: true, say: 'i am bored|this is boring|so boring|nothing to do|i am so bored|this is dead|it is dead in here|there is nothing to do|i am bored out of my mind', gesture: 'nod' },
   { id: 'what_doing', say: 'what are you doing|what are you up to|whatcha doing|what are you doing here|what you up to|what is going on|what is going on here|what is happening here|what is the occasion', gesture: 'nod' },
   { id: 'ask_alone', say: 'are you here alone|who are you with|where are your friends|are you by yourself|you here with anyone|who did you come with|are you with someone|where is your group', gesture: 'nod' },
-  { id: 'ask_opinion', say: 'what do you think|what is your opinion|do you like it|what do you think of this place|do you like vegas|how do you like vegas|do you like it here|is it good|is it worth it', gesture: 'nod' },
-  { id: 'tell_about_self', say: 'i am a teacher|i work in tech|i am an accountant|i am a nurse|i do sales|i am in town for work|i am a student|i work in finance|i am an engineer|i am a lawyer', gesture: 'nod' },
+  { id: 'ask_opinion', weak: true, say: 'what do you think|what is your opinion|do you like it|what do you think of this place|do you like vegas|how do you like vegas|do you like it here|is it good|is it worth it', gesture: 'nod' },
+  { id: 'tell_about_self', weak: true, say: 'i am a teacher|i work in tech|i am an accountant|i am a nurse|i do sales|i am in town for work|i am a student|i work in finance|i am an engineer|i am a lawyer', gesture: 'nod' },
   { id: 'ask_story', say: 'tell me a story|tell me something|tell me about yourself|what is your story|what is your deal|tell me something interesting|any good stories|what is the craziest thing you have seen|tell me about vegas', gesture: 'laugh' },
   // --- The party, the DJ, the music ----------------------------------------------------------
   { id: 'love_song', kind: 'party', say: 'i love this song|love this song|this song is fire|what a banger|this is a banger|great song|this is my jam|this is my song|this song slaps|good music|great music|this song is great|i love this track|the music is great|nice music|love the music', gesture: 'cheer' },
@@ -259,7 +261,7 @@ export const INTENTS: IntentDef[] = [
   { id: 'joke_req', say: 'tell me a joke|say something funny|know any jokes|make me laugh|got any jokes|tell me another joke|do you know any jokes|another joke|tell me a funny story|be funny|you got a joke', gesture: 'laugh', bias: 0.05 },
   { id: 'flirt', kind: 'flirt', say: 'you are cute|are you single|what is your number|come here often|you are hot|can i get your number|you are beautiful|you are gorgeous|you have beautiful eyes|are you seeing anyone|you are my type|you are pretty|marry me|did it hurt when you fell|do you have a boyfriend|do you have a girlfriend|you are sexy', gesture: 'laugh' },
   { id: 'flirt_date', kind: 'flirt', say: 'want to get out of here|go out with me|be my date|let us get out of here|want to go somewhere|what are you doing later|are you free later|dinner with me|come to my room|what time do you get off|want to hang out later|let me take you out', gesture: 'laugh' },
-  { id: 'tease', kind: 'laugh', say: 'nice try|you wish|yeah right|sure you did|whatever|as if|oh please|you are full of it|i do not believe you|prove it|no you are not|you are lying|liar|get out of here|shut the front door', gesture: 'laugh' },
+  { id: 'tease', weak: true, kind: 'laugh', say: 'nice try|you wish|yeah right|sure you did|whatever|as if|oh please|you are full of it|i do not believe you|prove it|no you are not|you are lying|liar|get out of here|shut the front door', gesture: 'laugh' },
   // --- Photos, high fives, hugs ---------------------------------------------------------------
   { id: 'selfie', say: 'let us take a selfie|take a picture with me|can i get a photo|picture time|say cheese|selfie|let us take a picture|can i take a picture|photo|take my picture|can you take a picture of me|picture please|smile for the camera|get in the picture|group photo|let us get a photo', gesture: 'cheer', act: 'selfie', bias: 0.03 },
   { id: 'highfive', say: 'high five|up top|give me five|fist bump|pound it|dap me up|give me some skin|bump it|gimme five|up high|down low|put it there|give me a high five|knuckles', gesture: 'cheer', act: 'highfive', bias: 0.03 },
@@ -269,17 +271,17 @@ export const INTENTS: IntentDef[] = [
   { id: 'sick', say: 'i feel sick|i am going to throw up|i think i am going to be sick|i need to puke|i am going to puke|i do not feel good|i feel terrible|my stomach hurts|i am going to hurl|i feel awful|i need to sit down', gesture: 'gasp', bias: 0.02 },
   { id: 'smoke', say: 'got a light|can i smoke here|do you have a cigarette|where can i smoke|is there a smoking area|can i vape here|cigarette', gesture: 'nod' },
   // --- Agreeing, disagreeing, little words ---------------------------------------------------
-  { id: 'agree', say: 'uhhuh|yeah|totally|exactly|for sure|right|true|i agree|absolutely|definitely|yes|yep|same|me too|you got it|of course|that is right|you are right|good point|fair enough|i know right|so true|amen|preach|facts|word|bet|no doubt|sure|okay|cool|nice', gesture: 'nod', negOk: true, bias: -0.06 },
-  { id: 'disagree', say: 'no way|nah|i do not think so|that is not true|you are wrong|no|nope|not really|i disagree|that is wrong|not at all|no chance|i doubt it|not me|absolutely not|no not really', gesture: 'nod', negOk: true, bias: -0.04 },
-  { id: 'surprise', say: 'wow|no way really|seriously|are you serious|oh my god|holy cow|really|get out|unbelievable|crazy|that is crazy|that is insane|wait what|for real|no kidding|whoa|are you kidding me|you are kidding|you are joking|shut up really', gesture: 'gasp', bias: -0.04 },
-  { id: 'repeat', say: 'what|huh|say that again|sorry what|come again|pardon|what did you say|i did not hear you|can you repeat that|excuse me what|sorry i missed that|what was that|say again', gesture: 'nod', bias: -0.02 },
-  { id: 'wait', say: 'wait|hold on|one second|one sec|give me a minute|hang on|just a sec|wait a minute|wait for me|hold up|not yet|be right back|brb', gesture: 'nod', bias: -0.02 },
-  { id: 'lets_go', say: 'let us go|come on|follow me|come with me|let us move|let us roll|this way|over here|let us bounce|let us head out|come over here|let us go somewhere else', gesture: 'nod', bias: -0.03 },
+  { id: 'agree', weak: true, say: 'uhhuh|yeah|totally|exactly|for sure|right|true|i agree|absolutely|definitely|yes|yep|same|me too|you got it|of course|that is right|you are right|good point|fair enough|i know right|so true|amen|preach|facts|word|bet|no doubt|sure|okay|cool|nice', gesture: 'nod', negOk: true, bias: -0.06 },
+  { id: 'disagree', weak: true, say: 'no way|nah|i do not think so|that is not true|you are wrong|no|nope|not really|i disagree|that is wrong|not at all|no chance|i doubt it|not me|absolutely not|no not really', gesture: 'nod', negOk: true, bias: -0.04 },
+  { id: 'surprise', weak: true, say: 'wow|no way really|seriously|are you serious|oh my god|holy cow|really|get out|unbelievable|crazy|that is crazy|that is insane|wait what|for real|no kidding|whoa|are you kidding me|you are kidding|you are joking|shut up really', gesture: 'gasp', bias: -0.04 },
+  { id: 'repeat', weak: true, say: 'what|huh|say that again|sorry what|come again|pardon|what did you say|i did not hear you|can you repeat that|excuse me what|sorry i missed that|what was that|say again', gesture: 'nod', bias: -0.02 },
+  { id: 'wait', weak: true, say: 'wait|hold on|one second|one sec|give me a minute|hang on|just a sec|wait a minute|wait for me|hold up|not yet|be right back|brb', gesture: 'nod', bias: -0.02 },
+  { id: 'lets_go', weak: true, say: 'let us go|come on|follow me|come with me|let us move|let us roll|this way|over here|let us bounce|let us head out|come over here|let us go somewhere else', gesture: 'nod', bias: -0.03 },
   { id: 'crew_plan', say: 'what is the plan|what should we do|where to next|what next|what do we do now|where are we going|what are we doing tonight|where should we go|what now|what is next|any ideas', gesture: 'nod' },
   { id: 'ask_person', say: 'where is <person>|have you seen <person>|where did <person> go|do you know <person>|is <person> here|where are the guys|where is everyone|where did everybody go|have you seen my friends', slot: 'person', gesture: 'point', bias: 0.04 },
-  { id: 'curse', say: 'damn|shit|fuck|oh shit|holy shit|son of a bitch|god damn|what the hell|what the fuck|crap|dammit|fuck me|bullshit', gesture: 'gasp', bias: -0.04 },
-  { id: 'calm_down', say: 'relax|calm down|chill|chill out|take it easy|easy|no offense|my bad|i was joking|just kidding|i am kidding|no hard feelings|we are cool|it is all good|sorry man|i did not mean it|peace', gesture: 'nod', bias: -0.02 },
-  { id: 'sorry', say: 'sorry|i am sorry|my apologies|i apologize|oops|sorry about that|my mistake|forgive me|pardon me sorry', gesture: 'nod', bias: -0.03 },
+  { id: 'curse', weak: true, say: 'damn|shit|fuck|oh shit|holy shit|son of a bitch|god damn|what the hell|what the fuck|crap|dammit|fuck me|bullshit', gesture: 'gasp', bias: -0.04 },
+  { id: 'calm_down', weak: true, say: 'relax|calm down|chill|chill out|take it easy|easy|no offense|my bad|i was joking|just kidding|i am kidding|no hard feelings|we are cool|it is all good|sorry man|i did not mean it|peace', gesture: 'nod', bias: -0.02 },
+  { id: 'sorry', weak: true, say: 'sorry|i am sorry|my apologies|i apologize|oops|sorry about that|my mistake|forgive me|pardon me sorry', gesture: 'nod', bias: -0.03 },
   { id: 'ask_help', kind: 'help', say: 'can you help me|i need some help|could you help me|help me out|can i ask you something|can i ask you a question|quick question|i have a question|do you work here|excuse me can you help me', gesture: 'nod', bias: 0.02 },
   // --- Questions they can't answer -----------------------------------------------------------
   { id: 'ask_unknown', say: 'what is the meaning of life|do you believe in god|who is going to win the game|what is the weather|what is the wifi password|what is the score|do you know the president|is it going to rain|what is two plus two|how old are you|are you real|are you a robot|are you an ai|are you human|what year is it', gesture: 'nod' },
@@ -875,4 +877,33 @@ export function legacyPlace(p: TalkPlace | undefined): Place | undefined {
   if (p === 'stage') return 'pool';
   if (p === 'bowling' || p === 'exit' || p === 'casino') return undefined;
   return p;
+}
+
+/** keywords.ts's kind → the intent that stands for it (an older caller that only knows the kind). */
+const KIND_INTENT: Record<NearKind, string> = {
+  greet: 'greet',
+  compliment: 'compliment',
+  insult: 'insult',
+  laugh: 'laugh',
+  cheers: 'cheers',
+  gamble: 'lets_play',
+  party: 'lets_party',
+  where: 'where',
+  name: 'ask_name',
+  how: 'how_are_you',
+  flirt: 'flirt',
+  bye: 'bye',
+  thanks: 'thanks',
+  conference: 'conference',
+  security: 'security',
+  help: 'help',
+  excuse: 'excuse',
+};
+
+/** A sure hit for a kind (keywords.ts) or an intent id, when that's all a caller has. */
+export function asIntent(kind: string, text = '', place?: Place): IntentHit | null {
+  const id = KIND_INTENT[kind as NearKind] ?? kind;
+  const def = INTENTS.find((d) => d.id === id);
+  if (!def) return null;
+  return { id, def, conf: 1, slots: place ? { place } : {}, text, words: text.split(/\s+/).filter(Boolean).length };
 }
