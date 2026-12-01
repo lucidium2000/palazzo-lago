@@ -506,7 +506,7 @@ class Dust {
       const m = new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0, fog: false });
       const s = new THREE.Sprite(m);
       const a = Math.random() * Math.PI * 2;
-      s.position.set(REVOLVING.x + Math.cos(a) * (3 + Math.random() * 16), 12 + Math.random() * 55, FACADE_Z - 8 + Math.sin(a) * 5);
+      s.position.set(REVOLVING.x + Math.cos(a) * (3 + Math.random() * 18), 22 + Math.random() * 60, FACADE_Z - 12 + Math.sin(a) * 6);
       s.userData.v = new THREE.Vector3(Math.cos(a) * 2.2, 1.5 + Math.random() * 2.5, Math.sin(a) * 0.8 + 0.8);
       s.userData.s0 = 12 + Math.random() * 12;
       s.scale.setScalar(s.userData.s0);

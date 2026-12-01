@@ -777,8 +777,8 @@ async function main() {
     concertLive: () => party.onAir === 'live',
     atDecks: () => party.decks.atDecks,
     busy: () => fights.active,
-    // Past the canopy's east end, the tower in view. A cut, not a glide: a glide stops at the first nudge from the crowd.
-    viewFinale: () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x + 36, 0, 19.5), yaw: 0.72, pitch: 0.3, eye: 1.65 }),
+    // Across the drive on the boulevard's sidewalk, looking up past the canopy at the tower. A cut, not a glide: a glide stops at the first nudge from the crowd.
+    viewFinale: () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 24.5), yaw: 0, pitch: 0.62, eye: 1.65 }),
     refreshGoals: () => night.refresh(),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
