@@ -16,7 +16,7 @@ import { ConcertHype } from './hype';
 import type { PartyTalk } from './partytalk';
 import { applyMix, type DeckMix } from './deckshare';
 import { PartySync } from './partysync';
-import { hashKey, seededCheer } from './crowdseed';
+import { atParty, hashKey, seededCheer } from './crowdseed';
 import { armTo } from './decks';
 import { Decks } from './decks';
 import { PartyLights, type PoolLights } from './lights';
@@ -269,7 +269,8 @@ export class Party {
     const extras = d.performers?.extras ?? [];
     const dance = (p: Person, dancer: Dancer) => {
       p.onPose = (q) => {
-        if (!q.rig || q.moving > 0.2) return;
+        // (Only out on the deck: walking back in through the doors to the casino or the hotel, they stop.)
+        if (!q.rig || q.moving > 0.2 || !atParty(q.pos.x, q.pos.z)) return;
         const b = this.clock.now;
         // (Following the DJ when someone's working the crowd from the booth: djcontrol.ts.)
         dancer.pose(q.rig, { beat: b, dt: this.dt, amount: 1, move: dancer.moveFor(b), arms: true, handsUp: q.cheerW, scale: q.rig.root.scale.x, film: q.prop === 'phone' && q.photo ? 1 : 0, dj: this.dj?.poseFor(q) ?? null });
@@ -900,7 +901,7 @@ export class Party {
       const ups: THREE.Vector3[] = [];
       if (this.handsUp && this.presence > 0.5) ups.push(you.feet);
       for (const f of this.session?.friendList() ?? []) if (f.person && friendHandsUp(f.state) && this.presenceAt(f.person.pos) > 0.5) ups.push(f.person.pos);
-      if (ups.length) for (const p of this.guests.keys()) if (p.cheer < 0.4 && ups.some((u) => p.pos.distanceTo(u) < 7)) p.cheer = 0.6;
+      if (ups.length) for (const p of this.guests.keys()) if (p.cheer < 0.4 && atParty(p.pos.x, p.pos.z) && ups.some((u) => p.pos.distanceTo(u) < 7)) p.cheer = 0.6;
     }
 
     // Lights (dimmed while she holds a freeze).

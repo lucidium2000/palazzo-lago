@@ -1404,7 +1404,8 @@ export function buildEntrance(deps: {
       const pose = traffic.carPose(e.car, t);
       const valet = nearestValet(area.cast?.valets ?? [], pose);
       if (e.kind === 'whistle' || e.kind === 'depart') {
-        if (valet) valet.cheer = 1.8;
+        // (A wave of the arm to hail it: not the party's hands-up cheer, which is only for the pool deck.)
+        if (valet) valet.waveT = Math.max(valet.waveT, 1.4);
         if (e.kind === 'whistle' || e.car.home === 'taxi') area.sound.whistle(valet?.pos ?? new THREE.Vector3(pose.x, 1.6, pose.z));
       } else if (e.kind === 'door') {
         area.sound.door(e.car.door ? 'open' : 'close', pose);
@@ -1413,7 +1414,7 @@ export function buildEntrance(deps: {
           valet.actionKind = 'reach';
         }
       } else if (e.kind === 'shift' && valet) {
-        valet.cheer = 1.2;
+        valet.waveT = Math.max(valet.waveT, 1.1);
       }
       if (e.kind === 'arrive' || e.kind === 'depart') area.sound.passBy(e.car, e.kind);
     }

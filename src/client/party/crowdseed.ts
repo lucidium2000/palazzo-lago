@@ -1,4 +1,5 @@
 import { CHEER_JOIN, cheersAlong, type Person } from '../people';
+import { DECK } from '../areas/pool';
 
 /**
  * The crowd's choices, the same on every machine in the room.
@@ -12,6 +13,19 @@ import { CHEER_JOIN, cheersAlong, type Person } from '../people';
  *
  * Pure: tests/partynet.test.ts.
  */
+
+/**
+ * Out on the pool deck (where the party is: areas/index.ts where() calls it
+ * 'pool'): the party's crowd reactions (hands up, dancing, filming, the
+ * countdown's and the ovation's cheers) are for the people out here only.
+ * Guests anywhere else (the casino floor, the hotel's corridor and lobby, the
+ * front desk's lobby downstairs, the Promenade) carry on with what they were
+ * doing; at most they hear it.
+ */
+export function atParty(x: number, z: number): boolean {
+  // (As where() has it: north of the casino lobby's back wall, east of the casino, short of the entrance's floor.)
+  return z < -0.2 && x > DECK.x0 - 1 && x < 200;
+}
 
 /** A 32-bit mix of numbers (any finite values; fractions count). */
 export function hashKey(...xs: number[]): number {
@@ -40,10 +54,11 @@ export function seeded(seed: number): () => number {
   };
 }
 
-type Cheerer = Pick<Person, 'role' | 'away' | 'driven' | 'performer' | 'hush' | 'swimHead' | 'fight' | 'lie' | 'cheer' | 'cheerNext' | 'uid'> & { pos: { distanceTo(v: { x: number; y: number; z: number }): number } };
+type Cheerer = Pick<Person, 'role' | 'away' | 'driven' | 'performer' | 'hush' | 'swimHead' | 'fight' | 'lie' | 'cheer' | 'cheerNext' | 'uid'> & { pos: { x: number; z: number; distanceTo(v: { x: number; y: number; z: number }): number } };
 
 /**
- * cheerPlan (people.ts), seeded: of the guests within `radius` of `at`, who
+ * cheerPlan (people.ts), seeded: of the guests within `radius` of `at` and out
+ * at the party (atParty: never anyone indoors, however near), who
  * joins in (the nearer, the likelier; `boost` a bigger share), after how long
  * and for how long, each from `key` and their uid. Friends' avatars (uid -1)
  * never cheer along anyway (cheersAlong).
@@ -53,7 +68,7 @@ export function seededPlan<P extends Cheerer>(people: readonly P[], at: { x: num
   for (const p of people) {
     if (p.uid < 0) continue;
     const d = p.pos.distanceTo(at);
-    if (d > radius || !cheersAlong(p) || p.cheer > 0.3 || p.cheerNext > 0) continue;
+    if (d > radius || !cheersAlong(p) || p.cheer > 0.3 || p.cheerNext > 0 || !atParty(p.pos.x, p.pos.z)) continue;
     const r = seeded(hashKey(key, p.uid));
     const near = radius > 0 ? d / radius : 0;
     if (r() > Math.min(0.97, (CHEER_JOIN.near - (CHEER_JOIN.near - CHEER_JOIN.far) * near) * boost)) continue;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Sound } from '../audio';
 import type { Crowd, Person } from '../people';
-import { hashKey, pick, seededCheer } from './crowdseed';
+import { atParty, hashKey, pick, seededCheer } from './crowdseed';
 import { elVoice } from '../cast';
 import { voices } from '../voices';
 import { STAGE } from '../areas/pool';
@@ -387,10 +387,11 @@ export class ConcertHype {
     const slot = chorus ? Math.floor(o.into / 0.35) : -1;
     if (chorus && slot !== this.cheerIn) {
       this.cheerIn = slot;
+      // (Only those out on the deck: one walking back in through the doors isn't at the party any more.)
       const ps = this.d.audience?.people.filter((q) => !q.away) ?? [];
       const key = hashKey(this.seed, 8, o.song, slot);
       const p = ps[pick(ps.length, key)];
-      if (p && p.cheer < 0.3) p.cheer = 1.2 + (key % 1000) / 1250;
+      if (p && p.cheer < 0.3 && atParty(p.pos.x, p.pos.z)) p.cheer = 1.2 + (key % 1000) / 1250;
     }
     this.film(o.live || ant.phones, chorus || b.intensity > 0.6 || ant.count !== null);
 
@@ -532,7 +533,7 @@ export class ConcertHype {
     const ps = this.d.audience?.people ?? [];
     for (const p of ps) {
       const keen = (p.seed * 7.31) % 1;
-      const filming = live && !p.away && p.moving < 0.2 && (keen < 0.14 || (lifted && keen < 0.34));
+      const filming = live && !p.away && p.moving < 0.2 && atParty(p.pos.x, p.pos.z) && (keen < 0.14 || (lifted && keen < 0.34));
       if (filming && !this.filmers.has(p)) {
         this.filmers.set(p, p.prop);
         p.prop = 'phone';
