@@ -41,6 +41,31 @@ export const replyPrompt = {
  */
 export const REPLY_TIMING = { show: 3, fade: 0.25, extend: 1.2, maxExtra: 3, accept: 5.5, grace: 1.5 };
 
+/**
+ * Answering out loud (the mic works): no suggestions, only "speak into your microphone", so it stays
+ * up for the whole answer window (a little longer than the suggestions' few seconds: you're talking).
+ */
+export const VOICE_TIMING = { ...REPLY_TIMING, show: 6, accept: 7.5 };
+
+/** What the strip (and the chips on screen) show while you answer: the suggestions, or the speak prompt. */
+export type ReplyMode = 'suggest' | 'voice';
+
+/** The prompt shown instead of suggestions while the mic works. */
+export const SPEAK_PROMPT = { title: 'Speak into your microphone', sub: 'Say your answer out loud' };
+
+/**
+ * Does the mic work for answering right now? Voice replies on, the mic allowed
+ * (permission granted, or it has worked before) or the recognizer already
+ * listening, and some recognizer left to run here (Web Speech or Vosk, not
+ * both dead), and this conversation's listen didn't come back "can't listen".
+ * Then there are no suggestions to pick, only the prompt to speak; otherwise
+ * the suggestions are the way to answer (no mic, denied, broken).
+ */
+export function micWorking(o: { enabled: boolean; state: string; allowed: boolean; dead: boolean; failed?: boolean }): boolean {
+  if (!o.enabled || o.dead || o.failed) return false;
+  return o.state === 'listening' || o.allowed;
+}
+
 export type ReplyPhase = 'shown' | 'hidden' | 'closed';
 
 /** The reply strip's clock: shown, then hidden (a spoken answer still counts), then closed (they move on). */
@@ -197,6 +222,8 @@ export class ReplyHud {
   private mat: THREE.MeshBasicMaterial;
   private labels: string[] = [];
   private shown = false;
+  /** Suggestions to pick, or (the mic works) the prompt to speak. */
+  mode: ReplyMode = 'suggest';
   private picked = -1;
   private opacity = 0;
   private sig = '';
@@ -234,8 +261,9 @@ export class ReplyHud {
     return this.shown;
   }
 
-  show(labels: string[]) {
+  show(labels: string[], mode: ReplyMode = 'suggest') {
     this.labels = labels.slice(0, 3);
+    this.mode = mode;
     this.shown = true;
     this.picked = -1;
     this.sig = '';
@@ -275,11 +303,16 @@ export class ReplyHud {
 
   private draw(s: ReplyHudState) {
     const pulse = s.mic === 'listening' ? Math.round(((Math.sin(this.time * 5) + 1) / 2) * 4) : 0;
-    const sig = [this.labels.join('|'), this.picked, this.shown, s.input, s.mic, pulse, s.progress.map((p) => Math.round(p * 24)).join(',')].join('/');
+    const sig = [this.mode, this.labels.join('|'), this.picked, this.shown, s.input, s.mic, pulse, s.progress.map((p) => Math.round(p * 24)).join(',')].join('/');
     if (sig === this.sig) return;
     this.sig = sig;
     const g = this.ctx;
     g.clearRect(0, 0, W, H);
+    if (this.mode === 'voice') {
+      this.drawVoice(g, s, pulse);
+      this.tex.needsUpdate = true;
+      return;
+    }
     this.labels.forEach((label, i) => {
       const y = 4 + i * (ROW_H + GAP);
       const lit = i === this.picked;
@@ -312,6 +345,50 @@ export class ReplyHud {
       if (s.mic !== 'off') micGlyph(g, W - 12 - 34, cy, s.mic === 'listening' ? 0.75 + pulse * 0.0625 : 0.4);
     });
     this.tex.needsUpdate = true;
+  }
+
+  /** The mic works: no suggestions, one big obvious prompt to say it out loud (the mic pulsing while it listens). */
+  private drawVoice(g: CanvasRenderingContext2D, s: ReplyHudState, pulse: number) {
+    const h = 2 * ROW_H + GAP,
+      y = 4;
+    roundRect(g, 6, y, W - 12, h, 40);
+    g.fillStyle = 'rgba(14,10,8,0.86)';
+    g.fill();
+    g.strokeStyle = GOLD_LIGHT;
+    g.lineWidth = 4;
+    g.stroke();
+    const cx = 6 + h / 2,
+      cy = y + h / 2;
+    g.beginPath();
+    g.arc(cx, cy, 70, 0, Math.PI * 2);
+    g.fillStyle = '#2a2018';
+    g.fill();
+    g.strokeStyle = GOLD;
+    g.lineWidth = 3;
+    g.stroke();
+    if (s.mic === 'listening') {
+      // Rings going out from the mic while it listens.
+      g.beginPath();
+      g.arc(cx, cy, 72 + pulse * 3, 0, Math.PI * 2);
+      g.strokeStyle = `rgba(243,220,154,${0.25 + pulse * 0.12})`;
+      g.lineWidth = 5;
+      g.stroke();
+    }
+    g.save();
+    g.translate(cx, cy + 2);
+    g.scale(1.9, 1.9);
+    micGlyph(g, 0, 0, s.mic === 'listening' ? 0.75 + pulse * 0.0625 : 0.55);
+    g.restore();
+    const x = 6 + h + 10,
+      max = W - 12 - h - 28;
+    g.fillStyle = '#fbf1d6';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.font = `700 60px ${SERIF}`;
+    g.fillText(fit(g, SPEAK_PROMPT.title, max), x, cy - 34);
+    g.fillStyle = GOLD_LIGHT;
+    g.font = `italic 600 46px ${SERIF}`;
+    g.fillText(fit(g, SPEAK_PROMPT.sub, max), x, cy + 38);
   }
 }
 

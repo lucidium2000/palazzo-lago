@@ -747,7 +747,7 @@ async function main() {
     document.body.classList.toggle('listening', st === 'listening');
     if (st === 'listening' && performance.now() - listenHint > 20000) {
       listenHint = performance.now();
-      hud.toast('🎤 Listening… answer out loud (or pick a reply)', 'info');
+      hud.toast('🎤 Listening… say your answer out loud', 'info');
     }
   };
   lounge.listener = listener;

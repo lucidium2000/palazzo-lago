@@ -988,6 +988,36 @@ body.listening #replies::before {
   margin-bottom: 4px;
   text-align: center;
 }
+/* The mic works: no suggestions, one obvious prompt to say it out loud (dialogue.ts showReplies), its mic pulsing while it listens. */
+#replies .speak {
+  pointer-events: none;
+  font: 600 17px Georgia, serif;
+  color: #fbf1d6;
+  text-align: center;
+  padding: 12px 20px;
+  border-radius: 16px;
+  border: 2px solid #f3d58a;
+  background: rgba(14, 10, 8, 0.86);
+}
+#replies .speak b {
+  color: #fff3d0;
+}
+#replies .speak .mic {
+  display: inline-block;
+  font-size: 22px;
+  opacity: 0.6;
+}
+body.listening #replies.voice::before {
+  content: none;
+}
+body.listening #replies .speak .mic {
+  opacity: 1;
+  animation: mic-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes mic-pulse {
+  from { transform: scale(0.9); }
+  to { transform: scale(1.2); }
+}
 
 /* Photos gallery (desktop). */
 #photos { position: fixed; inset: 0; display: none; place-items: center; background: rgba(8, 6, 4, 0.72); z-index: 60; }
