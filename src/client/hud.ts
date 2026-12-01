@@ -265,6 +265,15 @@ export class Hud {
     if (pr) this.vrPush(text, 'caption', pr, speaker, opts.at);
   }
 
+  /** Someone stopped talking mid-line (cut off, or you started talking to them): their caption goes. */
+  unsay(speaker: string) {
+    if (this.subtitleEl.classList.contains('on') && this.subtitleEl.querySelector('b')?.textContent === speaker) {
+      clearTimeout(this.subtitleTimer);
+      this.subtitleEl.classList.remove('on');
+    }
+    this.info.queue.hush(speaker, performance.now());
+  }
+
   /** The big moment: BIG WIN, ON FIRE, goal complete. */
   banner(title: string, sub = '') {
     this.bannerEl.innerHTML = `<span>${title}</span>${sub ? `<small>${sub}</small>` : ''}`;

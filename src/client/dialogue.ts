@@ -21,6 +21,8 @@ import { PLAYER_STANDIN, PLAYER_VOICES, REACTIONS, SLAPPED, type ReactKind } fro
 import { NIXIE, type PartyPhase } from './party/concertlines';
 import { chatterGap, chatterPool, concertSet, partyReactions, partySafe, silent, whoopShare, type PartyTalk } from './party/partytalk';
 import { GUEST_DRUNK } from './drunklines';
+import { ATTEND, conversational } from './attention';
+import { attend } from './gaze';
 
 /**
  * Who's speaking out loud right now. One voice at a time across the whole
@@ -37,6 +39,10 @@ export const voiceArbiter = {
   /** Reserve the voice for about `seconds`. */
   claim(seconds: number) {
     this.until = Math.max(this.until, this.now() + seconds);
+  },
+  /** Whoever had it stopped mid-line (you started talking to them): it's free now. */
+  release() {
+    this.until = Math.min(this.until, this.now());
   },
 };
 
@@ -473,7 +479,7 @@ export class Dialogue {
     const c = this.convo;
     if (c) {
       const d = c.npc.pos.distanceTo(feet);
-      c.npc.attendUntil = this.d.crowd.now + 1.5;
+      attend(c.npc, this.d.crowd.now, 1.5);
       // (She's due on stage: the chat's over, without a word.)
       if (silent(c.npc)) return this.endConvo(null);
       if (!on || d > 3.6) return this.endConvo(d < 6 ? this.byeOf(c.npc).walkedOff : null);
@@ -666,12 +672,13 @@ export class Dialogue {
     c.replies = null;
     const dur = this.line(c.npc, huh, { voice: true, priority: true, recordedOnly: c.party });
     const r = replies[Math.floor(Math.random() * replies.length)];
-    setTimeout(() => {
+    // (Queued in their mouth: dropped if they're cut off or say something else first. One voice per person.)
+    voices.later(c.npc, dur + 0.3, () => {
       if (this.convo !== c) return;
       // Carry on down a random branch (its follow-up line), or wrap up.
       if (r.next) this.say(r.next);
       else this.endConvo(null);
-    }, (dur + 0.3) * 1000);
+    });
     c.readyAt = this.time + dur + 9;
   }
 
@@ -797,15 +804,16 @@ export class Dialogue {
     c.replies = null;
     if (r.next) this.prefetchTree(r.next, this.voiceOf(c.npc));
     else if (r.end) voices.prefetch(this.voiceOf(c.npc), r.end);
+    // Their answer waits in their mouth (dropped if they're cut off or say something else first).
     if (r.next) {
-      setTimeout(() => this.convo === c && this.say(r.next!), wait);
+      voices.later(c.npc, wait / 1000, () => this.convo === c && this.say(r.next!));
       c.readyAt = this.time + 9;
     } else {
-      setTimeout(() => {
+      voices.later(c.npc, 0.5, () => {
         if (this.convo !== c) return;
         if (r.end) this.say({ say: r.end });
         else this.endConvo(null);
-      }, 500);
+      });
       c.readyAt = this.time + 9;
     }
   }
@@ -815,7 +823,8 @@ export class Dialogue {
     const c = this.convo;
     if (!c) return;
     if (last) this.line(c.npc, last, { voice: c.npc.pos.distanceTo(this.d.feet()) < 4, priority: true, recordedOnly: c.party || recordedOnly });
-    c.npc.attendUntil = this.d.crowd.now + 1.2;
+    // (They keep looking at you a few seconds after, then ease back.)
+    attend(c.npc, this.d.crowd.now, 3);
     this.d.listener?.stop();
     this.convo = null;
     this.hideReplies();
@@ -869,6 +878,8 @@ export class Dialogue {
       this.reactCool.set(p, t + 1.2);
       return 0.4;
     }
+    // Pushed, poked, hit: whatever they were saying stops (their reaction, if any, is their next line).
+    if (kind !== 'security') this.interrupt(p, 'poke');
     // One reaction at a time per person (a punch always gets its yell).
     if ((this.reactCool.get(p) ?? -9) > t && kind !== 'punched' && kind !== 'slapped' && kind !== 'security') return 0;
     let id: string;
@@ -1019,7 +1030,7 @@ export class Dialogue {
     const sp = this.speakerOf(p)!;
     const who = this.title(p);
     const now = this.d.crowd.now;
-    p.attendUntil = Math.max(p.attendUntil, now + 3);
+    attend(p, now, 3);
     // They turn to you (standing still: the body too, then back; people.ts faceYou).
     if (!p.seated && !p.faceYou) p.faceYou = { yaw: p.yaw, until: now + 3.5 };
     else if (p.faceYou) p.faceYou.until = now + 3.5;
@@ -1101,6 +1112,8 @@ export class Dialogue {
       // Recorded: their voice. Not yet: a caption (never the robot voice).
       const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: 'near', captionFallback: true, recordedOnly: true });
       voiceArbiter.claim(dur);
+      // Looking at you while they answer, and a few seconds after.
+      attend(p, now, dur + 3);
       this.d.crowd.speak(p, dur);
       if (voices.captions || !has(text)) this.bubble(p, spoken(text), dur + 0.6);
       // Nobody strikes up a conversation over it.
@@ -1109,6 +1122,46 @@ export class Dialogue {
       this.lastNear.line = null;
       this.onSpeak?.({ p, kind: 'cue', text: '', voice: sp.voice, who, volume: 0, gesture });
     }
+    return true;
+  }
+
+  /** Someone was cut off mid-line by you (attention.ts): the proximity listener gets ready for what you say (main.ts). */
+  onInterrupted: ((p: Person) => void) | null = null;
+
+  /**
+   * You started talking to `p` (your voice, close and facing them: attention.ts) or poked
+   * them: they stop mid-line (a short fade, its caption gone, anything they had queued
+   * dropped), pause, look at you and listen. No word of their own (there's no short recorded
+   * "oh—" for everyone, so silence). Then their answer comes as usual: the conversation's
+   * replies come up now, or, between lines, the conversation's over and the proximity
+   * listener (nearlisten.ts) answers what you say. Performers, the announcer, dealers calling
+   * the game and the like are never cut off (attention.ts conversational). True if they were
+   * saying something.
+   */
+  interrupt(p: Person, why: 'voice' | 'poke' = 'voice'): boolean {
+    if (!conversational(p, voices.lineGroup(p))) return false;
+    attend(p, this.d.crowd.now, ATTEND.hold);
+    if (!voices.speaking(p) && !voices.mouths.queued(p)) return false;
+    if (!voices.hush(p)) return false;
+    this.d.crowd.speak(p, 0);
+    this.clearBubble(p);
+    voiceArbiter.release();
+    // Their circle's chat pauses (the rest of the exchange isn't said over you).
+    if (p.talk && this.scenes.delete(p.talk)) this.idleUntil.set(p.talk, this.time + 8 + Math.random() * 6);
+    for (const [k, s] of this.passing) if (k === p || s.cast.includes(p)) s.turn = 999;
+    const c = this.convo;
+    if (c && c.npc === p) {
+      // Replies up: they're listening now. Between lines (their next one was just dropped): it's over, and they listen.
+      if (c.replies && !c.ending) c.readyAt = Math.min(c.readyAt, this.time);
+      else {
+        this.convo = null;
+        this.d.listener?.stop();
+        this.hideReplies();
+        this.globalCd = Math.max(this.globalCd, 12);
+        this.lookAt = null;
+      }
+    }
+    this.onInterrupted?.(p);
     return true;
   }
 
@@ -1257,6 +1310,7 @@ export class Dialogue {
   private voice(p: Person, text: string, volume: number, interrupt: boolean) {
     const female = (p.look.kind ?? '').startsWith('female') || p.look.dress;
     const s = p.seed;
+    voices.beginFallback(p, lineTime(text));
     this.d.sound.say(text, {
       voice: Math.floor(s * 7) % 9,
       pitch: female ? 1.12 + ((s * 13) % 1) * 0.22 : 0.82 + ((s * 13) % 1) * 0.22,
@@ -1423,6 +1477,11 @@ export class Dialogue {
   /** Is a conversation with you going on? */
   get inConversation() {
     return !!this.convo;
+  }
+
+  /** Who you're in a conversation with, if anyone. */
+  get talkingWith(): Person | null {
+    return this.convo?.npc ?? null;
   }
 
   /** Debug/test: the VR reply strip. */

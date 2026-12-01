@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Bodies } from '../bodies';
 import type { Dialogue, SpokenLine } from '../dialogue';
+import { attend } from '../gaze';
 import type { Crowd, Person } from '../people';
 import type { Sound } from '../audio';
 import type { Session } from './session';
@@ -156,7 +157,9 @@ export class NpcSync {
     if (p && react) this.flinch(p, l, friend);
     if (far > (react ? HEAR_REACT : HEAR_TALK)) return;
     if (l.kind === 'punched') this.d.sound.play('punch', (p?.pos ?? at).clone().setY((p?.pos.y ?? at.y) + 1.3), { volume: 0.9, rate: 0.85 + Math.random() * 0.15 });
-    this.d.dialogue.hear(l, p, at);
+    const dur = this.d.dialogue.hear(l, p, at);
+    // Talking with your friend: here too they look at your friend (not you) while they talk, and a moment after (gaze.ts).
+    if (p && friend && l.kind === 'line') attend(p, this.d.crowd.now, dur + 3, friend);
     this.log(l, !!p);
   }
 

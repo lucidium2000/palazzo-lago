@@ -181,6 +181,12 @@ export class RateLimit<K extends object> {
     return this.recent.length < this.o.budget;
   }
 
+  /** They were cut off mid-line to listen to you: their answer to what you say isn't held back by their last one. */
+  forgive(k: K) {
+    this.last.delete(k);
+    this.lastAny = -Infinity;
+  }
+
   mark(k: K, t: number) {
     this.last.set(k, t);
     this.lastAny = t;
@@ -295,6 +301,26 @@ export class NearListen<P extends NearPersonLike> {
     const t = this.d.now();
     if (t - (this.lastWith.get(p) ?? -Infinity) < NEAR.exchange) return true;
     return text.split('|').some((a) => AIMED.test(a.trim().replace(/[.,!?]/g, '')));
+  }
+
+  /** Who you'd plainly be talking to if you spoke now: the nearest eligible person close and square on (attention.ts). */
+  addressee(): P | null {
+    return this.nearest(true, NEAR.addressRange, NEAR.addressFacing);
+  }
+
+  /**
+   * You started talking to `p` and they stopped to listen (attention.ts,
+   * dialogue.ts interrupt): what you say next is for them (a back-and-forth),
+   * their answer isn't held back by the line they were saying, and the mic
+   * starts listening at once (no rest) so the dot shows it.
+   */
+  engage(p: P) {
+    const t = this.d.now();
+    this.lastWith.set(p, t);
+    this.limit.forgive(p);
+    this.restUntil = Math.min(this.restUntil, t);
+    this.quickRun = 0;
+    this.dbg('engaged: they stopped to listen');
   }
 
   private nearest(forVoice: boolean, range: number, facing: number): P | null {

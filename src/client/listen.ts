@@ -465,6 +465,15 @@ export class Listener {
     });
   }
 
+  /**
+   * The mic stream (echo cancelled), for a level meter (attention.ts: you
+   * starting to talk to someone), only if the mic is already allowed: never asks.
+   */
+  meterStream(): Promise<MediaStream | null> | null {
+    if (!this.micAllowed() || !navigator.mediaDevices?.getUserMedia) return null;
+    return this.micStream().catch(() => null);
+  }
+
   private async micStream() {
     if (this.stream && this.stream.getAudioTracks().some((t) => t.readyState === 'live')) return this.stream;
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });

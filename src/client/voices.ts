@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Sound } from './audio';
 import type { Hud } from './hud';
 import { lineId, type VoiceId } from './speech';
+import { Mouths, MOUTH_FADE, type MouthLine } from './mouths';
 
 /**
  * People talking out loud. Every line is a recorded clip (public/voices, made
@@ -10,6 +11,10 @@ import { lineId, type VoiceId } from './speech';
  * browser's speech voice, unless the caller asks for recordings only
  * (`recordedOnly`: then it's a caption). Captions are off unless you turn them on (or a line
  * has no recording).
+ *
+ * One voice per person (mouths.ts): a line from someone who's still talking
+ * cuts off what they were saying (a short fade), and their queued lines
+ * (`later`) are dropped. `hush` stops them (you started talking to them).
  */
 
 interface Live {
@@ -26,6 +31,12 @@ interface Live {
   level: number;
   /** Last analysis (once per frame per speaker). */
   read: { at: number; level: number; vowel: number } | null;
+  /** Caption name. */
+  who: string;
+  /** Its place in the speaker's mouth (mouths.ts): one line per person. */
+  mouth: MouthLine | null;
+  /** Its player went back to the pool. */
+  recycled?: boolean;
 }
 
 /** A mouth-position function that also says whose mouth it is (see mouthOf). */
@@ -57,7 +68,7 @@ export interface TalkOpts {
 
 const now = () => performance.now() / 1000;
 
-class Voices {
+export class Voices {
   private sound: Sound | null = null;
   private hud: Hud | null = null;
   private scene: THREE.Scene | null = null;
@@ -69,6 +80,12 @@ class Voices {
   private tbuf = new Float32Array(512);
   private fbuf = new Uint8Array(256);
   captions = false;
+  /** Each person's one voice: the line they're saying, and lines queued for later. */
+  readonly mouths = new Mouths<object>();
+  /** Someone stopped talking before their line was over (superseded or hushed): their talking gestures stop too. */
+  onHush: ((speaker: object) => void) | null = null;
+  /** The browser-speech line playing, and whose it is (so it can be cut off too). */
+  private tts: { speaker: object | null; until: number } | null = null;
 
   init(sound: Sound, hud: Hud, scene: THREE.Scene) {
     this.sound = sound;
@@ -160,6 +177,9 @@ class Voices {
 
   talk(o: TalkOpts): number {
     const text = o.text.trim();
+    // One voice per person: what they were saying (or had queued) stops, now.
+    const speaker = o.speaker ?? o.at?.speaker ?? null;
+    if (speaker) this.hushNow(speaker, false);
     if (text) {
       this.said.push({ text, until: now() + (this.duration(o.voice, text) ?? this.duration(o.alt ?? '', text) ?? 3) + 2.5 });
       if (this.said.length > 24) this.said.shift();
@@ -175,6 +195,7 @@ class Voices {
     if (dur === null) {
       if (o.recordedOnly) return est;
       s.say(shown, { ...o.fallback, volume: o.volume, interrupt: !!o.group && o.priority });
+      this.tts = { speaker, until: now() + est };
       return est;
     }
     if (o.group) this.stop(o.group);
@@ -191,12 +212,20 @@ class Voices {
       analyser: (audio.userData.analyser as AnalyserNode | undefined) ?? null,
       level: 0,
       read: null,
+      who: o.who,
+      mouth: null,
     };
+    if (entry.speaker) {
+      entry.mouth = { stop: (fade) => this.fadeOut(entry, fade) };
+      this.mouths.begin(entry.speaker, entry.mouth);
+    }
     this.live.push(entry);
     void this.buffer(o.voice, lineId(o.voice, text)).then((buf) => {
       // Cut off already, or so late it would answer the wrong moment: skip it.
       const late = now() - t0 > (entry.priority ? 4 : 2);
-      if (!buf || !this.live.includes(entry) || late || s.listener.context.state !== 'running') {
+      // (Cut off already: its player went back to the pool, maybe to someone else's line by now. Hands off.)
+      if (!this.live.includes(entry)) return;
+      if (!buf || late || s.listener.context.state !== 'running') {
         this.release(entry);
         return;
       }
@@ -218,9 +247,95 @@ class Voices {
     return dur;
   }
 
-  /** Stops what a group is saying (a new call cuts off the last one). */
+  /** Stops what a group is saying (a new call cuts off the last one), with the same short fade. */
   stop(group: string) {
-    for (const l of [...this.live]) if (l.group === group) this.release(l);
+    for (const l of [...this.live]) if (l.group === group) this.fadeOut(l, MOUTH_FADE);
+  }
+
+  /**
+   * Someone's line is going out through the browser's speech voice (an older
+   * fallback, dialogue.ts): it's still their one voice, so what they were
+   * saying stops first, and a later line of theirs cuts this one off.
+   */
+  beginFallback(speaker: object, seconds: number) {
+    this.hushNow(speaker, false);
+    this.tts = { speaker, until: now() + seconds };
+  }
+
+  /** Is this person saying a line (or about to: its clip loading)? */
+  speaking(speaker: object): boolean {
+    return this.mouths.speaking(speaker);
+  }
+
+  /** The group of the line this person is saying ('convo', 'near', 'croupier'...), or null. */
+  lineGroup(speaker: object): string | null {
+    const l = this.live.find((e) => e.speaker === speaker);
+    return l ? l.group : null;
+  }
+
+  /**
+   * They stop talking (you started talking to them): the line fades out over
+   * a few tens of ms, its caption goes, queued lines are dropped. True if
+   * they were saying (or about to say) something.
+   */
+  hush(speaker: object): boolean {
+    return this.hushNow(speaker, true);
+  }
+
+  private hushNow(speaker: object, gestures: boolean): boolean {
+    const was = this.live.find((e) => e.speaker === speaker);
+    let any = this.mouths.hush(speaker);
+    if (this.tts && this.tts.speaker === speaker && this.tts.until > now()) {
+      try {
+        globalThis.speechSynthesis?.cancel();
+      } catch {
+        /* no speech synthesis */
+      }
+      this.tts = null;
+      any = true;
+    }
+    if (was) this.hud?.unsay(was.who);
+    if (any && gestures) this.onHush?.(speaker);
+    return any;
+  }
+
+  /**
+   * A line `speaker` says after a pause (a follow-up): dropped if they start
+   * another line or are hushed before then (one voice per person).
+   */
+  later(speaker: object, seconds: number, say: () => void): () => void {
+    return this.mouths.later(speaker, seconds, say);
+  }
+
+  /**
+   * Cut off: out of the live list now (its mouth stops, it no longer counts as
+   * talking), the sound fades out over `fade` s, then the player goes back to the pool.
+   */
+  private fadeOut(l: Live, fade: number) {
+    const i = this.live.indexOf(l);
+    if (i < 0) return;
+    this.live.splice(i, 1);
+    if (l.speaker && l.mouth) this.mouths.end(l.speaker, l.mouth);
+    try {
+      if (l.analyser && l.audio.source) l.audio.source.disconnect(l.analyser);
+    } catch {
+      /* never connected */
+    }
+    const a = l.audio;
+    if (!a.isPlaying) {
+      this.recycle(l);
+      return;
+    }
+    try {
+      const g = a.gain.gain;
+      const t = a.context.currentTime;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(0, t + fade);
+    } catch {
+      /* no ramps: it just stops */
+    }
+    setTimeout(() => this.recycle(l), fade * 1000 + 20);
   }
 
   private voiceAudio() {
@@ -244,7 +359,7 @@ class Voices {
     // Voices limit: the oldest crowd chatter makes way.
     if (this.live.length >= 6) {
       const old = this.live.find((l) => !l.priority) ?? this.live[0];
-      this.release(old);
+      this.fadeOut(old, MOUTH_FADE);
     }
     return a;
   }
@@ -252,18 +367,38 @@ class Voices {
   private release(l: Live) {
     const i = this.live.indexOf(l);
     if (i >= 0) this.live.splice(i, 1);
+    if (l.speaker && l.mouth) this.mouths.end(l.speaker, l.mouth);
     try {
       if (l.analyser && l.audio.source) l.audio.source.disconnect(l.analyser);
     } catch {
       /* never connected */
     }
+    this.recycle(l);
+  }
+
+  /** Stops the player (if it's still going) and puts it back in the pool at full gain (once). */
+  private recycle(l: Live) {
+    if (l.recycled) return;
+    l.recycled = true;
     try {
       if (l.audio.isPlaying) l.audio.stop();
     } catch {
       /* not started */
     }
+    try {
+      const g = l.audio.gain.gain;
+      g.cancelScheduledValues(l.audio.context.currentTime);
+      g.value = 1;
+    } catch {
+      /* no gain to reset */
+    }
     l.audio.removeFromParent();
-    this.pool.push(l.audio);
+    if (!this.pool.includes(l.audio)) this.pool.push(l.audio);
+  }
+
+  /** Players making sound right now (tests: one per person at most). */
+  playing(speaker?: object): number {
+    return this.live.filter((l) => l.audio.isPlaying && (speaker === undefined || l.speaker === speaker)).length;
   }
 
   private place(l: Live) {

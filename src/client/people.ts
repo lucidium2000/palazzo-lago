@@ -14,6 +14,7 @@ import { entranceShare } from './areas/entranceplan';
 import { bowlingShare } from './bowling/plan';
 import { MAX_PLAYERS } from './net/party';
 import { blendBag, defaultHand, gripOf, pulledBag, stoodBag, type BagPose } from './rollerbag';
+import { eyeY, GAZE, gazeAngles, gazeTarget, turnBone, type Gazer } from './gaze';
 
 /** Beyond this, people aren't drawn on any tier (the far parts of the resort: the Promenade, the suite). */
 const FAR_CULL = 120;
@@ -233,6 +234,10 @@ export class Person {
   hush = false;
   /** Talking with you: looks at you until then. */
   attendUntil = 0;
+  /** Someone else they're attending to until attendUntil (a friend talking to them, in a shared game); null: you (gaze.ts). */
+  attendTo: Gazer | null = null;
+  /** The upper body's share of turning to look at someone well off to the side (rad: gaze.ts). */
+  torsoYaw = 0;
   /** A nod (seconds left): two dips of the head (proximity reactions: dialogue.ts gesture). */
   nodT = 0;
   /**
@@ -473,6 +478,8 @@ export class Crowd {
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   private v = new THREE.Vector3();
+  private gazeV = new THREE.Vector3();
+  private eyeV = new THREE.Vector3();
   private s = new THREE.Vector3();
   private nodes: THREE.Vector2[] = [];
   private edges: number[][] = [];
@@ -930,15 +937,28 @@ export class Crowd {
         p.glanceUntil = time + 0.9 + Math.random() * 1.3;
         p.glanceCd = staff ? 6 + Math.random() * 6 : 14 + Math.random() * 20;
       }
-      if (time < p.attendUntil) {
-        wantYaw = THREE.MathUtils.clamp(rel, -1.25, 1.25);
-        wantPitch = THREE.MathUtils.clamp(Math.atan2(playerHead.y - (p.pos.y + (p.seated ? 1.2 : 1.6)), Math.max(dist, 0.3)), -0.4, 0.4);
-      } else if (time < p.glanceUntil && dist < 3.5) {
-        wantYaw = THREE.MathUtils.clamp(rel, -1.0, 1.0);
-        wantPitch = THREE.MathUtils.clamp(Math.atan2(playerHead.y - (p.pos.y + (p.seated ? 1.2 : 1.6)), dist), -0.35, 0.35);
+      // Paying attention to you (or a friend talking to them): head to your head, eye height aware, the
+      // upper body too when you're well off to the side; a quick turn, a slow ease back (gaze.ts).
+      const target = gazeTarget(p, playerHead, time, this.gazeV);
+      let wantTorso = 0;
+      if (target) {
+        const head = p.rig?.bones.Head;
+        const eye = head ? this.eyeV.setFromMatrixPosition(head.matrixWorld) : null;
+        const g = gazeAngles(eye && eye.y > p.pos.y + 0.5 ? eye : this.eyeV.set(p.pos.x, eyeY(p), p.pos.z), target, p.yaw);
+        wantYaw = g.head;
+        wantPitch = g.pitch;
+        wantTorso = p.fight || p.lie > 0 || p.swimHead !== null ? 0 : g.torso;
+      } else {
+        if (p.attendTo) p.attendTo = null;
+        if (time < p.glanceUntil && dist < 3.5) {
+          wantYaw = THREE.MathUtils.clamp(rel, -1.0, 1.0);
+          wantPitch = THREE.MathUtils.clamp(Math.atan2(playerHead.y - (p.pos.y + (p.seated ? 1.2 : 1.6)), dist), -0.35, 0.35);
+        }
       }
-      p.headYaw += (wantYaw - p.headYaw) * Math.min(1, dt * 3);
-      p.headPitch += (wantPitch - p.headPitch) * Math.min(1, dt * 3);
+      const gk = Math.min(1, dt * (target ? GAZE.turnRate : GAZE.backRate));
+      p.torsoYaw += (wantTorso - p.torsoYaw) * gk;
+      p.headYaw += (wantYaw - p.headYaw) * gk;
+      p.headPitch += (wantPitch - p.headPitch) * gk;
       if (p.rig) this.poseRig(p, i, dt, dist);
       else this.pose(p, i, time);
       if (p.role === 'waiter' && !p.rig && trayN < this.trays.instanceMatrix.count) {
@@ -1347,8 +1367,16 @@ export class Crowd {
     // Look at the player / glance around.
     // (Not while out cold or getting up off the floor.)
     const look = p.fight && (p.fight.act === 'ko' || p.fight.act === 'getup') ? 0 : 1;
-    b.Head?.rotateY(p.headYaw * 0.8 * look);
-    b.Head?.rotateX(-p.headPitch * look);
+    // In the world's frame (gaze.ts turnBone): the upper body's share first, then the head on top of it.
+    // (Lying back or swimming the body isn't upright: the head's own turn, as before.)
+    if (p.lie > 0.05 || sb.swimBlend > 0.05) {
+      b.Head?.rotateY(p.headYaw * 0.8 * look);
+      b.Head?.rotateX(-p.headPitch * look);
+    } else {
+      const torso = p.torsoYaw * look;
+      if (Math.abs(torso) > 0.005) turnBone(b['Spine'] ?? b['Abdomen'], torso, 0, p.yaw);
+      turnBone(b.Head, p.headYaw * 0.85 * look, p.headPitch * look, p.yaw + torso);
+    }
     if (p.nodT > 0) {
       // A nod: two dips, 0.9 s.
       const k = 1 - p.nodT / NOD_T;

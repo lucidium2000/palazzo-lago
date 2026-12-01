@@ -81,6 +81,8 @@ import type { Control } from './hud';
 import { CHIP_COLORS, CHIP_DENOMS, chipLabel, type ChipDenom } from './textures';
 import { CREW_DAP_LINES, CROUPIER_LINES, STAFF, rouletteCall } from './speech';
 import { mouthOf, voices } from './voices';
+import { Attention, conversational, MicMeter } from './attention';
+import { attend } from './gaze';
 import { Faces } from './faces';
 import { Throwables } from './throwables';
 import { DrinkPhysics } from './drinkphysics';
@@ -1325,6 +1327,20 @@ async function main() {
     onHeard: (text, out, source) => source === 'voice' && nearMic.heard(text, out.did === 'react', player.inXR),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.nearListen = nearListen;
+  // Talking to someone (attention.ts): your voice, held, at the person you're close to and facing (or in a
+  // conversation with): they look at you, and stop mid-line to listen. One voice per person (voices.ts).
+  const micMeter = new MicMeter(() => sound.listener.context as AudioContext);
+  const attention = new Attention<Person>({
+    addressee: () => dialogue.talkingWith ?? nearListen.addressee(),
+    speaking: (p) => voices.speaking(p),
+    interruptible: (p) => conversational(p, voices.lineGroup(p)),
+    interrupt: (p, why) => dialogue.interrupt(p, why),
+    attend: (p, s) => attend(p, crowd.now, s),
+    now: () => performance.now() / 1000,
+  });
+  dialogue.onInterrupted = (p) => nearListen.engage(p);
+  voices.onHush = (p) => crowd.speak(p as Person, 0);
+  (window as unknown as { casino: Record<string, unknown> }).casino.attention = attention;
   (window as unknown as { casino: Record<string, unknown> }).casino.nearMic = nearMic;
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2757,6 +2773,13 @@ async function main() {
     hud.update(camera);
     crew.update(dt);
     dialogue.update(dt);
+    // (The mic's level meter opens only once the mic is allowed and someone's near: it never asks.)
+    {
+      const voiceOn = voicePref() !== 'off' && !(session?.voice.enabled && session.voice.muted);
+      if (voiceOn && (nearListen.target || dialogue.inConversation)) micMeter.ensure(() => (session?.voice.micStream ? Promise.resolve(session.voice.micStream) : listener.meterStream()));
+      const level = micMeter.level();
+      attention.update(dt, voiceOn ? level : 0);
+    }
     nearListen.update();
     nearMic.update(dt, nearListen.indicator, camera, player.inXR);
     voices.update();
