@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   BetRejected,
+  losingPockets,
   pocketColor,
   pocketLabel,
   RouletteGame,
@@ -17,6 +18,7 @@ import { CanvasPanel, GOLD, GOLD_LIGHT, roundRect, SERIF } from '../panel';
 import type { Viewpoint } from '../player';
 import { CHIP_DENOMS, radial, toTexture, wood, type ChipDenom } from '../textures';
 import { DealerClock } from '../../rules/dealerclock';
+import { luckOf } from '../luckhub';
 import { aimFor, sampleAt, simulateSpin, type SpinPlan } from './ballsim';
 import { describeSpot, FELT, FELT_SIZE, feltTexture, spotAnchor, spotAt, WHEEL_CENTER } from './layout';
 
@@ -756,7 +758,14 @@ export class RouletteTable {
    * Shared-table hooks (two-player games). The host's machine decides every
    * spin; a guest's SPIN asks the host to spin.
    */
-  net: { readonly role: 'host' | 'guest'; request(): void; announce(s: RouletteSpin): void; call?(): void } | null = null;
+  net: {
+    readonly role: 'host' | 'guest';
+    request(): void;
+    announce(s: RouletteSpin): void;
+    call?(): void;
+    /** Host: the friend who asked for this spin (their luck and the pockets they lose on), taken once; null: it's yours. */
+    spinner?(): { luck: number; losing: ReadonlySet<Pocket> } | null;
+  } | null = null;
 
   /** You're done betting (READY, Space): the croupier calls and spins now. A guest tells the host's croupier. */
   ready() {
@@ -866,7 +875,9 @@ export class RouletteTable {
     }
     let target: Pocket;
     try {
-      target = this.game.spin(this.ctx.rng, { allowEmpty: shared });
+      // The spinner's luck (drinks: rules/luck.ts): a friend who asked for the spin, else yours.
+      const who = this.net?.spinner?.() ?? null;
+      target = this.game.spin(this.ctx.rng, { allowEmpty: shared, luck: who ? who.luck : luckOf(), losing: who ? who.losing : losingPockets(this.game.bets) });
     } catch (e) {
       if (!(e instanceof BetRejected)) throw e;
       this.ctx.hud.toast(e.message, 'warn');

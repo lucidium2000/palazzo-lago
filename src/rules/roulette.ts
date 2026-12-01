@@ -1,5 +1,6 @@
 import type { Bankroll } from './bankroll';
 import type { Rng } from './rng';
+import { luckyDraw, secondChance } from './luck';
 
 /** Pocket ids: 0..36 are their own numbers, 37 is "00". */
 export type Pocket = number;
@@ -256,9 +257,13 @@ export class RouletteGame {
     return null;
   }
 
-  spin(rng: Rng, opts: { allowEmpty?: boolean } = {}): Pocket {
+  /**
+   * Decides the pocket. `luck`: the spinner's (rules/luck.ts; 1 sober), with
+   * the pockets where their bets lose (this layout's, unless given).
+   */
+  spin(rng: Rng, opts: { allowEmpty?: boolean; luck?: number; losing?: ReadonlySet<Pocket> } = {}): Pocket {
     this.check(opts);
-    return this.spinTo(WHEEL_ORDER[rng.int(POCKET_COUNT)], opts);
+    return this.spinTo(luckyPocket(rng, opts.luck ?? 1, opts.losing ?? losingPockets(this.bets)), opts);
   }
 
   /**
@@ -306,4 +311,31 @@ export class RouletteGame {
     this.phase = 'betting';
     return { pocket, color: pocketColor(pocket), results, totalStaked, totalReturned };
   }
+}
+
+/** The pockets where a layout loses money (returns less than it stakes). Empty layout: none. */
+export function losingPockets(bets: ReadonlyMap<string, number>): Set<Pocket> {
+  const out = new Set<Pocket>();
+  if (bets.size === 0) return out;
+  let staked = 0;
+  for (const v of bets.values()) staked += v;
+  for (let p = 0; p < POCKET_COUNT; p++) {
+    let back = 0;
+    for (const [id, stake] of bets) {
+      const spot = SPOTS_BY_ID.get(id);
+      if (spot && spot.numbers.includes(p)) back += stake * (spot.payout + 1);
+    }
+    if (back < staked) out.add(p);
+  }
+  return out;
+}
+
+/**
+ * The ball's pocket, with the spinner's luck: a pocket where they lose gets the
+ * second chance (rules/luck.ts), so their winning spins come out × luck exactly.
+ */
+export function luckyPocket(rng: Rng, luck: number, losing: ReadonlySet<Pocket>): Pocket {
+  const draw = () => WHEEL_ORDER[rng.int(POCKET_COUNT)];
+  if (luck <= 1 || losing.size === 0) return draw();
+  return luckyDraw(rng, secondChance(luck, losing.size / POCKET_COUNT), draw, (p) => losing.has(p));
 }

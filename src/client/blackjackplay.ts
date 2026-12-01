@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { luckOf } from './luckhub';
 import type { Bankroll } from '../rules/bankroll';
 import { type Action, type Card, handValue, isPair, packSteps, RANKS, Shoe, SUITS, TableRound, type TableStep, unpackSteps } from '../rules/blackjack';
 import type { Rng } from '../rules/rng';
@@ -894,7 +895,8 @@ export class BlackjackPlay {
     const ready = this.humanReady();
     const entries = [
       ...this.npcSeats.map((k) => ({ seat: k, bet: this.min * (1 + Math.floor(Math.random() * 3)), auto: true })),
-      ...ready.map((r) => ({ seat: r.k, bet: r.bet, auto: false })),
+      // Each player's own luck (drinks: rules/luck.ts) on their own cards: a friend's from their state, yours from your buzz.
+      ...ready.map((r) => ({ seat: r.k, bet: r.bet, auto: false, luck: luckOf(this.owners.get(r.k)?.friend) })),
     ];
     this.round = new TableRound(this.shoe, entries);
     this.roundId++;

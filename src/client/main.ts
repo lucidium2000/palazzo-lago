@@ -15,6 +15,8 @@ import { corner } from './hudcorner';
 import { PostFX } from './post';
 import { Drunk } from './drunk';
 import { nextDrunkFx } from './buzz';
+import { luckHub } from './luckhub';
+import { luckFor, luckFromWire, luckPct } from '../rules/luck';
 import { Dialogue, voiceArbiter } from './dialogue';
 import { AREA_NODES, buildAreas, PROMENADE_NODES, registerAreas } from './areas';
 import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
@@ -1101,6 +1103,8 @@ async function main() {
   );
   // --- Start screen: solo, host a room (up to eight), or join one --------------------------
   let session: Session | null = null;
+  // A friend's luck from drinks (their state's lk, never past the cap): the tables run here deal their cards with it.
+  luckHub.friend = (id) => luckFromWire(session?.friendList().find((f) => f.id === id)?.state.lk);
   /** Splashes and swimmers' rings shared with the room (net/poolsync.ts). */
   let poolSync: PoolSync | null = null;
   /** Your friends' chips and slot spins shown on your screen. */
@@ -1664,7 +1668,7 @@ async function main() {
     hands,
     interaction,
     chips: () => bankroll.balance,
-    buzz: () => ({ level: lounge.buzz.level, sick: lounge.buzz.phase !== 'ok' }),
+    buzz: () => ({ level: lounge.buzz.level, sick: lounge.buzz.phase !== 'ok', luck: luckPct(luckFor(lounge.buzz.level)) }),
     // Bearings from the session: 0 ahead, positive to your right (clockwise, like a watch hand).
     friends: () => (session ? session.friendDirections().map((f) => ({ name: f.name, color: typeof f.color === 'number' ? '#' + f.color.toString(16).padStart(6, '0') : String(f.color), bearing: -f.bearing, distance: f.distance, area: f.area, talking: f.talking })) : []),
     onTap: () => hud.toggleWrist(),

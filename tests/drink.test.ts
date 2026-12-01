@@ -4,7 +4,7 @@ import { installFakeDom } from './helpers/fakedom';
 import { room } from './helpers/sessionnet';
 import { tickWorld, worldMachine, type WorldMachine } from './helpers/worldnet';
 import { DRINKS, BAR_MENU, BARS, POOL_MENU, WATER } from '../src/client/bar';
-import { AFTER_SICK, BREATHER_S, Buzz, DRUNK_FX_MODES, ELIMINATE_PER_S, gaitFor, meterGlasses, nextDrunkFx, SPRINT_S, STAGE_AT, Stamina, STALE_MS, stageOf, viewFx, WALK_SPEED, type BuzzEvent } from '../src/client/buzz';
+import { AFTER_SICK, BREATHER_S, Buzz, DRUNK_FX_MODES, DRUNK_RUN, DRUNK_WALK, ELIMINATE_PER_S, FULL_DRUNK, meterGlasses, nextDrunkFx, paceFor, pacedSpeed, RUN_SPEED, SOBER_PACE, STAGE_AT, STALE_MS, stageOf, viewFx, WALK_SPEED, type BuzzEvent } from '../src/client/buzz';
 import { AT_LIPS, drinkingRate, lipsAt, SHOT_RATE, swallow, tiltToDrink, TILT_EMPTY, TILT_FULL } from '../src/client/sipping';
 import { Drunk } from '../src/client/drunk';
 import { CREW_DRUNK, GUEST_DRUNK } from '../src/client/drunklines';
@@ -130,7 +130,7 @@ describe('the buzz (buzz.ts)', () => {
     expect(b.level).toBeCloseTo(one.level, 3);
   });
 
-  it('stages: one drink a slight haze, two or three a good buzz with more stamina, four or five drunk with none', () => {
+  it('stages: one drink a slight haze, two or three a good buzz, four or five drunk', () => {
     expect([0.2, 0.8, 1.8, 2.7, 3.5, 4.5].map(stageOf)).toEqual([0, 1, 2, 2, 3, 3]);
     const at = (n: number) => {
       const b = new Buzz();
@@ -144,13 +144,6 @@ describe('the buzz (buzz.ts)', () => {
     expect(at(4).stage).toBe(3);
     expect(at(5).stage).toBe(3);
     expect(at(5).phase).toBe('ok');
-    // The good buzz: run a little faster and longer.
-    const buzzed = gaitFor(2, 'ok');
-    expect(buzzed.run).toBeGreaterThan(1);
-    expect(buzzed.drain).toBeLessThan(1);
-    expect(buzzed.cap).toBe(Infinity);
-    // Drunk: the benefits are gone.
-    expect(gaitFor(3, 'ok')).toEqual(gaitFor(0, 'ok'));
   });
 
   it('past five you are sick, then a breather at a walk, and the level comes down to three or four', () => {
@@ -164,12 +157,13 @@ describe('the buzz (buzz.ts)', () => {
     expect(b.level).toBeLessThanOrEqual(AFTER_SICK);
     expect(b.level).toBeGreaterThan(3);
     expect(b.stomach).toBe(0);
-    expect(gaitFor(b.stage, b.phase).cap).toBe(WALK_SPEED);
+    // The breather: the fully drunk pace (even a run slower than a sober walk).
+    expect(pacedSpeed(RUN_SPEED, paceFor(b.level, b.phase))).toBeLessThan(WALK_SPEED);
     const left = b.phaseLeft;
     const ev2 = run(b, left + 1);
     expect(ev2.some((e) => e.k === 'recovered')).toBe(true);
     expect(b.phase).toBe('ok');
-    expect(gaitFor(b.stage, b.phase).cap).toBe(Infinity);
+    expect(pacedSpeed(RUN_SPEED, paceFor(b.level, b.phase))).toBeGreaterThan(WALK_SPEED);
   });
 
   it('a breather goes faster sitting down, or drinking water', () => {
@@ -227,20 +221,46 @@ describe('the buzz (buzz.ts)', () => {
     expect(junk.level).toBe(0);
   });
 
-  it('a sprint meter: running drains it, out of breath you jog, and the good buzz makes it last', () => {
-    const s = new Stamina();
-    for (let t = 0; t < SPRINT_S + 1; t += 0.5) s.update(0.5, true);
-    expect(s.winded).toBe(true);
-    expect(gaitFor(0, 'ok', true).cap).toBeLessThan(WALK_SPEED * 1.5);
-    for (let t = 0; t < 6; t += 0.5) s.update(0.5, false);
-    expect(s.winded).toBe(false);
-    const sober = new Stamina();
-    const buzzed = new Stamina();
-    for (let t = 0; t < 15; t += 0.5) {
-      sober.update(0.5, true, gaitFor(0, 'ok').drain);
-      buzzed.update(0.5, true, gaitFor(2, 'ok').drain);
+  it('legs: sober exactly as ever (no limit); slower with every drink, never faster; fully drunk a run is slower than a sober walk', () => {
+    // Sober: the very same speeds, any of them (a walk, a run, a sprint), no cap.
+    expect(paceFor(0)).toEqual(SOBER_PACE);
+    for (const v of [0, 0.5, WALK_SPEED, 2.2, RUN_SPEED, RUN_SPEED * 1.25, 50]) expect(pacedSpeed(v, paceFor(0))).toBe(v);
+    // Never faster, and slower as the level goes up (walk and run alike).
+    let lastW = Infinity,
+      lastR = Infinity;
+    for (let l = 0; l <= 6; l += 0.25) {
+      const p = paceFor(l);
+      const w = pacedSpeed(WALK_SPEED, p),
+        r = pacedSpeed(RUN_SPEED, p);
+      expect(w).toBeLessThanOrEqual(WALK_SPEED);
+      expect(r).toBeLessThanOrEqual(RUN_SPEED);
+      expect(w).toBeLessThanOrEqual(lastW + 1e-9);
+      expect(r).toBeLessThanOrEqual(lastR + 1e-9);
+      expect(r).toBeGreaterThanOrEqual(w);
+      lastW = w;
+      lastR = r;
     }
-    expect(buzzed.value).toBeGreaterThan(sober.value + 0.2);
+    // A drink or so: barely; drunk: noticeably slower.
+    expect(pacedSpeed(RUN_SPEED, paceFor(1))).toBeGreaterThan(RUN_SPEED * 0.9);
+    expect(pacedSpeed(RUN_SPEED, paceFor(STAGE_AT.drunk))).toBeLessThan(RUN_SPEED * 0.7);
+    expect(pacedSpeed(WALK_SPEED, paceFor(STAGE_AT.drunk))).toBeLessThan(WALK_SPEED * 0.8);
+    // Fully drunk: the run is 0.85 of a sober walk, the walk 0.6.
+    for (const l of [FULL_DRUNK, 5, 8]) {
+      expect(pacedSpeed(RUN_SPEED, paceFor(l))).toBeCloseTo(WALK_SPEED * DRUNK_RUN, 6);
+      expect(pacedSpeed(WALK_SPEED, paceFor(l))).toBeCloseTo(WALK_SPEED * DRUNK_WALK, 6);
+      expect(pacedSpeed(RUN_SPEED, paceFor(l))).toBeLessThan(WALK_SPEED);
+    }
+    // Speeds between a walk and a run stay in order (a half-pushed stick never outruns a full one).
+    const p = paceFor(4);
+    let prev = -1;
+    for (let v = 0; v <= RUN_SPEED * 1.25; v += 0.05) {
+      const s = pacedSpeed(v, p);
+      expect(s).toBeGreaterThanOrEqual(prev);
+      prev = s;
+    }
+    // Being sick and the breather after: the fully drunk pace, whatever the level.
+    expect(paceFor(1, 'breather')).toEqual(paceFor(FULL_DRUNK));
+    expect(paceFor(1, 'sick')).toEqual(paceFor(FULL_DRUNK));
   });
 
   it('the meter fills a glass a drink', () => {
@@ -299,7 +319,7 @@ describe('what you see (comfort first)', () => {
 function drunkRig(o: { xr?: boolean; mode?: 'full' | 'mild' | 'off' } = {}) {
   const buzz = new Buzz();
   const camera = new THREE.PerspectiveCamera();
-  const player = { inXR: !!o.xr, speed: 0, seated: null, stool: null, lying: null, comfort: { drunkFx: o.mode ?? 'full' }, pace: { run: 1, cap: Infinity }, swayRoll: 0, swayPitch: 0, lookLag: 0, feet: () => new THREE.Vector3() };
+  const player = { inXR: !!o.xr, speed: 0, seated: null, stool: null, lying: null, comfort: { drunkFx: o.mode ?? 'full' }, pace: { walk: 1, run: 1 }, swayRoll: 0, swayPitch: 0, lookLag: 0, feet: () => new THREE.Vector3() };
   const toasts: string[] = [];
   const said: string[] = [];
   const sounds: string[] = [];
@@ -358,22 +378,26 @@ describe('the drunk controller (drunk.ts)', () => {
     expect(off.buzz.phase).toBe('breather');
     expect(off.player.swayRoll).toBe(0);
     expect(off.drunk.overlayObject.visible).toBe(false);
-    expect(off.player.pace.cap).toBe(WALK_SPEED);
+    expect(off.player.pace).toEqual(paceFor(FULL_DRUNK));
     expect(off.hands.wobble).toBeGreaterThan(0);
   });
 
-  it('a good buzz runs faster; the crew and the HUD notice each stage; being sick then a breather message', () => {
+  it('a good buzz is luckier but a little slower (never faster); the crew and the HUD notice each stage; being sick then a breather message', () => {
     const r = drunkRig();
     r.buzz.drink(2.5);
     for (let t = 0; t < 200; t += 0.25) r.drunk.update(0.25);
     expect(r.buzz.stage).toBe(2);
-    expect(r.player.pace.run).toBeGreaterThan(1);
+    expect(r.player.pace.run).toBeLessThan(1);
+    expect(r.player.pace.walk).toBeLessThan(1);
+    expect(r.drunk.luck).toBeGreaterThan(1.2);
+    expect(r.toasts.some((t) => /^Luck \+\d+%/.test(t))).toBe(true);
+    expect(r.drunk.wire().lk).toBe(Math.round((r.drunk.luck - 1) * 100));
     expect(r.said).toContain(CREW_DRUNK.crew_rocco.buzz[0]);
     r.buzz.drink(4);
     for (let i = 0; i < 2000 && !(r.buzz.phase === 'breather' && r.buzz.phaseLeft < 38); i++) r.drunk.update(0.25);
     expect(r.toasts).toContain('You need a breather. Grab some water.');
     expect(r.said).toContain(CREW_DRUNK.crew_rocco.sick[0]);
-    expect(r.player.pace.cap).toBe(WALK_SPEED);
+    expect(r.player.pace).toEqual(paceFor(FULL_DRUNK));
     expect(r.drunk.wire().sk).toBe(2);
   });
 

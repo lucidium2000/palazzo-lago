@@ -27,8 +27,8 @@ export interface WatchDeps {
   hands: Hands;
   interaction: Interaction;
   chips(): number;
-  /** How drunk you are (buzz.ts): standard drinks in you, and being sick / on a breather. Drawn as glasses filling in. */
-  buzz?(): { level: number; sick: boolean };
+  /** How drunk you are (buzz.ts): standard drinks in you, being sick / on a breather, and the luck it brings (+%). Drawn as glasses filling in, "luck … +30%" either side. */
+  buzz?(): { level: number; sick: boolean; luck?: number };
   friends(): WatchFriend[];
   onTap(): void;
 }
@@ -259,6 +259,15 @@ export class Watch {
         g.lineTo(x + w, y0);
         g.stroke();
       });
+      // The luck it brings (rules/luck.ts): "luck" to the left of the glasses, "+30%" to the right.
+      if (bz.luck && bz.luck > 0) {
+        g.fillStyle = '#9fd28a';
+        g.font = '600 15px Georgia, serif';
+        g.textAlign = 'right';
+        g.fillText('luck', x0 - 6, y0 + h - 3);
+        g.textAlign = 'left';
+        g.fillText(`+${bz.luck}%`, x0 + gl.length * (w + gap) - gap + 6, y0 + h - 3);
+      }
     }
     // The build's version, small, at the bottom of the dial.
     g.textAlign = 'center';

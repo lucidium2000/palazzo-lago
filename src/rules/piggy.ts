@@ -1,5 +1,6 @@
 import type { Bankroll } from './bankroll';
 import type { Rng } from './rng';
+import { lossRate, luckyDraw, secondChance } from './luck';
 import { buildStrip, LINES_20 } from './machines';
 import { evaluateLine, windowAt, type SymbolDef } from './slots';
 
@@ -271,8 +272,8 @@ export class PiggyGame {
     });
   }
 
-  /** A paid spin in the base game, or the next free game. */
-  spin(rng: Rng, forcedStops?: number[]): PiggySpin {
+  /** A paid spin in the base game, or the next free game. `luck`: the player's (rules/luck.ts; 1 sober). */
+  spin(rng: Rng, forcedStops?: number[], luck = 1): PiggySpin {
     const free = this.phase === 'bonus';
     const b = this.bonus;
     if (free && (!b || b.done)) throw new Error('no bonus');
@@ -286,7 +287,7 @@ export class PiggyGame {
     if (!free) bank.jackpots = bank.jackpots.map((v, j) => Math.min(JACKPOT_MAX[j], v + JACKPOT_RATE[j]));
 
     const reels = free ? b!.reels : PIGGY.reels;
-    const stops = forcedStops ?? reels.map((s) => rng.int(s.length));
+    const stops = forcedStops ?? luckyStops(reels, rng, free ? 1 : luck);
     const grid = reels.map((s, i) => windowAt(s, stops[i]));
     const lineWins = piggyLineWins(grid, bet);
     const lineWin = round2(lineWins.reduce((a, w) => a + w.amount, 0));
@@ -390,6 +391,26 @@ export class PiggyGame {
       this.phase = 'idle';
     }
   }
+}
+
+/** Stops that win nothing on the lines and show no pig coin: a dead spin. */
+function deadStops(reels: readonly (readonly string[])[], stops: readonly number[]): boolean {
+  const grid = reels.map((s, i) => windowAt(s, stops[i]));
+  return !grid.some((col) => col.includes('COIN')) && piggyLineWins(grid, 100).every((w) => w.amount <= 0);
+}
+
+const deadRates = new WeakMap<readonly (readonly string[])[], number>();
+
+/** The stops for a spin, with luck: a dead spin gets the second chance (rules/luck.ts). */
+export function luckyStops(reels: readonly (readonly string[])[], rng: Rng, luck = 1): number[] {
+  const draw = (r: Rng) => reels.map((s) => r.int(s.length));
+  if (luck <= 1) return draw(rng);
+  let rate = deadRates.get(reels);
+  if (rate === undefined) {
+    rate = lossRate(6000, (r) => deadStops(reels, draw(r)));
+    deadRates.set(reels, rate);
+  }
+  return luckyDraw(rng, secondChance(luck, rate), () => draw(rng), (st) => deadStops(reels, st));
 }
 
 /** Monte Carlo from a given bank state. Plays `spins` paid spins (free games play out in full). */

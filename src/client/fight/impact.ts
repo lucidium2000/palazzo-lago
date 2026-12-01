@@ -35,9 +35,9 @@ export const UPPERCUT_X = 2;
 export const UPPERCUT_SPEED = 3;
 export const UPPERCUT_RISE = 0.55;
 
-/** Is a punch with this velocity direction and speed an uppercut? */
-export function isUppercut(dir: { x: number; y: number; z: number } | undefined, speed: number): boolean {
-  if (!dir || speed < UPPERCUT_SPEED) return false;
+/** Is a punch with this velocity direction and speed an uppercut? (`min`: the speed it needs; more when you're drunk.) */
+export function isUppercut(dir: { x: number; y: number; z: number } | undefined, speed: number, min = UPPERCUT_SPEED): boolean {
+  if (!dir || speed < min) return false;
   const len = Math.hypot(dir.x, dir.y, dir.z);
   return len > 1e-6 && dir.y / len >= UPPERCUT_RISE;
 }
@@ -53,6 +53,13 @@ export interface Punch {
   strength?: number;
   /** Which way the fist was moving (any length): mostly up into the head is an uppercut. */
   dir?: { x: number; y: number; z: number };
+  /**
+   * The thrower's drink (client/buzz.ts fistsFor): damage ×, and the speeds a
+   * punch needs to count, to crit and to be an uppercut ×. Sober: no change.
+   */
+  drunk?: { damage: number; minSpeed: number; critSpeed: number; uppercutSpeed: number };
+  /** The one it hits takes this much more (their drink: fistsFor(…).taken; 1 sober). */
+  taken?: number;
 }
 
 export interface Impact {
@@ -85,14 +92,17 @@ export function punchImpact(p: Punch): Impact {
   const energy = clamp(((m / FIST_MASS) * eff * eff) / (ref * ref), 0, 2);
   const power = clamp((v - MIN_SPEED) / (REF_SPEED + 1 - MIN_SPEED), 0, 1) * clamp(Math.sqrt(m / FIST_MASS), 0.5, 1.3);
   const zone = p.spot === 'body' ? 'body' : 'head';
-  let damage = v < MIN_SPEED ? 0 : zone === 'head' ? 5 + 17 * energy : 3.5 + 11 * energy;
-  const uppercut = !blocked && zone === 'head' && isUppercut(p.dir, v);
-  const crit = uppercut || (!blocked && zone === 'head' && v >= CRIT_SPEED);
-  const stagger = !blocked && (crit || (zone === 'body' && v >= WIND_SPEED));
+  // Drunk: it takes a faster fist to count, to crit and to uppercut, and what lands does less.
+  const dk = p.drunk;
+  const minV = MIN_SPEED * (dk?.minSpeed ?? 1);
+  let damage = v < minV ? 0 : zone === 'head' ? 5 + 17 * energy : 3.5 + 11 * energy;
+  const uppercut = !blocked && zone === 'head' && isUppercut(p.dir, v, UPPERCUT_SPEED * (dk?.uppercutSpeed ?? 1));
+  const crit = uppercut || (!blocked && zone === 'head' && v >= CRIT_SPEED * (dk?.critSpeed ?? 1));
+  const stagger = !blocked && (crit || (zone === 'body' && v >= WIND_SPEED * (dk?.critSpeed ?? 1)));
   // An uppercut doubles it (instead of a crit's bonus, not on top of it).
   if (uppercut) damage *= UPPERCUT_X;
   else if (crit) damage *= CRIT_X;
-  damage *= p.strength ?? 1;
+  damage *= (p.strength ?? 1) * (dk?.damage ?? 1) * (p.taken ?? 1);
   if (blocked) damage *= BLOCK_THROUGH;
   // Momentum knocks them back: a little through the gloves, more on a crit.
   const push = v < MIN_SPEED ? 0 : (blocked ? 0.03 + 0.06 * energy : 0.06 + 0.16 * energy) * (uppercut ? 1.8 : crit ? 1.4 : 1);

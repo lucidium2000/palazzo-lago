@@ -1,22 +1,28 @@
 /**
  * How drunk you are: a BAC-like level in standard drinks that rises with what
  * you drink and wears off slowly (about one drink every nine minutes of play),
- * the stages it brings, your sprint stamina, and what each stage does to your
- * view and your body. Pure: no scene, no DOM (drunk.ts puts it on screen).
+ * the stages it brings, and what drink does to your luck, your legs, your fists
+ * and your view. Pure: no scene, no DOM (drunk.ts puts it on screen).
+ *
+ * The trade: every drink in you is +10% luck at every game (rules/luck.ts, up
+ * to +50% at five), but slower legs and weaker punches. Sober you walk and run
+ * just as ever, with no limit on running.
  *
  * The level counts what's soaked in less what's worn off, so the stages sit a
  * little under the round numbers: drinks had at a party pace land in them.
  *
- *   level   stage            what you notice                                         (drinks, at a party pace)
- *   < 0.4   0  sober         nothing
- *   0.4     1  a slight haze soft glow on the lights, a gentle softness at the edges     1
- *   1.4     2  a good buzz   more haze; +stamina (run longer, a touch faster)            2-3
- *   3.2     3  drunk         really hazy (screens: blur, double vision, smeared         4-5
- *                            colour, lazy turning); the buzz's stamina is gone,
- *                            held things wobble
- *   > 4.9   sick             you hunch over and are sick (a tasteful moment), then     6th
- *                            a breather: ~40 s at a walk, the view clearing; the
- *                            level drops to ~3.6
+ *   level   stage            luck    legs (walk / run, sober = 1.45 / 3.0 m/s)     fists (damage)   what you notice                       (drinks, party pace)
+ *   < 0.4   0  sober         +0-4%   as ever                                        as ever          nothing
+ *   0.4     1  a slight haze +4%     about the same                                 ~0.96            soft glow on the lights, soft edges     1
+ *   1.4     2  a good buzz   +14%    a little slower (run ~2.7)                     ~0.85            more haze                               2-3
+ *   3.2     3  drunk         +32%    noticeably slower (walk ~1.1, run ~1.9)        ~0.65, fewer     really hazy (screens: blur, double     4-5
+ *                                                                                   crits/uppercuts  vision, smeared colour, lazy turning),
+ *                                                                                                    held things wobble
+ *   4.5+       fully drunk   +45%    run 0.85 × a sober walk (~1.23), walk 0.6 ×    0.5, and you
+ *                                    (~0.87): even running is slower than walking   take 15% more
+ *   > 4.9   sick             (+36%)  you hunch over and are sick (a tasteful           6th
+ *                                    moment), then a breather: ~40 s at the fully
+ *                                    drunk pace, the view clearing; the level drops to ~3.6
  *
  * Drinks go to your stomach first and soak in over a minute or two (half of it
  * in ~45 s), so a drink is felt a little after it's down. Water clears it a bit
@@ -225,46 +231,80 @@ export function stageOf(level: number): BuzzStage {
 }
 
 // ---------------------------------------------------------------------------
-// Stamina: a light sprint meter (running drains it, walking refills it)
+// Your legs: slower the drunker you are (never faster; sober is untouched)
 // ---------------------------------------------------------------------------
 
-/** Seconds of running from full, and of not running to refill. */
-export const SPRINT_S = 22;
-export const RECOVER_S = 11;
-/** Out of breath: until it's back to this much. */
-const WINDED_UNTIL = 0.35;
-
-export class Stamina {
-  /** 0..1. */
-  value = 1;
-  /** Ran it out: no running till you've got your breath back. */
-  winded = false;
-
-  /** `running`: going faster than a walk; `drain`: how fast running uses it (a buzz: less). */
-  update(dt: number, running: boolean, drain = 1) {
-    if (running && !this.winded) this.value = Math.max(0, this.value - (dt / SPRINT_S) * drain);
-    else this.value = Math.min(1, this.value + dt / RECOVER_S);
-    if (this.value <= 0) this.winded = true;
-    else if (this.winded && this.value >= WINDED_UNTIL) this.winded = false;
-  }
-}
-
-/** How you move at a stage: run speed ×, stamina use ×, and a cap on your speed (m/s; Infinity: none). */
-export interface Gait {
-  run: number;
-  drain: number;
-  cap: number;
-}
-
-/** A walking pace (player.ts WALK). */
+/** A walking pace and a run (m/s): player.ts WALK and RUN. */
 export const WALK_SPEED = 1.45;
+export const RUN_SPEED = 3.0;
+/** Fully drunk at this level (drinks) and over: as slow (and as weak) as it gets. */
+export const FULL_DRUNK = 4.5;
+/** Fully drunk, as a fraction of a sober walk: your walk, and even your run. */
+export const DRUNK_WALK = 0.6;
+export const DRUNK_RUN = 0.85;
 
-/** What the stage does to how you move (the breather: a walk; winded: a jog). */
-export function gaitFor(stage: BuzzStage, phase: BuzzPhase, winded = false): Gait {
-  if (phase !== 'ok') return { run: 1, drain: 1, cap: WALK_SPEED };
-  const g: Gait = stage === 2 ? { run: 1.1, drain: 0.55, cap: Infinity } : stage === 1 ? { run: 1, drain: 0.9, cap: Infinity } : { run: 1, drain: 1, cap: Infinity };
-  if (winded) g.cap = WALK_SPEED * 1.3;
-  return g;
+/** How drunk you are, 0 (sober) .. 1 (fully drunk: FULL_DRUNK drinks and over). */
+export function drunkness(level: number): number {
+  return Number.isFinite(level) ? Math.min(1, Math.max(0, level / FULL_DRUNK)) : 0;
+}
+
+/** How you move: your walk's and your run's speed × (1: sober, as ever). */
+export interface Pace {
+  walk: number;
+  run: number;
+}
+
+export const SOBER_PACE: Pace = { walk: 1, run: 1 };
+
+/**
+ * Your pace for a level and phase. It eases in (a drink or two: barely; drunk:
+ * noticeably slower) down to fully drunk, where your run (0.85 of a sober walk)
+ * is slower than a sober walk and your walk (0.6) slower still. Being sick and
+ * the breather after: the fully drunk pace. Only ever slower: no boost.
+ */
+export function paceFor(level: number, phase: BuzzPhase = 'ok'): Pace {
+  const d = phase === 'ok' ? drunkness(level) : 1;
+  if (d <= 0) return SOBER_PACE;
+  const e = Math.pow(d, 1.5);
+  return { walk: 1 - (1 - DRUNK_WALK) * e, run: 1 - (1 - (DRUNK_RUN * WALK_SPEED) / RUN_SPEED) * e };
+}
+
+/**
+ * A sober speed (m/s) at a pace: walking speeds scale by `walk`, and on from a
+ * walk to a run (and a sprint past it) by a straight line up to the run's: so a
+ * half-pushed stick never outruns a full one. Sober: exactly `speed`.
+ */
+export function pacedSpeed(speed: number, pace: Pace): number {
+  if (pace.walk === 1 && pace.run === 1) return speed;
+  if (speed <= WALK_SPEED) return speed * pace.walk;
+  const w = WALK_SPEED * pace.walk,
+    r = RUN_SPEED * pace.run;
+  return w + ((speed - WALK_SPEED) * (r - w)) / (RUN_SPEED - WALK_SPEED);
+}
+
+// ---------------------------------------------------------------------------
+// Your fists: weaker and wilder the drunker you are (fight/impact.ts)
+// ---------------------------------------------------------------------------
+
+/** What drink does to a punch you throw (and to the ones you take). */
+export interface DrunkFists {
+  /** Your punches' damage × (1 sober .. 0.5 fully drunk). */
+  damage: number;
+  /** The fist speed a punch needs to count, to crit, to be an uppercut: × (1 sober .. higher). */
+  minSpeed: number;
+  critSpeed: number;
+  uppercutSpeed: number;
+  /** Punches you take: damage × (1 sober .. 1.15 fully drunk). */
+  taken: number;
+}
+
+export const SOBER_FISTS: DrunkFists = { damage: 1, minSpeed: 1, critSpeed: 1, uppercutSpeed: 1, taken: 1 };
+
+/** Your fists at a level (drinks): sober, no change; fully drunk, half the damage and harder to land a big one. */
+export function fistsFor(level: number): DrunkFists {
+  const d = drunkness(level);
+  if (d <= 0) return SOBER_FISTS;
+  return { damage: 1 - 0.5 * d, minSpeed: 1 + 0.25 * d, critSpeed: 1 + 0.3 * d, uppercutSpeed: 1 + 0.5 * d, taken: 1 + 0.15 * d };
 }
 
 // ---------------------------------------------------------------------------

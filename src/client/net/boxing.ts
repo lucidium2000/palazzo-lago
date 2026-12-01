@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { luckHub, myFists } from '../luckhub';
+import { fistsFor, FULL_DRUNK } from '../buzz';
 import type { Friend, Session } from './session';
 import type { Hands } from '../hands';
 import type { Sound } from '../audio';
@@ -295,6 +297,8 @@ export class Boxing {
       d: dir.toArray().map((x) => Math.round(x * 100) / 100),
       // The fist's real speed (the damage is worked out from it on their side).
       ...(speed !== undefined && !slap ? { sp: Math.round(speed * 100) / 100 } : {}),
+      // How drunk you are (drinks): their side weakens your punch by it (buzz.ts fistsFor).
+      ...(!slap && luckHub.level() > 0.05 ? { dk: Math.round(luckHub.level() * 10) / 10 } : {}),
       ...(slap && cheek !== undefined ? { cs: cheek } : {}),
     });
   }
@@ -348,7 +352,8 @@ export class Boxing {
     if (!slap) {
       const guard = blocked || !!this.guardUp?.();
       const dd = Array.isArray(data.d) ? data.d.map(Number) : [];
-      const imp = punchImpact({ speed: Number(data.sp) || speedOf(power), spot: guard ? 'guard' : zone, dir: { x: dd[0] || 0, y: dd[1] || 0, z: dd[2] || 0 } });
+      // Their drink weakens it (as they say, within reason); yours makes it hurt a little more.
+      const imp = punchImpact({ speed: Number(data.sp) || speedOf(power), spot: guard ? 'guard' : zone, dir: { x: dd[0] || 0, y: dd[1] || 0, z: dd[2] || 0 }, drunk: fistsFor(THREE.MathUtils.clamp(Number(data.dk) || 0, 0, FULL_DRUNK)), taken: myFists().taken });
       hurt = { zone, power: imp.power, blocked: guard, amount: imp.damage, crit: imp.crit };
       // An uppercut: you hear the crack right in your head.
       if (imp.uppercut) {

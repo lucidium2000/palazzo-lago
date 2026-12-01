@@ -1,4 +1,5 @@
 import type { Rng } from './rng';
+import { BJ_K, lucky, tunedChance } from './luck';
 
 /**
  * Blackjack as dealt on the Strip: a six-deck shoe, the dealer stands on all
@@ -136,6 +137,43 @@ export class Shoe {
     if (this.next >= this.cards.length) this.shuffle();
     return this.cards[this.next++];
   }
+
+  /**
+   * A card with luck (rules/luck.ts): one that's `bad` for the hand goes back
+   * into the undealt cards at a random place with the second `chance`, and the
+   * next card is dealt instead; if that's bad too, it gets one more chance (the
+   * third card stands, whatever it is).
+   */
+  drawLucky(chance: number, bad: (c: Card) => boolean): Card {
+    let card = this.draw();
+    for (let i = 0; i < 2; i++) {
+      if (chance <= 0 || !bad(card) || this.next >= this.cards.length || !lucky(this.rng, chance)) return card;
+      card = this.redeal(card);
+    }
+    return card;
+  }
+
+  private redeal(card: Card): Card {
+    // Back in among the undealt cards, somewhere after the next one (the one just dealt is at next−1).
+    const at = this.next - 1;
+    this.cards.splice(at, 1);
+    const rest = this.cards.length - at;
+    this.cards.splice(at + 1 + this.rng.int(rest), 0, card);
+    this.next = at;
+    return this.draw();
+  }
+}
+
+/**
+ * A card that's bad for a hand, the ones a lucky player's card is dealt again
+ * for: a low first card (2-8), a second card making a weak start (a hard 4-8,
+ * or a stiff: hard 12-16), and any card that busts it.
+ */
+export function badCard(cards: readonly Card[], card: Card): boolean {
+  if (cards.length === 0) return card.rank !== 1 && cardPoints(card) <= 8;
+  const v = handValue([...cards, card]);
+  if (v.total > 21) return true;
+  return cards.length === 1 && !v.soft && (v.total <= 8 || (v.total >= 12 && v.total <= 16));
 }
 
 /** One step of a round, in the order it happens at the table. */
@@ -223,6 +261,8 @@ export type Action = 'hit' | 'stand' | 'double' | 'split';
 export interface TableEntry {
   seat: number;
   bet: number;
+  /** The player's luck (rules/luck.ts; 1 or left out: none). */
+  luck?: number;
   /** Played by the house strategy (a guest NPC) instead of waiting for a decision. */
   auto: boolean;
 }
@@ -240,6 +280,8 @@ export interface PlayHand {
 export interface TableSeat {
   seat: number;
   auto: boolean;
+  /** The second chance for this seat's cards (rules/luck.ts: BJ_K × (luck−1)). */
+  chance: number;
   hands: PlayHand[];
 }
 
@@ -297,7 +339,7 @@ export class TableRound {
   ) {
     this.seats = [...entries]
       .sort((a, b) => a.seat - b.seat)
-      .map((e) => ({ seat: e.seat, auto: e.auto, hands: [{ cards: [], bet: e.bet, doubled: false, split: false, done: false }] }));
+      .map((e) => ({ seat: e.seat, auto: e.auto, chance: tunedChance(e.luck ?? 1, BJ_K), hands: [{ cards: [], bet: e.bet, doubled: false, split: false, done: false }] }));
   }
 
   /** The seat and hand the table is waiting on, if any. */
@@ -319,7 +361,7 @@ export class TableRound {
     for (const s of this.seats) this.emit(out, { kind: 'bet', seat: s.seat, amount: s.hands[0].bet });
     for (let pass = 0; pass < 2; pass++) {
       for (const s of this.seats) {
-        const card = this.shoe.draw();
+        const card = this.cardFor(s, s.hands[0]);
         s.hands[0].cards.push(card);
         this.emit(out, { kind: 'deal', to: s.seat, card, faceUp: true });
       }
@@ -365,7 +407,7 @@ export class TableRound {
     const h = s.hands[hi];
     switch (action) {
       case 'hit': {
-        const card = this.shoe.draw();
+        const card = this.cardFor(s, h);
         h.cards.push(card);
         this.emit(out, { kind: 'hit', seat, hand: hi, card });
         const v = handValue(h.cards).total;
@@ -386,7 +428,7 @@ export class TableRound {
         const add = h.bet;
         h.bet += add;
         h.doubled = true;
-        const card = this.shoe.draw();
+        const card = this.cardFor(s, h);
         h.cards.push(card);
         h.done = true;
         this.emit(out, { kind: 'double', seat, hand: hi, card, bet: add });
@@ -411,7 +453,7 @@ export class TableRound {
   /** A second card for a split hand (aces take just the one, and stand). */
   private dealTo(out: TableStep[], s: TableSeat, hi: number) {
     const h = s.hands[hi];
-    const card = this.shoe.draw();
+    const card = this.cardFor(s, h);
     h.cards.push(card);
     this.emit(out, { kind: 'hit', seat: s.seat, hand: hi, card });
     if (h.cards[0].rank === 1 || handValue(h.cards).total === 21) {
@@ -431,7 +473,7 @@ export class TableRound {
       if (!h.done && h.cards.length === 2 && !h.split && isBlackjack(h.cards)) h.done = true;
       if (!h.done && s.auto) {
         while (this.strategy(h.cards, up)) {
-          const card = this.shoe.draw();
+          const card = this.cardFor(s, h);
           h.cards.push(card);
           this.emit(out, { kind: 'hit', seat: s.seat, hand: hi, card });
         }
@@ -450,6 +492,11 @@ export class TableRound {
       else this.turn = null;
     }
     this.finish(out);
+  }
+
+  /** A card for a seat's hand: with its luck, a bad one may go back (Shoe.drawLucky). */
+  private cardFor(s: TableSeat, h: PlayHand): Card {
+    return s.chance > 0 ? this.shoe.drawLucky(s.chance, (c) => badCard(h.cards, c)) : this.shoe.draw();
   }
 
   /** The dealer's hand, then everyone is paid or taken. */

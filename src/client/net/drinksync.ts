@@ -32,9 +32,10 @@ export class DrinkSync {
   private sickWas = new Map<string, number>();
   /**
    * How drunk you are, for your friends (drunk.ts wire): `bz` sway 0-9, `sk`
-   * 0 fine / 1 being sick / 2 on a breather. Null: not sent.
+   * 0 fine / 1 being sick / 2 on a breather, `lk` luck +0-50% (rules/luck.ts:
+   * whoever runs the tables deals your cards with it). Null: not sent.
    */
-  drunk: (() => { bz: number; sk: number }) | null = null;
+  drunk: (() => { bz: number; sk: number; lk?: number }) | null = null;
   /** A friend started being sick (their position): the sound (main.ts plays it there). */
   onFriendSick: ((at: THREE.Vector3) => void) | null = null;
 
@@ -62,6 +63,7 @@ export class DrinkSync {
         ...(this.prevExtra?.() ?? {}),
         dh: h ? [h.kind, Math.round(h.level * 10), h.side === 'l' ? 0 : 1, h.pouring ? 1 : h.drinking ? 2 : 0, h.mixed ?? -1] : null,
         ...(dz && (dz.bz > 0 || dz.sk > 0) ? { bz: dz.bz, sk: dz.sk } : {}),
+        ...(dz?.lk ? { lk: dz.lk } : {}),
       };
     };
   }

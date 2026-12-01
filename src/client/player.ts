@@ -10,7 +10,7 @@ import type { XrLocoInput } from './xrlocoinput';
 import { IntentGate, StationLock, type Engaged, type StationEvent } from './station';
 import { deskLieView, GetUpIntent, vrLieDrop, vrLieYaw, type LieSpot } from './bed';
 import { Fader } from './net/fade';
-import { DRUNK_FX_MODES, type DrunkFxMode } from './buzz';
+import { DRUNK_FX_MODES, pacedSpeed, type DrunkFxMode, type Pace } from './buzz';
 
 /**
  * The player. Desktop: first-person walking (mouse-look with pointer lock, or
@@ -101,10 +101,12 @@ export class Player {
   private lagYaw = 0;
   private lagPitch = 0;
   /**
-   * How you run (drunk.ts: stamina and the buzz): run speed ×`run`, and never
-   * faster than `cap` m/s (a breather after being sick: a walk; out of breath: a jog).
+   * How you move (drunk.ts, buzz.ts paceFor): your walk ×`walk` and your run
+   * ×`run`. Sober both are 1: walking and running exactly as ever, no limit.
+   * Drink only ever slows you (fully drunk, even a run is slower than a sober
+   * walk). It scales your speed and nothing else: no camera motion of its own.
    */
-  pace = { run: 1, cap: Infinity };
+  pace: Pace = { walk: 1, run: 1 };
   /** A slap's jolt (fight/you.ts): on a screen the view turns (radians) and springs back; in VR the head shifts a few cm and comes back. */
   private joltYaw = 0;
   private joltT = -1;
@@ -342,10 +344,9 @@ export class Player {
     this.pitch = THREE.MathUtils.clamp(this.pitch + dp, -1.3, this.lying ? 1.55 : 1.1);
   }
 
-  /** A run's top speed after your pace (drunk.ts): `target` m/s → what you get. */
+  /** A speed after your pace (drunk.ts): `target` m/s → what you get (sober: just `target`). */
   private paced(target: number): number {
-    const t = target > WALK * 1.02 ? target * this.pace.run : target;
-    return Math.min(t, this.pace.cap);
+    return pacedSpeed(target, this.pace);
   }
 
   /**
@@ -1243,7 +1244,7 @@ export interface Comfort {
   vignette: boolean;
   /** Show laser pointers (off: you do everything with your hands, by touch). */
   lasers: boolean;
-  /** Drunk visual effects (haze, blur, sway): full, mild or off. The gameplay (stamina, the breather) stays either way. */
+  /** Drunk visual effects (haze, blur, sway): full, mild or off. The gameplay (luck, slower legs, the breather) stays either way. */
   drunkFx: DrunkFxMode;
 }
 

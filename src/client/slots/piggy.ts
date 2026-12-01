@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { luckOf } from '../luckhub';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
@@ -591,7 +592,7 @@ export class PiggyMachineView {
     const strips = free && this.game.bonus ? this.game.bonus.reels : PIGGY.reels;
     const nearFull = !free && COLORS.some((c) => this.shown[c] >= POT_MAX - 1);
     this.lastStake = free ? 0 : this.game.bet;
-    const out = this.game.spin(this.ctx.rng, forcedStops);
+    const out = this.game.spin(this.ctx.rng, forcedStops, luckOf());
     this.onSpin?.(out, this.game.bonus);
     this.out = out;
     this.pendingWin = out.win;
