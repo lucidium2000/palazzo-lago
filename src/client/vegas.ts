@@ -13,7 +13,7 @@ import * as THREE from 'three';
  * anything past the camera's far plane back inside it (depth only: the
  * picture is unchanged), so they can stand kilometres out.
  *
- * Solid shapes go into the city's merged landmark mesh (one draw); the beam,
+ * Solid shapes go into the city's one merged mesh (with its towers and ground); the beam,
  * beacons, glows, the horizon's light dome and the aircraft go into one
  * additive mesh (one more draw).
  */
