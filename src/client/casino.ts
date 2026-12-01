@@ -617,7 +617,7 @@ export function buildCasino(scene: THREE.Scene, renderer: THREE.WebGLRenderer, q
   }
 
   // --- Lake view and fountains beyond the windows -------------------------------------
-  // The Strip across the lake: real 3D towers, landmarks and boulevards (two draw calls),
+  // The Strip across the lake: real 3D towers, landmarks and boulevards (one draw, its reflection another),
   // so the view has parallax from the terrace, the windows and the pool deck.
   // It's its own top-level group: it stays drawn from the pool deck, where the casino is culled.
   const city = buildCity({ ground: LAKE_Y + 0.4, layout: 'lake', center: new THREE.Vector2(10, -20), seed: 7, hazeNear: 110, hazeFar: 400, mirrorY: LAKE_Y, detail: q.name });
