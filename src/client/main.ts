@@ -769,7 +769,8 @@ async function main() {
     where: (f) => areas.where(f),
     lightDawn: (k) => casino.setDawn(k),
     hasKey: () => theKeyCard().has,
-    wearing: () => ({ shades: wardrobe.worn.eyes?.key === 'sunglasses', hat: wardrobe.worn.head?.key === 'hat' }),
+    // Bought and on (trying them on in the shop doesn't count).
+    wearing: () => ({ shades: wardrobe.worn.eyes?.key === 'sunglasses' && !!wardrobe.worn.eyes.paid, hat: wardrobe.worn.head?.key === 'hat' && !!wardrobe.worn.head.paid }),
     pianoNotes: () => piano?.stats.local ?? 0,
     atPiano: () => !!piano?.mine,
     swimming: () => player.swimming,
@@ -1403,7 +1404,6 @@ async function main() {
   const promenade = areas.promenade;
   const foodCourt = new FoodCourt({ scene, interaction, sound, hud, bankroll, crowd, loose, player, area: promenade, cast: () => areas.promenadeCast, listener });
   const wardrobe = new Wardrobe({ scene, camera, loose, hands, hud, player, sound });
-  wardrobe.onChange = () => lastNight.event({ kind: 'wearing', shades: wardrobe.worn.eyes?.key === 'sunglasses', hat: wardrobe.worn.head?.key === 'hat' });
   loose.onAte = (it) => lastNight.ate(it.kind.key);
   const boutique = new Boutique({ scene, interaction, sound, hud, bankroll, crowd, loose, player, area: promenade, cast: () => areas.promenadeCast, wardrobe });
   const wearView = new WearView(scene, loose);

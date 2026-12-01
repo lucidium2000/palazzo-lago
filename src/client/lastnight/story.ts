@@ -196,8 +196,8 @@ export const secretsKept = (s: StoryState) => s.kept.filter((k) => SECRETS.inclu
 
 /** How far toward first light, 0 (deep night) to 1 (first light). Unstarted: always night. */
 export function dawn(s: StoryState): number {
-  if (!s.started) return 0;
-  if (s.ended) return 1;
+  // A finished night is over: the next visit is night again (the finale itself brings the dawn up).
+  if (!s.started || s.ended) return 0;
   return roomsKept(s) / ROOMS.length;
 }
 

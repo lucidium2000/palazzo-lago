@@ -85,6 +85,12 @@ describe('the sky and the ending follow the keepsakes, not a clock', () => {
     expect(ending(s)).toBe('lastcall');
   });
 
+  it('a finished night is night again (the finale brings its own dawn)', () => {
+    const s = run(started(), { kind: 'checkin' }, { kind: 'round' });
+    expect(dawn(s)).toBeGreaterThan(0);
+    expect(dawn({ ...s, ended: true })).toBe(0);
+  });
+
   it('hints point at a room not yet kept, and not the same one twice running', () => {
     const s = run(started(), { kind: 'checkin' });
     const h = nextHint(s, null)!;

@@ -119,6 +119,7 @@ export class LastNight {
   // ---- starting, pausing, ending ---------------------------------------------------------------
 
   start() {
+    if (this.finaleT >= 0) return;
     if (this.state.started && !this.state.ended) {
       if (this.state.paused) this.resume();
       return;
@@ -138,7 +139,7 @@ export class LastNight {
   }
 
   pause() {
-    if (!this.started || this.state.paused) return;
+    if (!this.started || this.state.paused || this.finaleT >= 0) return;
     this.state = { ...this.state, paused: true };
     this.d.hud.toast('The last night is on hold. Pick it up from the menu any time.', 'info');
     this.save();
@@ -154,6 +155,7 @@ export class LastNight {
 
   /** The menu's one button: start, pause or resume. */
   toggle() {
+    if (this.finaleT >= 0) return;
     if (!this.started) this.start();
     else if (this.state.paused) this.resume();
     else this.pause();
@@ -253,6 +255,8 @@ export class LastNight {
     }
     this.hadKey = key;
 
+    // The dawn veils follow their domes through the portal culler (also while on hold).
+    syncSky();
     this.dust?.update(dt);
     if (this.dust?.done) this.dust = null;
     if (this.finaleT >= 0) {
@@ -272,6 +276,8 @@ export class LastNight {
     } else this.pianoSeen = 0;
 
     if (this.d.swimming()) this.event({ kind: 'swim' });
+    // Shades and a hat, paid for and on (polled: paying for what you already wear changes nothing visible).
+    this.event({ kind: 'wearing', ...this.d.wearing() });
 
     // Somewhere for a few seconds: the front row while she's on, the decks, the suite's glass.
     this.dwell.front = this.d.concertLive() && this.frontRow(f) ? this.dwell.front + dt : 0;
@@ -299,7 +305,6 @@ export class LastNight {
       }
     }
     this.applyDawn(false);
-    syncSky();
   }
 
   // ---- presenting ---------------------------------------------------------------------------
