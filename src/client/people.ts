@@ -13,6 +13,7 @@ import { promenadeShare } from './areas/promenadeplan';
 import { entranceShare } from './areas/entranceplan';
 import { bowlingShare } from './bowling/plan';
 import { MAX_PLAYERS } from './net/party';
+import { blendBag, defaultHand, gripOf, pulledBag, stoodBag, type BagPose } from './rollerbag';
 
 /** Beyond this, people aren't drawn on any tier (the far parts of the resort: the Promenade, the suite). */
 const FAR_CULL = 120;
@@ -105,6 +106,9 @@ export { fightPose, type FightPose } from './fightanim';
 /** How long a nod lasts (s): Person.nodT. */
 export const NOD_T = 0.9;
 
+/** The wrist sits this far above a grip held in the palm (m). */
+const BAG_PALM = 0.07;
+
 export class Person {
   pos = new THREE.Vector3();
   yaw = 0;
@@ -196,6 +200,14 @@ export class Person {
   chatCd = 0;
   /** Something in hand. */
   prop: 'none' | 'glass' | 'phone' = 'none';
+  /** Has a rolling suitcase with them (rollerbag.ts): pulled along behind them walking, stood beside them standing. */
+  bag = false;
+  /** Where their bag is, as posed with them this frame (their hand on its handle); null until posed. */
+  bagAt: BagPose | null = null;
+  /** How far between stood (0) and pulled along (1) the bag is. */
+  bagPull = 0;
+  /** Where their hand holds the handle pulling it (measured off their own arm once). */
+  bagHand: { back: number; side: number; h: number } | null = null;
   /** Taking photos: looks up with the phone raised. */
   photo = false;
   /** 0..1: how animated their gestures are right now (talking). */
@@ -1240,6 +1252,9 @@ export class Crowd {
       rig.root.position.y += (p.swimHead - 0.16 - Math.cos(1.32) * neck - rig.root.position.y) * k;
     }
     rig.root.scale.setScalar(sc);
+    // Their bag goes with them every frame (the posed arm moves with the root between poses).
+    if (p.bag) this.placeBag(p, dt);
+    else p.bagAt = null;
     // Far away people animate at a third of the rate (saves CPU on Quest and phones).
     p.animDt += dt;
     const every = dist > 14 ? 3 : dist > 8 ? 2 : 1;
@@ -1327,6 +1342,7 @@ export class Crowd {
       }
     }
     if (p.tray) this.carryTray(p);
+    if (p.bagAt) this.pullBag(p);
     if ((p.sway > 0.01 || p.hunch > 0.01) && p.lie === 0 && p.swimHead === null) this.drunkPose(p, b);
     // Look at the player / glance around.
     // (Not while out cold or getting up off the floor.)
@@ -1453,6 +1469,65 @@ export class Crowd {
       P.copy(S).addScaledVector(left, 0.5 * dir).addScaledVector(fwd, -0.15).addScaledVector(U, -0.2);
       reach(upper, lower, end, T, P, k);
     }
+  }
+
+  private bagV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  /**
+   * A rolling suitcase: walking, pulled along behind on its wheels, tipped
+   * toward them with the right hand on the top of its handle (two-bone IK to
+   * the grip, in the world frame: it fits every character model, whatever its
+   * bones' local axes); standing, stood upright at their side. The bag's place
+   * (rollerbag.ts) is worked out from where they stand and kept in bagAt, so
+   * it's drawn exactly where the hand is.
+   */
+  private pullBag(p: Person) {
+    const rig = p.rig!,
+      b = rig.bones;
+    const k = p.bagPull * p.bagPull * (3 - 2 * p.bagPull);
+    const upper = b['UpperArmR'],
+      lower = b['LowerArmR'],
+      end = b['WristR'] ?? b['HandR'];
+    if (k < 0.01 || !upper || !lower || !end || !p.bagAt) return;
+    const [S, , , T, P] = this.bagV;
+    const fx = Math.sin(p.yaw),
+      fz = Math.cos(p.yaw);
+    rig.root.updateMatrixWorld(true);
+    const g = gripOf(p.bagAt);
+    T.set(g.x, g.y + BAG_PALM, g.z);
+    // The elbow: down, back and a little out from the shoulder (a straight-ish arm trailing behind).
+    upper.getWorldPosition(S);
+    P.set(S.x - fz * 0.25 - fx * 0.3, S.y - 0.5, S.z + fx * 0.25 - fz * 0.3);
+    reach(upper, lower, end, T, P, k);
+  }
+
+  /** Where their bag is this frame (stood beside them or pulled along, blended), into bagAt; measures their arm once. */
+  private placeBag(p: Person, dt: number) {
+    const rig = p.rig!,
+      b = rig.bones;
+    const want = p.moving > 0 && !p.seated ? 1 : 0;
+    p.bagPull += (want - p.bagPull) * Math.min(1, dt * 5);
+    const k = p.bagPull * p.bagPull * (3 - 2 * p.bagPull);
+    const upper = b['UpperArmR'],
+      lower = b['LowerArmR'],
+      end = b['WristR'] ?? b['HandR'];
+    const fx = Math.sin(p.yaw),
+      fz = Math.cos(p.yaw);
+    if (!p.bagHand && upper && lower && end) {
+      // Their own arm: the shoulder's height and how far out it is, the arm's length (rotations don't change those).
+      const [S, E, W] = this.bagV;
+      rig.root.updateMatrixWorld(true);
+      upper.getWorldPosition(S);
+      lower.getWorldPosition(E);
+      end.getWorldPosition(W);
+      const L = S.distanceTo(E) + E.distanceTo(W);
+      const side = (S.x - rig.root.position.x) * -fz + (S.z - rig.root.position.z) * fx + 0.03;
+      const back = 0.24;
+      // The wrist a touch short of the arm's full stretch, the grip in the palm just below it.
+      const drop = Math.sqrt(Math.max(0.04, (0.94 * L) ** 2 - back * back - 0.03 * 0.03));
+      p.bagHand = { back, side: Math.max(0.12, side), h: THREE.MathUtils.clamp(S.y - rig.root.position.y - drop - BAG_PALM, 0.6, 1.05) };
+    }
+    const hand = p.bagHand ?? defaultHand(p.look.height);
+    p.bagAt = blendBag(stoodBag(p.pos.x, p.pos.z, p.yaw), pulledBag(p.pos.x, p.pos.z, p.yaw, hand), k);
   }
 
   private tv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
