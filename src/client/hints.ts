@@ -59,7 +59,7 @@ export interface HintDeps {
   padOnly?(): boolean;
   /** VR: how to walk on this device when there's no thumbstick (player.ts locoHint): a hint key and its text. */
   locoHint?(): { key: string; text: string } | null;
-  /** VR: the heads-up corner's info panel (hudcorner.ts). Tips show there instead of floating by the thing. */
+  /** VR: the info strip, lower centre of your view (hudcorner.ts). Tips show there instead of floating by the thing. */
   info?: { setTip(text: string | null, alpha?: number): void };
 }
 
