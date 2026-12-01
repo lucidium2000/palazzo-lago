@@ -371,9 +371,10 @@ export class LastNight {
   goals(): { title: string; goals: Goal[] } | null {
     if (!this.started) return null;
     const s = this.state;
-    const goals = KEEPSAKES.filter((k) => !k.secret || s.kept.includes(k.id)).map((k) => ({
+    // The twelve rooms (the secrets show in the box, not the list).
+    const goals = KEEPSAKES.filter((k) => !k.secret).map((k) => ({
       id: 'ln-' + k.id,
-      label: k.id === 'food' && !s.kept.includes('food') && s.ate.length ? `${k.place} (${s.ate.length}/${COUNTERS.length})` : k.secret ? `${k.place}: ${k.name}` : k.place,
+      label: k.id === 'food' && !s.kept.includes('food') && s.ate.length ? `${k.place} (${s.ate.length}/${COUNTERS.length})` : k.place,
       done: s.kept.includes(k.id),
     }));
     return { title: s.paused ? 'Last night (on hold)' : 'Last night', goals };
