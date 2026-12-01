@@ -1408,6 +1408,11 @@
   "use": "Open-hand slap to the face (the owner's recording, trimmed to start on the hit).",
   "seconds": 0.458
  },
+ "uppercut_ko": {
+  "kind": "sfx",
+  "use": "An uppercut that knocks someone out (the owner's recording, trimmed to start on the hit): plays instead of the crack and the K.O. thud.",
+  "seconds": 1.224
+ },
  "jackpot": {
   "kind": "sfx",
   "use": "Slot jackpot: bells and coins into a tray.",

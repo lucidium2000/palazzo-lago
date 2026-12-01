@@ -232,6 +232,11 @@ export class Person {
   speakUntil = 0;
   /** In a fight (fight/): the fight module moves them and poses their arms; their usual walking stops. */
   fight: FightPose | null = null;
+  /**
+   * Drawn this far from `pos` (m): a friend's avatar thrown back by an uppercut
+   * knockout (fight/finisher.ts) while their real self stays put. Null: none.
+   */
+  flyOff: THREE.Vector3 | null = null;
   /** On stage (the headliner: party/stage.ts): his stage moves, played by the beat (party/showanim.ts). */
   show: ShowPose | null = null;
   /** How angry they look, 0..1 (brows down). */
@@ -1210,6 +1215,7 @@ export class Crowd {
     // Up off the floor after a knockdown: they stand where the get-up left them.
     fightHandoff(p, rig);
     rig.root.position.set(p.pos.x, p.pos.y, p.pos.z);
+    if (p.flyOff) rig.root.position.add(p.flyOff);
     rig.root.rotation.order = 'YXZ';
     rig.root.rotation.y = p.yaw;
     // Swimmers lie along the water, head up, legs kicking behind.

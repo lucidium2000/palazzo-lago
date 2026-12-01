@@ -1579,6 +1579,7 @@ async function main() {
     boxing.onExchange = (id, name) => fights.pvpExchange(id, name);
     boxing.guardUp = () => fights.guardUp();
     boxing.onImpact = (k) => fights.mode.impact(k);
+    boxing.armFinisher = (x) => fights.armFinisher(x);
     (window as unknown as { casino: Record<string, unknown> }).casino.boxing = boxing;
     pianoSync?.dispose();
     pianoSync = piano ? new PianoSync(session, piano) : null;

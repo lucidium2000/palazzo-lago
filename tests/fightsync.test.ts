@@ -36,7 +36,7 @@ beforeAll(() => {
 
 type Handler = (f: unknown, d: Record<string, unknown>) => void;
 
-async function machine(id: string, seedBase: number) {
+async function machine(id: string, seedBase: number, opts: { move?: (x: number, z: number, dx: number, dz: number) => [number, number] } = {}) {
   const { Person, Crowd } = await import('../src/client/people');
   void Crowd;
   const { Fights } = await import('../src/client/fight/fights');
@@ -66,6 +66,8 @@ async function machine(id: string, seedBase: number) {
   camera.position.set(0, 1.65, 0);
   camera.updateMatrixWorld(true);
   const toasts: string[] = [];
+  const sounds: string[] = [];
+  const haptics: number[] = [];
   const handlers = new Map<string, Handler>();
   const session = {
     selfId: id,
@@ -91,22 +93,22 @@ async function machine(id: string, seedBase: number) {
   };
   const fights = new Fights({
     crowd: crowd as never,
-    world: { move: (x: number, z: number, dx: number, dz: number) => [x + dx, z + dz], settle: (x: number, z: number) => [x, z], groundAt: () => 0 } as never,
+    world: { move: opts.move ?? ((x: number, z: number, dx: number, dz: number) => [x + dx, z + dz]), settle: (x: number, z: number) => [x, z], groundAt: () => 0 } as never,
     player: { feet: () => feet, inXR: false, stunned: false } as never,
     hands: { wrist: () => null } as never,
     camera,
     scene: new THREE.Scene(),
-    sound: { listener: null, play() {}, playLocal() {} } as never,
+    sound: { listener: null, play: (n: string) => void sounds.push(n), playLocal: (n: string) => void sounds.push('local:' + n) } as never,
     hud: { toast: (t: string) => toasts.push(t) } as never,
     dialogue: dialogue as never,
     crew: { buddies: [], react() {} },
     react: () => 0,
-    haptic() {},
+    haptic: (_s: string, k: number) => void haptics.push(k),
     handsBusy: () => false,
     canvas: fakeEl() as never,
   });
   fights.connect(session as never);
-  return { id, fights, people, avatar, handlers, session, toasts, feet };
+  return { id, fights, people, avatar, handlers, session, toasts, feet, sounds, haptics, camera };
 }
 
 describe('fights over the network', () => {
@@ -193,5 +195,167 @@ describe('fights over the network', () => {
     expect(A.people[0].blush).toBeGreaterThan(0);
     expect(B.people[0].blush).toBeGreaterThan(0);
     expect(Math.abs(B.people[0].snapY)).toBeGreaterThan(0.3);
+  });
+});
+
+describe('the uppercut finisher', () => {
+  type M = Awaited<ReturnType<typeof machine>>;
+  const UP = () => new THREE.Vector3(0, 3, -1.2);
+  /** Two machines, A fighting guest 1 (in front of A, 1 m down -z), the match live. */
+  async function live(opts: Parameters<typeof machine>[2] = {}) {
+    const A = await machine('A', 0, opts);
+    const B = await machine('B', 1, opts);
+    A.session.peer = { id: 'B', handlers: B.handlers, avatar: B.avatar, session: B.session };
+    B.session.peer = { id: 'A', handlers: A.handlers, avatar: A.avatar, session: A.session };
+    B.avatar.pos.copy(A.feet);
+    const pa = A.people[1];
+    pa.pos.set(0, 0, -1);
+    const f = A.fights.forceFight(pa)!;
+    const pb = B.people[1];
+    const step = (secs: number) => {
+      for (let t = 0; t < secs; t += 0.05) {
+        A.fights.update(0.05);
+        B.fights.update(0.05);
+      }
+    };
+    step(3.4);
+    expect(A.fights.mode.hostedMatch?.live).toBe(true);
+    // Hold still (the guest stands 1 m off, guard not already up for this one), then the next punch is on its last legs.
+    const ready = (hp: number) => {
+      pa.pos.set(0, 0, -1);
+      pb.pos.set(0, 0, -1);
+      Object.assign(f.brawl, { sawT: 0, saw: false });
+      f.brawl.health.hp = hp;
+      A.sounds.length = B.sounds.length = 0;
+      A.toasts.length = B.toasts.length = 0;
+    };
+    return { A, B, pa, pb, f, step, ready };
+  }
+  const still = (m: M) => ({ p: m.camera.position.clone(), q: m.camera.quaternion.clone(), feet: m.feet.clone() });
+  const same = (m: M, s: ReturnType<typeof still>) => {
+    expect(m.camera.position.equals(s.p)).toBe(true);
+    expect(m.camera.quaternion.equals(s.q)).toBe(true);
+    expect(m.feet.equals(s.feet)).toBe(true);
+  };
+
+  it('an uppercut that knocks a guest out throws them back ~1.5 m in slow motion, on both machines, to the recorded hit', async () => {
+    const { A, B, pa, pb, step, ready } = await live();
+    ready(1);
+    const camA = still(A),
+      camB = still(B);
+    A.fights.hitPerson(pa, 1, 'head', UP(), false, undefined, { speed: 6 });
+    expect(A.fights.debug().fights[0].phase).toBe('ko');
+    expect(A.fights.flying(pa)).not.toBeNull();
+    expect(B.fights.flying(pb)).not.toBeNull();
+    // The recorded hit, loud at them and in your own ears; not the crack or the K.O. thud.
+    expect(A.sounds).toContain('uppercutKO');
+    expect(A.sounds).toContain('local:uppercutKO');
+    expect(A.sounds).not.toContain('crack');
+    expect(A.sounds).not.toContain('thunk');
+    expect(A.haptics.at(-1)).toBe(1);
+    expect(A.toasts.some((t) => t.startsWith('UPPERCUT K.O.'))).toBe(true);
+    // B, watching: the same hit at the guest (not in B's own ears).
+    expect(B.sounds).toContain('uppercutKO');
+    expect(B.sounds).not.toContain('local:uppercutKO');
+    expect(B.sounds).not.toContain('thunk');
+    // The people's clock slows (slow motion), never anyone's view.
+    expect(A.fights.timeScale).toBeLessThan(0.5);
+    step(0.5);
+    // Up off their feet mid-flight, going straight away from A (down -z).
+    expect(pa.pos.y).toBeGreaterThan(0.05);
+    expect(pb.pos.y).toBeGreaterThan(0.05);
+    step(1.2);
+    expect(A.fights.flying(pa)).toBeNull();
+    expect(B.fights.flying(pb)).toBeNull();
+    expect(pa.pos.z).toBeCloseTo(-2.5, 1);
+    expect(Math.abs(pa.pos.x)).toBeLessThan(0.02);
+    expect(pa.pos.y).toBe(0);
+    expect(Math.hypot(pb.pos.x - pa.pos.x, pb.pos.z - pa.pos.z)).toBeLessThan(0.1);
+    // Landed in the knockout: down on their back.
+    expect(pa.fight!.act).toBe('ko');
+    expect(pa.fight!.down).toBeGreaterThan(0.8);
+    expect(pb.fight!.down).toBeGreaterThan(0.8);
+    same(A, camA);
+    same(B, camB);
+  });
+
+  it('a wall stops the flight', async () => {
+    // A wall at z = -1.6: nothing gets further.
+    const { A, pa, pb, step, ready } = await live({ move: (x, z, dx, dz) => [x + dx, Math.max(-1.6, z + dz)] });
+    ready(1);
+    A.fights.hitPerson(pa, 1, 'head', UP(), false, undefined, { speed: 6 });
+    step(0.7);
+    expect(A.fights.flying(pa)!.went).toBeLessThanOrEqual(0.6 + 1e-6);
+    step(1);
+    expect(pa.pos.z).toBeGreaterThanOrEqual(-1.6);
+    expect(pb.pos.z).toBeGreaterThanOrEqual(-1.6);
+    expect(pa.pos.z).toBeCloseTo(-1.6, 3);
+  });
+
+  it('a knockout that is not an uppercut, and an uppercut that is not a knockout, are as before', async () => {
+    const { A, B, pa, pb, f, step, ready } = await live();
+    // An uppercut that leaves them standing: the crack, no flight.
+    ready(100);
+    A.fights.hitPerson(pa, 1, 'head', UP(), false, undefined, { speed: 6 });
+    expect(f.brawl.phase).not.toBe('ko');
+    expect(A.sounds).toContain('crack');
+    expect(A.sounds).not.toContain('uppercutKO');
+    expect(A.fights.flying(pa)).toBeNull();
+    step(1.5);
+    // A straight right that knocks them out: the thud, no flight.
+    ready(1);
+    A.fights.hitPerson(pa, 1, 'head', new THREE.Vector3(0, 0, -3), false, undefined, { speed: 6 });
+    expect(f.brawl.phase).toBe('ko');
+    expect(A.sounds).toContain('thunk');
+    expect(A.sounds).not.toContain('uppercutKO');
+    expect(B.sounds).toContain('thunk');
+    expect(A.fights.flying(pa)).toBeNull();
+    expect(B.fights.flying(pb)).toBeNull();
+  });
+
+  it('a friend’s uppercut finishes the guest you’re fighting: it flies away from them, and they hear and feel it', async () => {
+    const { A, B, pa, pb, step, ready } = await live();
+    ready(1);
+    // B's avatar on A stands where B is: off to the side of the guest (+x).
+    A.avatar.pos.set(1, 0, -1);
+    const pz = (B.fights as unknown as { remoteBy: Map<unknown, { puppet: object }> }).remoteBy.get(pb)!.puppet;
+    Object.assign(pz, { sawT: 0, saw: false });
+    B.haptics.length = 0;
+    B.fights.hitPerson(pb, 1, 'head', new THREE.Vector3(-1.2, 3, 0), false, undefined, { speed: 6 });
+    expect(A.fights.debug().fights[0].phase).toBe('ko');
+    expect(A.fights.flying(pa)).not.toBeNull();
+    expect(B.fights.flying(pb)).not.toBeNull();
+    expect(B.sounds).toContain('local:uppercutKO');
+    expect(A.sounds).not.toContain('local:uppercutKO');
+    expect(B.haptics).toContain(1);
+    expect(B.toasts.some((t) => t.startsWith('UPPERCUT K.O.'))).toBe(true);
+    step(2);
+    // Away from B: toward -x.
+    expect(pa.pos.x).toBeCloseTo(-1.5, 1);
+    expect(pb.pos.x).toBeCloseTo(-1.5, 1);
+  });
+
+  it('uppercut-KO’d by a friend: your avatar flies back on their screen, your own view never moves', async () => {
+    const { A, B, step } = await live();
+    const camA = still(A);
+    A.fights.armFinisher({ by: 'B', x: 0, z: 1 });
+    for (let i = 0; i < 30 && !A.fights.you.out; i++) A.fights.you.hurt({ zone: 'head', power: 1, uppercut: true });
+    A.fights.armFinisher(null);
+    expect(A.fights.you.out).toBe(true);
+    // B threw it: B hears it in their own ears too.
+    expect(B.sounds).toContain('local:uppercutKO');
+    expect(B.toasts.some((t) => t.startsWith('UPPERCUT K.O.'))).toBe(true);
+    step(0.5);
+    expect(B.avatar.flyOff!.y).toBeGreaterThan(0.05);
+    step(1.5);
+    expect(B.avatar.flyOff!.z).toBeCloseTo(1.5, 1);
+    expect(B.avatar.flyOff!.y).toBe(0);
+    expect(B.avatar.fight?.act).toBe('ko');
+    // Your real self (and so your camera) stays where it was.
+    expect(B.avatar.pos.z).toBe(0);
+    same(A, camA);
+    // Coming round: the avatar gets up back where you really are.
+    step(10);
+    expect(B.avatar.flyOff).toBeNull();
   });
 });
