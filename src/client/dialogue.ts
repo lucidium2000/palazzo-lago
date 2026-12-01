@@ -594,7 +594,7 @@ export class Dialogue {
     const l = this.d.listener;
     const replies = c.replies;
     if (!l?.enabled || !replies) return;
-    void l.listen(vocabulary(replies), 7).then((heard) => {
+    void l.listen(vocabulary(replies), 7, { free: true }).then((heard) => {
       if (this.convo !== c || c.replies !== replies) return;
       if (heard === null) {
         // Can't listen here: the suggestions (and the reply buttons) instead.

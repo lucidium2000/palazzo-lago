@@ -33,9 +33,17 @@
  *   0.16): where the device falls behind the mic (`LISTEN.maxLag`), background
  *   listening switches to the big grammar (`asrWords`: every word the game
  *   understands, ~2,700, all in the model's lexicon);
+ *   Light pink noise mixed in changed little (14% / 34% / 79% wrong; 87% /
+ *   65% / 26% same intent). Answers too: on the 188 recorded reply labels,
+ *   free listening picked the right reply 97% of the time against 93% with
+ *   the reply's own small grammar (95% vs 92% with noise), so conversations
+ *   and menus listen freely as well;
  * - with a small grammar (a conversation's replies, a menu: the words that
  *   matter, plus "[unk]" for anything else), checked to be plain lowercase
- *   words the model knows (`voskGrammar` with asrvocab.json). If the
+ *   words the model knows (`voskGrammar` with asrvocab.json): an answer
+ *   where free listening is too slow. (This build of Vosk skips a grammar
+ *   word it doesn't know with a warning rather than refusing the grammar,
+ *   but such a word could never be heard, so they're left out.) If the
  *   recognizer rejects a grammar anyway it listens freely from then on (the
  *   matching downstream copes with anything). A listen resolves with the final
  * result, or the last partial one if no final came before time ran out.
@@ -594,7 +602,8 @@ registerProcessor('mic-tap', MicTap);`;
     // would get the whole grammar refused.
     void asrWords();
     const known = asrNow;
-    const grammar = this.grammarOff || (free && !this.freeSlow) ? null : free ? voskGrammar(known?.list ?? vocab, known?.words) : voskGrammar(vocab, known?.words);
+    // Too slow to listen freely here: background listening takes the big grammar, an answer its own small one.
+    const grammar = this.grammarOff || (free && !this.freeSlow) ? null : free && this.quiet ? voskGrammar(known?.list ?? vocab, known?.words) : voskGrammar(vocab, known?.words);
     const freeNow = free && !grammar;
     let s = await this.env.openVosk(grammar);
     if (s === 'grammar') {

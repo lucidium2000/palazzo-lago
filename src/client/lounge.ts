@@ -832,7 +832,7 @@ export class Lounge {
     setTimeout(() => {
       if (id !== this.orderListen || !this.menuOpen || this.makingMine() || this.waiting || l.state !== 'idle') return;
       this.orderListening = true;
-      void l.listen(menuVocabulary(menu.map((d) => d.name), DRINK_ALIASES), 8).then((heard) => {
+      void l.listen(menuVocabulary(menu.map((d) => d.name), DRINK_ALIASES), 8, { free: true }).then((heard) => {
         if (id === this.orderListen) this.orderListening = false;
         if (id !== this.orderListen || !heard || !this.menuOpen || this.makingMine() || this.waiting) return;
         if (this.voiceOrder(heard)) return;

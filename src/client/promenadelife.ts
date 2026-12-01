@@ -171,7 +171,7 @@ export class FoodCourt {
     const names = c.items.map((i) => i.name);
     setTimeout(() => {
       if (l.state !== 'idle' || this.orders.has(c.id) || !atCounter(this.d.player.feet(), c)) return;
-      void l.listen(menuVocabulary(names, FOOD_ALIASES, []), 8).then((heard) => {
+      void l.listen(menuVocabulary(names, FOOD_ALIASES, []), 8, { free: true }).then((heard) => {
         if (!heard || this.orders.has(c.id) || !atCounter(this.d.player.feet(), c)) return;
         if (this.heardAt(c, heard)) return;
         if (tries > 1) this.listenForDish(c, 0, tries - 1);
