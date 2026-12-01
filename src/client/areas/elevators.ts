@@ -82,6 +82,9 @@ export type { Dir } from './liftdispatch';
  * shut rides it, each keeping their spot in the cab. People outside stay put.
  */
 
+/** A player this close to an open car's doors (m), outside it, is on their way in: it waits up to APPROACH_HOLD s. */
+export const APPROACH_NEAR = 2.6;
+export const APPROACH_HOLD = 7;
 const DOOR_W = 0.78;
 const DOOR_H = 2.4;
 /** Landing side: how far in front of the door line the fixtures sit (clear of the walls, wainscot and rail). */
@@ -607,6 +610,9 @@ export class Elevators {
     return this.time - car.departAt > ASK_SECS && insideCab(car, this.player.feet());
   }
 
+  /** The players' recent positions (about half a second of them). */
+  private trail: { t: number; at: { x: number; z: number }[] }[] = [];
+
   /** Everyone whose feet the doors watch for: you, friends, and whoever's walking in or out. */
   private people(): { x: number; z: number }[] {
     return [this.player.feet(), ...this.others(), ...this.holders()];
@@ -620,7 +626,20 @@ export class Elevators {
   /** Send `car` to its next stop if it can go: 'wait' (someone's in the doorway, or not ours to send), 'blocked' (the far car is busy), or 'gone'. */
   private tryDepart(car: Car, people: readonly { x: number; z: number }[]): 'gone' | 'wait' | 'blocked' {
     // Someone in the doorway, or walking in: the doors wait (a while, not for ever).
-    const waiting = people.some((p) => inDoorway(car, p) && !insideCab(car, p)) || this.boarders(car).length > 0;
+    // A player (you or a friend) just outside, heading for the open doors: they wait for you too, like
+    // someone holding the door (a little while: APPROACH_HOLD of the MAX_HOLD_SECS).
+    const players = [this.player.feet(), ...this.others()];
+    const then = this.trail[0]?.at ?? [];
+    const coming =
+      car.open > 0.5 &&
+      this.time - (car.departFirst || this.time) < APPROACH_HOLD &&
+      players.some((p, i) => {
+        if (insideCab(car, p)) return false;
+        const d = Math.hypot(p.x - car.x, p.z - car.z);
+        const was = then[i] ? Math.hypot(then[i].x - car.x, then[i].z - car.z) : d;
+        return d < APPROACH_NEAR && was - d > 0.12;
+      });
+    const waiting = people.some((p) => inDoorway(car, p) && !insideCab(car, p)) || this.boarders(car).length > 0 || coming;
     if (!car.departFirst) car.departFirst = this.time;
     if (waiting && this.time - car.departFirst < MAX_HOLD_SECS) {
       car.departAt = this.time + 0.5;
@@ -722,6 +741,11 @@ export class Elevators {
 
   update(dt: number) {
     this.time += dt;
+    // Where the players were a moment ago (who's walking toward an open car: see tryDepart).
+    if (this.time - (this.trail[this.trail.length - 1]?.t ?? -1) > 0.1) {
+      this.trail.push({ t: this.time, at: [this.player.feet(), ...this.others()].map((q) => ({ x: q.x, z: q.z })) });
+      while (this.trail.length > 2 && this.time - this.trail[1].t > 0.5) this.trail.shift();
+    }
     const feet = this.player.feet();
     const people = [feet, ...this.others(), ...this.holders()];
     let doorsMoved = false;

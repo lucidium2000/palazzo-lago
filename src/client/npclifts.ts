@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Elevators } from './areas/elevators';
 import { callSpot, dirTo, waitSpot, riderSlot, exitSpot, type XZ } from './areas/liftdispatch';
 import { inDoorway, insideCab, type LandingId } from './areas/liftlogic';
-import { stepToward } from './crewlift';
+import { stepAround } from './crewlift';
 import { handTo } from './gestures';
 import { getsOutHere, GIVE_UP_SECS, newRide, npcStep, type CarView, type NpcRide } from './npcride';
 import type { Crowd, Person } from './people';
@@ -260,7 +260,8 @@ export class NpcLifts {
       run.reachW = act.reach.w;
     } else run.reachW = 0;
     if (act.goTo) {
-      const left = stepToward(p.pos, act.goTo, Math.max(0.8, p.speed) * 0.95, dt);
+      // Around players, never through them (in the doorway, in the cab, at the call plate).
+      const left = stepAround(p.pos, act.goTo, Math.max(0.8, p.speed) * 0.95, dt, this.d.players());
       p.moving += ((left > 0.01 ? Math.max(0.8, p.speed) * 0.95 : 0) - p.moving) * Math.min(1, dt * 6);
       p.walkPhase += p.moving * dt * 5.2;
       turn(p, Math.atan2(act.goTo.x - p.pos.x, act.goTo.z - p.pos.z), dt * 7);

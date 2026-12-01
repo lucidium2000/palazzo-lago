@@ -288,3 +288,32 @@ describe('cut off to listen: the proximity listener is ready for you (nearlisten
     expect(n.addressee()).toBeNull();
   });
 });
+
+describe('gaze never spins (a bone nothing re-poses each frame)', () => {
+  it('turning the same amount every frame holds still instead of adding up', async () => {
+    const THREE = await import('three');
+    const { turnBone } = await import('../src/client/gaze');
+    const root = new THREE.Object3D();
+    const spine = new THREE.Object3D();
+    const head = new THREE.Object3D();
+    root.add(spine);
+    spine.add(head);
+    root.updateMatrixWorld(true);
+    for (let i = 0; i < 120; i++) {
+      turnBone(spine, 0.4, 0, 0);
+      turnBone(head, 0.5, 0.1, 0.4);
+      root.updateMatrixWorld(true);
+    }
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+    expect(Math.atan2(fwd.x, fwd.z)).toBeCloseTo(0.9, 2);
+    // A re-posed bone (an animation wrote it) becomes the new base.
+    spine.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -0.2);
+    turnBone(spine, 0.4, 0, 0);
+    const f2 = new THREE.Vector3(0, 0, 1).applyQuaternion(spine.quaternion);
+    expect(Math.atan2(f2.x, f2.z)).toBeCloseTo(0.2, 2);
+    // Back to no turn: the base pose again.
+    for (let i = 0; i < 5; i++) turnBone(spine, 0, 0, 0);
+    const f3 = new THREE.Vector3(0, 0, 1).applyQuaternion(spine.quaternion);
+    expect(Math.atan2(f3.x, f3.z)).toBeCloseTo(-0.2, 2);
+  });
+});

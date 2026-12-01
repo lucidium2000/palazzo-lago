@@ -93,6 +93,51 @@ export function stepToward(p: XZ, to: XZ, speed: number, dt: number): number {
   return d - s;
 }
 
+/** How close a guest walking to or from a lift comes to a player (m): never through you. */
+export const SPACE = 0.55;
+
+/**
+ * Like stepToward, but giving `others` (players) room: a step that would bring
+ * `p` inside SPACE of someone it's getting closer to slides around them instead,
+ * or waits if there's no way round. Returns the distance still to go.
+ */
+export function stepAround(p: XZ, to: XZ, speed: number, dt: number, others: readonly XZ[]): number {
+  const dx = to.x - p.x,
+    dz = to.z - p.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 1e-6) return 0;
+  const s = Math.min(d, speed * dt);
+  const ok = (x: number, z: number) => others.every((o) => Math.hypot(x - o.x, z - o.z) >= SPACE || Math.hypot(x - o.x, z - o.z) >= Math.hypot(p.x - o.x, p.z - o.z));
+  const ux = dx / d,
+    uz = dz / d;
+  // Swerve to the side away from whoever's nearest ahead (steady, so they don't dither), wider and wider.
+  let side = 1;
+  let near = Infinity;
+  for (const o of others) {
+    const ox = o.x - p.x,
+      oz = o.z - p.z;
+    const od = Math.hypot(ox, oz);
+    if (od < near && ux * ox + uz * oz > 0) {
+      near = od;
+      side = ux * oz - uz * ox > 0 ? -1 : 1;
+    }
+  }
+  for (const a of [0, 0.5 * side, 1 * side, 1.5 * side, 1.9 * side, -0.5 * side, -1 * side, -1.5 * side]) {
+    const c = Math.cos(a),
+      si = Math.sin(a);
+    const vx = ux * c - uz * si,
+      vz = ux * si + uz * c;
+    const nx = p.x + vx * s,
+      nz = p.z + vz * s;
+    if (ok(nx, nz)) {
+      p.x = nx;
+      p.z = nz;
+      return Math.hypot(to.x - p.x, to.z - p.z);
+    }
+  }
+  return d; // Boxed in: wait for them to move.
+}
+
 /** Which of `people` ride a car that leaves from `car` (standing in its cab). */
 export function ridersOf<T extends XZ>(car: XZ, people: readonly T[]): T[] {
   return people.filter((p) => inCab(car, p));

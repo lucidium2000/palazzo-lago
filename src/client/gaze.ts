@@ -87,7 +87,18 @@ const _q = new THREE.Quaternion();
  * frame, whatever the bone's own axes are.
  */
 export function turnBone(bone: THREE.Object3D | undefined, yaw: number, pitch: number, facing: number) {
-  if (!bone?.parent || (yaw === 0 && pitch === 0)) return;
+  if (!bone?.parent) return;
+  // Never on top of last frame's turn: a bone nothing re-poses every frame (a seated or held pose)
+  // would otherwise keep turning, round and round. If the bone still holds exactly what we left in it,
+  // start again from the pose it had before; if something re-posed it since, that's the new base.
+  const u = bone.userData as { gazeBase?: THREE.Quaternion; gazeLeft?: THREE.Quaternion };
+  if (u.gazeLeft && u.gazeBase && bone.quaternion.equals(u.gazeLeft)) bone.quaternion.copy(u.gazeBase);
+  (u.gazeBase ??= new THREE.Quaternion()).copy(bone.quaternion);
+  if (yaw === 0 && pitch === 0) {
+    (u.gazeLeft ??= new THREE.Quaternion()).copy(bone.quaternion);
+    return;
+  }
+  bone.parent.updateWorldMatrix(true, false);
   bone.parent.getWorldQuaternion(_p);
   _pi.copy(_p).invert();
   // Pitch first about the shoulders' side axis, then the turn: the same as tipping about the turned head's side.
@@ -95,6 +106,7 @@ export function turnBone(bone: THREE.Object3D | undefined, yaw: number, pitch: n
   _r.setFromAxisAngle(UP, yaw).multiply(_q.setFromAxisAngle(_side, -pitch));
   // world' = R * world  =>  local' = parent^-1 * R * parent * local.
   bone.quaternion.premultiply(_pi.multiply(_r).multiply(_p)).normalize();
+  (u.gazeLeft ??= new THREE.Quaternion()).copy(bone.quaternion);
 }
 
 /**
