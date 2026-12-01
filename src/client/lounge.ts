@@ -11,7 +11,7 @@ import { randomLook, staffLook } from './people';
 import type { Player } from './player';
 import { marble, onyx, radial, toTexture, wood } from './textures';
 import { SEAT_R, type World } from './world';
-import { BARS, BarMenuCard, buildVrMenu, DRINKS, PREP_TIME, SportsTicker, TIP, type BarId, type DrinkKind } from './bar';
+import { BARS, BarMenuCard, buildVrMenu, DRINKS, PREP_TIME, SportsTicker, TIP, WATER, type BarId, type DrinkKind } from './bar';
 import { lagoCounter, ROUND_TOP, roundCounter, type Counter } from './barcounter';
 import type { Listener } from './listen';
 import { matchMenu, menuVocabulary, yesNo } from './understand';
@@ -20,10 +20,13 @@ import type { CanvasPanel } from './panel';
 import type { Viewpoint } from './player';
 import { voiceArbiter } from './dialogue';
 import { BARTENDER_LINES, CHEERS_LINES, STAFF, guestVoice, orderLine } from './speech';
+import { BARTENDER_CUTOFF } from './drunklines';
 import { mouthOf, voices } from './voices';
 import { characterFor, elVoice } from './cast';
 import type { Throwables } from './throwables';
 import { beats, next as nextClaim, readGen, UNCLAIMED, type Claim } from './net/claim';
+import { Buzz } from './buzz';
+import { drinkingRate, lipsAt, swallow } from './sipping';
 
 /**
  * The lounge: Bar Lago along the west wall (order a drink, hold it, sip it),
@@ -144,6 +147,13 @@ export class Drink {
   claim: Claim = UNCLAIMED;
   /** The friend holding it (shared glasses), if one is. */
   heldBy: string | null = null;
+  /**
+   * Alcohol in it: standard drinks per glass-full (its kind's, until something
+   * else is poured in: then by how much of each). Water and soda: 0.
+   */
+  strength: number;
+  /** Being drunk from right now (held to your mouth, or the desktop sip): it doesn't pour or spill. */
+  drinking = false;
   /** Every glass in the game (physics checks the ones currently in the scene). */
   static readonly all = new Set<Drink>();
   /** Height of the rim above the glass's base, and its radius. */
@@ -166,12 +176,14 @@ export class Drink {
    * Pours some of another drink in (glass-fulls): the level rises and the colour mixes by how much
    * of each is in there. Returns how much fitted (the rest runs over the rim).
    */
-  addLiquid(amount: number, color: number): number {
+  addLiquid(amount: number, color: number, strength = 0): number {
     const room = Math.max(0, 1 - this.level);
     const add = Math.min(room, amount);
     if (add <= 0) return 0;
     this.poured.set(color, (this.poured.get(color) ?? 0) + add);
     const was = this.level;
+    // The alcohol mixes by how much of each is in there (water dilutes it, a shot of tequila strengthens it).
+    this.strength = was + add > 0 ? (this.strength * was + strength * add) / (was + add) : strength;
     const c = this.level > 0.02 ? new THREE.Color(this.color).lerp(new THREE.Color(color), add / (was + add)) : new THREE.Color(color);
     this.mixed = c.getHex();
     const m = this.liquid.material as THREE.MeshPhysicalMaterial;
@@ -212,6 +224,7 @@ export class Drink {
   private ice: THREE.Mesh[] = [];
 
   constructor(readonly kind: DrinkKind) {
+    this.strength = kind.alcohol;
     Drink.all.add(this);
     this.group.userData.loose = true;
     const profile: Record<DrinkKind['glass'], [number, number][]> = {
@@ -295,7 +308,12 @@ export class Drink {
 
   /** Standard drinks still in the glass. */
   get units() {
-    return this.kind.alcohol * this.level;
+    return this.strength * this.level;
+  }
+
+  /** How much a glass-full of it hydrates you: water 1, a soda or a mocktail ½, anything with alcohol 0. */
+  get hydrates() {
+    return this.strength > 0.05 ? 0 : this.kind.water ? 1 : 0.5;
   }
 }
 
@@ -333,14 +351,15 @@ export class Lounge {
   private vrHeld: Drink | null = null;
   private cheersCooldown = 0;
   private cheersHintShown = false;
-  /** Alcohol in your system (standard drinks); it wears off over time. */
-  private units = 0;
-  private tipsyStage = 0;
+  /** How drunk you are (buzz.ts): what you drink goes in here; drunk.ts shows it. */
+  readonly buzz = new Buzz();
+  /** The desktop sip: the glass comes up to your lips and back (seconds into it). */
+  private sipAnim = -1;
+  /** A gulp's sound every so often while you drink from a glass at your mouth (VR). */
+  private gulpIn = 0;
   private time = 0;
   /** Bar stools you can sit on. */
   readonly seats: Viewpoint[] = [];
-  /** You got tipsy (stage 1, 2, 3): the crew comments. */
-  onTipsy: ((stage: number) => void) | null = null;
   /** You clinked glasses (with a guest; the game wires your friend too). */
   onCheers: ((at: THREE.Vector3) => void) | null = null;
   /** Listens for a drink ordered out loud while the menu is up (main.ts sets it). */
@@ -813,11 +832,12 @@ export class Lounge {
   onLine: ((p: Person, l: { text: string; voice: string; alt?: string; who: string }) => void) | null = null;
 
   /** The bartender talks to you (her own voice, from behind the bar). */
-  private greet(line: string, force = false, st: Station = this.lago) {
+  /** `recordedOnly`: a newer line, said only once it's recorded (a caption until then). */
+  private greet(line: string, force = false, st: Station = this.lago, recordedOnly = false) {
     if (!force && voiceArbiter.busy()) return;
     const b = st.bartender;
     if (b) this.onLine?.(b, { text: line, voice: elVoice('bartender'), alt: STAFF.bartender, who: 'Bartender' });
-    const dur = voices.talk({ who: 'Bartender', text: line, voice: elVoice('bartender'), alt: STAFF.bartender, at: b ? mouthOf(b) : null, priority: true, group: 'bartender', fallback: { pitch: 1.1, rate: 1.02, voice: 2 } });
+    const dur = voices.talk({ who: 'Bartender', text: line, voice: elVoice('bartender'), alt: STAFF.bartender, at: b ? mouthOf(b) : null, priority: true, group: 'bartender', recordedOnly, fallback: { pitch: 1.1, rate: 1.02, voice: 2 } });
     if (b) this.d.crowd.speak(b, dur);
     voiceArbiter.claim(dur);
   }
@@ -830,12 +850,18 @@ export class Lounge {
       this.d.hud.toast(this.waiting ? 'Your drink is waiting on the bar' : 'Your drink is being made…', 'info');
       return;
     }
-    const cost = kind.price + TIP;
+    // Had too much (being sick, a breather, or nearly there): she cuts you off and pours you a water.
+    if (kind.alcohol > 0 && this.cutOff()) {
+      this.greet(BARTENDER_CUTOFF[Math.floor(Math.random() * BARTENDER_CUTOFF.length)], true, st, true);
+      this.d.hud.toast("The bartender cuts you off · a water's on the house", 'info');
+      kind = WATER;
+    }
+    const cost = kind.water ? 0 : kind.price + TIP;
     if (!this.d.bankroll.canAfford(cost)) {
       this.d.hud.toast('Not enough chips for a drink', 'warn');
       return;
     }
-    this.d.bankroll.debit(cost, 'bet', 'bar');
+    if (cost > 0) this.d.bankroll.debit(cost, 'bet', 'bar');
     if (this.orderListening) this.listener?.stop();
     this.orderListen++;
     const s = st.c.clamp(z);
@@ -844,7 +870,7 @@ export class Lounge {
     if (st.pour || st.slide) st.yours = { kind, s };
     else this.startPour(st, kind, s, false);
     this.onDrinkEvent?.({ k: 'order', kind: DRINKS.indexOf(kind), z: Math.round(s * 100) / 100, ...(bar !== 'lago' ? { bar } : {}) });
-    this.greet(kind.line ?? orderLine(kind.name, kind.prep), true, st);
+    if (!kind.water || !this.cutOff()) this.greet(kind.line ?? orderLine(kind.name, kind.prep), true, st, !!kind.water);
     this.onOrder?.();
   }
 
@@ -1024,13 +1050,7 @@ export class Lounge {
         if (drink.id) this.dsend(drink, { k: 'take', id: drink.id }, 'take');
         return drink.group;
       },
-      drag: (hand, pos) => {
-        // Bring it to your mouth to sip.
-        if (this.sipCooldown <= 0 && pos.distanceTo(this.d.hands.head) < 0.2 && drink.level > 0) {
-          this.sip(drink);
-          this.d.hands.onHaptic?.(hand, 0.2, 30);
-        }
-      },
+      // (Bring it to your mouth and tip it to drink: see drinkHeld, every frame.)
       release: (hand, _pos, carried) => {
         if (this.vrHeld === drink) this.vrHeld = null;
         if (!carried) return;
@@ -1322,12 +1342,12 @@ export class Lounge {
   }
 
   /** The drink you're holding (for your friend's view): kind, level, which hand. */
-  heldDrink(): { kind: number; level: number; side: 'l' | 'r'; pouring: boolean; mixed: number | null } | null {
-    const tipped = (dr: Drink) => dr.level > 0.01 && new THREE.Vector3(0, 1, 0).applyQuaternion(dr.group.getWorldQuaternion(new THREE.Quaternion())).y < 0.17;
-    if (this.desktopDrink) return { kind: DRINKS.indexOf(this.desktopDrink.kind), level: this.desktopDrink.level, side: 'r', pouring: tipped(this.desktopDrink), mixed: this.desktopDrink.mixedColor };
+  heldDrink(): { kind: number; level: number; side: 'l' | 'r'; pouring: boolean; drinking: boolean; mixed: number | null } | null {
+    const tipped = (dr: Drink) => !dr.drinking && dr.level > 0.01 && new THREE.Vector3(0, 1, 0).applyQuaternion(dr.group.getWorldQuaternion(new THREE.Quaternion())).y < 0.17;
+    if (this.desktopDrink) return { kind: DRINKS.indexOf(this.desktopDrink.kind), level: this.desktopDrink.level, side: 'r', pouring: tipped(this.desktopDrink), drinking: this.desktopDrink.drinking, mixed: this.desktopDrink.mixedColor };
     if (this.vrHeld) {
       const h = this.d.hands.hands.find((x) => x.carried === this.vrHeld!.group);
-      return { kind: DRINKS.indexOf(this.vrHeld.kind), level: this.vrHeld.level, side: h?.ctrl.userData.handedness === 'left' ? 'l' : 'r', pouring: tipped(this.vrHeld), mixed: this.vrHeld.mixedColor };
+      return { kind: DRINKS.indexOf(this.vrHeld.kind), level: this.vrHeld.level, side: h?.ctrl.userData.handedness === 'left' ? 'l' : 'r', pouring: tipped(this.vrHeld), drinking: this.vrHeld.drinking, mixed: this.vrHeld.mixedColor };
     }
     return null;
   }
@@ -1425,7 +1445,7 @@ export class Lounge {
   swig(units: number) {
     if (this.sipCooldown > 0) return false;
     this.sipCooldown = 1.2;
-    this.drank(units);
+    this.drank(units, 0);
     this.d.sound.playLocal('gulp', 0.6);
     this.onDrinkEvent?.({ k: 'sip' });
     return true;
@@ -1447,25 +1467,89 @@ export class Lounge {
   private sip(drink: Drink) {
     if (this.sipCooldown > 0 || drink.level <= 0) return;
     this.sipCooldown = 1.4;
-    const before = drink.units;
+    const was = drink.level;
     // Shots go down in one; everything else in sips.
     drink.setLevel(drink.kind.glass === 'shot' ? 0 : drink.level - 0.2);
-    this.drank(before - drink.units);
+    this.drank((was - drink.level) * drink.strength, (was - drink.level) * drink.hydrates);
     if (drink.kind.glass === 'shot' && voices.captions) this.d.hud.say('You', 'Woo!');
     this.d.sound.playLocal('sip', 0.6);
     this.onDrinkEvent?.({ k: 'sip' });
-    if (this.desktopDrink === drink) {
-      const g = drink.group;
-      g.position.set(0.05, -0.08, -0.22);
-      g.rotation.set(0.9, 0, 0);
-      setTimeout(() => {
-        if (this.desktopDrink === drink) {
-          g.position.set(0.2, -0.2, -0.42);
-          g.rotation.set(0.15, 0, 0);
-        }
-      }, 700);
-    }
+    // On a screen: the glass comes up to your lips, tips, and goes back down (updateSipAnim).
+    if (this.desktopDrink === drink) this.sipAnim = 0;
     if (drink.level <= 0) this.d.hud.toast(`That was a fine ${drink.kind.name}.`, 'info');
+  }
+
+  /** The desktop sip's lift: where the glass is held (camera space), up to the lips and tipped, and back. */
+  private updateSipAnim(dt: number) {
+    const drink = this.desktopDrink;
+    if (this.sipAnim < 0 || !drink) {
+      this.sipAnim = -1;
+      if (drink) drink.drinking = false;
+      return;
+    }
+    this.sipAnim += dt;
+    const T = 1.1;
+    const t = Math.min(1, this.sipAnim / T);
+    // Up (0-35%), hold at the lips tipped (35-65%), back down.
+    const k = t < 0.35 ? ease(t / 0.35) : t < 0.65 ? 1 : 1 - ease((t - 0.65) / 0.35);
+    const g = drink.group;
+    g.position.set(0.2 + (0.04 - 0.2) * k, -0.2 + (-0.14 + 0.2) * k, -0.42 + (-0.24 + 0.42) * k);
+    g.rotation.set(0.15 + (1.05 - 0.15) * k, 0, 0);
+    drink.drinking = true;
+    if (t >= 1) {
+      this.sipAnim = -1;
+      drink.drinking = false;
+      g.position.set(0.2, -0.2, -0.42);
+      g.rotation.set(0.15, 0, 0);
+    }
+  }
+
+  /** Glasses in your VR hands held to your mouth and tipped: you drink (the level goes down, nothing spills). */
+  private drinkHeld(dt: number) {
+    // Not at your lips any more (let go, thrown, out of VR): it pours again.
+    for (const d of Drink.all) if (d.drinking && d !== this.desktopDrink && !this.d.hands.hands.some((h) => h.carried === d.group)) d.drinking = false;
+    if (!this.d.player.inXR) return;
+    const cam = this.d.player.camera;
+    const lips = lipsAt(this.d.hands.head, cam.getWorldQuaternion(new THREE.Quaternion()));
+    let any = false;
+    for (const h of this.d.hands.hands) {
+      if (!h.carried) continue;
+      let drink: Drink | null = null;
+      for (const d of Drink.all) if (d.group === h.carried) drink = d;
+      if (!drink || drink.remote) continue;
+      const rim = drink.group.localToWorld(new THREE.Vector3(0, drink.rimHeight, 0));
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(drink.group.getWorldQuaternion(new THREE.Quaternion()));
+      const rate = drinkingRate(rim, up, drink.level, lips, { shot: drink.kind.glass === 'shot' });
+      const was = drink.drinking;
+      drink.drinking = rate > 0;
+      if (!drink.drinking) continue;
+      any = true;
+      const amt = swallow(drink.level, rate, dt);
+      drink.setLevel(drink.level - amt);
+      this.drank(amt * drink.strength, amt * drink.hydrates);
+      if (!was) {
+        // The first sip: your friends see it (a screen friend's avatar lifts the glass).
+        this.onDrinkEvent?.({ k: 'sip' });
+        this.gulpIn = 0.15;
+      }
+      this.gulpIn -= dt;
+      if (this.gulpIn <= 0 && drink.level > 0) {
+        this.gulpIn = 0.6 + Math.random() * 0.35;
+        this.d.sound.playLocal(Math.random() < 0.5 ? 'gulp' : 'sip', 0.3 + Math.random() * 0.12, 0.9 + Math.random() * 0.2);
+        this.d.hands.onHaptic?.(h, 0.15, 20);
+      }
+      if (drink.level <= 0) {
+        drink.drinking = false;
+        if (drink.kind.glass === 'shot' && voices.captions) this.d.hud.say('You', 'Woo!');
+        this.d.hud.toast(`That was a fine ${drink.kind.name}.`, 'info');
+      }
+    }
+    if (!any) this.gulpIn = 0;
+  }
+
+  /** Is the bartender going to serve you another? Not while you're sick, on a breather, or nearly there. */
+  cutOff(): boolean {
+    return this.buzz.phase !== 'ok' || this.buzz.level + this.buzz.stomach > 4.4;
   }
 
   private putDownDesktop() {
@@ -1722,15 +1806,9 @@ export class Lounge {
     });
   }
 
-  /** Alcohol in: tipsiness builds; the crew notices. */
-  private drank(units: number) {
-    if (units <= 0) return;
-    this.units += units;
-    const stage = this.units >= 6 ? 3 : this.units >= 4 ? 2 : this.units >= 2.5 ? 1 : 0;
-    if (stage > this.tipsyStage) {
-      this.tipsyStage = stage;
-      this.onTipsy?.(stage);
-    }
+  /** Down the hatch: alcohol (standard drinks) and how much it hydrates (glass-fulls of water) go in the buzz. */
+  private drank(units: number, water: number) {
+    this.buzz.drink(units, water);
   }
 
   /** Clink glasses with a guest who's holding a drink (desktop G, or bring glasses together in VR). */
@@ -1834,7 +1912,8 @@ export class Lounge {
       this.updateBarLife(st, dt);
     }
     this.updateVrMenu();
-    this.updateTipsy(dt);
+    this.drinkHeld(dt);
+    this.updateSipAnim(dt);
     // VR: bring your glass to a guest's glass to clink.
     if (this.vrHeld) {
       const g = this.vrHeld.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.06, 0));
@@ -1966,22 +2045,6 @@ export class Lounge {
     this.startPour(st, choices[Math.floor(Math.random() * choices.length)], z, true);
   }
 
-  /** Several drinks in, the room sways a little (screens only; never in VR, for comfort). */
-  private updateTipsy(dt: number) {
-    this.units = Math.max(0, this.units - dt / 180);
-    if (this.units < 2 && this.tipsyStage > 0) this.tipsyStage = 0;
-    const a = this.d.player.inXR ? 0 : THREE.MathUtils.clamp((this.units - 2) / 4, 0, 1);
-    const canvas = document.querySelector('#app canvas') as HTMLCanvasElement | null;
-    if (canvas) {
-      const blur = a > 0.05 ? `blur(${(a * 1.1).toFixed(2)}px)` : '';
-      if (canvas.style.filter !== blur) canvas.style.filter = blur;
-    }
-    if (a > 0) {
-      const cam = this.d.player.camera;
-      cam.rotation.z += Math.sin(this.time * 0.7) * 0.025 * a;
-      cam.rotation.x += Math.sin(this.time * 0.43 + 1) * 0.012 * a;
-    }
-  }
 }
 
 function isInside(o: THREE.Object3D, root: THREE.Object3D) {
@@ -2035,4 +2098,9 @@ function sheetMusic(): THREE.CanvasTexture {
 /** A glass's level and mix, to notice when they change. */
 function fillKey(d: Drink): string {
   return `${Math.round(d.level * 50)}:${d.mixedColor ?? -1}`;
+}
+
+/** Smooth in and out (0..1). */
+function ease(t: number) {
+  return t * t * (3 - 2 * t);
 }

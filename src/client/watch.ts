@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { meterGlasses } from './buzz';
 import type { Hands } from './hands';
 import type { Interaction } from './interaction';
 import { VERSION } from './version';
@@ -26,6 +27,8 @@ export interface WatchDeps {
   hands: Hands;
   interaction: Interaction;
   chips(): number;
+  /** How drunk you are (buzz.ts): standard drinks in you, and being sick / on a breather. Drawn as glasses filling in. */
+  buzz?(): { level: number; sick: boolean };
   friends(): WatchFriend[];
   onTap(): void;
 }
@@ -233,6 +236,29 @@ export class Watch {
       g.fillStyle = '#9c8f74';
       g.font = 'italic 18px Georgia, serif';
       g.fillText('tap for menu', c, 176);
+    }
+    // How drunk you are: five little glasses filling in, low on the dial (red while you're sick).
+    const bz = this.d.buzz?.();
+    if (bz && (bz.level > 0.15 || bz.sick)) {
+      const gl = meterGlasses(bz.level);
+      const w = 14,
+        gap = 6,
+        h = 18,
+        y0 = 196;
+      const x0 = c - (gl.length * w + (gl.length - 1) * gap) / 2;
+      gl.forEach((f, i) => {
+        const x = x0 + i * (w + gap);
+        g.fillStyle = bz.sick ? '#d0605a' : '#e8b860';
+        if (f > 0) g.fillRect(x + 1.5, y0 + h - 1.5 - (h - 3) * f, w - 3, (h - 3) * f);
+        g.strokeStyle = '#d4a94e';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(x, y0);
+        g.lineTo(x + 2, y0 + h);
+        g.lineTo(x + w - 2, y0 + h);
+        g.lineTo(x + w, y0);
+        g.stroke();
+      });
     }
     // The build's version, small, at the bottom of the dial.
     g.textAlign = 'center';

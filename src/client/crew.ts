@@ -316,9 +316,26 @@ export class Crew {
     if (b) this.say(b, line);
   }
 
-  /** A buddy says something, in his own voice, from where he stands. */
-  say(b: Buddy, line: string) {
-    const dur = voices.talk({ who: b.name, text: line, voice: elVoice('crew_' + b.name.toLowerCase()), alt: b.voiceId, at: mouthOf(b.person), priority: true, group: 'crew', fallback: { pitch: b.pitch, rate: b.rate, voice: b.voice } });
+  /**
+   * The nearest buddy (if you're with him) says one of `lines(his id)`: a
+   * recorded one if any is, else the first as a caption only (never the robot
+   * voice). False if nobody's near or someone's already talking.
+   */
+  sayOwn(lines: (id: string) => string[]): boolean {
+    const b = this.nearest();
+    if (!b || voiceArbiter.busy() || voices.priorityBusy) return false;
+    const id = 'crew_' + b.name.toLowerCase();
+    const all = lines(id).filter(Boolean);
+    if (!all.length) return false;
+    const rec = all.filter((l) => voices.has(elVoice(id), l) || voices.has(b.voiceId, l));
+    this.cooldown = 5;
+    this.say(b, rec.length ? rec[Math.floor(Math.random() * rec.length)] : all[0], true);
+    return true;
+  }
+
+  /** A buddy says something, in his own voice, from where he stands (`recordedOnly`: a caption until it's recorded). */
+  say(b: Buddy, line: string, recordedOnly = false) {
+    const dur = voices.talk({ who: b.name, text: line, voice: elVoice('crew_' + b.name.toLowerCase()), alt: b.voiceId, at: mouthOf(b.person), priority: true, group: 'crew', recordedOnly, fallback: { pitch: b.pitch, rate: b.rate, voice: b.voice } });
     this.crowd.speak(b.person, dur);
     voiceArbiter.claim(dur);
     return dur;

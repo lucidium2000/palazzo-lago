@@ -18,6 +18,8 @@ import { palmGrab, palms, type PalmReading } from './palm';
 import { biteScale, promenadeKinds } from './promenadeprops';
 import { MERCH, PROMENADE_SURFACES, storeStock, type MerchKey } from './areas/promenadeplan';
 import { ROOM as POKER_ROOM } from './pokerroom';
+import { BOTTLE_STRENGTH } from './buzz';
+import { drinkingRate, lipsAt, swallow } from './sipping';
 
 type SoundName = Parameters<import('./audio').Sound['play']>[0];
 interface SoundLike {
@@ -163,6 +165,8 @@ export interface Item {
   heldBy?: string;
   /** When it was last put in that friend's hand here (net/loosesync.ts): reachable to take off them. */
   reachT?: number;
+  /** A bottle held to your mouth and tipped (VR): you're drinking from it, it doesn't pour. */
+  drinking?: boolean;
 }
 
 /** Something you can swig from and pour (a bottle, a decanter). */
@@ -930,8 +934,7 @@ export class LooseObjects {
         return p;
       },
       drag: (hand, pos) => {
-        // Bottles: bring it to your mouth for a swig.
-        if (isBottle(it) && pos.distanceTo(this.d.hands.head) < 0.2 && this.swig(it)) this.d.hands.onHaptic?.(hand, 0.2, 30);
+        // (Bottles: to your mouth and tip it back to drink: drinkBottles, every frame.)
         // Food: to your mouth for a bite (and another, every second or so you hold it there).
         if (it.kind.food && this.atMouth(pos) && this.bite(it)) this.d.hands.onHaptic?.(hand, 0.3, 40);
         // Sunglasses up to your face, a hat on top of your head: hold it there a moment (or let go) and it's on.
@@ -1111,6 +1114,10 @@ export class LooseObjects {
         color: it.liquid,
         remote: false,
         capacity: it.kind.capacity,
+        strength: BOTTLE_STRENGTH,
+        get drinking() {
+          return !!self.drinking;
+        },
       });
     }
     return out;
@@ -1120,10 +1127,49 @@ export class LooseObjects {
   // Simulation
   // ---------------------------------------------------------------------------
 
+  /**
+   * Bottles in your VR hands held to your mouth and tipped back: you drink
+   * from them (a narrow neck: slower than a glass), nothing spills.
+   */
+  private drinkBottles(dt: number) {
+    const xr = this.d.player.inXR;
+    const lips = lipsAt(this.d.hands.head, this.d.camera.getWorldQuaternion(tmpQ));
+    for (const it of this.items.values()) {
+      if (!xr || !isBottle(it) || it.holder !== 'vr' || !it.proxy || it.liquid === null) {
+        it.drinking = false;
+        continue;
+      }
+      const p = it.proxy;
+      const rim = p.localToWorld(new THREE.Vector3(0, (it.kind.rim?.[0] ?? 0.32) * this.scaleOf(it), 0));
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(p.getWorldQuaternion(new THREE.Quaternion()));
+      // A bottle's "full" is its neck: it needs tipping well back whatever's left.
+      const rate = drinkingRate(rim, up, Math.min(0.3, it.level), lips) * 0.6;
+      const was = !!it.drinking;
+      it.drinking = rate > 0;
+      if (!it.drinking) continue;
+      const cap = it.kind.capacity ?? 1;
+      const amt = swallow(it.level * cap, rate, dt);
+      it.level = Math.max(0, it.level - amt / cap);
+      this.d.lounge.buzz.drink(amt * BOTTLE_STRENGTH);
+      this.swigT -= dt;
+      if (!was || this.swigT <= 0) {
+        this.swigT = 0.7 + Math.random() * 0.3;
+        this.d.sound.playLocal('gulp', 0.4, 0.85 + Math.random() * 0.15);
+        if (it.hand) this.d.hands.onHaptic?.(it.hand, 0.18, 25);
+      }
+      if (it.level <= 0.02) {
+        it.drinking = false;
+        this.d.hud.toast(`That's the ${this.labelOf(it).replace('empty ', '')} finished.`, 'info');
+      }
+    }
+  }
+  private swigT = 0;
+
   update(dt: number) {
     this.time += dt;
     this.swigCool = Math.max(0, this.swigCool - dt);
     this.biteCool = Math.max(0, this.biteCool - dt);
+    this.drinkBottles(dt);
     for (const [k, t] of this.soundCool) if (t < this.time) this.soundCool.delete(k);
     // Desktop: P tips the bottle in your hand forward to pour.
     if (this.desk?.proxy && isBottle(this.desk)) {
@@ -1630,6 +1676,8 @@ export class LooseObjects {
     const soft = it.kind.key === 'gelato' || it.kind.key === 'noodles';
     this.d.sound.playLocal(soft ? 'munch' : 'crunch', soft ? 0.55 : 0.7, 0.9 + Math.random() * 0.2);
     this.stats.bites++;
+    // Food soaks some of the drink up (buzz.ts).
+    this.d.lounge.buzz.ate();
     this.send(it, { k: 'bite', id: it.id, n: it.bites }, 'follow');
     if (it.proxy) {
       const s = this.scaleOf(it);

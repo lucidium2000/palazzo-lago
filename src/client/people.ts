@@ -203,6 +203,10 @@ export class Person {
   laughT = 0;
   sipT = 0;
   nextSip = 4 + Math.random() * 10;
+  /** A friend who's had a few (drunk.ts, sent by net/drinksync.ts): their body sways a little (0..1). */
+  sway = 0;
+  /** A friend being sick: hunched over, hands toward their knees (0..1). */
+  hunch = 0;
   /** Some people are curious and glance at newcomers; most mind their own business. */
   curious = Math.random() < 0.18;
   glanceUntil = 0;
@@ -1317,6 +1321,7 @@ export class Crowd {
       }
     }
     if (p.tray) this.carryTray(p);
+    if ((p.sway > 0.01 || p.hunch > 0.01) && p.lie === 0 && p.swimHead === null) this.drunkPose(p, b);
     // Look at the player / glance around.
     // (Not while out cold or getting up off the floor.)
     const look = p.fight && (p.fight.act === 'ko' || p.fight.act === 'getup') ? 0 : 1;
@@ -1380,6 +1385,33 @@ export class Crowd {
   }
 
   private sideAxis = new THREE.Vector3();
+  private fwdAxis = new THREE.Vector3();
+
+  /**
+   * A friend who's had a few: a slow sway from the waist and the head (it's
+   * their avatar in your view: your own view never moves). Being sick: bent
+   * over at the waist, head down, arms hanging toward the knees.
+   */
+  private drunkPose(p: Person, b: Record<string, THREE.Object3D | undefined>) {
+    const t = this.time + p.seed;
+    const side = this.sideAxis.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+    const fwd = this.fwdAxis.set(Math.sin(p.yaw), 0, Math.cos(p.yaw));
+    const spine = b['Spine'] ?? b['Abdomen'];
+    if (p.sway > 0.01 && !p.seated) {
+      swingForward(spine, fwd, Math.sin(t * 0.9) * 0.08 * p.sway);
+      swingForward(spine, side, Math.sin(t * 0.55 + 1) * 0.03 * p.sway);
+      swingForward(b.Head, fwd, Math.sin(t * 0.9 + 0.9) * 0.07 * p.sway);
+    }
+    if (p.hunch > 0.01) {
+      const h = p.hunch;
+      swingForward(spine, side, (p.seated ? 0.35 : 0.6) * h);
+      swingForward(b.Neck ?? b.Head, side, 0.35 * h);
+      if (!p.seated) {
+        swingForward(b['UpperArmL'], side, 0.35 * h);
+        swingForward(b['UpperArmR'], side, 0.35 * h);
+      }
+    }
+  }
   private cheerV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   /**
    * A cheer: both hands go up over the head, a little apart and forward, the

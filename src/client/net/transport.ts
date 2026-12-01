@@ -70,8 +70,12 @@ export interface PlayerState {
   /** Wrist pose per hand (world): x, y, z, qx, qy, qz, qw. Drives their real-looking hands. */
   lw?: number[] | null;
   rw?: number[] | null;
-  /** The drink in your hand: [kind index, level 0-10, 0 = left hand / 1 = right]. */
+  /** The drink in your hand: [kind index, level 0-10, 0 = left hand / 1 = right, 1 pouring / 2 drinking, mix]. */
   dh?: number[] | null;
+  /** A few drinks in (drunk.ts): how much your avatar sways, 0-9. */
+  bz?: number;
+  /** Being sick (1: hunched over) or on a breather after (2). */
+  sk?: number;
   /** What they wear: [eyes kind, colour, head kind, colour] (loose kinds; -1 for nothing). */
   wa?: number[] | null;
   /** The loose object in their hand: [kind, colour, hand]. */

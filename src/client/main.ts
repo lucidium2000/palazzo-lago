@@ -13,6 +13,8 @@ import { npcsRideTo, strangersIn } from './crewlift';
 import { LieTrigger, lieSpot, SUITE_BED } from './bed';
 import { corner } from './hudcorner';
 import { PostFX } from './post';
+import { Drunk } from './drunk';
+import { nextDrunkFx } from './buzz';
 import { Dialogue, voiceArbiter } from './dialogue';
 import { AREA_NODES, buildAreas, PROMENADE_NODES, registerAreas } from './areas';
 import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
@@ -72,7 +74,7 @@ import { Night } from './night';
 import { TouchControls } from './touch';
 import type { Control } from './hud';
 import { CHIP_COLORS, CHIP_DENOMS, chipLabel, type ChipDenom } from './textures';
-import { CREW_DAP_LINES, CROUPIER_LINES, STAFF, TIPSY_LINES, rouletteCall } from './speech';
+import { CREW_DAP_LINES, CROUPIER_LINES, STAFF, rouletteCall } from './speech';
 import { mouthOf, voices } from './voices';
 import { Faces } from './faces';
 import { Throwables } from './throwables';
@@ -820,11 +822,6 @@ async function main() {
     }
   };
   lounge.onOrder = () => crew.react('order', { chance: 0.7 });
-  // A few drinks in, the crew notices.
-  lounge.onTipsy = (stage) => {
-    const line = TIPSY_LINES[stage];
-    if (line && !voiceArbiter.busy() && !voices.priorityBusy) crew.sayNear(line);
-  };
   lounge.onTip = () => {
     night.complete('tip');
     crew.react('tip', { force: true });
@@ -1480,6 +1477,9 @@ async function main() {
     beachBalls.connect(session);
     drinkSync?.dispose();
     drinkSync = new DrinkSync(session, lounge, scene, (c) => drinkPhysics.soaked(c));
+    // How drunk you are: your avatar sways, hunches over when you're sick (drunk.ts).
+    drinkSync.drunk = () => drunk.wire();
+    drinkSync.onFriendSick = (at) => sound.play('retch', at, { volume: 0.5 });
     // A friend's camera flash.
     session.on('flash', (_f, d) => {
       const p = d.p as number[];
@@ -1664,6 +1664,7 @@ async function main() {
     hands,
     interaction,
     chips: () => bankroll.balance,
+    buzz: () => ({ level: lounge.buzz.level, sick: lounge.buzz.phase !== 'ok' }),
     // Bearings from the session: 0 ahead, positive to your right (clockwise, like a watch hand).
     friends: () => (session ? session.friendDirections().map((f) => ({ name: f.name, color: typeof f.color === 'number' ? '#' + f.color.toString(16).padStart(6, '0') : String(f.color), bearing: -f.bearing, distance: f.distance, area: f.area, talking: f.talking })) : []),
     onTap: () => hud.toggleWrist(),
@@ -2033,6 +2034,19 @@ async function main() {
     showCaptions();
   });
   // Hearing yourself on the pool stage's PA (party/stagemic.ts).
+  // Drunk visual effects: full, mild or off (the same setting as the VR menu's).
+  const drunkFxBtn = document.getElementById('drunk-fx');
+  if (drunkFxBtn) {
+    const showFx = () => (drunkFxBtn.textContent = { full: 'Full', mild: 'Mild', off: 'Off' }[player.comfort.drunkFx]);
+    showFx();
+    drunkFxBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      player.comfort.drunkFx = nextDrunkFx(player.comfort.drunkFx);
+      saveComfort(player.comfort);
+      showFx();
+      vrMenu.redraw();
+    });
+  }
   const monitorBtn = document.getElementById('stage-monitor')!;
   const showMonitor = () => (monitorBtn.textContent = party.mic.monitor ? 'Monitor on' : 'Monitor off');
   showMonitor();
@@ -2129,6 +2143,27 @@ async function main() {
 
   // Portrait phones get a taller field of view so you still see the room, not a slice.
   const post = new PostFX(renderer, scene, camera, quality);
+  // The drinks you've had (buzz.ts in lounge.buzz): your view, your legs, the meter, being sick (drunk.ts).
+  const drunk = new Drunk({
+    buzz: lounge.buzz,
+    camera,
+    player,
+    hands,
+    hud,
+    sound,
+    post,
+    crewSay: (lines) => crew.sayOwn(lines),
+    remark: (p, m) => dialogue.remark(p, m),
+    people: () => crowd.people,
+    canvas: renderer.domElement,
+    storage: (() => {
+      try {
+        return localStorage;
+      } catch {
+        return null;
+      }
+    })(),
+  });
   const fitCamera = () => {
     camera.aspect = innerWidth / innerHeight;
     const hfov = 74;
@@ -2510,7 +2545,7 @@ async function main() {
         const camQ = camera.getWorldQuaternion(new THREE.Quaternion());
         const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
-        selfBody.update(dt, { on, head, dir, up, floorY: player.floorY, hands: { l: hands.wrist('left'), r: hands.wrist('right') }, poses: fingerPoses(), wrists: { l: hands.wristPose('left'), r: hands.wristPose('right') }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, move: player.moveDir, swim: player.swimming ? 1 : 0, seat: player.stool, eyeY: party.selfEye(head.y), crouch: player.crouch.drop, lean: session?.selfLean() ?? null, lie: lieFor() });
+        selfBody.update(dt, { on, head, dir, up, floorY: player.floorY, hands: { l: hands.wrist('left'), r: hands.wrist('right') }, poses: fingerPoses(), wrists: { l: hands.wristPose('left'), r: hands.wristPose('right') }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, move: player.moveDir, swim: player.swimming ? 1 : 0, seat: player.stool, eyeY: party.selfEye(head.y), crouch: player.crouch.drop, lean: session?.selfLean() ?? drunk.selfLean(dir), lie: lieFor() });
       } else if (shopMirror.wantsSelf || photoCams.wantsSelf) {
         // On a screen in the boutique: your body, posed for its mirror only (shopmirror.ts shows it there).
         const head = camera.getWorldPosition(new THREE.Vector3());
@@ -2583,6 +2618,7 @@ async function main() {
       pokerRoom.update(t);
     }
     lounge.update(dt);
+    drunk.update(dt);
     piano?.update(dt);
     pianoSync?.update(dt);
     throwables.update(dt);
@@ -2765,7 +2801,7 @@ async function main() {
   });
 
   const colliders = new ColliderDebug(scene, world, renderer, [crowd.group, selfBody.root, player.rig]);
-  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, Drink, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco });
+  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, Drink, drunk, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco });
   (window as unknown as { casino: Record<string, unknown> }).casino.promSound = promSound;
 }
 

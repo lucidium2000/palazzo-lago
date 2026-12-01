@@ -17,6 +17,7 @@ import { mouthOf, voices } from './voices';
 import { PLAYER_STANDIN, PLAYER_VOICES, REACTIONS, SLAPPED, type ReactKind } from './reactlines';
 import { NIXIE, type PartyPhase } from './party/concertlines';
 import { chatterGap, chatterPool, concertSet, partyReactions, partySafe, silent, whoopShare, type PartyTalk } from './party/partytalk';
+import { GUEST_DRUNK } from './drunklines';
 
 /**
  * Who's speaking out loud right now. One voice at a time across the whole
@@ -908,6 +909,26 @@ export class Dialogue {
   // ---------------------------------------------------------------------------
   // Things you say near someone (proximity listening: nearlisten.ts)
   // ---------------------------------------------------------------------------
+
+  /**
+   * A regular nearby remarks on how you're doing (drunk.ts: a good buzz, or
+   * really drunk): their own line, recorded or as a caption (never the robot
+   * voice). Returns how long they talk (0: they had nothing to say, or are busy).
+   */
+  remark(p: Person, moment: 'buzz' | 'drunk'): number {
+    const sp = this.speakerOf(p);
+    const set = sp ? GUEST_DRUNK[sp.id]?.[moment] : undefined;
+    if (!sp || !set?.length || silent(p) || p.talk || this.convo?.npc === p || voiceArbiter.busy()) return 0;
+    const t = this.time;
+    if ((this.reactCool.get(p) ?? -9) > t) return 0;
+    const text = set[Math.floor(Math.random() * set.length)];
+    const dur = voices.talk({ who: this.title(p), text, voice: sp.voice, alt: sp.alt, at: mouthOf(p), group: 'react', recordedOnly: true });
+    this.reactCool.set(p, t + Math.max(1.2, dur) + 20);
+    this.d.crowd.speak(p, dur);
+    p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + dur + 2);
+    voiceArbiter.claim(dur);
+    return dur;
+  }
 
   /** Whose lines a person speaks with (cast.ts / smalltalk.ts / reactlines.ts ids), and their two voices. */
   private speakerOf(p: Person): { id: string; voice: VoiceId; alt: VoiceId } | null {

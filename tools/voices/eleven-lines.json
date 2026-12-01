@@ -126,6 +126,12 @@
   "p": 1
  },
  {
+  "id": "04a7177f",
+  "voice": "el_bartender",
+  "text": "Water. Good choice.",
+  "p": 1
+ },
+ {
   "id": "0600bc9b",
   "voice": "el_bartender",
   "text": "[yelling] OUCH! Security, now!",
@@ -177,6 +183,12 @@
   "id": "1f47197d",
   "voice": "el_bartender",
   "text": "Sure thing, my friend.",
+  "p": 1
+ },
+ {
+  "id": "20520105",
+  "voice": "el_bartender",
+  "text": "Let's slow it down, okay? Water first. It's on me.",
   "p": 1
  },
  {
@@ -543,6 +555,12 @@
   "id": "c923e2cf",
   "voice": "el_bartender",
   "text": "[annoyed] Okay. That's your last drink tonight.",
+  "p": 1
+ },
+ {
+  "id": "d373a4cf",
+  "voice": "el_bartender",
+  "text": "I think you've had enough for now, hon. Here, have a water. On the house.",
   "p": 1
  },
  {
@@ -1968,6 +1986,12 @@
   "p": 1
  },
  {
+  "id": "a26c2e49",
+  "voice": "el_crew_dev",
+  "text": "[dry] Someone's having fun.",
+  "p": 1
+ },
+ {
   "id": "a74832ff",
   "voice": "el_crew_dev",
   "text": "Cheers, brother!",
@@ -2031,6 +2055,12 @@
   "id": "ba469b98",
   "voice": "el_crew_dev",
   "text": "Big tipper over here.",
+  "p": 1
+ },
+ {
+  "id": "bae92257",
+  "voice": "el_crew_dev",
+  "text": "[groans] Called it. I literally called it.",
   "p": 1
  },
  {
@@ -2103,6 +2133,12 @@
   "id": "cd96e77e",
   "voice": "el_crew_dev",
   "text": "Cheers to that.",
+  "p": 1
+ },
+ {
+  "id": "cecf0eb5",
+  "voice": "el_crew_dev",
+  "text": "Water. Now. I'm not carrying you to the elevator.",
   "p": 1
  },
  {
@@ -2205,6 +2241,12 @@
   "id": "f4634845",
   "voice": "el_crew_dev",
   "text": "[shouting] Sixty seconds! Front row, let's go!",
+  "p": 1
+ },
+ {
+  "id": "fc37228b",
+  "voice": "el_crew_dev",
+  "text": "[deadpan] You're swaying. Like, visibly swaying.",
   "p": 1
  },
  {
@@ -2352,6 +2394,12 @@
   "p": 1
  },
  {
+  "id": "359a0fb8",
+  "voice": "el_crew_mikey",
+  "text": "I'll get you a water! Hold on, I'll get you a water!",
+  "p": 1
+ },
+ {
   "id": "39e5f4f4",
   "voice": "el_crew_mikey",
   "text": "That one hurt to watch.",
@@ -2433,6 +2481,12 @@
   "id": "5b667547",
   "voice": "el_crew_mikey",
   "text": "Somebody's feeling good tonight!",
+  "p": 1
+ },
+ {
+  "id": "5b9efa79",
+  "voice": "el_crew_mikey",
+  "text": "[nervous laugh] Okay, maybe slow down? Just a little?",
   "p": 1
  },
  {
@@ -2568,6 +2622,12 @@
   "p": 1
  },
  {
+  "id": "8e616981",
+  "voice": "el_crew_mikey",
+  "text": "[squeamish] Ew, ew, ew! You okay?",
+  "p": 1
+ },
+ {
   "id": "91852685",
   "voice": "el_crew_mikey",
   "text": "Checking boxes tonight!",
@@ -2637,6 +2697,12 @@
   "id": "ae9239c3",
   "voice": "el_crew_mikey",
   "text": "[shouting] NIXIE! Let's GO!",
+  "p": 1
+ },
+ {
+  "id": "aec32de0",
+  "voice": "el_crew_mikey",
+  "text": "[giggling] Yesss! We're feeling it now!",
   "p": 1
  },
  {
@@ -3252,6 +3318,12 @@
   "p": 1
  },
  {
+  "id": "916efe39",
+  "voice": "el_crew_rocco",
+  "text": "[laughing] Whoa, whoa! Easy there, champ!",
+  "p": 1
+ },
+ {
   "id": "92f1c948",
   "voice": "el_crew_rocco",
   "text": "Alright boys. Vegas, baby!",
@@ -3378,6 +3450,18 @@
   "p": 1
  },
  {
+  "id": "cc9991c5",
+  "voice": "el_crew_rocco",
+  "text": "[laughing] There he is! Now the night's started!",
+  "p": 1
+ },
+ {
+  "id": "ccaf08fc",
+  "voice": "el_crew_rocco",
+  "text": "Alright, let's get you some water. Sit down a minute.",
+  "p": 1
+ },
+ {
   "id": "cccb16ed",
   "voice": "el_crew_rocco",
   "text": "I heard she's opening with Chasing Dawn. Let's go!",
@@ -3465,6 +3549,12 @@
   "id": "eff5b378",
   "voice": "el_crew_rocco",
   "text": "He's heating up!",
+  "p": 1
+ },
+ {
+  "id": "f1d4a9e7",
+  "voice": "el_crew_rocco",
+  "text": "[wincing] Oh no. Oh, buddy. Let it out, let it out.",
   "p": 1
  },
  {
@@ -5568,6 +5658,12 @@
   "p": 1
  },
  {
+  "id": "d1a66374",
+  "voice": "el_dale",
+  "text": "Whoa there, partner. Easy does it.",
+  "p": 1
+ },
+ {
   "id": "d1cafc9b",
   "voice": "el_dale",
   "text": "I'm cutting myself off after this one.",
@@ -5601,6 +5697,12 @@
   "id": "d4c3bb4e",
   "voice": "el_dale",
   "text": "One more minute, he says. Well, let's go find us a spot.",
+  "p": 1
+ },
+ {
+  "id": "d675e3eb",
+  "voice": "el_dale",
+  "text": "Ha! Look at you, livin' it up.",
   "p": 1
  },
  {
@@ -7614,6 +7716,12 @@
   "p": 1
  },
  {
+  "id": "bafe55b0",
+  "voice": "el_destiny",
+  "text": "[giggling] Whoa! Easy, easy!",
+  "p": 1
+ },
+ {
   "id": "bcedcf21",
   "voice": "el_destiny",
   "text": "The tall one.",
@@ -7726,6 +7834,12 @@
   "voice": "el_destiny",
   "text": "Look at this ceiling. All glass.",
   "p": 2
+ },
+ {
+  "id": "d37c1240",
+  "voice": "el_destiny",
+  "text": "[squeals] Yes! Party! Woo!",
+  "p": 1
  },
  {
   "id": "d4eabf2f",
@@ -8832,6 +8946,12 @@
   "p": 2
  },
  {
+  "id": "7a6635d6",
+  "voice": "el_eleanor",
+  "text": "[tutting] Goodness. Easy there, dear.",
+  "p": 1
+ },
+ {
   "id": "7c181d97",
   "voice": "el_eleanor",
   "text": "I'm cutting myself off after this one.",
@@ -8914,6 +9034,12 @@
   "voice": "el_eleanor",
   "text": "Did you see that guy at roulette?",
   "p": 2
+ },
+ {
+  "id": "88add353",
+  "voice": "el_eleanor",
+  "text": "[amused] My, someone is enjoying themselves.",
+  "p": 1
  },
  {
   "id": "88ba7348",
@@ -9688,6 +9814,12 @@
   "voice": "el_kayla",
   "text": "You just don't know when to stop.",
   "p": 2
+ },
+ {
+  "id": "0a171eeb",
+  "voice": "el_kayla",
+  "text": "[nurse voice] Okay, water. Right now. Trust me.",
+  "p": 1
  },
  {
   "id": "0a262b90",
@@ -10822,6 +10954,12 @@
   "voice": "el_kayla",
   "text": "Steakhouse. I'm not fighting a grandma for crab legs again.",
   "p": 2
+ },
+ {
+  "id": "b9bfcd35",
+  "voice": "el_kayla",
+  "text": "[laughing] Someone's having fun!",
+  "p": 1
  },
  {
   "id": "ba7777a8",
@@ -12150,6 +12288,12 @@
   "p": 1
  },
  {
+  "id": "7328b92a",
+  "voice": "el_marcus",
+  "text": "[stepping back] Whoa. Easy, man.",
+  "p": 1
+ },
+ {
   "id": "736c7f1c",
   "voice": "el_marcus",
   "text": "Front row or nothing, that's the plan. Let's go!",
@@ -12424,6 +12568,12 @@
   "voice": "el_marcus",
   "text": "Best weekend in years.",
   "p": 2
+ },
+ {
+  "id": "9a0cdbdb",
+  "voice": "el_marcus",
+  "text": "Someone's having a good night.",
+  "p": 1
  },
  {
   "id": "9e6970bd",
@@ -14196,6 +14346,12 @@
   "p": 2
  },
  {
+  "id": "a3abc51d",
+  "voice": "el_margo",
+  "text": "Whoa, honey! Easy there!",
+  "p": 1
+ },
+ {
   "id": "a48500c0",
   "voice": "el_margo",
   "text": "Don't ask.",
@@ -14260,6 +14416,12 @@
   "voice": "el_margo",
   "text": "Living large!",
   "p": 2
+ },
+ {
+  "id": "a8b1954b",
+  "voice": "el_margo",
+  "text": "[laughing] Oh, somebody's feeling fabulous!",
+  "p": 1
  },
  {
   "id": "abd42993",
@@ -14892,6 +15054,12 @@
   "p": 1
  },
  {
+  "id": "0c08208c",
+  "voice": "el_priya",
+  "text": "[laughing] Someone's having fun!",
+  "p": 1
+ },
+ {
   "id": "0da72897",
   "voice": "el_priya",
   "text": "You just don't know when to stop.",
@@ -14944,6 +15112,12 @@
   "voice": "el_priya",
   "text": "Right on. Right on.",
   "p": 2
+ },
+ {
+  "id": "138021de",
+  "voice": "el_priya",
+  "text": "[concerned] Whoa. Maybe some water?",
+  "p": 1
  },
  {
   "id": "142f0c19",
@@ -17412,6 +17586,12 @@
   "p": 2
  },
  {
+  "id": "74142bab",
+  "voice": "el_reggie",
+  "text": "[amused] Ah, someone enjoying their evening.",
+  "p": 1
+ },
+ {
   "id": "75dffa8e",
   "voice": "el_reggie",
   "text": "Sure you are.",
@@ -18046,6 +18226,12 @@
   "voice": "el_reggie",
   "text": "He's playing all night. Grab a lounger before they're gone!",
   "p": 2
+ },
+ {
+  "id": "e199f5aa",
+  "voice": "el_reggie",
+  "text": "[alarmed] I say, steady on there!",
+  "p": 1
  },
  {
   "id": "e1b2081d",
@@ -19176,6 +19362,12 @@
   "p": 2
  },
  {
+  "id": "88a9b286",
+  "voice": "el_rosa",
+  "text": "Whoa, whoa, cariño. Easy.",
+  "p": 1
+ },
+ {
   "id": "8adb6bfa",
   "voice": "el_rosa",
   "text": "The bartender here is a legend. Ask for something off menu.",
@@ -19521,6 +19713,12 @@
   "id": "b71bc3ea",
   "voice": "el_rosa",
   "text": "[cool] Fold, mijo. Fold.",
+  "p": 1
+ },
+ {
+  "id": "b7858841",
+  "voice": "el_rosa",
+  "text": "[laughing] Ay, somebody is happy tonight!",
   "p": 1
  },
  {
@@ -21156,6 +21354,12 @@
   "p": 2
  },
  {
+  "id": "99897401",
+  "voice": "el_sal",
+  "text": "[chuckles] Kid's havin' a night.",
+  "p": 1
+ },
+ {
   "id": "9ad78bd9",
   "voice": "el_sal",
   "text": "At night? Is the pool even open?",
@@ -21262,6 +21466,12 @@
   "voice": "el_sal",
   "text": "You too!",
   "p": 2
+ },
+ {
+  "id": "a68d0c88",
+  "voice": "el_sal",
+  "text": "[flat] Easy, kid. Easy.",
+  "p": 1
  },
  {
   "id": "a6f445b6",
@@ -23682,6 +23892,12 @@
   "p": 1
  },
  {
+  "id": "748c8a92",
+  "voice": "el_tommy",
+  "text": "[excited] Dude, you're having fun! I love that!",
+  "p": 1
+ },
+ {
   "id": "768499a2",
   "voice": "el_tommy",
   "text": "Oh, okay. I'll just, um, watch the stage.",
@@ -24240,6 +24456,12 @@
   "p": 1
  },
  {
+  "id": "c74a4948",
+  "voice": "el_tommy",
+  "text": "[nervous] Whoa, whoa. You good, man?",
+  "p": 1
+ },
+ {
   "id": "c7955832",
   "voice": "el_tommy",
   "text": "No worries. Have a good one!",
@@ -24708,6 +24930,12 @@
   "p": 1
  },
  {
+  "id": "0c711281",
+  "voice": "el_vinnie",
+  "text": "Whoa, easy there, my friend.",
+  "p": 1
+ },
+ {
   "id": "0dc7eb8a",
   "voice": "el_vinnie",
   "text": "Never split tens. Never.",
@@ -24940,6 +25168,12 @@
   "voice": "el_vinnie",
   "text": "The pool party's going till two.",
   "p": 2
+ },
+ {
+  "id": "35eb6e6f",
+  "voice": "el_vinnie",
+  "text": "[laughing] Somebody's having fun tonight!",
+  "p": 1
  },
  {
   "id": "3658ead5",

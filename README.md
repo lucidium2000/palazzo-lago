@@ -84,7 +84,21 @@ music only a quiet bed up here. Every bite of food and every drink you can see i
 slice off a pie on the pizza pass, a cone out of the gelato case, a diner's burger or soda off their
 table (they'll say something), a bottle off the back bar or the pool bar's column, a decanter in the poker
 room, a lime from the garnish bowl, the drink out of a guest's hand; then eat it, sip it, pour it, mix it,
-throw it. The floor is alive: guests chat in circles with
+throw it.
+
+**Drinking:** hold a glass, bottle or cup up to your mouth and tip it back (past ~35°, more as it
+empties) and you drink it: the level goes down at a sip's pace with a gulp now and then, and nothing
+splashes your face (pour it anywhere else and it still pours). On a screen F brings the glass up to your
+lips. What you drink adds up (`buzz.ts`: about a standard drink a cocktail, beer, shot or glass of
+champagne; water and sodas none, and a mix by what's in it) and wears off about a drink every nine
+minutes. One drink: a slight warm haze. Two or three: a good buzz (you run a little faster and longer
+before you're out of breath). Four or five: really hazy (on a screen blurred, doubled and swaying, turning
+lags; your hands wobble), and people say so. A sixth and you're sick (hunched over, a tasteful retch) and
+need a breather: a walk for ~40 s while the view clears, quicker sitting down or with a water (free at
+both bars; the bartender cuts you off and pours you one when you've had too much). Friends see you sip,
+sway and be sick. In VR nothing ever moves your view: a head-locked soft vignette and haze only; the
+comfort setting (VR menu, or Help) makes the visuals mild or off. A reload keeps your buzz (it wears off
+by the clock); hours later it's a new night. The floor is alive: guests chat in circles with
 drinks in hand, friends walk together, people stop to talk and take photos, and they mostly mind their
 own business instead of staring at you.
 
@@ -178,7 +192,7 @@ to force a quality tier.
 | Sit down | Walk up to a game and press E; walk away to stand | Just walk up |
 | Roulette | Pick a chip (or keys 1–7), click the layout; Space spin, Z undo, C clear, R rebet | Grab chips from your rack (grip) and drop them on the felt, or point and trigger |
 | Slots | − / + bet, SPIN (or click the screen), Info for paytable | Same with the laser; grab and pull the lever on Diamond Sevens |
-| Bar & piano | Click the bar to order (free), click the glass to pick it up, F sip, Q set down; click the tip jar | Point at the bar, grab the glass, raise it to your mouth to sip |
+| Bar & piano | Click the bar to order (water is free), click the glass to pick it up, F sip, Q set down; click the tip jar | Point at the bar, grab the glass, raise it to your mouth and tip it back to drink |
 | Food court | Click a dish on a counter's menu, click the food when it's up, F bite (X throw, Q set down) | Point at the menu and pull the trigger, grab the food, hold it to your mouth for each bite |
 | Food and drink on show | Click it (a slice on the pie, a tub in the gelato case, a bottle on the back bar, a guest's drink): it's in your hand; F bite / sip / swig, hold P to pour | Reach out and close your hand on it; out of reach (the back bar, the grill), point at it and pull the trigger and it comes to your hand |
 | Boutique | Click an item to pick it up, click the register to pay, F put it on, U take it off | Grab it, hold it to the register (or point at it), then hold shades to your eyes or a hat on your head; grab at your head to take it off |
@@ -309,6 +323,10 @@ src/client/     Three.js app
   people.ts     guests and staff: instanced bodies, walk/sit/cheer/deal/pour poses, wandering
   hands.ts      VR controller/hand models and grabbing
   lounge.ts     Bar Lago, drinks, lounge seating, grand piano
+  sipping.ts    drinking from a glass held to your mouth (where your lips are, the tilt, the sip rate; pure)
+  buzz.ts       how drunk you are: the level, stages, being sick and the breather, stamina, the view effects (pure)
+  drunk.ts      the buzz on you: the VR overlay, the screen post pass, sway, wobble, meter, lines, the save
+  drunklines.ts what your crew, the regulars and the bartender say about it
   areas/        the hotel, pool, suite and Promenade, the elevators (liftlogic.ts is their pure logic)
   areas/promenade.ts  the Promenade floor; ARCADE_SLOTS and the mountArcade hook for src/client/arcade/
   arcade/       the arcade: games/ (six cabinet games, pure logic + canvas drawing), machine.ts (coin,

@@ -221,6 +221,13 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     for (const t of CREW_DAP_LINES) addEl(v, t);
     for (const t of TIPSY_LINES) addEl(v, t);
   }
+  // Drinking (drunklines.ts): your crew and the regulars on how you're doing, the bartender cutting you off.
+  {
+    const { BARTENDER_CUTOFF, CREW_DRUNK, GUEST_DRUNK } = await import('../src/client/drunklines');
+    for (const [id, set] of Object.entries(CREW_DRUNK)) for (const list of Object.values(set)) for (const t of list) addEl(elVoice(id), t);
+    for (const [id, set] of Object.entries(GUEST_DRUNK)) for (const list of Object.values(set)) for (const t of list) addEl(elVoice(id), t);
+    for (const t of BARTENDER_CUTOFF) addEl(elVoice('bartender'), t);
+  }
   // Getting physical: pushed, punched, doused, hit (priority 1: these are the loud moments).
   for (const [who, set] of Object.entries(REACTIONS)) for (const list of Object.values(set)) for (const t of list) addEl(elVoice(who), t);
   // Your own replies, out loud.

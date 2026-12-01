@@ -292,6 +292,8 @@ export class Hands {
   private items: Grabbable[] = [];
   /** The headset position, for "bring the glass to your mouth". */
   head = new THREE.Vector3();
+  /** Drunk (drunk.ts): what you hold drifts this far (m) off your grip, slowly (aim a little wobbly). */
+  wobble = 0;
   onHaptic: ((hand: Hand, strength: number, ms: number) => void) | null = null;
 
   constructor(
@@ -568,7 +570,10 @@ export class Hands {
     if (!g) return;
     const pos = this.holdPos(hand, g).clone();
     const carried = hand.carried;
-    if (carried) this.scene.attach(carried);
+    if (carried) {
+      unwobble(carried);
+      this.scene.attach(carried);
+    }
     hand.held = null;
     hand.carried = null;
     hand.ctrl.userData.grabbing = false;
@@ -584,6 +589,7 @@ export class Hands {
     hand.carried = obj;
     hand.ctrl.userData.grabbing = true;
     hand.grip.add(obj);
+    delete obj.userData.wob;
     obj.position.set(0, 0.02, -0.04);
     obj.rotation.set(0, 0, 0);
     return true;
@@ -625,5 +631,28 @@ export class Hands {
       hand.ctrl.userData.nearGrab = !hand.held && !!this.nearest(hand);
       if (hand.held?.drag) hand.held.drag(hand, hand.held.pinch ? this.holdPos(hand, hand.held) : p);
     }
+    this.wobbleHeld(now);
   }
+
+  /** A few drinks in, what you hold sways a little off your hand (a slow drift, never a jitter). */
+  private wobbleHeld(t: number) {
+    this.hands.forEach((hand, i) => {
+      const c = hand.carried;
+      if (!c) return;
+      unwobble(c);
+      if (this.wobble < 0.0005) return;
+      const a = this.wobble;
+      const w = new THREE.Vector3(Math.sin(t * 1.3 + i * 1.7) * a, Math.sin(t * 1.7 + i * 2.3) * a * 0.6, Math.sin(t * 1.1 + i * 2.9) * a * 0.8);
+      c.position.add(w);
+      c.userData.wob = { w, at: c.position.clone() };
+    });
+  }
+}
+
+/** Takes the drunk drift back off something held (before it's let go, or drifted afresh). */
+function unwobble(o: THREE.Object3D) {
+  const w = o.userData.wob as { w: THREE.Vector3; at: THREE.Vector3 } | undefined;
+  // (Unless something else has placed it since.)
+  if (w && o.position.distanceToSquared(w.at) < 1e-10) o.position.sub(w.w);
+  delete o.userData.wob;
 }

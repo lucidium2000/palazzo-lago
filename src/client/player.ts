@@ -10,6 +10,7 @@ import type { XrLocoInput } from './xrlocoinput';
 import { IntentGate, StationLock, type Engaged, type StationEvent } from './station';
 import { deskLieView, GetUpIntent, vrLieDrop, vrLieYaw, type LieSpot } from './bed';
 import { Fader } from './net/fade';
+import { DRUNK_FX_MODES, type DrunkFxMode } from './buzz';
 
 /**
  * The player. Desktop: first-person walking (mouse-look with pointer lock, or
@@ -92,6 +93,18 @@ export class Player {
   /** Dancing on a screen (party/index.ts): the view bounces (m) and sways (radians) with the beat. */
   danceBob = 0;
   danceRoll = 0;
+  /** A few drinks in, on a screen (drunk.ts): the view sways (radians); never in VR. */
+  swayRoll = 0;
+  swayPitch = 0;
+  /** Drunk, on a screen: turning to look catches up this many seconds late (0: at once). Never in VR. */
+  lookLag = 0;
+  private lagYaw = 0;
+  private lagPitch = 0;
+  /**
+   * How you run (drunk.ts: stamina and the buzz): run speed ×`run`, and never
+   * faster than `cap` m/s (a breather after being sick: a walk; out of breath: a jog).
+   */
+  pace = { run: 1, cap: Infinity };
   /** A slap's jolt (fight/you.ts): on a screen the view turns (radians) and springs back; in VR the head shifts a few cm and comes back. */
   private joltYaw = 0;
   private joltT = -1;
@@ -296,6 +309,12 @@ export class Player {
     const look = (dx: number, dy: number, k: number) => {
       if (this.inXR) return;
       this.tween = null;
+      if (this.lookLag > 0.005) {
+        // Drunk: the turn catches up a moment later (updateLookLag).
+        this.lagYaw -= dx * k;
+        this.lagPitch -= dy * k;
+        return;
+      }
       this.rig.rotation.y -= dx * k;
       // (Lying on your back you can look straight up, and on up over your head.)
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.3, this.lying ? 1.55 : 1.1);
@@ -308,7 +327,25 @@ export class Player {
   private applyDesktopCamera() {
     if (this.inXR) return;
     this.camera.position.set(0, this.eye - this.crouch.drop + Math.sin(this.bob * 2) * 0.018 * Math.min(1, this.speedNow / WALK) + this.danceBob, 0);
-    this.camera.rotation.set(this.pitch, this.joltYaw, Math.sin(this.bob) * 0.004 * Math.min(1, this.speedNow / WALK) + this.danceRoll, 'YXZ');
+    this.camera.rotation.set(this.pitch + this.swayPitch, this.joltYaw, Math.sin(this.bob) * 0.004 * Math.min(1, this.speedNow / WALK) + this.danceRoll + this.swayRoll, 'YXZ');
+  }
+
+  /** Drunk on a screen: the look you asked for arrives a little late. */
+  private updateLookLag(dt: number) {
+    if (this.inXR || (Math.abs(this.lagYaw) < 1e-5 && Math.abs(this.lagPitch) < 1e-5)) return;
+    const k = this.lookLag > 0.005 ? 1 - Math.exp(-dt / this.lookLag) : 1;
+    const dy = this.lagYaw * k,
+      dp = this.lagPitch * k;
+    this.lagYaw -= dy;
+    this.lagPitch -= dp;
+    this.rig.rotation.y += dy;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dp, -1.3, this.lying ? 1.55 : 1.1);
+  }
+
+  /** A run's top speed after your pace (drunk.ts): `target` m/s → what you get. */
+  private paced(target: number): number {
+    const t = target > WALK * 1.02 ? target * this.pace.run : target;
+    return Math.min(t, this.pace.cap);
   }
 
   /**
@@ -902,7 +939,10 @@ export class Player {
     this.crouchBtn = this.inXR ? interaction.gamepads().some(({ handedness, gamepad }) => handedness === 'right' && !!gamepad.buttons[3]?.pressed) : this.keys.has('KeyC');
     // Knocked out: you stay where you are (nothing moves you, nothing turns you) until you come round.
     if (this.stunned || (this.inXR && this.anchored) || (!this.inXR && this.held)) this.speedNow = 0;
-    else if (!this.inXR) this.updateDesktop(dt);
+    else if (!this.inXR) {
+      this.updateLookLag(dt);
+      this.updateDesktop(dt);
+    }
     else this.updateXR(dt, interaction);
     if (this.nudgeT > 0) this.updateNudge(dt);
     this.updateJolt(dt);
@@ -925,7 +965,7 @@ export class Player {
     const run = k.has('ShiftLeft') || k.has('ShiftRight') || stickMag > 0.92;
     const push = Math.min(1, Math.hypot(f, s));
     // Over a stool you shuffle (you're sitting down on it, or getting up).
-    const target = (push > 0.05 ? (run ? RUN : WALK) * (stickMag > 0.15 ? Math.max(0.35, push) : 1) : 0) * this.waterDrag() * (this.stool ? 0.6 : 1) * this.crouch.speedFactor;
+    const target = this.paced((push > 0.05 ? (run ? RUN : WALK) * (stickMag > 0.15 ? Math.max(0.35, push) : 1) : 0) * this.waterDrag() * (this.stool ? 0.6 : 1) * this.crouch.speedFactor);
     // Ease into and out of walking so starts and stops feel like a body, not a cursor.
     this.speedNow += (target - this.speedNow) * Math.min(1, dt * (target > this.speedNow ? 6 : 9));
     if (turn) {
@@ -1130,7 +1170,7 @@ export class Player {
       }
       if (target > 0) this.xrDir.set(dx, dz);
     } else this.gate.reset();
-    target *= this.waterDrag() * this.crouch.speedFactor;
+    target = this.paced(target * this.waterDrag() * this.crouch.speedFactor);
     this.speedNow += (target - this.speedNow) * Math.min(1, dt * (target > this.speedNow ? 5 : 8));
     let speed = 0;
     if (this.speedNow > 0.03) {
@@ -1203,12 +1243,16 @@ export interface Comfort {
   vignette: boolean;
   /** Show laser pointers (off: you do everything with your hands, by touch). */
   lasers: boolean;
+  /** Drunk visual effects (haze, blur, sway): full, mild or off. The gameplay (stamina, the breather) stays either way. */
+  drunkFx: DrunkFxMode;
 }
 
 export function loadComfort(): Comfort {
-  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false };
+  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, drunkFx: 'full' };
   try {
-    return { ...d, ...JSON.parse(localStorage.getItem('palazzo-lago.comfort') || '{}') };
+    const c = { ...d, ...JSON.parse(localStorage.getItem('palazzo-lago.comfort') || '{}') } as Comfort;
+    if (!DRUNK_FX_MODES.includes(c.drunkFx)) c.drunkFx = 'full';
+    return c;
   } catch {
     return d;
   }

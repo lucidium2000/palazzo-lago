@@ -1574,3 +1574,35 @@ body.neon-slam .neon {
   white-space: pre-wrap;
   pointer-events: none;
 }
+
+/* How drunk you are (drunk.ts): five little glasses filling in under your chips, and a word for it. */
+.buzz-meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: #e9dcc0;
+  pointer-events: auto;
+}
+.buzz-meter[hidden] {
+  display: none;
+}
+.buzz-meter i {
+  display: inline-block;
+  width: 9px;
+  height: 13px;
+  clip-path: polygon(0 0, 100% 0, 80% 100%, 20% 100%);
+  background: linear-gradient(to top, #e8b860 var(--f), rgba(233, 220, 192, 0.22) var(--f));
+}
+.buzz-meter.s3 i {
+  background: linear-gradient(to top, #e8905a var(--f), rgba(233, 220, 192, 0.22) var(--f));
+}
+.buzz-meter.sick i {
+  background: linear-gradient(to top, #d0605a var(--f), rgba(233, 220, 192, 0.22) var(--f));
+}
+.buzz-meter em {
+  font-style: italic;
+  margin-left: 6px;
+  opacity: 0.85;
+}

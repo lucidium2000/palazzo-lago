@@ -61,6 +61,7 @@ type SoundName =
   | 'land'
   | 'crunch'
   | 'munch'
+  | 'retch'
   | 'adlib'
   | CrowdSfx
   | FightSfx
@@ -460,6 +461,26 @@ function buildBuffers(ctx: BaseAudioContext): Buffers {
       return l(rand()) * 3.2 * chew * env(t, 0.02, 0.3);
     });
   })();
+  // Being sick (drunk.ts), kept tasteful: three throaty heaves, low and muffled, then a breath.
+  const retch = (() => {
+    const l = lp(0.06),
+      l2 = lp(0.12);
+    const heaves: [number, number][] = [[0, 0.42], [0.62, 0.5], [1.3, 0.62]];
+    return synth(ctx, 2.3, (t) => {
+      let v = 0;
+      for (const [at, len] of heaves) {
+        const u = t - at;
+        if (u < 0 || u > len) continue;
+        const e = Math.min(1, u / 0.06) * Math.min(1, (len - u) / 0.12);
+        const f = 92 + 30 * Math.sin(u * 9) + 12 * rand();
+        const voice = Math.sin(2 * Math.PI * f * u) + 0.5 * Math.sin(2 * Math.PI * f * 2 * u) + 0.25 * Math.sin(2 * Math.PI * f * 3.1 * u);
+        v += (voice * 0.22 * (0.6 + 0.4 * Math.abs(rand())) + l(rand()) * 2.2) * e;
+      }
+      // A shaky breath in at the end.
+      if (t > 1.95) v += l2(rand()) * 0.9 * Math.min(1, (t - 1.95) / 0.1) * Math.max(0, (2.3 - t) / 0.35);
+      return v * 0.55;
+    });
+  })();
   const sip = (() => {
     const l = lp(0.2);
     return synth(ctx, 0.5, (t) => l(rand()) * 0.8 * env(t, 0.05, 0.12) + Math.sin(2 * Math.PI * (300 - t * 200) * t) * 0.05 * env(t, 0.1, 0.08));
@@ -555,7 +576,7 @@ function buildBuffers(ctx: BaseAudioContext): Buffers {
   return {
     chip, chips, click, ballRoll, ballDrop, reelTick, reelStop, winSmall, winBig, bonus, lever, denied,
     stepMarble, stepCarpet, stepStone, cheer, gasp, clink, shatter, thunk, punch, block, slap, whoosh, dab, pour, sip, door, water, shaker, banjo, gulp, tension, fanfare,
-    ding, liftHum, splash, swim, land, crunch, munch, adlib: woo,
+    ding, liftHum, splash, swim, land, crunch, munch, retch, adlib: woo,
     variants: { ...stepVariants, adlib: adlibs },
   };
 }

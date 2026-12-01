@@ -28,6 +28,15 @@ export class DrinkSync {
   private snapOut: { to: string[]; rows: DrinkRow[] } | null = null;
   /** Where each friend's glass was last shown (a glass they held when they left drops there). */
   private lastAt = new Map<string, THREE.Vector3>();
+  /** Each friend's last "being sick" state (to hear it start). */
+  private sickWas = new Map<string, number>();
+  /**
+   * How drunk you are, for your friends (drunk.ts wire): `bz` sway 0-9, `sk`
+   * 0 fine / 1 being sick / 2 on a breather. Null: not sent.
+   */
+  drunk: (() => { bz: number; sk: number }) | null = null;
+  /** A friend started being sick (their position): the sound (main.ts plays it there). */
+  onFriendSick: ((at: THREE.Vector3) => void) | null = null;
 
   constructor(
     private session: Session,
@@ -47,8 +56,13 @@ export class DrinkSync {
     this.prevExtra = session.extraState;
     session.extraState = () => {
       const h = lounge.heldDrink();
-      // The 5th number: the mix after pouring something else in (-1: as served).
-      return { ...(this.prevExtra?.() ?? {}), dh: h ? [h.kind, Math.round(h.level * 10), h.side === 'l' ? 0 : 1, h.pouring ? 1 : 0, h.mixed ?? -1] : null };
+      // The 4th number: 1 pouring, 2 drinking from it (at your lips); the 5th: the mix after pouring something else in (-1: as served).
+      const dz = this.drunk?.();
+      return {
+        ...(this.prevExtra?.() ?? {}),
+        dh: h ? [h.kind, Math.round(h.level * 10), h.side === 'l' ? 0 : 1, h.pouring ? 1 : h.drinking ? 2 : 0, h.mixed ?? -1] : null,
+        ...(dz && (dz.bz > 0 || dz.sk > 0) ? { bz: dz.bz, sk: dz.sk } : {}),
+      };
     };
   }
 
@@ -125,22 +139,39 @@ export class DrinkSync {
       const side = dh![2] === 0 ? 'l' : 'r';
       const w = f.wrist(side);
       if (w && f.state.lw !== undefined) {
-        // VR friend: in their real hand (just off the palm, toward the fingers), upright.
+        // VR friend: in their real hand (just off the palm, toward the fingers), upright; tipped to their lips while they drink.
         const at = new THREE.Vector3(0, -0.05, -0.065).applyQuaternion(w.q).add(w.p);
         g.position.copy(at).add(new THREE.Vector3(0, -0.06, 0));
-        g.rotation.set(0, f.person.yaw, 0, 'YXZ');
+        g.rotation.set(dh![3] === 2 ? -1.15 : 0, f.person.yaw, 0, 'YXZ');
       } else {
-        // Desktop/phone friend: the avatar holds it (glass pose), at their right wrist.
+        // Desktop/phone friend: the avatar holds it (glass pose), at their right wrist, tipped as they sip.
         f.person.prop = 'glass';
+        if (dh![3] === 2) f.person.sipT = Math.max(f.person.sipT, 0.8);
         const wr = f.person.rig?.bones['WristR'];
         if (wr) {
           wr.getWorldPosition(g.position);
           g.position.y -= 0.05;
-          g.rotation.set(0, f.person.yaw, 0, 'YXZ');
+          const sip = f.person.sipT > 0 ? Math.sin(Math.min(1, (1.6 - f.person.sipT) / 1.6) * Math.PI) * 0.9 : 0;
+          g.rotation.set(-sip, f.person.yaw, 0, 'YXZ');
         } else g.visible = false;
       }
       if (g.visible) (this.lastAt.get(f.id) ?? this.lastAt.set(f.id, new THREE.Vector3()).get(f.id)!).copy(g.position);
     }
+    // How drunk they are: a sway; being sick: hunched over, and you hear it.
+    for (const f of this.session.friendList()) {
+      const p = f.person;
+      if (!p) continue;
+      const bz = Math.min(9, Math.max(0, Number(f.state.bz) || 0)) / 9;
+      const sk = Math.floor(Number(f.state.sk) || 0);
+      const k = Math.min(1, (dt ?? 1 / 60) * 3);
+      const sw = p.sway || 0,
+        hu = p.hunch || 0;
+      if (bz > 0 || sw > 0.001) p.sway = sw + (bz - sw) * k;
+      if (sk === 1 || hu > 0.001) p.hunch = hu + ((sk === 1 ? 1 : 0) - hu) * k;
+      if (sk === 1 && (this.sickWas.get(f.id) ?? 0) !== 1) this.onFriendSick?.(p.pos.clone().setY(p.pos.y + 1.4));
+      this.sickWas.set(f.id, sk);
+    }
+    for (const id of [...this.sickWas.keys()]) if (!seen.has(id)) this.sickWas.delete(id);
     // Pouring: their glass tips forward (the drink physics pours it).
     for (const f of this.session.friendList()) {
       const s = this.shown.get(f.id);

@@ -34,6 +34,8 @@ export interface DrinkKind {
   poolOnly?: boolean;
   /** Blended with ice: a thick, opaque slush in the glass. */
   frozen?: boolean;
+  /** Plain water: free, and it sobers you up a little faster (buzz.ts). */
+  water?: boolean;
   /**
    * What the bartender says when you order it, if not the usual "<name>, coming
    * right up" (those are recorded per drink: a drink without its own recording
@@ -67,19 +69,26 @@ export const DRINKS: DrinkKind[] = [
   { name: 'Lemonade', price: 4, section: 'Food court', liquid: 0xf6e890, glass: 'cup', cup: 0xe8b040, ice: true, alcohol: 0, prep: 'pour', offMenu: true },
   { name: 'Iced tea', price: 4, section: 'Food court', liquid: 0x8a4a14, glass: 'cup', cup: 0x3a1a0a, ice: true, alcohol: 0, prep: 'pour', offMenu: true },
   { name: 'Vanilla shake', price: 6, section: 'Food court', liquid: 0xf2e8d0, glass: 'cup', cup: 0xf2f2f2, foam: true, alcohol: 0, prep: 'pour', offMenu: true },
+  // Water, on the house at both bars (after everything else: indices are sent to friends). It helps you sober up.
+  { name: 'Water', price: 0, section: 'Mocktails', liquid: 0xd8ecf4, glass: 'rocks', ice: true, alcohol: 0, prep: 'pour', water: true },
 ];
 
+/** The price on a menu ("free" for water). */
+export const priceTag = (d: DrinkKind) => (d.price > 0 ? `$${d.price}` : 'free');
+
 /** What Bar Lago serves (its menus list these). */
-export const BAR_MENU = DRINKS.filter((d) => !d.offMenu && !d.poolOnly);
+export const BAR_MENU = DRINKS.filter((d) => !d.offMenu && !d.poolOnly && !d.water);
+/** Water, on the house (both bars list it last). */
+export const WATER = DRINKS.find((d) => d.water)!;
 
 /** What the pool bar serves: frozen drinks, beer, a few cocktails, a shot, bubbly and the mocktails. */
-export const POOL_MENU = ['Frozen Margarita', 'Piña Colada', 'Strawberry Daiquiri', 'Lager on tap', 'Hazy IPA', 'Lago Spritz', 'Tequila shot', 'Champagne', 'Virgin Mojito', 'Shirley Temple'].map(
+export const POOL_MENU = ['Frozen Margarita', 'Piña Colada', 'Strawberry Daiquiri', 'Lager on tap', 'Hazy IPA', 'Lago Spritz', 'Tequila shot', 'Champagne', 'Virgin Mojito', 'Shirley Temple', 'Water'].map(
   (n) => DRINKS.find((d) => d.name === n)!,
 );
 
 /** Each bar's name and menu. */
 export const BARS: Record<BarId, { title: string; menu: DrinkKind[] }> = {
-  lago: { title: 'Bar Lago', menu: BAR_MENU },
+  lago: { title: 'Bar Lago', menu: [...BAR_MENU, WATER] },
   pool: { title: 'Pool Bar', menu: POOL_MENU },
 };
 
@@ -131,7 +140,7 @@ export class BarMenuCard {
       for (const d of menu.filter((x) => x.section === s)) {
         this.listed.push(d);
         const hex = '#' + new THREE.Color(d.liquid).getHexString();
-        html += `<button class="item" data-i="${DRINKS.indexOf(d)}"><span><span class="sw" style="background:${hex}"></span>${++n <= 9 ? `<b>${n}</b> · ` : ''}${d.name}</span><span>$${d.price}</span></button>`;
+        html += `<button class="item" data-i="${DRINKS.indexOf(d)}"><span><span class="sw" style="background:${hex}"></span>${++n <= 9 ? `<b>${n}</b> · ` : ''}${d.name}</span><span>${priceTag(d)}</span></button>`;
       }
     }
     html += `<div class="row"><button class="tip">Tip the bartender $5</button><button class="close">Close</button></div>`;
@@ -209,7 +218,7 @@ export function buildVrMenu(onPick: (k: DrinkKind) => void, onTip: () => void, s
       w: bw,
       h: 100,
       label: d.name,
-      sub: `$${d.price} · ${d.section.toLowerCase()}`,
+      sub: d.water ? 'free · sobers you up' : `$${d.price} · ${d.section.toLowerCase()}`,
       onPress: () => onPick(d),
     }),
   );

@@ -23,6 +23,8 @@ interface Drop {
   /** How much drink it carries (glass-fulls) and where it came from (it can't land back in there). */
   amt?: number;
   src?: object;
+  /** Its alcohol (standard drinks per glass-full): what it adds to a glass it lands in. */
+  str?: number;
   p: THREE.Vector3;
   v: THREE.Vector3;
   color: THREE.Color;
@@ -44,6 +46,10 @@ export interface Pourable {
   remote: boolean;
   /** How many glasses it holds (a bottle empties slower). */
   capacity?: number;
+  /** Its alcohol: standard drinks per glass-full (a glass: its drink's; a bottle of spirits: buzz.ts BOTTLE_STRENGTH). */
+  strength?: number;
+  /** Being drunk from (held to your mouth): it doesn't pour. */
+  drinking?: boolean;
 }
 
 export interface DrinkPhysicsDeps {
@@ -146,7 +152,7 @@ export class DrinkPhysics {
     this.stepDrops(dt);
     // Desktop: P tips the glass in your hand forward (and back when you let go).
     const desk = live.find((dr) => this.d.lounge.holder(dr)?.desktop);
-    if (desk) {
+    if (desk && !desk.drinking) {
       const want = this.d.lounge.pouringDesktop ? -2.0 : 0.15;
       desk.group.rotation.x += (want - desk.group.rotation.x) * Math.min(1, dt * 6);
     }
@@ -160,7 +166,8 @@ export class DrinkPhysics {
   // -------------------------------------------------------------------------
 
   private pour(dr: Pourable, dt: number) {
-    if (dr.level <= 0.005) return;
+    // At your lips and tipped, it goes in your mouth, not down your front (lounge.ts drinkHeld, sipping.ts).
+    if (dr.level <= 0.005 || dr.drinking) return;
     const q = dr.group.getWorldQuaternion(new THREE.Quaternion());
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
     // Past ~80° from upright it spills; upside down it pours fast.
@@ -183,7 +190,7 @@ export class DrinkPhysics {
       const v = side.clone().multiplyScalar(0.25 + Math.random() * 0.15).add(new THREE.Vector3((Math.random() - 0.5) * 0.08, -0.2, (Math.random() - 0.5) * 0.08));
       const hv = this.d.throwables.velocityOf(dr.group);
       if (hv) v.add(hv);
-      this.drops.push({ p: rim.clone().addScaledVector(v, Math.random() * dt), v, color, landY, t: 0, mine, amt: ((rate * dt) / n) * (dr.capacity ?? 1), src: dr });
+      this.drops.push({ p: rim.clone().addScaledVector(v, Math.random() * dt), v, color, landY, t: 0, mine, amt: ((rate * dt) / n) * (dr.capacity ?? 1), src: dr, str: dr.strength ?? 0 });
     }
     if (Math.random() < dt * 4) this.d.sound.play('pour', rim, { volume: 0.25 + tilt * 0.3, rate: 1.2 });
   }
@@ -227,7 +234,7 @@ export class DrinkPhysics {
           const dx = dp.p.x - m.c.x,
             dz = dp.p.z - m.c.z;
           if (dx * dx + dz * dz > m.r * m.r) continue;
-          const took = m.dr.addLiquid(dp.amt, dp.color.getHex());
+          const took = m.dr.addLiquid(dp.amt, dp.color.getHex(), dp.str ?? 0);
           if (took > 0) {
             dp.t = 99;
             caught = true;

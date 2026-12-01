@@ -390,6 +390,7 @@ export const DRINK_ALIASES: Record<string, string[]> = {
   'Lemon Drop shot': ['lemon drop', 'lemon shot', 'vodka shot', 'lemon drop shot'],
   Champagne: ['champagne', 'bubbly', 'prosecco', 'sparkling wine', 'glass of bubbly', 'something sparkling', 'wine', 'a glass of wine'],
   'Virgin Mojito': ['mojito', 'virgin mojito', 'mocktail', 'something without alcohol', 'non alcoholic', 'nonalcoholic', 'no alcohol', 'alcohol free', 'something virgin'],
+  Water: ['water', 'a water', 'glass of water', 'a glass of water', 'some water', 'just water', 'just a water', 'tap water', 'ice water', 'sparkling water', 'h two o'],
   'Shirley Temple': ['shirley temple', 'shirley', 'grenadine', 'something sweet', 'kiddie cocktail'],
   // The pool bar's frozen drinks.
   'Frozen Margarita': ['margarita', 'frozen margarita', 'marg', 'margarita on the rocks', 'something frozen', 'a frozen drink', 'slushy'],
