@@ -71,6 +71,9 @@ type SoundName =
 const SAMPLES = { jackpot: 'winBig', crowdCheer: 'cheer', applause: 'cheer' } as const;
 type SampleName = keyof typeof SAMPLES;
 const SAMPLE_FILES: Record<SampleName, string> = { jackpot: 'jackpot', crowdCheer: 'cheer', applause: 'applause' };
+/** Synthesized sounds a recording (public/audio/<file>.mp3) replaces once it's loaded: the slap is a real smack. */
+const RECORDED = { slap: 'slap' } as const;
+type RecordedName = keyof typeof RECORDED;
 
 const rand = (() => {
   let s = 12345;
@@ -687,6 +690,7 @@ export class Sound {
   /** The recorded effects, once loaded (until then, and if they fail, their synthesized stand-ins play). */
   private samples: Partial<Record<SampleName, AudioBuffer>> = {};
   private samplesAsked = false;
+  private recorded: Partial<Record<RecordedName, AudioBuffer>> = {};
 
   private loadSamples() {
     if (this.samplesAsked) return;
@@ -697,10 +701,18 @@ export class Sound {
         (e) => console.warn('Sound: no recording for', name, e),
       );
     }
+    for (const name of Object.keys(RECORDED) as RecordedName[]) {
+      decodeAudio(RECORDED[name], this.listener.context.sampleRate).then(
+        (b) => (this.recorded[name] = b),
+        (e) => console.warn('Sound: no recording for', name, e),
+      );
+    }
   }
 
   /** The buffer a sound plays (a recording if it's in, else synthesized). */
   private bufferOf(name: SoundName): AudioBuffer {
+    const rec = name in RECORDED ? this.recorded[name as RecordedName] : undefined;
+    if (rec) return rec;
     if (name in SAMPLES) {
       const s = name as SampleName;
       return this.samples[s] ?? pick(this.ensure(), SAMPLES[s]);

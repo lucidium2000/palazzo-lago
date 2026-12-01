@@ -1403,6 +1403,11 @@
    }
   ]
  },
+ "slap": {
+  "kind": "sfx",
+  "use": "Open-hand slap to the face (the owner's recording, trimmed to start on the hit).",
+  "seconds": 0.458
+ },
  "jackpot": {
   "kind": "sfx",
   "use": "Slot jackpot: bells and coins into a tray.",
