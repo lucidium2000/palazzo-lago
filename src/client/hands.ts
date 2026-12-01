@@ -487,6 +487,18 @@ export class Hands {
         u.grabbedBySelect = false;
         this.release(hand);
       }
+      // Held some other way (handed over, or a squeeze event from the runtime whose end may never
+      // come): it's still your hand. Handed over into an open hand, it stays until you close your
+      // hand on it; from then on (and for a squeeze-grab, at once) an open, unpinched hand lets go.
+      if (hand.held && !u.grabbedByFist && !u.grabbedBySelect) {
+        if (u.given) {
+          if (c > 0.55) {
+            u.given = false;
+            u.grabbedByFist = true;
+            u.fistClosed = true;
+          }
+        } else if (c < 0.35 && !this.pinching(side)) this.release(hand);
+      }
     }
   }
 
@@ -557,6 +569,7 @@ export class Hands {
     if (!r) return false;
     hand.held = g;
     hand.ctrl.userData.grabbing = true;
+    hand.ctrl.userData.given = false;
     if (r !== 'drag') {
       hand.carried = r;
       hand.grip.attach(r);
@@ -577,6 +590,7 @@ export class Hands {
     hand.held = null;
     hand.carried = null;
     hand.ctrl.userData.grabbing = false;
+    hand.ctrl.userData.given = false;
     g.release?.(hand, pos, carried);
   }
 
@@ -588,6 +602,11 @@ export class Hands {
     hand.held = g;
     hand.carried = obj;
     hand.ctrl.userData.grabbing = true;
+    // Handed over (a waiter, a trigger or pinch from across the table), not closed around: with hand
+    // tracking, closing then opening your hand lets go of it (closeToGrab).
+    hand.ctrl.userData.given = true;
+    hand.ctrl.userData.grabbedByFist = false;
+    hand.ctrl.userData.grabbedBySelect = false;
     hand.grip.add(obj);
     delete obj.userData.wob;
     obj.position.set(0, 0.02, -0.04);
