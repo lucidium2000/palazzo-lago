@@ -65,6 +65,7 @@ import { Crowd, POSE, randomLook, staffLook, type Person } from './people';
 import { saveComfort, Player, type Viewpoint } from './player';
 import { chooseTier, saveQuality, savedQuality, TIER_NAMES, type TierName } from './quality';
 import { FrameGovernor } from './governor';
+import { namedLookup } from './named';
 import { fitFramebufferScale, ViewportScaler } from './xrperf';
 import { WHEEL_CENTER } from './roulette/layout';
 import { RouletteTable } from './roulette/table';
@@ -2422,6 +2423,8 @@ async function main() {
   const inSuiteX = (x: number) => x > 500;
   const inResortX = (x: number) => x < 500 && !onPromenade(x) && !onBowling(x);
   // Zone culling: only draw the parts of the resort you could possibly see from here.
+  // The areas by name, remembered (looking them up every frame walked the whole scene: named.ts).
+  const byName = namedLookup(scene);
   const zoneCulling = (feet: THREE.Vector3) => {
     if (!casinoThings) {
       casinoThings = scene.children.filter(
@@ -2431,7 +2434,7 @@ async function main() {
     {
       const fx = feet.x;
       const show = (name: string, v: boolean) => {
-        const g = scene.getObjectByName(name);
+        const g = byName(name);
         if (g && g.visible !== v) g.visible = v;
       };
       const inSuite = fx > 500;
