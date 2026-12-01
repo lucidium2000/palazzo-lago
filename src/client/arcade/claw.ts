@@ -7,6 +7,8 @@ import { ControlSet } from './controls';
 import type { DeskStation } from './desk';
 import { floorEmit, type FloorEnv, type FloorFrame, type FloorGame } from './floor';
 import { text } from './font';
+import { luckyChance } from '../../rules/luck';
+import { luckOf } from '../luckhub';
 import { CLAW, dropDepth, grabChance, makePile, overChute, prizeUnder, stepBody } from './clawlogic';
 import { mergePads, packPad, unpackPad, type ArcadeFriend, type ArcadeSession } from './net';
 import { CabinetSound } from './synth';
@@ -657,7 +659,8 @@ export class Claw implements FloorGame {
           const i = prizeUnder(this.pileView(), this.cx, this.cz);
           if (i >= 0) {
             const p = this.prizes[i];
-            const chance = grabChance(Math.hypot(p.x - this.cx, p.z - this.cz));
+            // Your luck (drinks: rules/luck.ts): the grab holds × luck as often.
+            const chance = luckyChance(grabChance(Math.hypot(p.x - this.cx, p.z - this.cz)), luckOf());
             if (this.rng.next() < chance) {
               this.held = i;
               p.state = 'claw';

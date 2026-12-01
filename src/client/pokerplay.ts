@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { luckOf } from './luckhub';
 import type { Bankroll } from '../rules/bankroll';
 import { RANKS, SUITS } from '../rules/blackjack';
 import {
@@ -697,13 +698,14 @@ export class PokerPlay {
   }
 
   private startHand() {
-    const entries: { seat: number; stack: number }[] = [];
+    const entries: { seat: number; stack: number; luck?: number }[] = [];
     const humans = new Map<number, string>();
     for (let k = 0; k < SEATS; k++) {
       const o = this.owners.get(k);
       if (o) {
         if (o.stack >= BB) {
-          entries.push({ seat: k, stack: o.stack });
+          // Their luck (drinks: rules/luck.ts) on the board: a friend's from their state, yours from your buzz.
+          entries.push({ seat: k, stack: o.stack, luck: luckOf(o.friend) });
           humans.set(k, o.token);
         }
       } else {

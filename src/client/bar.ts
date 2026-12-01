@@ -73,6 +73,9 @@ export const DRINKS: DrinkKind[] = [
   { name: 'Water', price: 0, section: 'Mocktails', liquid: 0xd8ecf4, glass: 'rocks', ice: true, alcohol: 0, prep: 'pour', water: true },
 ];
 
+/** The trade-off, in a line (the menus say it; rules/luck.ts, buzz.ts). */
+export const LUCK_LINE = 'Every drink: +10% luck at every game, but slower legs and weaker punches.';
+
 /** The price on a menu ("free" for water). */
 export const priceTag = (d: DrinkKind) => (d.price > 0 ? `$${d.price}` : 'free');
 
@@ -133,7 +136,7 @@ export class BarMenuCard {
     this.el.className = 'bar-menu';
     document.body.appendChild(this.el);
     const sections = [...new Set(menu.map((d) => d.section))];
-    let html = `<h3>${title}</h3><div class="sub">Prices plus a $${TIP} tip · keys 1–9 to order fast · Esc to close</div>`;
+    let html = `<h3>${title}</h3><div class="sub">Prices plus a $${TIP} tip · keys 1–9 to order fast · Esc to close</div><div class="sub">${LUCK_LINE}</div>`;
     let n = 0;
     for (const s of sections) {
       html += `<h4>${s}</h4>`;

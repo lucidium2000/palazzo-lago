@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { betInfo, CrapsBetRejected, CrapsGame, MAX_ODDS, isPoint, type RollResult } from '../../rules/craps';
+import { luckOf } from '../luckhub';
+import { badRolls, betInfo, CrapsBetRejected, CrapsGame, MAX_ODDS, isPoint, luckyDice, type RollResult } from '../../rules/craps';
 import { assets } from '../assets';
 import { CHIP_HEIGHT, makeChip, makeChipStack } from '../chips';
 import { ChipRail } from '../chiprail';
@@ -864,10 +865,15 @@ export class CrapsTable {
     this.hostRoll(from ?? null, velocity ?? null);
   }
 
-  /** Host: roll for anyone at the table (own throw, or a guest's request). */
-  hostRoll(from: THREE.Vector3 | null, velocity: THREE.Vector3 | null) {
+  /**
+   * Host: roll for anyone at the table (own throw, or a guest's request). The
+   * shooter's luck (drinks: rules/luck.ts) and the rolls that lose them money:
+   * a friend's from their request, a regular's none, else yours.
+   */
+  hostRoll(from: THREE.Vector3 | null, velocity: THREE.Vector3 | null, shooter?: { luck: number; bad: ReadonlySet<number> }) {
     if (this.phase !== 'betting') return;
-    const dice: [number, number] = [this.ctx.rng.int(6) + 1, this.ctx.rng.int(6) + 1];
+    const luck = shooter ? shooter.luck : luckOf();
+    const dice = luckyDice(this.ctx.rng, luck, shooter ? shooter.bad : badRolls(this.game.bets, this.game.point));
     const seed = (Math.random() * 2 ** 31) | 0;
     const start = from ?? new THREE.Vector3(SHOOTER.x + 0.05, 0.28, HZ - 0.12);
     this.net?.announce({ dice, seed, from: start.toArray(), v: velocity ? velocity.toArray() : null, point: this.game.point });

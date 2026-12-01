@@ -194,7 +194,7 @@ export class VrMenu {
         }],
         ['vignette', () => (d.comfort().vignette ? 'Comfort vignette: on' : 'Comfort vignette: off'), () => d.setComfort({ vignette: !d.comfort().vignette })],
         ['lasers', () => (d.comfort().lasers ? 'Laser pointers: on' : 'Hands only (no lasers)'), () => d.setComfort({ lasers: !d.comfort().lasers })],
-        // Drunk visual effects (haze, blur): full, mild or off; the stamina and the breather stay.
+        // Drunk visual effects (haze, blur): full, mild or off; the luck, the slower legs and the breather stay.
         ['drunkfx', () => `Drunk effects: ${d.comfort().drunkFx}`, () => d.setComfort({ drunkFx: nextDrunkFx(d.comfort().drunkFx) })],
         ...(d.hints
           ? ([

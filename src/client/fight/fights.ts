@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { myFists } from '../luckhub';
 import type { Crowd, FightPose, Look, Person } from '../people';
 import { fightPose, staffLook } from '../people';
 import type { World } from '../world';
@@ -398,7 +399,8 @@ export class Fights {
     const blow: Blow = { zone, power, slap };
     if (!slap) {
       const spot: Spot = opts.at && this.onGloves(p, opts.at) ? 'guard' : zone;
-      imp = punchImpact({ speed: opts.speed ?? speedOf(power), spot, dir: v });
+      // Your drink (buzz.ts fistsFor): weaker, and a big one is harder to land.
+      imp = punchImpact({ speed: opts.speed ?? speedOf(power), spot, dir: v, drunk: myFists() });
       blow.power = Math.max(imp.power, 0.1);
       blow.amount = imp.damage;
       blow.stagger = imp.stagger;
@@ -1427,7 +1429,8 @@ export class Fights {
     // Their punch, from its speed (a hook and a cross carry more than a jab) and their strength.
     const mv = f.brawl.move;
     const speed = (mv === 'jab' ? 4.4 : mv === 'cross' ? 5.3 : 5.6) + Math.random() * 0.9;
-    const imp = punchImpact({ speed, spot: blocked ? 'guard' : f.zone, strength: f.temper.power });
+    // (Drunk, you take a little more: buzz.ts fistsFor.)
+    const imp = punchImpact({ speed, spot: blocked ? 'guard' : f.zone, strength: f.temper.power, taken: myFists().taken });
     const power = imp.power;
     const r = this.you.hurt({
       zone: f.zone,

@@ -1606,3 +1606,8 @@ body.neon-slam .neon {
   margin-left: 6px;
   opacity: 0.85;
 }
+.buzz-meter b.luck {
+  font-weight: 600;
+  margin-left: 6px;
+  color: #9fd28a;
+}

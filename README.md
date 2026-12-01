@@ -91,10 +91,15 @@ empties) and you drink it: the level goes down at a sip's pace with a gulp now a
 splashes your face (pour it anywhere else and it still pours). On a screen F brings the glass up to your
 lips. What you drink adds up (`buzz.ts`: about a standard drink a cocktail, beer, shot or glass of
 champagne; water and sodas none, and a mix by what's in it) and wears off about a drink every nine
-minutes. One drink: a slight warm haze. Two or three: a good buzz (you run a little faster and longer
-before you're out of breath). Four or five: really hazy (on a screen blurred, doubled and swaying, turning
-lags; your hands wobble), and people say so. A sixth and you're sick (hunched over, a tasteful retch) and
-need a breather: a walk for ~40 s while the view clears, quicker sitting down or with a water (free at
+minutes. Every drink in you: **+10% luck at every game, but slower legs and weaker punches** (up to
++50% at five, wearing off with the buzz; `rules/luck.ts`: a losing spin, roll, pocket or card gets a
+second chance, the shooter's or spinner's luck for the shared wheel and dice, your own for your hand,
+your spin and your hole cards; the HUD and the watch show "Luck +30%"). Sober you walk and run exactly as
+ever, with no limit; drunk you're noticeably slower, and fully drunk (~4.5) even your run is slower than a
+sober walk; your punches do down to half the damage, crit and uppercut less, and you take a little more.
+One drink: a slight warm haze. Two or three: a good buzz. Four or five: really hazy (on a screen blurred,
+doubled and swaying, turning lags; your hands wobble), and people say so. A sixth and you're sick (hunched
+over, a tasteful retch) and need a breather: the fully drunk pace for ~40 s while the view clears, quicker sitting down or with a water (free at
 both bars; the bartender cuts you off and pours you one when you've had too much). Friends see you sip,
 sway and be sick. In VR nothing ever moves your view: a head-locked soft vignette and haze only; the
 comfort setting (VR menu, or Help) makes the visuals mild or off. A reload keeps your buzz (it wears off
@@ -313,6 +318,7 @@ src/rules/      pure game logic, no graphics (runs unchanged on a future server)
   machines.ts   the three machines' reel strips and paytables
   bankroll.ts   shared play-money balance and stats
   rng.ts        crypto RNG (play) and seeded RNG (tests)
+  luck.ts       drunk luck: +10% a drink, a second chance at a losing draw (one mechanism, every game)
 src/client/     Three.js app
   casino.ts     the hall: floor, carpet, ceiling, columns, chandeliers, glass flowers, lake view
   roulette/     table, wheel, ball animation, felt layout + hit testing
@@ -324,7 +330,7 @@ src/client/     Three.js app
   hands.ts      VR controller/hand models and grabbing
   lounge.ts     Bar Lago, drinks, lounge seating, grand piano
   sipping.ts    drinking from a glass held to your mouth (where your lips are, the tilt, the sip rate; pure)
-  buzz.ts       how drunk you are: the level, stages, being sick and the breather, stamina, the view effects (pure)
+  buzz.ts       how drunk you are: the level, stages, being sick and the breather, slower legs and weaker fists, the view effects (pure)
   drunk.ts      the buzz on you: the VR overlay, the screen post pass, sway, wobble, meter, lines, the save
   drunklines.ts what your crew, the regulars and the bartender say about it
   areas/        the hotel, pool, suite and Promenade, the elevators (liftlogic.ts is their pure logic)

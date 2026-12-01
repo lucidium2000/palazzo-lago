@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { BED } from '../craps/felt';
 import type { CrapsTable } from '../craps/table';
 import type { RouletteSpin, RouletteTable } from '../roulette/table';
-import type { Pocket } from '../../rules/roulette';
+import { losingPockets, type Pocket } from '../../rules/roulette';
+import { badRolls } from '../../rules/craps';
+import { luckFromWire, luckToWire } from '../../rules/luck';
+import { luckOf } from '../luckhub';
 import type { RollResult } from '../../rules/craps';
 import type { TableAuthority } from './authority';
 import type { Friend, Session } from './session';
@@ -56,6 +59,14 @@ export interface CrapsRollWire {
   sh: string;
 }
 
+/** A list of whole numbers 0..n−1 off the wire (anything else dropped). */
+function intList(a: unknown, n: number): Set<number> {
+  const out = new Set<number>();
+  if (Array.isArray(a)) for (const x of a.slice(0, n)) if (Number.isInteger(x) && x >= 0 && x < n) out.add(x);
+  return out;
+}
+const pocketList = (a: unknown) => intList(a, 38);
+
 const finite = (a: unknown, n: number): a is number[] => Array.isArray(a) && a.length === n && a.every((x) => Number.isFinite(x));
 
 // ---------------------------------------------------------------------------
@@ -85,6 +96,8 @@ export class RouletteSync {
   private lastSpin: number[] = [];
   private auth: TableAuthority;
   private table: RouletteTable;
+  /** Host: the friend who last asked for a spin: their luck and losing pockets (rules/luck.ts). */
+  private spinner: { luck: number; losing: Set<Pocket> } | null = null;
 
   constructor(private d: RouletteSyncDeps) {
     const { session, auth, table } = d;
@@ -95,7 +108,13 @@ export class RouletteSync {
       get role() {
         return auth.mine ? 'host' : 'guest';
       },
-      request: () => session.emit('rspin?'),
+      // With my luck and the pockets my bets lose on: the spin I asked for is spun with my luck.
+      request: () => session.emit('rspin?', { lk: luckToWire(luckOf()), lp: [...losingPockets(table.game.bets)] }),
+      spinner: () => {
+        const s = self.spinner;
+        self.spinner = null;
+        return s;
+      },
       announce: (s) => {
         self.n++;
         self.lastSpin = [s.pocket, s.seed, s.rotor, s.a0];
@@ -103,8 +122,10 @@ export class RouletteSync {
       },
       call: () => session.emit('rcall', { n: self.n + 1 }),
     };
-    session.on('rspin?', (f) => {
-      if (auth.mine) this.want = { name: f.name, t: this.time };
+    session.on('rspin?', (f, d) => {
+      if (!auth.mine) return;
+      this.want = { name: f.name, t: this.time };
+      this.spinner = { luck: luckFromWire(d?.lk), losing: pocketList(d?.lp) };
     });
     session.on('rcall', (f) => {
       if (auth.is(f.id) && !this.queue.length) table.remoteCall();
@@ -118,6 +139,7 @@ export class RouletteSync {
     });
     auth.onChange((mine) => {
       this.want = null;
+      this.spinner = null;
       if (mine) table.takeover();
     });
   }
@@ -202,7 +224,7 @@ const WALK_OFF = 4;
 export class CrapsSync {
   private n = 0;
   private time = 0;
-  private want: { id: string; name: string; t: number; from: THREE.Vector3 | null; v: THREE.Vector3 | null } | null = null;
+  private want: { id: string; name: string; t: number; from: THREE.Vector3 | null; v: THREE.Vector3 | null; luck: number; bad: Set<number> } | null = null;
   private queue: (CrapsRollWire & { late: number })[] = [];
   /** Runner: who has the dice; everyone: as last heard. */
   shooter = '';
@@ -220,7 +242,8 @@ export class CrapsSync {
       get role() {
         return auth.mine ? 'host' : 'guest';
       },
-      request: (t) => session.emit('croll?', t),
+      // With my luck and the rolls that lose my bets: the dice I throw roll with my luck.
+      request: (t) => session.emit('croll?', { ...t, lk: luckToWire(luckOf()), br: [...badRolls(table.game.bets, table.game.point)] }),
       announce: (r) => {
         self.n++;
         const w: CrapsRollWire = { n: self.n, dice: r.dice, seed: r.seed, from: r.from.map((x) => Math.round(x * 1000) / 1000), v: r.v ? r.v.map((x) => Math.round(x * 1000) / 1000) : null, point: r.point, sh: self.shooter };
@@ -243,7 +266,7 @@ export class CrapsSync {
       // Only the shooter throws (a friend who just walked up and nobody has the dice: it's theirs).
       if (this.shooter && this.shooter !== f.id && !this.shooter.startsWith('npc:')) return;
       if (this.shooter !== f.id) this.setShooter(f.id);
-      this.want = { id: f.id, name: f.name, t: this.time, from, v };
+      this.want = { id: f.id, name: f.name, t: this.time, from, v, luck: luckFromWire(data.lk), bad: intList(data.br, 36) };
     });
     session.on('croll', (f, data) => {
       if (auth.is(f.id)) this.arrive(data, 0);
@@ -381,14 +404,14 @@ export class CrapsSync {
         const w = this.want;
         this.want = null;
         this.d.toast?.(`${w.name} is shooting`);
-        table.hostRoll(w.from, w.v);
+        table.hostRoll(w.from, w.v, { luck: w.luck, bad: w.bad });
       }
       // A regular with the dice throws once the bets are down.
       const sh = this.shooter;
       if (sh.startsWith('npc:') && table.phase === 'betting' && this.time - this.openedAt > NPC_WAIT && !this.d.placing?.()) {
         const k = Number(sh.slice(4));
         const spot = table.spots().players[k];
-        if (spot) table.hostRoll(npcThrowFrom(table, spot.pos), null);
+        if (spot) table.hostRoll(npcThrowFrom(table, spot.pos), null, { luck: 1, bad: new Set() });
         this.openedAt = this.time;
       }
     } else {

@@ -1,5 +1,6 @@
 import type { Card } from './blackjack';
 import type { Rng } from './rng';
+import { POKER_K, lucky, tunedChance } from './luck';
 
 export type { Card };
 
@@ -296,6 +297,8 @@ export type PokerStep =
 export interface PokerEntry {
   seat: number;
   stack: number;
+  /** The player's luck (rules/luck.ts; 1 or left out: none). */
+  luck?: number;
 }
 
 export interface PlayerState {
@@ -367,8 +370,11 @@ export class PokerHand {
   readonly sbSeat: number;
   readonly bbSeat: number;
 
+  /** Each seat's second chance on the board (rules/luck.ts: POKER_K × (luck−1)); only lucky seats. */
+  private chance = new Map<number, number>();
+
   constructor(
-    rng: Rng,
+    private rng: Rng,
     entries: readonly PokerEntry[],
     button: number,
     readonly sb: number,
@@ -380,6 +386,7 @@ export class PokerHand {
       .sort((a, b) => a.seat - b.seat)
       .map((e) => ({ seat: e.seat, stack: e.stack, bet: 0, put: 0, folded: false, allIn: false, hole: [], acted: false, seen: 0 }));
     if (this.players.length < 2) throw new Error('need two players');
+    for (const e of entries) if ((e.luck ?? 1) > 1) this.chance.set(e.seat, tunedChance(e.luck!, POKER_K));
     this.deck = deck ? deck.slice() : newDeck(rng);
     this.minRaise = bb;
     // The button moves to the given seat, or the next seat clockwise that's in this hand.
@@ -615,10 +622,34 @@ export class PokerHand {
     const i = STREETS.indexOf(this.street);
     this.street = STREETS[i + 1];
     this.draw(); // burn
-    const cards = this.street === 'flop' ? [this.draw(), this.draw(), this.draw()] : [this.draw()];
+    const n = this.street === 'flop' ? 3 : 1;
+    let cards = Array.from({ length: n }, () => this.draw());
+    // Luck: cards that leave the luckiest player still in behind go back into the deck, with their second chance.
+    const lucky_ = this.luckiest();
+    if (lucky_ && this.behind(lucky_.p, cards) && lucky(this.rng, lucky_.chance)) {
+      for (const c of cards) this.deck.splice(this.rng.int(this.deck.length + 1), 0, c);
+      cards = Array.from({ length: n }, () => this.draw());
+    }
     this.board.push(...cards);
     this.emit(out, { kind: 'board', street: this.street, cards });
     this.lastAggressor = null;
+  }
+
+  /** The live player with the most luck, if anyone still in has any. */
+  private luckiest(): { p: PlayerState; chance: number } | null {
+    let best: { p: PlayerState; chance: number } | null = null;
+    for (const p of this.live()) {
+      const c = this.chance.get(p.seat) ?? 0;
+      if (c > 0 && (!best || c > best.chance)) best = { p, chance: c };
+    }
+    return best;
+  }
+
+  /** With these cards on the board too, is `p` behind someone still in? */
+  private behind(p: PlayerState, cards: readonly Card[]): boolean {
+    const board = [...this.board, ...cards];
+    const mine = handScore([...p.hole, ...board]);
+    return this.live().some((q) => q !== p && handScore([...q.hole, ...board]) > mine);
   }
 
   private finishByFolds(out: PokerStep[]) {

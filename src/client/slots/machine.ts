@@ -1,4 +1,5 @@
 import { assets } from '../assets';
+import { luckOf } from '../luckhub';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { outcomeForStops, SlotGame, symbolMap, type Machine, type PickState, type SpinOutcome } from '../../rules/slots';
@@ -477,7 +478,7 @@ export class SlotMachineView {
     const wasFree = this.game.phase === 'freeSpins';
     this.lastStake = wasFree ? 0 : this.game.bet;
     const bet = wasFree ? this.game.freeSpinBet : this.game.bet;
-    const out = this.game.spin(this.ctx.rng);
+    const out = this.game.spin(this.ctx.rng, luckOf());
     const mult = wasFree && this.machine.type === 'video' && this.machine.feature.type === 'freeSpins' ? this.machine.feature.multiplier : 1;
     this.onSpin?.({ stops: [...out.stops], bet, mult });
     this.outcome = out;

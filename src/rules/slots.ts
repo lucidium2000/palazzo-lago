@@ -1,5 +1,6 @@
 import type { Bankroll } from './bankroll';
 import type { Rng } from './rng';
+import { luckyDraw, lossRate, secondChance } from './luck';
 
 /**
  * Slot machine engine. Two machine shapes:
@@ -132,6 +133,26 @@ export function evaluateLine(
     }
   }
   return best;
+}
+
+/** Nothing won and no feature: the spin a lucky player gets a second chance at (rules/luck.ts). */
+export const isDeadSpin = (o: SpinOutcome) => o.win <= 0 && !o.triggered;
+
+const deadRates = new WeakMap<Machine, number>();
+/** How often a machine's spin is dead (simulated once, then kept). */
+export function deadSpinRate(m: Machine): number {
+  let r = deadRates.get(m);
+  if (r === undefined) {
+    r = lossRate(6000, (rng) => isDeadSpin(spinMachine(m, rng, 100)));
+    deadRates.set(m, r);
+  }
+  return r;
+}
+
+/** A spin with luck (1: as ever): a dead spin is spun again with the second chance, so hits and return go × luck. */
+export function luckySpin(m: Machine, rng: Rng, totalBet: number, multiplier = 1, luck = 1): SpinOutcome {
+  const chance = luck > 1 ? secondChance(luck, deadSpinRate(m)) : 0;
+  return luckyDraw(rng, chance, () => spinMachine(m, rng, totalBet, multiplier), isDeadSpin);
 }
 
 export function spinMachine(m: Machine, rng: Rng, totalBet: number, multiplier = 1): SpinOutcome {
@@ -347,8 +368,8 @@ export class SlotGame {
     return this.bet;
   }
 
-  /** Base-game spin (paid) or the next free spin. */
-  spin(rng: Rng): SpinOutcome {
+  /** Base-game spin (paid) or the next free spin. `luck`: the player's (rules/luck.ts; 1 sober). */
+  spin(rng: Rng, luck = 1): SpinOutcome {
     if (this.phase === 'pick') throw new Error('finish the bonus first');
     this.closePick();
     const free = this.phase === 'freeSpins';
@@ -362,7 +383,7 @@ export class SlotGame {
       free && this.machine.type === 'video' && this.machine.feature.type === 'freeSpins'
         ? this.machine.feature.multiplier
         : 1;
-    const out = spinMachine(this.machine, rng, bet, mult);
+    const out = luckySpin(this.machine, rng, bet, mult, luck);
     if (out.win > 0) this.bankroll.credit(out.win, 'win', this.machine.id);
 
     if (free) {

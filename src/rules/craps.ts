@@ -1,5 +1,6 @@
 import type { Bankroll } from './bankroll';
 import type { Rng } from './rng';
+import { CRAPS_K, luckyDraw, tunedChance } from './luck';
 
 /**
  * Las Vegas Strip craps.
@@ -305,10 +306,11 @@ export class CrapsGame {
     return null;
   }
 
-  roll(rng: Rng): RollResult {
+  /** Rolls for this layout; `luck`: the shooter's (rules/luck.ts; 1 sober). */
+  roll(rng: Rng, luck = 1): RollResult {
     const problem = this.minimumProblem();
     if (problem) throw new CrapsBetRejected(problem);
-    return this.resolve([rng.int(6) + 1, rng.int(6) + 1]);
+    return this.resolve(luckyDice(rng, luck, badRolls(this.bets, this.point)));
   }
 
   /** Settles every bet for a given pair of dice. */
@@ -514,4 +516,35 @@ export function stickCall(dice: [number, number], comeOut: boolean, point: numbe
   if (t === 12) return 'Midnight, boxcars!';
   const names: Record<number, string> = { 4: 'Four', 5: 'Five, no field five', 6: 'Six', 8: 'Eight', 9: 'Nine, center field nine', 10: 'Ten' };
   return `${names[t]}${hard ? ' the hard way' : t === 6 || t === 8 || t === 4 || t === 10 ? ', easy' : ''}.${point ? ` Point is ${point}.` : ''}`;
+}
+
+// --- Luck (rules/luck.ts) ----------------------------------------------------
+
+/** A pair of dice as 0..35 ((a−1)×6 + (b−1)), and back. */
+export const diceIndex = (d: readonly [number, number]) => (d[0] - 1) * 6 + (d[1] - 1);
+export const indexDice = (i: number): [number, number] => [Math.floor(i / 6) + 1, (i % 6) + 1];
+
+/** What a layout makes (+) or loses (−) on one roll, worked out on a throwaway copy. */
+export function rollNet(bets: ReadonlyMap<string, number>, point: number | null, dice: [number, number]): number {
+  const sink = { credit() {}, debit() {}, countRound() {}, canAfford: () => true } as unknown as Bankroll;
+  const g = new CrapsGame(sink);
+  g.point = point;
+  for (const [k, v] of bets) g.bets.set(k, v);
+  const r = g.resolve(dice);
+  return r.totalWon - r.totalLost;
+}
+
+/** The rolls (dice indices) that lose this layout money. Nothing on the felt: none. */
+export function badRolls(bets: ReadonlyMap<string, number>, point: number | null): Set<number> {
+  const out = new Set<number>();
+  if (bets.size === 0) return out;
+  for (let i = 0; i < 36; i++) if (rollNet(bets, point, indexDice(i)) < 0) out.add(i);
+  return out;
+}
+
+/** The dice, with the shooter's luck: a roll that loses them money gets the second chance (CRAPS_K × (luck−1)). */
+export function luckyDice(rng: Rng, luck: number, bad: ReadonlySet<number>): [number, number] {
+  const draw = (): [number, number] => [rng.int(6) + 1, rng.int(6) + 1];
+  if (luck <= 1 || bad.size === 0) return draw();
+  return luckyDraw(rng, tunedChance(luck, CRAPS_K), draw, (d) => bad.has(diceIndex(d)));
 }

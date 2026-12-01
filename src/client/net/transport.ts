@@ -76,6 +76,8 @@ export interface PlayerState {
   bz?: number;
   /** Being sick (1: hunched over) or on a breather after (2). */
   sk?: number;
+  /** Luck from drinks (drunk.ts, rules/luck.ts): +0-50 (%); read with luckFromWire, never past the cap. */
+  lk?: number;
   /** What they wear: [eyes kind, colour, head kind, colour] (loose kinds; -1 for nothing). */
   wa?: number[] | null;
   /** The loose object in their hand: [kind, colour, hand]. */

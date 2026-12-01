@@ -446,3 +446,63 @@ describe('over the WebRTC star (the host relays)', () => {
     expect(target(c)).toBe(target(a));
   }, 180000);
 });
+
+describe('drunk luck travels with whoever causes the outcome (rules/luck.ts)', () => {
+  it('a friend’s spin and throw use their luck and their losing numbers, never past the cap; everyone sees the same result', async () => {
+    const { luckHub } = await import('../src/client/luckhub');
+    const cr = await casinoRoom([near(ROULETTE_AT), near(ROULETTE_AT, 0.6)]);
+    const [a, b] = cr.cs;
+    expect(a.net.auth.mine && !b.net.auth.mine).toBe(true);
+    // Roulette: the friend (three drinks in) bets red and asks for the spin; the runner spins with their luck.
+    const seen: { luck?: number; losing?: ReadonlySet<number> }[] = [];
+    const spin0 = a.roulette.game.spin.bind(a.roulette.game);
+    a.roulette.game.spin = (rng, opts = {}) => {
+      seen.push({ luck: opts.luck, losing: opts.losing });
+      return spin0(rng, opts);
+    };
+    luckHub.level = () => 3;
+    rBet(b, 'red', 25);
+    cr.room.step(10);
+    b.roulette.ready();
+    cr.until(() => cr.cs.every((x) => x.roulette.spinAge !== null), 60 * 30, 'the spin');
+    luckHub.level = () => 0;
+    expect(seen.length).toBe(1);
+    expect(seen[0].luck).toBeCloseTo(1.3, 9);
+    // The pockets red loses on: the 18 blacks, 0 and 00.
+    expect(seen[0].losing?.size).toBe(20);
+    const target = (x: Casino) => (x.roulette as unknown as { spin: { target: number } | null }).spin?.target;
+    expect(target(b)).toBe(target(a));
+    // A forged request (+999%, junk numbers) is held to the cap and to real pockets.
+    b.m.session.emit('rspin?', { lk: 999, lp: [1, 2, 99, -3, 'x'] });
+    cr.room.step(5);
+    const sp = (a.net.roulette as unknown as { spinner: { luck: number; losing: Set<number> } | null }).spinner;
+    expect(sp?.luck).toBe(1.5);
+    expect([...(sp?.losing ?? [])]).toEqual([1, 2]);
+  }, 180000);
+
+  it('craps: the shooter’s luck rolls the dice (a friend’s from their throw, a regular’s none)', async () => {
+    const { luckHub } = await import('../src/client/luckhub');
+    const cr = await casinoRoom([atRail(-1), atRail(1)]);
+    const [a, b] = cr.cs;
+    cr.room.step(30);
+    (a.net.craps as unknown as { setShooter(id: string): void }).setShooter(b.m.id);
+    cr.room.step(30);
+    expect(b.net.craps.shooter).toBe(b.m.id);
+    const seen: ({ luck: number; bad: ReadonlySet<number> } | undefined)[] = [];
+    const roll0 = a.craps.hostRoll.bind(a.craps);
+    a.craps.hostRoll = (from, v, shooter) => {
+      seen.push(shooter);
+      roll0(from, v, shooter);
+    };
+    expect(b.craps.bet('pass', 10)).toBe(true);
+    luckHub.level = () => 2;
+    b.craps.throwDice();
+    luckHub.level = () => 0;
+    cr.until(() => seen.length > 0, 60 * 3, 'the runner to roll');
+    expect(seen[0]?.luck).toBeCloseTo(1.2, 9);
+    // Coming out on the pass line, the losing rolls are the craps: 1-1, 1-2, 2-1, 6-6.
+    expect([...(seen[0]?.bad ?? [])].sort((x, y) => x - y)).toEqual([0, 1, 6, 35]);
+    cr.until(() => cr.cs.every((x) => rollOf(x) !== null), 60 * 3, 'the roll everywhere');
+    expect(landing(b).dice).toEqual(landing(a).dice);
+  }, 180000);
+});

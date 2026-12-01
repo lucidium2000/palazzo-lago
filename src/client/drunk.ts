@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { Buzz, Stamina, gaitFor, meterGlasses, stageLabel, viewFx, WALK_SPEED, type BuzzEvent, type BuzzSave, type DrunkFxMode, type ViewFx } from './buzz';
+import { Buzz, meterGlasses, paceFor, stageLabel, viewFx, type BuzzEvent, type BuzzSave, type DrunkFxMode, type ViewFx } from './buzz';
 import { CREW_DRUNK, type DrunkMoment } from './drunklines';
 import { TIPSY_LINES } from './speech';
 import type { Person } from './people';
 import type { Sound } from './audio';
+import { luckFor, luckPct, luckToWire } from '../rules/luck';
+import { luckHub } from './luckhub';
 
 /**
  * How the drinks show (buzz.ts has the numbers): your view, your legs, your
@@ -16,7 +18,11 @@ import type { Sound } from './audio';
  * sick. Screens get the real thing (post.ts: blur, double vision, smeared
  * colour, the room swaying, lazy turning); phones without post-processing get
  * the overlay and a light CSS blur. The comfort setting turns the visuals to
- * mild or off; the stamina, the wobble and the breather stay.
+ * mild or off; the luck, the slower legs, the wobble and the breather stay.
+ *
+ * Every drink in you: +10% luck at every game (rules/luck.ts; luckHub tells the
+ * games), shown beside the glasses ("Luck +30%") and toasted as it goes up;
+ * but slower legs (buzz.ts paceFor) and weaker punches (buzz.ts fistsFor).
  */
 
 /**
@@ -44,7 +50,7 @@ export interface DrunkDeps {
     stool: unknown;
     lying: unknown;
     comfort: { drunkFx: DrunkFxMode };
-    pace: { run: number; cap: number };
+    pace: { walk: number; run: number };
     swayRoll: number;
     swayPitch: number;
     lookLag: number;
@@ -67,7 +73,6 @@ export interface DrunkDeps {
 }
 
 export class Drunk {
-  readonly stamina = new Stamina();
   /** What the view is doing this frame (buzz.ts viewFx). */
   fx: ViewFx = viewFx(0, 'ok', { xr: false, mode: 'full', t: 0 });
   private t = 0;
@@ -79,7 +84,8 @@ export class Drunk {
   private meterSig = '';
   private saveIn = 5;
   private guestIn = 25;
-  private windedSaid = false;
+  /** The luck last toasted, in whole tens of percent (a toast each time it goes up a step). */
+  private luckStep = 0;
   /** Your body hunched over (0..1): being sick (self body, your avatar for friends). */
   hunch = 0;
   /** Smoothed sway for your avatar (0..1). */
@@ -154,6 +160,14 @@ export class Drunk {
     d.camera.add(this.overlay);
     this.restore();
     if (typeof addEventListener === 'function') addEventListener('pagehide', () => this.save());
+    // The games ask here for your luck (rules/luck.ts).
+    luckHub.level = () => this.d.buzz.level;
+    this.luckStep = Math.floor(luckPct(this.luck) / 10);
+  }
+
+  /** Your luck right now: +10% a drink in you, at most +50% (rules/luck.ts). */
+  get luck(): number {
+    return luckFor(this.d.buzz.level);
   }
 
   get buzz() {
@@ -167,17 +181,14 @@ export class Drunk {
     const p = this.d.player;
     const sitting = !!(p.seated || p.stool || p.lying);
     for (const e of b.update(dt, { sitting })) this.event(e);
-    // Legs: the sprint meter, the buzz's boost, the breather's walk.
-    const running = p.speed > WALK_SPEED * 1.15;
-    const g0 = gaitFor(b.stage, b.phase, this.stamina.winded);
-    this.stamina.update(dt, running, g0.drain);
-    const g = gaitFor(b.stage, b.phase, this.stamina.winded);
-    p.pace.run = g.run;
-    p.pace.cap = g.cap;
-    if (this.stamina.winded && !this.windedSaid && b.phase === 'ok') {
-      this.windedSaid = true;
-      this.d.hud.toast("You're out of breath · walk a moment", 'info');
-    } else if (!this.stamina.winded) this.windedSaid = false;
+    // Legs: slower the drunker you are (sober: as ever, no limit); sick or on a breather, the fully drunk pace.
+    const pace = paceFor(b.level, b.phase);
+    p.pace.walk = pace.walk;
+    p.pace.run = pace.run;
+    // Luck: a toast each time it goes up another 10%.
+    const step = Math.floor(luckPct(this.luck) / 10);
+    if (step > this.luckStep) this.d.hud.toast(`Luck +${luckPct(this.luck)}% · but slower legs and weaker punches`, 'win');
+    this.luckStep = step;
     // The view and your hands.
     const breather = b.phase === 'breather' ? b.phaseLeft / Math.max(1, b.breatherLen) : b.phase === 'sick' ? 1 : 0;
     this.fx = viewFx(b.level, b.phase, { xr: p.inXR, mode: p.comfort.drunkFx, t: this.t, breather });
@@ -209,10 +220,10 @@ export class Drunk {
       if (e.stage > e.was) {
         if (e.stage === 2) {
           this.crew('buzz', TIPSY_LINES[2]);
-          this.d.hud.toast('A good buzz · you can run a little longer', 'win');
+          this.d.hud.toast('A good buzz · luckier, a little slower', 'win');
         } else if (e.stage === 3) {
           this.crew('drunk', TIPSY_LINES[1]);
-          this.d.hud.toast("You're drunk · go easy (water helps)", 'warn');
+          this.d.hud.toast("You're drunk · lucky, but slow and sloppy (water helps)", 'warn');
           this.guestIn = Math.min(this.guestIn, 8);
         }
       }
@@ -293,7 +304,8 @@ export class Drunk {
     if (typeof document === 'undefined') return;
     const b = this.d.buzz;
     const glasses = meterGlasses(b.level);
-    const sig = glasses.map((g) => Math.round(g * 4)).join('') + b.phase + b.stage;
+    const pct = luckPct(this.luck);
+    const sig = glasses.map((g) => Math.round(g * 4)).join('') + b.phase + b.stage + pct;
     if (sig === this.meterSig) return;
     this.meterSig = sig;
     if (!this.meter) {
@@ -307,10 +319,10 @@ export class Drunk {
     this.meter.hidden = !show;
     if (!show) return;
     const label = stageLabel(b.stage, b.phase);
-    this.meter.title = `${label} · about ${b.level.toFixed(1)} drinks in you`;
+    this.meter.title = `${label} · about ${b.level.toFixed(1)} drinks in you · luck +${pct}% at every game, but slower legs and weaker punches`;
     this.meter.setAttribute('aria-label', this.meter.title);
     this.meter.className = `buzz-meter s${b.stage}${b.phase !== 'ok' ? ' sick' : ''}`;
-    this.meter.innerHTML = glasses.map((g) => `<i style="--f:${Math.round(g * 100)}%"></i>`).join('') + `<em>${label}</em>`;
+    this.meter.innerHTML = glasses.map((g) => `<i style="--f:${Math.round(g * 100)}%"></i>`).join('') + `<em>${label}</em>` + (pct > 0 ? `<b class="luck">Luck +${pct}%</b>` : '');
   }
 
   /** The level for the watch (VR) and the meter: standard drinks in you, and whether you're sick. */
@@ -318,10 +330,14 @@ export class Drunk {
     return this.d.buzz.level;
   }
 
-  /** What your friends see (net/drinksync.ts): how much you sway (0-9) and 0 fine / 1 being sick / 2 on a breather. */
-  wire(): { bz: number; sk: number } {
+  /**
+   * What your friends see (net/drinksync.ts): how much you sway (0-9), 0 fine /
+   * 1 being sick / 2 on a breather, and your luck (+%, 0-50: the machine running
+   * the tables deals your cards with it; it never trusts more than +50).
+   */
+  wire(): { bz: number; sk: number; lk: number } {
     const b = this.d.buzz;
-    return { bz: Math.round(this.sway * 9), sk: b.phase === 'sick' ? 1 : b.phase === 'breather' ? 2 : 0 };
+    return { bz: Math.round(this.sway * 9), sk: b.phase === 'sick' ? 1 : b.phase === 'breather' ? 2 : 0, lk: luckToWire(this.luck) };
   }
 
   /** Your own body in VR: bent forward a little while you're sick (the chest, never your view). */
