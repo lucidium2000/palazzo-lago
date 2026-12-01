@@ -10,7 +10,7 @@ sky in `sky.ts`), wired from `src/client/main.ts`.
    boutique wants shades and a hat at once; the food court remembers counters across bites; the sign
    secret waits for 8 rooms; dawn and the ending follow the rooms kept, not a clock; a finished night is
    night again; hints skip kept rooms and don't repeat; saves round-trip and drop unknown ids.
-2. **Full suite and types**: `npm test` (all 109 files) and `npm run typecheck`.
+2. **Full suite and types**: `npm test` (all 108 files, 1,477 tests) and `npm run typecheck`.
 3. **In the browser** (Playwright against `npm run dev`, desktop quality, software WebGL), driving the
    real game through `window.casino.lastNight`:
    - unstarted: an event earns nothing, the goals list reads "Tonight · 0/6";
@@ -32,7 +32,8 @@ sky in `sky.ts`), wired from `src/client/main.ts`.
 | 3 | While on hold, the dawn veils stopped following the portal culler (a veil could draw in the wrong room, or not at all). | Medium | Fixed: the veils sync every frame. |
 | 4 | Starting, pausing or resuming mid-finale was possible from the menu. | Low | Fixed: ignored while the finale runs. |
 | 5 | Trying on shades and a fedora in the shop, without paying, earned the boutique keepsake. | Low | Fixed: only paid-for items count (polled, so paying for what you're wearing counts at once). |
-| 6 | At the blast the player could be standing under the porte-cochère canopy facing the lobby glass: the dust cloud was hidden. | High (the payoff) | Fixed: the finale walks you to the curb looking up at the tower, and the dust rises higher and nearer the facade. |
+| 6 | At the blast the player could be standing under the porte-cochère canopy facing the lobby glass: the dust cloud was hidden (and from the curb, the canopy still filled the view). | High (the payoff) | Fixed: the finale moves you across the drive to the boulevard's sidewalk, looking up past the canopy at the towers, and the dust rises where they stand. Checked by screenshot. |
+| 9 | The first version of that move was a desktop glide, cancelled by the first nudge from the crowd and the crew around you: you stayed put. | High | Fixed: a cut (`player.place`), the same in VR and on a screen. |
 | 7 | The finale is timed in game frames: at a low frame rate it stretches (real headsets are fine, software WebGL is not). | Info | Left as is. |
 | 8 | The dawn is subtle until the last few rooms (by design: the curve keeps it night for most of the evening). | Info | Left as is; easy to tune in `sky.ts` (`Math.pow(k, 1.6)`). |
 
