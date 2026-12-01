@@ -851,7 +851,8 @@ export class Lounge {
       return;
     }
     // Had too much (being sick, a breather, or nearly there): she cuts you off and pours you a water.
-    if (kind.alcohol > 0 && this.cutOff()) {
+    const cut = kind.alcohol > 0 && this.cutOff();
+    if (cut) {
       this.greet(BARTENDER_CUTOFF[Math.floor(Math.random() * BARTENDER_CUTOFF.length)], true, st, true);
       this.d.hud.toast("The bartender cuts you off · a water's on the house", 'info');
       kind = WATER;
@@ -870,7 +871,7 @@ export class Lounge {
     if (st.pour || st.slide) st.yours = { kind, s };
     else this.startPour(st, kind, s, false);
     this.onDrinkEvent?.({ k: 'order', kind: DRINKS.indexOf(kind), z: Math.round(s * 100) / 100, ...(bar !== 'lago' ? { bar } : {}) });
-    if (!kind.water || !this.cutOff()) this.greet(kind.line ?? orderLine(kind.name, kind.prep), true, st, !!kind.water);
+    if (!cut) this.greet(kind.line ?? orderLine(kind.name, kind.prep), true, st, !!kind.water);
     this.onOrder?.();
   }
 
