@@ -1,9 +1,9 @@
 <title>No Tomorrow Storyboard</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tilt+Neon&family=Instrument+Sans:wght@400;500;600;700&family=Permanent+Marker&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tilt+Neon&family=Instrument+Sans:wght@400;500;600;700&family=Permanent+Marker&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
-/* Layout: a night at the resort read left to right — neon title, the night's clock, then a wall of Polaroid storyboard panels, then the album they fill. One deliberate dark world. */
+/* Layout: the hotel's last night read top to bottom. Neon sign and a demolition notice, the last-calls board, then each room as a keepsake tag, then the box they fill and the implosion at dawn. One deliberate dark world. */
 :root {
   --night: #0e0b15;
   --night-2: #18121f;
@@ -14,33 +14,26 @@
   --gold: #f0bd55;
   --pink: #ff4b93;
   --dawn: #ffb37d;
-  --paper: #f4efe6;
-  --paper-ink: #2a2230;
+  --manila: #e7d3a8;
+  --manila-ink: #3a2c1a;
+  --notice: #f3efe4;
+  --warn: #d8402f;
   --f-neon: "Tilt Neon", "Avenir Next", system-ui, sans-serif;
   --f-body: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
   --f-hand: "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-body {
-  background: var(--night);
-  color: var(--text);
-  font-family: var(--f-body);
-  font-size: 16px;
-  line-height: 1.55;
-}
+body { background: var(--night); color: var(--text); font-family: var(--f-body); font-size: 16px; line-height: 1.55; }
 .wrap {
-  max-width: 1180px;
-  margin: 0 auto;
+  max-width: 1180px; margin: 0 auto;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 h1, h2, h3 { text-wrap: balance; margin: 0; }
 p { margin: 0; }
-.eyebrow {
-  font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
-  color: var(--muted); font-weight: 600;
-}
+.eyebrow { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 section { padding-block: 56px; border-top: 1px solid var(--line); }
 section > .wrap > header { display: grid; gap: 10px; margin-bottom: 28px; max-width: 68ch; }
 h2 { font-family: var(--f-neon); font-weight: 400; font-size: clamp(28px, 4vw, 40px); color: var(--gold); line-height: 1.1; }
@@ -56,135 +49,150 @@ h2 { font-family: var(--f-neon); font-weight: 400; font-size: clamp(28px, 4vw, 4
     radial-gradient(700px 300px at 10% 30%, rgba(240,189,85,.08), transparent 70%),
     var(--night);
 }
-.hero .wrap { display: grid; gap: 28px; }
-.sign {
-  font-family: var(--f-neon); font-weight: 400;
-  font-size: clamp(54px, 11vw, 132px); line-height: .92; letter-spacing: .02em;
-  display: flex; flex-wrap: wrap; gap: 0 .35em;
-}
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+@media (max-width: 860px) { .hero .wrap { grid-template-columns: 1fr; } }
+.hero-main { display: grid; gap: 24px; min-width: 0; }
+.sign { font-family: var(--f-neon); font-weight: 400; font-size: clamp(54px, 10vw, 124px); line-height: .92; letter-spacing: .02em; display: flex; flex-wrap: wrap; gap: 0 .35em; }
 .sign .no { color: #fff4d6; text-shadow: 0 0 6px var(--gold), 0 0 22px var(--gold), 0 0 48px rgba(240,189,85,.55); }
 .sign .tm { color: #ffe3ef; text-shadow: 0 0 6px var(--pink), 0 0 22px var(--pink), 0 0 52px rgba(255,75,147,.55); }
 .sign .tm .out { animation: flick 6s infinite steps(1); }
 @keyframes flick { 0%,100% { opacity: 1 } 61% { opacity: .25 } 63% { opacity: 1 } 64% { opacity: .2 } 66% { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { .sign .tm .out { animation: none; } }
-.tagline { font-family: var(--f-hand); font-size: clamp(20px, 2.6vw, 28px); color: var(--dawn); transform: rotate(-1.5deg); width: fit-content; }
-.premise { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
-.premise > div { min-width: 0; display: grid; gap: 8px; }
-.premise h3 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
-.premise p { color: var(--text); max-width: 46ch; }
+.tagline { font-family: var(--f-hand); font-size: clamp(20px, 2.6vw, 28px); color: var(--dawn); transform: rotate(-1.5deg); width: fit-content; max-width: 100%; }
+.hero-main > p.body { max-width: 54ch; font-size: 17px; }
 
-/* ---------- the loop ---------- */
-.loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; counter-reset: beat; }
+.notice {
+  background: var(--notice); color: #201a14; padding: 22px 22px 20px; border-radius: 2px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.5); transform: rotate(1.2deg); display: grid; gap: 12px;
+  border-top: 10px solid var(--warn);
+  font-family: var(--f-body);
+}
+.notice .kicker { font-family: var(--f-mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--warn); font-weight: 700; }
+.notice h3 { font-size: 26px; letter-spacing: .02em; text-transform: uppercase; line-height: 1.05; font-weight: 700; }
+.notice dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+.notice dt { font-family: var(--f-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #6b6156; padding-top: 2px; }
+.notice dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.notice .fine { font-size: 12px; color: #6b6156; border-top: 1px solid #d6cfc2; padding-top: 10px; }
+.notice .scrawl { font-family: var(--f-hand); color: var(--pink); font-size: 18px; transform: rotate(-3deg); width: fit-content; }
+
+/* ---------- loop ---------- */
+.loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .beat { background: var(--night-2); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 6px; align-content: start; }
 .beat .n { font-family: var(--f-neon); color: var(--pink); font-size: 28px; line-height: 1; }
 .beat h3 { font-size: 17px; }
 .beat p { color: var(--muted); font-size: 15px; }
 
-/* ---------- timeline ---------- */
-.tl-scroll { overflow-x: auto; padding-bottom: 8px; }
-.tl { min-width: 860px; position: relative; padding-top: 18px; }
-.tl-bar {
-  height: 10px; border-radius: 5px;
-  background: linear-gradient(90deg, #2b1f52 0%, #3d1f5c 30%, #ff4b93 43%, #3d1f5c 52%, #1d1838 72%, #6b3a5e 88%, var(--dawn) 100%);
-}
-.tl-stops { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; margin-top: 14px; }
-.stop { position: relative; display: grid; gap: 4px; align-content: start; padding-top: 14px; }
-.stop::before { content: ""; position: absolute; top: -20px; left: 0; width: 2px; height: 28px; background: var(--text); opacity: .5; }
-.stop.big::before { background: var(--pink); opacity: 1; width: 3px; }
-.stop.end::before { background: var(--dawn); opacity: 1; width: 3px; }
-.stop time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; color: var(--gold); }
-.stop.big time { color: var(--pink); }
-.stop.end time { color: var(--dawn); }
-.stop b { font-size: 15px; }
-.stop span { font-size: 13px; color: var(--muted); line-height: 1.4; }
-.tl-note { margin-top: 18px; color: var(--muted); font-size: 14px; max-width: 70ch; }
+/* ---------- last calls board ---------- */
+.board-scroll { overflow-x: auto; }
+.calls { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 0 4px; font-family: var(--f-mono); }
+.calls th { text-align: left; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 0 12px 6px; }
+.calls td { background: #0a0810; padding: 10px 12px; font-size: 15px; color: var(--gold); border-top: 1px solid #241c2e; border-bottom: 1px solid #241c2e; white-space: nowrap; }
+.calls td:first-child { border-left: 1px solid #241c2e; border-radius: 4px 0 0 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.calls td:last-child { border-right: 1px solid #241c2e; border-radius: 0 4px 4px 0; }
+.calls td.what { color: var(--text); white-space: normal; font-family: var(--f-body); font-size: 15px; }
+.calls td.fl { text-align: center; }
+.calls tr.big td { color: var(--pink); }
+.calls tr.end td { color: var(--dawn); }
+.calls .st { font-size: 12px; letter-spacing: .1em; }
+.calls .st.closed { color: #6e637c; }
+.calls .st.open { color: #7fd6a2; }
+.board-note { margin-top: 16px; color: var(--muted); font-size: 14px; max-width: 72ch; }
 
-/* ---------- storyboard ---------- */
-.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 40px 28px; }
+/* ---------- storyboard panels ---------- */
+.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 44px 28px; }
 .panel { display: grid; gap: 14px; align-content: start; min-width: 0; }
-.panel-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-.panel-meta .floor {
-  display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px;
-  border-radius: 50%; border: 1.5px solid var(--gold); color: var(--gold); letter-spacing: 0; font-size: 11px;
+.panel-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.panel-meta .closes { font-family: var(--f-mono); color: var(--gold); letter-spacing: .06em; }
+.floor { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 50%; border: 1.5px solid var(--gold); color: var(--gold); letter-spacing: 0; font-size: 11px; font-family: var(--f-mono); }
+.panel h3 { font-size: 20px; }
+.moment { font-size: 15px; color: var(--text); }
+.moment b { color: var(--pink); font-weight: 600; }
+
+.scene { aspect-ratio: 16 / 9; max-width: 100%; border-radius: 4px; overflow: hidden; position: relative; background: var(--sky); border: 1px solid var(--line); }
+.scene svg { width: 100%; height: 100%; display: block; }
+.scene .dark { position: absolute; inset: 0; background: rgba(6,4,10,.82); display: grid; place-items: center; opacity: 0; transition: opacity .7s ease; }
+.scene .dark span { font-family: var(--f-mono); font-size: 12px; letter-spacing: .24em; color: #8b8296; border: 1px solid #4a405a; padding: 6px 12px; transform: rotate(-4deg); }
+.panel.kept .scene .dark { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .scene .dark, .tag { transition: none !important; } }
+
+.tag-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: center; }
+.tag {
+  position: relative; background: var(--manila); color: var(--manila-ink);
+  padding: 22px 8px 8px; border-radius: 3px 3px 3px 3px;
+  clip-path: polygon(16% 0, 84% 0, 100% 12%, 100% 100%, 0 100%, 0 12%);
+  transform: rotate(var(--tilt, -3deg)); transition: transform .25s ease;
+  box-shadow: 0 8px 18px rgba(0,0,0,.4);
+  display: grid; gap: 4px; justify-items: center;
 }
-.polaroid {
-  background: var(--paper); color: var(--paper-ink);
-  padding: 12px 12px 0; border-radius: 2px;
-  box-shadow: 0 14px 28px rgba(0,0,0,.45), 0 2px 4px rgba(0,0,0,.4);
-  transform: rotate(var(--tilt, -1deg)); transition: transform .25s ease;
-}
-.panel:hover .polaroid { transform: rotate(0deg) translateY(-3px); }
-@media (prefers-reduced-motion: reduce) { .polaroid, .panel:hover .polaroid { transition: none; } }
-.photo {
-  aspect-ratio: 4 / 3; max-width: 100%; position: relative; overflow: hidden;
-  background: var(--sky, linear-gradient(#1b1430, #0e0b15));
-}
-.photo svg { width: 100%; height: 100%; display: block; }
-.photo .undev {
-  position: absolute; inset: 0; background: #2a2333; display: grid; place-items: center;
-  color: #8b8296; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600;
-  transition: opacity .6s ease;
-}
-.panel.snapped .photo .undev { opacity: 0; pointer-events: none; }
-.caption { font-family: var(--f-hand); font-size: 22px; line-height: 1; padding: 14px 4px 16px; text-align: center; }
-.panel h3 { font-size: 19px; }
-.earn { display: grid; gap: 0; font-size: 15px; }
+.tag::before { content: ""; position: absolute; top: 8px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--night); box-shadow: inset 0 0 0 2px #b79c69; }
+.panel:hover .tag { transform: rotate(0deg); }
+.tag .obj { width: 100%; aspect-ratio: 1; }
+.tag .obj svg { width: 100%; height: 100%; display: block; }
+.tag em { font-style: normal; font-family: var(--f-hand); font-size: 13px; line-height: 1.1; text-align: center; }
+.tag-text { display: grid; gap: 4px; min-width: 0; }
+.tag-text small { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.tag-text p { font-size: 15px; }
+
+.earn { padding: 0; margin: 0; display: grid; font-size: 15px; }
 .earn li { list-style: none; padding: 6px 0; }
 .earn li + li { border-top: 1px dashed var(--line); }
 .earn li + li::before { content: "or "; color: var(--pink); font-weight: 600; }
-.earn { padding: 0; margin: 0; }
-.bubble {
-  background: var(--night-3); border-radius: 14px 14px 14px 4px; padding: 10px 14px; font-size: 15px;
-  display: grid; gap: 2px;
-}
+.voices { display: grid; gap: 8px; }
+.bubble { background: var(--night-3); border-radius: 14px 14px 14px 4px; padding: 10px 14px; font-size: 15px; display: grid; gap: 2px; }
+.bubble.staff { background: transparent; border: 1px solid var(--line); }
 .bubble small { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
-.snap {
-  justify-self: start; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-  background: transparent; color: var(--text); border: 1.5px solid var(--line); border-radius: 999px;
-  padding: 6px 14px; display: inline-flex; gap: 8px; align-items: center;
-}
-.snap:hover { border-color: var(--gold); color: var(--gold); }
-.snap:focus-visible, .reset:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-.panel.snapped .snap { border-color: var(--gold); color: var(--gold); }
-.panel.secret .polaroid { --paper: #e9e2ef; }
-.panel.finale .polaroid { box-shadow: 0 0 0 2px var(--dawn), 0 14px 40px rgba(255,179,125,.25); }
-.tag { display: inline-block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; padding: 2px 8px; border-radius: 3px; }
-.tag.s { background: rgba(255,75,147,.16); color: var(--pink); }
-.tag.f { background: rgba(255,179,125,.16); color: var(--dawn); }
-.board-sub { margin: 56px 0 24px; display: grid; gap: 6px; }
-.board-sub h3 { font-family: var(--f-neon); font-weight: 400; font-size: 26px; color: var(--pink); }
+.bubble.staff small { color: var(--dawn); }
+.keep { justify-self: start; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; background: transparent; color: var(--text); border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 14px; }
+.keep:hover { border-color: var(--gold); color: var(--gold); }
+.keep:focus-visible, .reset:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.panel.kept .keep { border-color: var(--gold); color: var(--gold); }
+.label { display: inline-block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; padding: 2px 8px; border-radius: 3px; }
+.label.s { background: rgba(255,75,147,.16); color: var(--pink); }
+.sub { margin: 60px 0 24px; display: grid; gap: 6px; max-width: 68ch; }
+.sub h3 { font-family: var(--f-neon); font-weight: 400; font-size: 26px; color: var(--pink); }
 
-/* ---------- album ---------- */
-.album-wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-@media (max-width: 820px) { .album-wrap { grid-template-columns: 1fr; } }
-.album {
-  background: #2b1d1a; border-radius: 8px; padding: 22px;
-  background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.02) 0 2px, transparent 2px 6px);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 18px 40px rgba(0,0,0,.5);
-  display: grid; gap: 18px;
+/* ---------- finale ---------- */
+.finale { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+@media (max-width: 820px) { .finale { grid-template-columns: 1fr; } }
+.finale .scene { aspect-ratio: 16 / 9; border-color: rgba(255,179,125,.4); }
+.countdown { font-family: var(--f-mono); font-size: clamp(36px, 6vw, 56px); color: var(--dawn); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .04em; text-shadow: 0 0 18px rgba(255,179,125,.4); }
+.beats { display: grid; gap: 12px; padding: 0; margin: 0; }
+.beats li { list-style: none; display: grid; grid-template-columns: 74px 1fr; gap: 12px; font-size: 15px; }
+.beats time { font-family: var(--f-mono); color: var(--dawn); font-size: 13px; padding-top: 2px; font-variant-numeric: tabular-nums; }
+
+/* ---------- box ---------- */
+.box-wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+@media (max-width: 820px) { .box-wrap { grid-template-columns: 1fr; } }
+.box {
+  background: #2e1f17; border-radius: 6px; padding: 22px; display: grid; gap: 18px;
+  background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 2px, transparent 2px 9px);
+  box-shadow: inset 0 0 0 6px #241710, inset 0 0 0 7px rgba(240,189,85,.15), 0 18px 40px rgba(0,0,0,.5);
 }
-.album-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
-.album-head b { font-family: var(--f-hand); font-size: 22px; color: var(--paper); font-weight: 400; }
-.album-head span { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
-.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; }
-.slot { aspect-ratio: 4 / 5; border: 1.5px dashed rgba(244,239,230,.25); border-radius: 2px; display: grid; place-items: center; text-align: center; padding: 6px; font-size: 11px; color: rgba(244,239,230,.45); line-height: 1.25; }
-.slot.full { border: 0; background: var(--paper); padding: 5px 5px 0; display: grid; grid-template-rows: 1fr auto; place-items: stretch; color: var(--paper-ink); box-shadow: 0 4px 10px rgba(0,0,0,.4); }
-.slot.full .mini { background: var(--sky); overflow: hidden; }
-.slot.full .mini svg { width: 100%; height: 100%; display: block; }
-.slot.full em { font-style: normal; font-family: var(--f-hand); font-size: 11px; padding: 5px 0 6px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.slot.secret:not(.full) { border-color: rgba(255,75,147,.35); color: rgba(255,75,147,.6); }
-.slot.finale:not(.full) { border-color: rgba(255,179,125,.5); color: rgba(255,179,125,.75); }
+.box-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.box-head b { font-family: var(--f-hand); font-size: 22px; color: var(--manila); font-weight: 400; }
+.box-head span { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 12px; }
+.slot { aspect-ratio: 1; border: 1.5px dashed rgba(231,211,168,.22); border-radius: 4px; display: grid; place-items: center; text-align: center; padding: 6px; font-size: 11px; color: rgba(231,211,168,.45); line-height: 1.25; }
+.slot.secret { border-color: rgba(255,75,147,.35); color: rgba(255,75,147,.6); }
+.slot.full { border: 0; background: var(--manila); color: var(--manila-ink); padding: 6px 6px 4px; grid-template-rows: 1fr auto; place-items: stretch; box-shadow: 0 4px 10px rgba(0,0,0,.4); }
+.slot.full svg { width: 100%; height: 100%; display: block; }
+.slot.full em { font-style: normal; font-family: var(--f-hand); font-size: 10.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 2px; }
 .endings { display: grid; gap: 12px; }
 .ending { border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; display: grid; gap: 4px; transition: border-color .3s, background .3s; }
 .ending.on { border-color: var(--gold); background: rgba(240,189,85,.07); }
-.ending .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ending .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .ending b { font-family: var(--f-neon); font-weight: 400; font-size: 22px; }
 .ending.on b { color: var(--gold); }
 .ending .need { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ending p { color: var(--muted); font-size: 14px; }
 .reset { font: inherit; font-size: 13px; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; justify-self: start; padding: 0; }
 
-/* ---------- rules + questions ---------- */
+/* ---------- cast, rules, questions ---------- */
+.cast { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+.who { background: var(--night-2); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 6px; align-content: start; }
+.who h3 { font-size: 18px; }
+.who .role { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+.who p { color: var(--muted); font-size: 15px; }
 .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px 32px; }
 .rule { display: grid; gap: 6px; align-content: start; }
 .rule h3 { font-size: 17px; color: var(--gold); }
@@ -200,23 +208,25 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
 
 <div class="hero">
   <div class="wrap">
-    <p class="eyebrow">Palazzo Lago · storyboard draft · one night, 9 PM to sunrise</p>
-    <h1 class="sign" aria-label="No Tomorrow"><span class="no">NO</span><span class="tm">TOMOR<span class="out">R</span>OW</span></h1>
-    <p class="tagline">The flight leaves at 7:00. Nobody sleeps.</p>
-    <div class="premise">
-      <div>
-        <h3>The setup</h3>
-        <p>The conference is over. You, Rocco, Dev and Mikey have one night in Vegas and a 7 AM flight. The crew made one rule in the cab: nobody sleeps. Sleep on the plane.</p>
-      </div>
-      <div>
-        <h3>The collection</h3>
-        <p>Mikey brought an instant camera. Every place in the resort has one moment worth a photo. Do the thing, the crew piles in, and a Polaroid drops into the night's album.</p>
-      </div>
-      <div>
-        <h3>The payoff</h3>
-        <p>Whenever you head up to Suite 3201, the sun comes up over the Strip and the album plays back over "No Tomorrow". How full it is sets how the night gets remembered.</p>
-      </div>
+    <div class="hero-main">
+      <p class="eyebrow">Palazzo Lago · storyboard draft 2 · the last night</p>
+      <h1 class="sign" aria-label="No Tomorrow"><span class="no">NO</span><span class="tm">TOMOR<span class="out">R</span>OW</span></h1>
+      <p class="tagline">The hotel comes down at 6:59 AM.</p>
+      <p class="body">Your crew's first Vegas trip was here. Tonight is the last night Palazzo Lago exists. At dawn it's imploded in front of a crowd on the Strip, the way Vegas has always said goodbye to its old casinos. Every room is having its last call, one by one, all night. Be there for each one, take a piece of it with you, and watch it come down at sunrise.</p>
     </div>
+    <aside class="notice" aria-label="Demolition notice">
+      <span class="kicker">Notice to all guests</span>
+      <h3>Controlled implosion</h3>
+      <dl>
+        <dt>Property</dt><dd>Palazzo Lago Resort &amp; Casino</dd>
+        <dt>Final check-in</dt><dd>10:00 PM</dd>
+        <dt>Building vacated</dt><dd>5:30 AM</dd>
+        <dt>Implosion</dt><dd>6:59 AM</dd>
+        <dt>Viewing</dt><dd>Lakefront, across the Strip</dd>
+      </dl>
+      <p class="fine">Thank you for 31 years. All venues will close tonight on the schedule posted at the front desk. Please do not remove fixtures from the property.</p>
+      <p class="scrawl">lol — Mikey</p>
+    </aside>
   </div>
 </div>
 
@@ -224,14 +234,14 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
   <div class="wrap">
     <header>
       <p class="eyebrow">The core loop</p>
-      <h2>Four beats, repeated in every room</h2>
-      <p class="lede">No quest log, no inventory screen. The crew suggests the next stop, you play, the camera clicks.</p>
+      <h2>Last call, one room at a time</h2>
+      <p class="lede">The building tells you where to go. Nobody needs a quest log when the lights are going out.</p>
     </header>
     <div class="loop">
-      <div class="beat"><span class="n">1</span><h3>The crew pitches it</h3><p>Wander too long and one of the guys suggests the next stop. That's the whole hint system.</p></div>
-      <div class="beat"><span class="n">2</span><h3>You do the thing</h3><p>Each place offers two or three ways in. At least one needs no skill and no luck.</p></div>
-      <div class="beat"><span class="n">3</span><h3>Snap</h3><p>Flash, shutter click, the crew crowds into frame. Friends nearby are in the photo too.</p></div>
-      <div class="beat"><span class="n">4</span><h3>Stamp</h3><p>The Polaroid slides into the album, and that floor's elevator button gets a gold ring.</p></div>
+      <div class="beat"><span class="n">1</span><h3>Last call is announced</h3><p>The PA calls it, your watch shows what's closing next, and the crew argues about whether you'll make it.</p></div>
+      <div class="beat"><span class="n">2</span><h3>Be there for the final moment</h3><p>The last spin, the last hand, the last song. Each room has one moment the whole place gathers for.</p></div>
+      <div class="beat"><span class="n">3</span><h3>Take a piece of it</h3><p>Staff hand out pieces of the room to whoever was part of the end. It goes in your keepsake box.</p></div>
+      <div class="beat"><span class="n">4</span><h3>Lights out</h3><p>Chairs go up, the room goes dark behind you and a rope goes across the door. That floor's elevator button goes dark too.</p></div>
     </div>
   </div>
 </section>
@@ -239,71 +249,94 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
 <section>
   <div class="wrap">
     <header>
-      <p class="eyebrow">The night's clock</p>
-      <h2>9 PM to wheels up</h2>
-      <p class="lede">The sky, the music and the crowd move with the clock. Nixie's midnight set is the midpoint everyone's pulled toward.</p>
+      <p class="eyebrow">Posted at the front desk</p>
+      <h2>Tonight's last calls</h2>
+      <p class="lede">The schedule is the story. Miss a room's moment and it's gone for good, like it would be.</p>
     </header>
-    <div class="tl-scroll">
-      <div class="tl">
-        <div class="tl-bar" aria-hidden="true"></div>
-        <div class="tl-stops">
-          <div class="stop"><time>9:00 PM</time><b>Check in</b><span>Lobby, key cards, the rule</span></div>
-          <div class="stop"><time>9:30 PM</time><b>The floor</b><span>Roulette, craps, poker, Bar Lago, the piano</span></div>
-          <div class="stop"><time>11:00 PM</time><b>Promenade</b><span>Late food, new look, the arcade</span></div>
-          <div class="stop big"><time>12:00 AM</time><b>Nixie Vale</b><span>Her set at the pool. Front row.</span></div>
-          <div class="stop"><time>1:30 AM</time><b>The Lanes</b><span>Bowling, half-cut</span></div>
-          <div class="stop"><time>3:00 AM</time><b>Last call</b><span>Loose ends and secret shots</span></div>
-          <div class="stop end"><time>6:12 AM</time><b>Sunrise</b><span>Suite 3201 balcony, album plays</span></div>
-          <div class="stop end"><time>7:00 AM</time><b>Wheels up</b><span>Sleep on the plane</span></div>
-        </div>
-      </div>
+    <div class="board-scroll">
+      <table class="calls">
+        <thead><tr><th>Time</th><th>Floor</th><th>Venue</th><th>Final moment</th></tr></thead>
+        <tbody id="calls"></tbody>
+      </table>
     </div>
-    <p class="tl-note">The order is a suggestion, not a gate. Every place is open all night; the crew just steers toward what fits the hour. Going to the suite early ends the night early, with whatever's in the album.</p>
+    <p class="board-note">Closings are spaced so there's always one coming up and room to wander between them. Miss one and the night keeps going: you just don't get that keepsake. The secret moments can happen anytime.</p>
   </div>
 </section>
 
 <section>
   <div class="wrap">
     <header>
-      <p class="eyebrow">Storyboard · tap "Snap it" to try the album</p>
-      <h2>Eleven photos, one per place</h2>
-      <p class="lede">Each panel is a stop: when it fits in the night, which elevator floor, the shot, the ways to earn it, and what the crew says.</p>
+      <p class="eyebrow">Storyboard · tap "Keep it" to try the box</p>
+      <h2>Twelve rooms, twelve goodbyes</h2>
+      <p class="lede">Each panel: when the room closes, its final moment, how you're part of it, the keepsake you leave with, and what the staff and the crew say.</p>
     </header>
     <div class="board" id="board"></div>
 
-    <div class="board-sub">
-      <h3>Secret shots</h3>
-      <p class="lede">Not on any list. The album shows a pink frame with a question mark until you find them.</p>
+    <div class="sub">
+      <h3>Secret moments</h3>
+      <p class="lede">Off the schedule. The place has no tomorrow, so the rules are softer tonight.</p>
     </div>
     <div class="board" id="secrets"></div>
-
-    <div class="board-sub">
-      <h3>The last frame</h3>
-      <p class="lede">Always earned. It closes the night whatever else you got.</p>
-    </div>
-    <div class="board" id="finale"></div>
   </div>
 </section>
 
 <section>
   <div class="wrap">
     <header>
-      <p class="eyebrow">The album</p>
-      <h2>How the night gets remembered</h2>
-      <p class="lede">Pre-filled with a sample run. Snap panels above and the album and the ending follow.</p>
+      <p class="eyebrow">The finale · always reached, whatever you kept</p>
+      <h2>6:59 AM, across the lake</h2>
     </header>
-    <div class="album-wrap">
-      <div class="album">
-        <div class="album-head"><b>Vegas, one night only</b><span id="count"></span></div>
+    <div class="finale">
+      <div class="scene" style="--sky:linear-gradient(180deg,#3a2552 0%,#b2476b 58%,#ffb37d 100%)" id="finale-art"></div>
+      <div style="display:grid;gap:18px">
+        <div class="countdown" aria-label="Countdown, ten seconds">00:00:10</div>
+        <ol class="beats">
+          <li><time>5:30 AM</time><span>Security walks the last guests out the front. The revolving door turns for the last time.</span></li>
+          <li><time>6:30 AM</time><span>The crowd on the lakefront. Your crew, your keepsake box, a coffee from a cart.</span></li>
+          <li><time>6:58 AM</time><span>Sirens. The crowd counts down. Mikey goes quiet for once.</span></li>
+          <li><time>6:59 AM</time><span>The charges ripple floor by floor, the tower folds into its own dust, and "No Tomorrow" comes in on the drop.</span></li>
+          <li><time>7:15 AM</time><span>A cab to the airport. Each keepsake you saved plays back as a memory of its room. Sleep on the plane.</span></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">The keepsake box</p>
+      <h2>What you saved of it</h2>
+      <p class="lede">Pre-filled with a sample run. Keep things above and the box and the ending follow.</p>
+    </header>
+    <div class="box-wrap">
+      <div class="box">
+        <div class="box-head"><b>Palazzo Lago, last night</b><span id="count"></span></div>
         <div class="slots" id="slots"></div>
       </div>
       <div class="endings">
-        <div class="ending" data-min="0"><div class="row"><b>Quiet Night</b><span class="need">0–4 photos</span></div><p>"We'll come back and do it properly." The crew falls asleep on the balcony.</p></div>
-        <div class="ending" data-min="5"><div class="row"><b>Good Night</b><span class="need">5–9 photos</span></div><p>Toasts on the balcony, the boys replaying the best bits, Mikey already planning next year.</p></div>
-        <div class="ending" data-min="10"><div class="row"><b>Legendary Night</b><span class="need">10–11 photos</span></div><p>The banner from the game today: "The boys will talk about this for years." The full slideshow, the full song.</p></div>
+        <div class="ending" data-min="0"><div class="row"><b>Passing Through</b><span class="need">0–4 keepsakes</span></div><p>You watch it fall with a handful of things. Rocco: "We should've stayed for the piano guy."</p></div>
+        <div class="ending" data-min="5"><div class="row"><b>Last Call</b><span class="need">5–9 keepsakes</span></div><p>A good goodbye. On the plane the crew passes the box around and argues about which room was best.</p></div>
+        <div class="ending" data-min="10"><div class="row"><b>Closed the Place Down</b><span class="need">10–12 keepsakes</span></div><p>You were there for nearly every last moment. The flashback runs every room, and the staff you said goodbye to are in the crowd at the lake.</p></div>
         <p class="lede" id="secretline" style="font-size:14px"></p>
-        <button class="reset" id="reset" type="button">Clear the album</button>
+        <button class="reset" id="reset" type="button">Empty the box</button>
       </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">Who carries the story</p>
+      <h2>The cast</h2>
+      <p class="lede">The crew keeps it funny. The staff make it matter. Both already exist in the game; this gives them something to say.</p>
+    </header>
+    <div class="cast">
+      <div class="who"><span class="role">The crew</span><h3>Rocco</h3><p>Planned this trip around the closing. Wants to do everything one last time and keeps the schedule on his phone. The one who says "we have twelve minutes, move."</p></div>
+      <div class="who"><span class="role">The crew</span><h3>Dev</h3><p>Pretends it's just a building. Cracks first, at the piano's last song. Says nothing about it afterwards.</p></div>
+      <div class="who"><span class="role">The crew</span><h3>Mikey</h3><p>Taking everything not bolted down, and trying the bolted things too. The comic relief, and the one who brought the box.</p></div>
+      <div class="who"><span class="role">The staff</span><h3>The people who worked here</h3><p>The croupier, the stickman, the bartender, the pianist, the cooks, the clerk. Each gets a goodbye line and hands over the keepsake. Many have been here for decades.</p></div>
     </div>
   </div>
 </section>
@@ -312,15 +345,15 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
   <div class="wrap">
     <header>
       <p class="eyebrow">Design rules</p>
-      <h2>Keeping it fun, not homework</h2>
+      <h2>Urgent, not stressful</h2>
     </header>
     <div class="rules">
-      <div class="rule"><h3>No fail states</h3><p>Losing chips never costs a photo. Every stop has a route that's just "show up and take part".</p></div>
-      <div class="rule"><h3>The crew is the hint system</h3><p>They pitch the next stop out loud, in character. The current goals list from night.ts becomes their running to-do.</p></div>
-      <div class="rule"><h3>Stamps on the map</h3><p>The elevator buttons and the wrist map show a gold ring once a floor's photo is in. You always know what's left.</p></div>
-      <div class="rule"><h3>Drinks help, a little</h3><p>Drunk luck already makes the casino shots easier. The cost is slower legs at the Lanes and the arcade. A fair trade.</p></div>
-      <div class="rule"><h3>One album for the room</h3><p>With friends, anyone's photo counts for everyone, and whoever was nearby is in the picture.</p></div>
-      <div class="rule"><h3>The night keeps</h3><p>The album saves like the buzz does. Come back later and pick up where you were, until the sun comes up.</p></div>
+      <div class="rule"><h3>No fail states</h3><p>Losing chips never costs a keepsake. Each moment has a way in that's just "be there and take part".</p></div>
+      <div class="rule"><h3>Plenty of warning</h3><p>Last call comes 15 minutes ahead (game time) on the PA and your watch, and the crew starts walking you there.</p></div>
+      <div class="rule"><h3>The clock is game time</h3><p>The night runs about 60 to 90 real minutes. It pauses in menus and moves only while you're playing.</p></div>
+      <div class="rule"><h3>Closed rooms stay walkable</h3><p>Dark, chairs up, the rope across. You can still wander in; there's just nobody left.</p></div>
+      <div class="rule"><h3>One box for the room</h3><p>With friends, a keepsake anyone earns goes in a shared box, and the room shares one clock.</p></div>
+      <div class="rule"><h3>A new night every night</h3><p>Start again and the Palazzo is open, a fresh last night. It never has a tomorrow; that's the point.</p></div>
     </div>
   </div>
 </section>
@@ -332,11 +365,11 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
       <h2>Open questions</h2>
     </header>
     <ol class="qs">
-      <li><div><b>Tone</b><span>Straight bro comedy, or a thread of mystery too (Rocco loses his lucky chip at 9 PM and it turns up somewhere later)?</span></div></li>
-      <li><div><b>Length</b><span>About 30 minutes for a full album, or a slower two-hour night with more per stop?</span></div></li>
-      <li><div><b>Does the clock run?</b><span>A real 9 PM to dawn sky over a set play time, or open-ended until you take the elevator up?</span></div></li>
-      <li><div><b>Fights and drinking</b><span>Keep them as secret shots, put them on the main list, or leave them out of the album entirely?</span></div></li>
-      <li><div><b>Photo tech</b><span>A real render from the game camera at the moment of the snap (friends in the shot), or drawn illustrations like these?</span></div></li>
+      <li><div><b>How long is the night?</b><span>About 60 to 90 real minutes from check-in to the implosion, or longer with a slower clock?</span></div></li>
+      <li><div><b>Does the order flex?</b><span>Fixed closing times as on the board, or rooms shuffled a little each night so repeat plays differ?</span></div></li>
+      <li><div><b>How sad should it get?</b><span>Mostly party with one or two quiet beats (the piano, the lakefront), or more weight in the staff goodbyes?</span></div></li>
+      <li><div><b>Free roam after?</b><span>After the implosion, end the session, or offer "another last night" with the resort open again?</span></div></li>
+      <li><div><b>The implosion itself</b><span>A full in-engine collapse of the tower seen from the lakefront, or a stylized sequence (flashes, dust, cut to the plane)?</span></div></li>
     </ol>
   </div>
 </section>
@@ -344,125 +377,158 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
 <footer>
   <div class="wrap">
     <p class="tagline">Sleep on the plane.</p>
-    <p>Draft storyboard for No Tomorrow. Every stop uses a mechanic that already exists in the game.</p>
+    <p>Draft storyboard 2 for No Tomorrow. Every final moment uses a mechanic already in the game.</p>
   </div>
 </footer>
 
 <script>
 (function () {
-  // Simple neon line art for each photo. viewBox 0 0 160 120.
-  const G = "#f0bd55", P = "#ff4b93", W = "#fff4e0", D = "#ffb37d";
+  const G = "#f0bd55", P = "#ff4b93", W = "#fff4e0", D = "#ffb37d", I = "#3a2c1a";
   const glow = (c) => `stroke="${c}" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 3px ${c})"`;
-  const art = {
-    lobby: `<rect x="38" y="34" width="84" height="52" rx="6" ${glow(G)} transform="rotate(-8 80 60)"/><line x1="40" y1="48" x2="122" y2="36" ${glow(G)}/><text x="82" y="75" fill="${W}" font-size="14" font-family="sans-serif" text-anchor="middle" transform="rotate(-8 80 60)" font-weight="700">3201</text>`,
-    casino: `<circle cx="80" cy="60" r="36" ${glow(G)}/><circle cx="80" cy="60" r="24" ${glow(P)}/><circle cx="80" cy="60" r="5" fill="${G}"/>${Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;return `<line x1="${80+24*Math.cos(a)}" y1="${60+24*Math.sin(a)}" x2="${80+36*Math.cos(a)}" y2="${60+36*Math.sin(a)}" ${glow(G)}/>`}).join("")}<circle cx="104" cy="38" r="4" fill="${W}"/>`,
-    craps: `<rect x="40" y="40" width="36" height="36" rx="6" ${glow(W)} transform="rotate(-14 58 58)"/><rect x="86" y="46" width="36" height="36" rx="6" ${glow(P)} transform="rotate(12 104 64)"/><g fill="${W}"><circle cx="50" cy="52" r="3.4"/><circle cx="58" cy="58" r="3.4"/><circle cx="66" cy="64" r="3.4"/></g><g fill="${P}"><circle cx="97" cy="56" r="3.4"/><circle cx="112" cy="59" r="3.4"/><circle cx="94" cy="71" r="3.4"/><circle cx="109" cy="74" r="3.4"/></g>`,
-    poker: `<rect x="46" y="30" width="40" height="58" rx="4" ${glow(W)} transform="rotate(-12 66 59)"/><rect x="74" y="30" width="40" height="58" rx="4" ${glow(G)} transform="rotate(10 94 59)"/><text x="60" y="56" fill="${P}" font-size="18" font-family="serif" transform="rotate(-12 66 59)">A♥</text><text x="88" y="56" fill="${G}" font-size="18" font-family="serif" transform="rotate(10 94 59)">A♠</text>`,
-    bar: `${[36,62,88,114].map((x,i)=>`<path d="M${x-12} 44 L${x+12} 44 L${x+9} 84 L${x-9} 84 Z" ${glow(i%2?G:P)} transform="rotate(${(i-1.5)*9} ${x} 64)"/><line x1="${x-10}" y1="56" x2="${x+10}" y2="56" ${glow(i%2?G:P)} transform="rotate(${(i-1.5)*9} ${x} 64)"/>`).join("")}<path d="M66 30 l4 -8 M78 28 v-9 M90 30 l-4 -8" ${glow(W)}/>`,
-    piano: `<rect x="26" y="50" width="108" height="40" rx="2" ${glow(W)}/>${Array.from({length:8},(_,i)=>`<line x1="${26+13.5*(i+1)}" y1="50" x2="${26+13.5*(i+1)}" y2="90" ${glow(W)}/>`).join("")}${[1,2,4,5,6].map(i=>`<rect x="${26+13.5*i-4}" y="50" width="8" height="22" fill="${G}"/>`).join("")}<path d="M112 34 q8 -10 14 0 M118 26 v16" ${glow(P)}/>`,
-    food: `<path d="M50 34 L118 46 L70 96 Z" ${glow(G)}/><path d="M50 34 Q84 28 118 46" ${glow(D)}/><circle cx="78" cy="54" r="5" ${glow(P)}/><circle cx="92" cy="60" r="4" ${glow(P)}/><circle cx="76" cy="72" r="4" ${glow(P)}/>`,
-    boutique: `<path d="M44 44 Q80 20 116 44" ${glow(G)}/><path d="M32 46 L128 46" ${glow(G)}/><path d="M58 46 Q80 32 102 46" ${glow(G)}/><rect x="44" y="64" width="30" height="18" rx="8" ${glow(P)}/><rect x="86" y="64" width="30" height="18" rx="8" ${glow(P)}/><line x1="74" y1="70" x2="86" y2="70" ${glow(P)}/>`,
-    arcade: `<rect x="48" y="22" width="64" height="48" rx="3" ${glow(P)}/><text x="80" y="44" fill="${G}" font-size="11" font-family="monospace" text-anchor="middle" font-weight="700">HI SCORE</text><text x="80" y="60" fill="${W}" font-size="12" font-family="monospace" text-anchor="middle">YOU 42780</text><line x1="64" y1="96" x2="64" y2="80" ${glow(G)}/><circle cx="64" cy="78" r="5" fill="${G}"/><circle cx="92" cy="90" r="5" ${glow(P)}/><circle cx="104" cy="86" r="5" ${glow(W)}/>`,
-    bowling: `<path d="M98 26 q-8 0 -7 12 q1 8 -5 18 q-6 14 0 34 h24 q6 -20 0 -34 q-6 -10 -5 -18 q1 -12 -7 -12 z" ${glow(W)}/><line x1="88" y1="46" x2="108" y2="46" ${glow(P)}/><circle cx="54" cy="72" r="22" ${glow(G)}/><circle cx="48" cy="64" r="2.4" fill="${G}"/><circle cx="56" cy="62" r="2.4" fill="${G}"/><circle cx="52" cy="70" r="2.4" fill="${G}"/>`,
-    pool: `<path d="M20 30 L140 30 M28 30 L28 90 M132 30 L132 90" ${glow(W)}/>${[44,64,84,104,120].map((x,i)=>`<path d="M${x} 30 L${x+(i%2?-8:8)} 46" stroke="${i%2?P:G}" stroke-width="5" stroke-linecap="round" opacity=".55"/>`).join("")}<circle cx="80" cy="62" r="7" ${glow(P)}/><path d="M80 69 L80 90 M80 76 L68 64 M80 76 L92 64" ${glow(P)}/>${[38,50,110,122].map(x=>`<path d="M${x} 102 v-14 M${x-6} 82 l6 6 l6 -6" ${glow(G)}/>`).join("")}`,
-    fight: `<path d="M80 18 L90 44 L118 36 L100 58 L126 76 L96 76 L92 104 L78 80 L54 98 L60 72 L34 62 L62 52 L52 28 L74 42 Z" ${glow(P)}/><text x="80" y="66" fill="${W}" font-size="16" font-family="sans-serif" text-anchor="middle" font-weight="800">POW</text>`,
-    swim: `${[70,84,98].map((y,i)=>`<path d="M14 ${y} q12 -8 24 0 t24 0 t24 0 t24 0 t24 0 t24 0" ${glow(i?G:P)}/>`).join("")}<circle cx="80" cy="50" r="8" ${glow(W)}/><path d="M62 30 l-6 -8 M98 30 l6 -8 M80 26 v-10" ${glow(W)}/>`,
-    cutoff: `<path d="M64 30 h32 l-4 66 h-24 z" ${glow(G)}/><path d="M66 50 h28" ${glow(W)}/><text x="80" y="80" fill="${W}" font-size="11" font-family="sans-serif" text-anchor="middle" font-weight="700">H₂O</text><path d="M108 40 l18 -10 M108 52 h20" ${glow(P)}/>`,
-    sunrise: `<path d="M10 84 H150" ${glow(D)}/><path d="M48 84 a32 32 0 0 1 64 0" ${glow(D)}/>${[0,1,2,3,4,5,6].map(i=>{const a=Math.PI+i*Math.PI/6;return `<line x1="${80+40*Math.cos(a)}" y1="${84+40*Math.sin(a)}" x2="${80+50*Math.cos(a)}" y2="${84+50*Math.sin(a)}" ${glow(G)}/>`}).join("")}${[[18,70],[30,60],[118,64],[132,52],[144,72]].map(([x,y])=>`<rect x="${x}" y="${y}" width="10" height="${84-y}" fill="#2a1830"/>`).join("")}`,
+  const ink = (w) => `stroke="${I}" fill="none" stroke-width="${w || 3}" stroke-linecap="round" stroke-linejoin="round"`;
+
+  // Room scenes: neon line art, viewBox 0 0 160 90.
+  const scene = {
+    lobby: `<path d="M20 78 H140" ${glow(G)}/><rect x="40" y="46" width="80" height="22" ${glow(G)}/><path d="M64 46 v-10 h32 v10" ${glow(P)}/><text x="80" y="32" fill="${W}" font-size="9" font-family="monospace" text-anchor="middle">FRONT DESK</text><circle cx="124" cy="40" r="12" ${glow(W)}/><path d="M124 28 v24 M112 40 h24" ${glow(W)}/>`,
+    boutique: `<rect x="22" y="18" width="116" height="60" ${glow(W)}/><text x="80" y="38" fill="${P}" font-size="13" font-family="sans-serif" text-anchor="middle" font-weight="800">EVERYTHING</text><text x="80" y="54" fill="${P}" font-size="13" font-family="sans-serif" text-anchor="middle" font-weight="800">MUST GO</text><path d="M58 66 h44" ${glow(G)}/>`,
+    poker: `<ellipse cx="80" cy="50" rx="58" ry="24" ${glow(G)}/><ellipse cx="80" cy="50" rx="44" ry="16" ${glow(P)}/>${[50,66,82,98].map(x=>`<rect x="${x}" y="44" width="10" height="14" rx="1.5" fill="${W}" opacity=".9"/>`).join("")}<circle cx="114" cy="40" r="5" fill="${W}"/>`,
+    food: `<rect x="18" y="26" width="124" height="14" ${glow(G)}/>${[30,58,86,114].map((x,i)=>`<rect x="${x}" y="48" width="18" height="26" ${glow(i%2?P:W)}/>`).join("")}<text x="80" y="36" fill="${W}" font-size="8" font-family="monospace" text-anchor="middle">KITCHEN CLOSING · ALL FREE</text>`,
+    pool: `<path d="M18 22 H142 M26 22 V70 M134 22 V70" ${glow(W)}/>${[44,64,84,104,120].map((x,i)=>`<path d="M${x} 22 L${x+(i%2?-8:8)} 36" stroke="${i%2?P:G}" stroke-width="5" stroke-linecap="round" opacity=".55"/>`).join("")}<circle cx="80" cy="48" r="6" ${glow(P)}/><path d="M80 54 V70 M80 60 L70 50 M80 60 L90 50" ${glow(P)}/>${[36,48,112,124].map(x=>`<path d="M${x} 86 v-12 M${x-5} 70 l5 5 l5 -5" ${glow(G)}/>`).join("")}`,
+    arcade: `${[34,66,98].map((x,i)=>`<rect x="${x}" y="18" width="28" height="56" rx="2" ${glow(i===1?P:G)}/><rect x="${x+5}" y="24" width="18" height="16" fill="${i===1?P:G}" opacity=".35"/>`).join("")}<text x="80" y="86" fill="${W}" font-size="8" font-family="monospace" text-anchor="middle">POWER OFF 1:00</text>`,
+    bowling: `<path d="M20 80 L68 20 M140 80 L92 20" ${glow(G)}/>${[[80,26],[75,32],[85,32],[70,38],[80,38],[90,38]].map(([x,y])=>`<path d="M${x} ${y} v6" ${glow(W)}/>`).join("")}<circle cx="80" cy="68" r="9" ${glow(P)}/>`,
+    piano: `<path d="M30 68 Q30 26 76 26 Q118 26 130 50 L130 68 Z" ${glow(W)}/><rect x="36" y="68" width="88" height="8" fill="${W}" opacity=".85"/><circle cx="58" cy="50" r="6" ${glow(G)}/><path d="M58 56 V68" ${glow(G)}/><path d="M104 16 q6 -8 10 0 M110 10 v12 M120 22 q6 -8 10 0" ${glow(P)}/>`,
+    craps: `<rect x="16" y="24" width="128" height="46" rx="20" ${glow(G)}/><rect x="56" y="38" width="16" height="16" rx="3" ${glow(W)} transform="rotate(-14 64 46)"/><rect x="84" y="40" width="16" height="16" rx="3" ${glow(P)} transform="rotate(16 92 48)"/><text x="80" y="84" fill="${W}" font-size="8" font-family="monospace" text-anchor="middle">LAST ROLL</text>`,
+    roulette: `<circle cx="80" cy="46" r="34" ${glow(G)}/><circle cx="80" cy="46" r="22" ${glow(P)}/>${Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;return `<line x1="${80+22*Math.cos(a)}" y1="${46+22*Math.sin(a)}" x2="${80+34*Math.cos(a)}" y2="${46+34*Math.sin(a)}" ${glow(G)}/>`}).join("")}<circle cx="103" cy="25" r="3.6" fill="${W}"/>`,
+    bar: `<path d="M14 66 H146" ${glow(G)}/>${[32,48,64,96,112,128].map((x,i)=>`<path d="M${x} 24 v-6 h4 v6 q4 4 4 10 v22 h-12 v-22 q0 -6 4 -10" ${glow(i%2?P:W)}/>`).join("")}<path d="M74 40 q6 -10 12 0 l2 6 h-16 z" ${glow(G)}/><path d="M80 30 v-4" ${glow(G)}/>`,
+    suite: `<rect x="20" y="12" width="120" height="66" ${glow(W)}/><path d="M80 12 V78 M20 50 H140" ${glow(W)} opacity=".4"/>${[[28,40],[40,30],[54,46],[66,24],[96,34],[110,20],[124,42]].map(([x,y],i)=>`<rect x="${x}" y="${y}" width="9" height="${78-y}" fill="${i%2?P:G}" opacity=".5"/>`).join("")}`,
+    fight: `<path d="M80 8 L88 30 L112 24 L97 42 L118 56 L94 56 L90 80 L78 60 L58 74 L63 54 L42 46 L64 38 L56 16 L74 28 Z" ${glow(P)}/><text x="80" y="50" fill="${W}" font-size="13" font-family="sans-serif" text-anchor="middle" font-weight="800">POW</text>`,
+    swim: `${[54,66,78].map((y,i)=>`<path d="M10 ${y} q12 -7 24 0 t24 0 t24 0 t24 0 t24 0 t24 0" ${glow(i?G:P)}/>`).join("")}<circle cx="80" cy="36" r="7" ${glow(W)}/><path d="M64 20 l-5 -7 M96 20 l5 -7 M80 16 v-9" ${glow(W)}/>`,
+    sign: `<path d="M20 70 H140" ${glow(G)}/><text x="80" y="40" fill="${G}" font-size="15" font-family="sans-serif" text-anchor="middle" font-weight="800" style="filter:drop-shadow(0 0 3px ${G})">PALAZZO</text><text x="80" y="58" fill="${P}" font-size="15" font-family="sans-serif" text-anchor="middle" font-weight="800" style="filter:drop-shadow(0 0 3px ${P})">L GO</text><path d="M60 76 l8 8 M100 76 l-8 8" ${glow(W)}/>`,
   };
   const sky = {
-    lobby: "linear-gradient(160deg,#2a1e3a,#120e1a)",
-    casino: "radial-gradient(circle at 50% 50%,#3b1a2b,#120a14)",
-    craps: "radial-gradient(circle at 50% 70%,#123826,#0b1510)",
-    poker: "radial-gradient(circle at 50% 60%,#2b1032,#0f0a14)",
-    bar: "linear-gradient(180deg,#311d10,#120a08)",
-    piano: "linear-gradient(180deg,#1d1430,#0b0912)",
-    food: "linear-gradient(180deg,#3a2414,#14100c)",
-    boutique: "linear-gradient(160deg,#2f1d2c,#100b12)",
-    arcade: "linear-gradient(180deg,#1a1240,#0a0818)",
-    bowling: "linear-gradient(180deg,#2a1d12,#0f0b08)",
-    pool: "linear-gradient(180deg,#24124a,#0b2a3a)",
-    fight: "radial-gradient(circle at 50% 55%,#3d0f22,#0e0710)",
-    swim: "linear-gradient(180deg,#0f1d3c,#06303a)",
-    cutoff: "linear-gradient(180deg,#22161a,#0e0a0b)",
-    sunrise: "linear-gradient(180deg,#3a2552 0%,#b2476b 55%,#ffb37d 100%)",
+    lobby: "linear-gradient(160deg,#2a1e3a,#120e1a)", boutique: "linear-gradient(160deg,#2f1d2c,#100b12)",
+    poker: "radial-gradient(circle at 50% 60%,#2b1032,#0f0a14)", food: "linear-gradient(180deg,#3a2414,#14100c)",
+    pool: "linear-gradient(180deg,#24124a,#0b2a3a)", arcade: "linear-gradient(180deg,#1a1240,#0a0818)",
+    bowling: "linear-gradient(180deg,#2a1d12,#0f0b08)", piano: "linear-gradient(180deg,#1d1430,#0b0912)",
+    craps: "radial-gradient(circle at 50% 60%,#123826,#0b1510)", roulette: "radial-gradient(circle at 50% 50%,#3b1a2b,#120a14)",
+    bar: "linear-gradient(180deg,#311d10,#120a08)", suite: "linear-gradient(180deg,#24163a,#4a2a4a)",
+    fight: "radial-gradient(circle at 50% 55%,#3d0f22,#0e0710)", swim: "linear-gradient(180deg,#0f1d3c,#06303a)",
+    sign: "linear-gradient(180deg,#1b1028,#0c0912)",
   };
-  const svg = (k) => `<svg viewBox="0 0 160 120" role="img" aria-hidden="true">${art[k]}</svg>`;
+  // Keepsakes: dark ink on a manila tag, viewBox 0 0 100 100.
+  const thing = {
+    lobby: `<rect x="18" y="28" width="64" height="42" rx="5" ${ink()} transform="rotate(-8 50 49)"/><line x1="20" y1="40" x2="82" y2="31" ${ink()}/><text x="52" y="62" fill="${I}" font-size="12" font-family="sans-serif" text-anchor="middle" font-weight="700" transform="rotate(-8 50 49)">LAST</text>`,
+    boutique: `<path d="M22 58 Q50 40 78 58" ${ink()}/><path d="M12 60 H88" ${ink()}/><path d="M32 58 Q34 30 50 30 Q66 30 68 58" ${ink()}/><path d="M34 50 H66" ${ink(5)}/>`,
+    poker: `<circle cx="50" cy="50" r="30" ${ink()}/><circle cx="50" cy="50" r="22" ${ink(1.5)}/><text x="50" y="55" fill="${I}" font-size="11" font-family="sans-serif" text-anchor="middle" font-weight="800">DEALER</text>`,
+    food: `<path d="M28 16 H72 V84 L66 80 L60 84 L54 80 L48 84 L42 80 L36 84 L28 80 Z" ${ink()}/><text x="50" y="32" fill="${I}" font-size="10" font-family="monospace" text-anchor="middle" font-weight="700">#0001</text>${[44,54,64].map(y=>`<line x1="36" y1="${y}" x2="64" y2="${y}" ${ink(2)}/>`).join("")}`,
+    pool: `<rect x="24" y="14" width="52" height="72" ${ink()} transform="rotate(4 50 50)"/><text x="50" y="30" fill="${I}" font-size="9" font-family="sans-serif" text-anchor="middle" font-weight="800" transform="rotate(4 50 50)">NIXIE</text>${[40,50,60,70].map(y=>`<line x1="32" y1="${y}" x2="66" y2="${y+2}" ${ink(2)}/>`).join("")}<path d="M38 76 q8 -8 20 2" ${ink(2)}/>`,
+    arcade: `<path d="M24 14 H76 V86 H24 Z" ${ink()}/>${[28,40,52,64,76].map((y,i)=>`<text x="50" y="${y}" fill="${I}" font-size="8" font-family="monospace" text-anchor="middle" font-weight="${i===2?800:500}">${["ACE 51200","JDM 48810","YOU 42780","RKO 40020","MKY 00150"][i]}</text>`).join("")}`,
+    bowling: `<path d="M50 12 q-10 0 -9 14 q1 9 -6 20 q-8 16 0 42 h30 q8 -26 0 -42 q-7 -11 -6 -20 q1 -14 -9 -14 z" ${ink()}/><line x1="39" y1="36" x2="61" y2="36" ${ink()}/><line x1="40" y1="41" x2="60" y2="41" ${ink()}/>`,
+    piano: `${[30,38,46,54,62].map(y=>`<line x1="14" y1="${y}" x2="86" y2="${y}" ${ink(1.5)}/>`).join("")}<circle cx="32" cy="58" r="5" fill="${I}"/><line x1="37" y1="58" x2="37" y2="30" ${ink(2)}/><circle cx="56" cy="50" r="5" fill="${I}"/><line x1="61" y1="50" x2="61" y2="22" ${ink(2)}/><circle cx="76" cy="42" r="5" fill="${I}"/><line x1="81" y1="42" x2="81" y2="16" ${ink(2)}/><text x="50" y="82" fill="${I}" font-size="9" font-family="sans-serif" text-anchor="middle" font-style="italic">fine</text>`,
+    craps: `<rect x="18" y="30" width="34" height="34" rx="6" ${ink()} transform="rotate(-10 35 47)"/><rect x="50" y="36" width="34" height="34" rx="6" ${ink()} transform="rotate(12 67 53)"/><circle cx="35" cy="47" r="5" fill="${I}"/><circle cx="67" cy="53" r="5" fill="${I}"/><text x="50" y="90" fill="${I}" font-size="8" font-family="monospace" text-anchor="middle">CANCELLED</text>`,
+    roulette: `<circle cx="50" cy="44" r="18" ${ink()}/><path d="M42 38 q4 -6 10 -4" ${ink(2)}/><path d="M18 80 Q50 64 82 80" ${ink(2)}/><text x="50" y="94" fill="${I}" font-size="9" font-family="monospace" text-anchor="middle">LAST SPIN · 17</text>`,
+    bar: `<path d="M30 70 Q30 30 50 26 Q70 30 70 70 Z" ${ink()}/><path d="M24 70 H76" ${ink()}/><circle cx="50" cy="78" r="5" ${ink()}/><path d="M50 26 V18" ${ink()}/>`,
+    suite: `<rect x="14" y="30" width="72" height="40" rx="4" ${ink()}/><circle cx="20" cy="36" r="2" fill="${I}"/><circle cx="80" cy="36" r="2" fill="${I}"/><circle cx="20" cy="64" r="2" fill="${I}"/><circle cx="80" cy="64" r="2" fill="${I}"/><text x="50" y="58" fill="${I}" font-size="18" font-family="sans-serif" text-anchor="middle" font-weight="800">3201</text>`,
+    fight: `<path d="M30 40 q0 -14 16 -14 h12 q14 0 14 14 v14 q0 16 -16 16 h-12 q-14 0 -14 -16 z" ${ink()}/><path d="M42 26 v20 M54 26 v20" ${ink(2)}/><path d="M38 72 v12 h24 v-12" ${ink()}/>`,
+    swim: `<circle cx="50" cy="46" r="26" ${ink()}/><circle cx="50" cy="46" r="12" ${ink()}/><path d="M50 20 v14 M50 58 v14 M24 46 h14 M62 46 h14" ${ink(4)}/>`,
+    sign: `<text x="50" y="66" fill="${I}" font-size="64" font-family="sans-serif" text-anchor="middle" font-weight="800">A</text><path d="M22 80 H78" ${ink(2)}/>`,
+  };
+  const sceneSvg = (k) => `<svg viewBox="0 0 160 90" aria-hidden="true">${scene[k]}</svg>`;
+  const thingSvg = (k) => `<svg viewBox="0 0 100 100" aria-hidden="true">${thing[k]}</svg>`;
 
-  const stops = [
-    { k: "lobby", time: "9:00 PM", floor: "G", place: "Lobby", shot: "Checked in", earn: ["Check in at the front desk and take your key card"], who: "Rocco", line: "Key cards in, phones on silent. Nobody sleeps." },
-    { k: "casino", time: "9:30 PM", floor: "C", place: "Casino floor", shot: "Lucky seventeen", earn: ["Hit a slot bonus", "Win on a straight-up number at roulette"], who: "Dev", line: "Seventeen. It's always seventeen." },
-    { k: "craps", time: "9:50 PM", floor: "C", place: "Craps", shot: "Hot hand", earn: ["Shoot three rolls without sevening out", "Win any hardway bet"], who: "Mikey", line: "Give him the dice! Give him the dice!" },
-    { k: "poker", time: "10:15 PM", floor: "C", place: "Poker room", shot: "Poker face", earn: ["Win a pot", "Make a regular fold to your raise"], who: "Rocco", line: "Mikey, your face is doing the thing again." },
-    { k: "bar", time: "10:30 PM", floor: "C", place: "Bar Lago", shot: "This round's on me", earn: ["Buy the boys a round and drink yours"], who: "Dev", line: "First round's on the guy who won at roulette." },
-    { k: "piano", time: "10:45 PM", floor: "C", place: "Grand piano", shot: "Encore", earn: ["Tip the piano man", "Nudge him off the bench and play it yourself"], who: "Mikey", line: "Do not push the piano man. ...He pushed the piano man." },
-    { k: "food", time: "11:00 PM", floor: "M", place: "Food court", shot: "The late-night four", earn: ["Eat something from every counter: pizza, burgers, noodles, gelato"], who: "Rocco", line: "Four counters. Four stomachs. Let's go." },
-    { k: "boutique", time: "11:20 PM", floor: "M", place: "Lago Luxe", shot: "New look", earn: ["Walk out in shades and a fedora"], who: "Dev", line: "You look like a guy who owns a boat." },
-    { k: "arcade", time: "11:35 PM", floor: "M", place: "Lago Arcade", shot: "Three letters", earn: ["Get your initials on any high-score table", "Win a plush from the Lucky Claw"], who: "Mikey", line: "Three letters. Make 'em count." },
-    { k: "pool", time: "12:00 AM", floor: "C", place: "Pool deck", shot: "Front row", earn: ["Be at the front when Nixie Vale's set starts", "Take the decks and mix in the second record"], who: "Dev", line: "Front row or it didn't happen." },
-    { k: "bowling", time: "1:30 AM", floor: "B", place: "Palazzo Lanes", shot: "Strike!", earn: ["Roll a strike", "Bowl a full game with the crew"], who: "Rocco", line: "Shoes are rentals. Dignity is not." },
+  const rooms = [
+    { k: "lobby", at: "10:00 PM", floor: "G", place: "Front desk", moment: "<b>The last check-in ever.</b> The clerks have been waiting all evening to cut the final key.", earn: ["Check in before the desk closes"], keep: "The last key card", keepNote: "Cut for Suite 3201, the final room the Palazzo ever sold.", staff: ["The clerk", "Thirty-one years of check-ins and you're the last. Welcome to Palazzo Lago."], crew: ["Rocco", "Phones on silent. Nobody sleeps. It's the last night, we owe it that."] },
+    { k: "boutique", at: "10:30 PM", floor: "M", place: "Lago Luxe", moment: "<b>The closing sale.</b> Everything must go, down to what's on the mannequins.", earn: ["Walk out in shades and a fedora", "Buy the last thing on the shelf"], keep: "The window fedora", keepNote: "Simone takes it off the mannequin herself.", staff: ["Simone", "Take the one from the window. Nobody else gets to wear it now."], crew: ["Dev", "You look like a guy who owns a boat."] },
+    { k: "poker", at: "11:00 PM", floor: "C", place: "Poker room", moment: "<b>The final hand.</b> Every regular stays in for it, whatever they're holding.", earn: ["Win the last pot", "Be dealt in and play it out to the river"], keep: "The dealer button", keepNote: "Passed around the table until the last hand.", staff: ["The dealer", "Last hand in this room. Ever. Make it a good one, gentlemen."], crew: ["Mikey", "I'm all in. It's the last hand, what's it gonna do, keep my money?"] },
+    { k: "food", at: "11:30 PM", floor: "M", place: "Food court", moment: "<b>Clearing the walk-in.</b> The kitchens are cooking everything that's left, and it's all free.", earn: ["Eat something from every counter: pizza, burgers, noodles, gelato"], keep: "The last order ticket", keepNote: "Tony tears it off the rail and writes your name on it.", staff: ["Tony", "Last pie out of this oven. Who wants it? Nobody pays tonight."], crew: ["Rocco", "Four counters, four stomachs, twelve minutes. Go."] },
+    { k: "pool", at: "12:00 AM", floor: "C", place: "Pool deck", moment: "<b>Nixie Vale's farewell show.</b> She played her first Vegas gig on this stage.", earn: ["Be in the front row when her set starts", "Take the decks after and mix in the second record"], keep: "Her setlist", keepNote: "Taped to the stage monitor, signed when she sees you looking.", staff: ["Nixie Vale", "This stage gave me my start. Let's give it a send-off it'll never forget."], crew: ["Dev", "Front row or it didn't happen."] },
+    { k: "arcade", at: "1:00 AM", floor: "M", place: "Lago Arcade", moment: "<b>The power goes off.</b> Whatever's on the high-score tables at 1:00 stays there forever.", earn: ["Get your initials on any high-score table", "Win a plush from the Lucky Claw"], keep: "The final high scores", keepNote: "Printed off the cabinet before it goes dark.", staff: ["The attendant", "These boards are being frozen at one o'clock. Last chance to be on one."], crew: ["Mikey", "Three letters. Forever. Make 'em count."] },
+    { k: "bowling", at: "2:00 AM", floor: "B", place: "Palazzo Lanes", moment: "<b>The last frame.</b> The league regulars bowl lane 8 one last time, and you're invited.", earn: ["Roll a strike in the last game", "Bowl a full game with the crew"], keep: "A pin from the last strike", keepNote: "Signed by the league in marker.", staff: ["A league regular", "Thursday nights for nineteen years. Come on, bowl the last one with us."], crew: ["Rocco", "Shoes are rentals. Dignity is not."] },
+    { k: "piano", at: "3:00 AM", floor: "C", place: "Grand piano", moment: "<b>The pianist's last song.</b> The quiet moment of the night.", earn: ["Tip him for the last song", "Sit beside him and play the closing chord"], keep: "His sheet music", keepNote: "The song he played on his first night here too.", staff: ["The pianist", "I played this on my first night. Seems right to play it on the last."], crew: ["Dev", "...It's just a building. Shut up. I'm fine."] },
+    { k: "craps", at: "4:00 AM", floor: "C", place: "Craps", moment: "<b>The final roll.</b> The whole floor crowds the rail to see who shoots it.", earn: ["Be the shooter on the last roll", "Win a hardway on the last roll"], keep: "The cancelled dice", keepNote: "Drilled through by the boxman, as casinos do with retired dice.", staff: ["The stickman", "Last dice this table will ever see. Shooter, make it count."], crew: ["Mikey", "Give him the dice! Give him the dice!"] },
+    { k: "roulette", at: "4:30 AM", floor: "C", place: "Roulette", moment: "<b>The final spin.</b> The croupier lets the crowd call it.", earn: ["Win on a number on the final spin", "Hit a slot bonus before the machines go dark"], keep: "The last ball", keepNote: "Lifted out of the pocket it landed in.", staff: ["The croupier", "No more bets. For the last time, no more bets."], crew: ["Dev", "Seventeen. It's always seventeen."] },
+    { k: "bar", at: "5:00 AM", floor: "C", place: "Bar Lago", moment: "<b>Last call, for real.</b> The bartender rings the brass bell one final time.", earn: ["Buy the room a round", "Toast with your crew at the bell"], keep: "The last-call bell", keepNote: "Unscrewed from the bar and handed across.", staff: ["The bartender", "Twenty-two years I've rung this. Here. You ring it."], crew: ["Rocco", "To the Palazzo. And to us, back when we could do this every night."] },
+    { k: "suite", at: "5:30 AM", floor: "32", place: "Suite 3201", moment: "<b>The last look.</b> Bags packed, one minute at the window over the Strip before security sweeps the floor.", earn: ["Go up and stand at the window before 5:30"], keep: "The door number", keepNote: "Mikey unscrews it from the door. Technically a fixture.", staff: ["Security", "Time to go, folks. Elevators are going down for good."], crew: ["Mikey", "They said no fixtures. This is a souvenir."] },
   ];
   const secrets = [
-    { k: "fight", time: "Anytime", floor: "?", place: "Somewhere you shouldn't", shot: "We don't talk about it", earn: ["Win a fight, best of three"], who: "Mikey", line: "Delete that. Actually, don't." , secret: true },
-    { k: "swim", time: "After 2 AM", floor: "C", place: "Pool deck", shot: "Cannonball", earn: ["Jump in the pool with your clothes on"], who: "Dev", line: "My phone was in that jacket." , secret: true },
-    { k: "cutoff", time: "Last call", floor: "C", place: "Bar Lago", shot: "Cut off", earn: ["Get cut off and handed a water"], who: "Bartender", line: "Water. On the house. Sit." , secret: true },
+    { k: "fight", at: "Anytime", floor: "?", place: "Wherever it starts", moment: "<b>Settle an old score.</b> Security has bigger problems tonight.", earn: ["Win a fight, best of three"], keep: "A torn glove", keepNote: "Nobody asks where it came from.", staff: ["Vinnie", "Twenty years I've wanted to do this. Tonight there's no tomorrow."], crew: ["Mikey", "Okay, we never speak of this."], secret: true },
+    { k: "swim", at: "After 2 AM", floor: "C", place: "Pool deck", moment: "<b>The lifeguards went home.</b> The pool is being drained tomorrow anyway.", earn: ["Jump in with your clothes on"], keep: "A life ring", keepNote: "Mikey carries it around for the rest of the night.", staff: ["Nobody", "There's no one left to tell you not to."], crew: ["Dev", "My phone was in that jacket."], secret: true },
+    { k: "sign", at: "After 5 AM", floor: "G", place: "Porte-cochère", moment: "<b>The sign is coming down early.</b> A letter falls out of PALAZZO LAGO.", earn: ["Be out front when the crane lowers the sign"], keep: "The A from LAGO", keepNote: "Three feet tall. It does not fit in the box.", staff: ["The crane operator", "That one's yours if you can carry it."], crew: ["Rocco", "We are not taking that on the plane. ...We're taking that on the plane."], secret: true },
   ];
-  const finale = [
-    { k: "sunrise", time: "6:12 AM", floor: "32", place: "Suite 3201", shot: "Sunrise, 3201", earn: ["Take the elevator up and step out on the balcony"], who: "Mikey", line: "Okay. Now we sleep. On the plane.", finale: true },
-  ];
+  const all = [...rooms, ...secrets];
 
-  const all = [...stops, ...secrets, ...finale];
-  const sample = new Set(["lobby", "casino", "bar", "food", "pool"]);
-  let snapped = new Set(sample);
-  try { const s = JSON.parse(localStorage.getItem("nt-album") || "null"); if (Array.isArray(s)) snapped = new Set(s); } catch (e) {}
-  const save = () => { try { localStorage.setItem("nt-album", JSON.stringify([...snapped])); } catch (e) {} };
+  document.getElementById("calls").innerHTML = rooms.map((r) => {
+    const cls = r.k === "pool" ? "big" : r.k === "suite" ? "end" : "";
+    return `<tr class="${cls}"><td>${r.at}</td><td class="fl">${r.floor}</td><td>${r.place}</td><td class="what">${r.moment.replace(/<\/?b>/g, "")}</td></tr>`;
+  }).join("") + `<tr class="end"><td>6:59 AM</td><td class="fl">—</td><td>Lakefront</td><td class="what">Controlled implosion. Viewing across the Strip.</td></tr>`;
 
-  const tilts = ["-1.6deg", "1.2deg", "-0.6deg", "1.8deg", "-1.2deg", "0.8deg"];
-  function panel(s, i) {
+  const sample = new Set(["lobby", "poker", "food", "pool", "bowling", "bar"]);
+  let kept = new Set(sample);
+  try { const s = JSON.parse(localStorage.getItem("nt-box") || "null"); if (Array.isArray(s)) kept = new Set(s); } catch (e) {}
+  const save = () => { try { localStorage.setItem("nt-box", JSON.stringify([...kept])); } catch (e) {} };
+
+  const tilts = ["-4deg", "3deg", "-2deg", "4deg", "-3deg", "2deg"];
+  function panel(r, i) {
     const el = document.createElement("article");
-    el.className = "panel" + (s.secret ? " secret" : "") + (s.finale ? " finale" : "");
-    el.dataset.k = s.k;
+    el.className = "panel";
+    el.dataset.k = r.k;
     el.innerHTML = `
-      <div class="panel-meta"><span>${s.time}${s.secret ? ' · <span class="tag s">Secret</span>' : ""}${s.finale ? ' · <span class="tag f">Finale</span>' : ""}</span><span class="floor" title="Elevator floor">${s.floor}</span></div>
-      <div class="polaroid" style="--tilt:${tilts[i % tilts.length]}">
-        <div class="photo" style="--sky:${sky[s.k]}">${svg(s.k)}<div class="undev">Not yet developed</div></div>
-        <div class="caption">${s.shot}</div>
+      <div class="panel-meta"><span>${r.secret ? '<span class="label s">Secret</span> ' : 'Closes '}<span class="closes">${r.at}</span></span><span class="floor" title="Elevator floor">${r.floor}</span></div>
+      <div class="scene" style="--sky:${sky[r.k]}">${sceneSvg(r.k)}<div class="dark"><span>CLOSED</span></div></div>
+      <h3>${r.place}</h3>
+      <p class="moment">${r.moment}</p>
+      <ul class="earn">${r.earn.map((e) => `<li>${e}</li>`).join("")}</ul>
+      <div class="tag-row">
+        <div class="tag" style="--tilt:${tilts[i % tilts.length]}"><div class="obj">${thingSvg(r.k)}</div><em>${r.keep}</em></div>
+        <div class="tag-text"><small>Keepsake</small><p>${r.keepNote}</p></div>
       </div>
-      <h3>${s.place}</h3>
-      <ul class="earn">${s.earn.map((e) => `<li>${e}</li>`).join("")}</ul>
-      <div class="bubble"><small>${s.who}</small>${s.line}</div>
-      <button class="snap" type="button" id="snap-${s.k}"></button>`;
-    el.querySelector(".snap").addEventListener("click", () => {
-      snapped.has(s.k) ? snapped.delete(s.k) : snapped.add(s.k);
+      <div class="voices">
+        <div class="bubble staff"><small>${r.staff[0]}</small>${r.staff[1]}</div>
+        <div class="bubble"><small>${r.crew[0]}</small>${r.crew[1]}</div>
+      </div>
+      <button class="keep" type="button" id="keep-${r.k}"></button>`;
+    el.querySelector(".keep").addEventListener("click", () => {
+      kept.has(r.k) ? kept.delete(r.k) : kept.add(r.k);
       save(); render();
     });
     return el;
   }
-  const mount = (id, list) => { const root = document.getElementById(id); list.forEach((s, i) => root.appendChild(panel(s, i))); };
-  mount("board", stops); mount("secrets", secrets); mount("finale", finale);
+  const mount = (id, list) => { const root = document.getElementById(id); list.forEach((r, i) => root.appendChild(panel(r, i))); };
+  mount("board", rooms); mount("secrets", secrets);
+
+  // Finale art: the tower folding into its dust at sunrise.
+  document.getElementById("finale-art").innerHTML = `<svg viewBox="0 0 160 90" aria-hidden="true">
+    <path d="M0 74 H160" ${glow(D)}/>
+    <ellipse cx="80" cy="66" rx="46" ry="16" fill="${D}" opacity=".18"/>
+    <ellipse cx="72" cy="58" rx="28" ry="14" fill="${W}" opacity=".14"/>
+    <ellipse cx="94" cy="54" rx="22" ry="12" fill="${W}" opacity=".12"/>
+    <path d="M66 74 V40 L80 32 L94 40 V74" ${glow(G)} stroke-dasharray="4 3"/>
+    ${[44,52,60].map(y=>`<path d="M68 ${y} H92" stroke="${P}" stroke-width="2" opacity=".7" style="filter:drop-shadow(0 0 4px ${P})"/>`).join("")}
+    ${[[10,58],[22,50],[126,52],[140,46],[150,60]].map(([x,y])=>`<rect x="${x}" y="${y}" width="9" height="${74-y}" fill="#2a1830"/>`).join("")}
+    ${[[30,80],[40,82],[50,80],[110,80],[120,82],[130,80]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#1c1024"/><path d="M${x} ${y+3} v6" stroke="#1c1024" stroke-width="4"/>`).join("")}
+  </svg>`;
 
   function render() {
     document.querySelectorAll(".panel").forEach((el) => {
-      const on = snapped.has(el.dataset.k);
-      el.classList.toggle("snapped", on);
-      el.querySelector(".snap").textContent = on ? "✓ In the album" : "Snap it";
+      const on = kept.has(el.dataset.k);
+      el.classList.toggle("kept", on);
+      el.querySelector(".keep").textContent = on ? "✓ In the box" : "Keep it";
     });
-    const slots = document.getElementById("slots");
-    slots.innerHTML = all.map((s) => {
-      const cls = "slot" + (s.secret ? " secret" : "") + (s.finale ? " finale" : "");
-      if (snapped.has(s.k)) return `<div class="${cls} full"><div class="mini" style="--sky:${sky[s.k]}">${svg(s.k)}</div><em>${s.shot}</em></div>`;
-      return `<div class="${cls}">${s.secret ? "?" : s.finale ? "Sunrise" : s.place}</div>`;
+    document.getElementById("slots").innerHTML = all.map((r) => {
+      const cls = "slot" + (r.secret ? " secret" : "");
+      if (kept.has(r.k)) return `<div class="${cls} full">${thingSvg(r.k)}<em>${r.keep}</em></div>`;
+      return `<div class="${cls}">${r.secret ? "?" : r.place}</div>`;
     }).join("");
-    const main = stops.filter((s) => snapped.has(s.k)).length;
-    const sec = secrets.filter((s) => snapped.has(s.k)).length;
-    document.getElementById("count").textContent = `${main} of ${stops.length} · ${sec} of ${secrets.length} secret`;
+    const main = rooms.filter((r) => kept.has(r.k)).length;
+    const sec = secrets.filter((r) => kept.has(r.k)).length;
+    document.getElementById("count").textContent = `${main} of ${rooms.length} · ${sec} of ${secrets.length} secret`;
     const tier = main >= 10 ? 10 : main >= 5 ? 5 : 0;
     document.querySelectorAll(".ending").forEach((e) => e.classList.toggle("on", +e.dataset.min === tier));
     document.getElementById("secretline").textContent = sec
-      ? `Plus ${sec} secret shot${sec > 1 ? "s" : ""}: they play after the credits, "the ones we don't put on the group chat".`
-      : "Secret shots play after the credits, if you found any.";
+      ? `Plus ${sec} secret keepsake${sec > 1 ? "s" : ""}: they get a scene of their own after the credits.`
+      : "Secret keepsakes get a scene after the credits, if you found any.";
   }
-  document.getElementById("reset").addEventListener("click", () => { snapped = new Set(); save(); render(); });
+  document.getElementById("reset").addEventListener("click", () => { kept = new Set(); save(); render(); });
   render();
 })();
 </script>
