@@ -41,10 +41,17 @@ export const MT = {
 };
 /** The round clock (s). */
 export const ROUND_TIME = 45;
-/** Rounds to win. */
-export const TO_WIN = 2;
-/** Never more rounds than this (draws on time can go on): then it's decided as it stands. */
-export const MAX_ROUNDS = 5;
+/** Rounds to win: one round, winner takes it. */
+export const TO_WIN = 1;
+/** Never more rounds than this: a single round, decided as it stands when the clock runs out. */
+export const MAX_ROUNDS = 1;
+/**
+ * The match format in play (one round). The round machinery still handles longer
+ * matches (best of three: { toWin: 2, maxRounds: 5 }); the tests drive that too.
+ */
+export const MATCH_RULES = { toWin: TO_WIN, maxRounds: MAX_ROUNDS };
+/** Rounds a snapshot may claim (any format). */
+const SNAP_MAX_ROUNDS = 9;
 
 export interface FighterInfo {
   /** 'p:<player id>' for a player, 'n:<owner>:<crowd index>' for a guest. */
@@ -108,7 +115,10 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 export const hpWire = (x: number) => (x <= 0 ? 0 : Math.min(1, Math.max(1e-4, Math.round(x * 1e4) / 1e4)));
 
 export function isFinal(round: number, wins: readonly [number, number]) {
-  return round >= 3 || (wins[0] === TO_WIN - 1 && wins[1] === TO_WIN - 1);
+  // One-round fights: it's just "Round 1" ("FINAL ROUND" only means something in a longer match).
+  const { toWin, maxRounds } = MATCH_RULES;
+  if (maxRounds <= 1) return false;
+  return round >= 3 || (wins[0] === toWin - 1 && wins[1] === toWin - 1);
 }
 
 export function roundLabel(round: number, wins: readonly [number, number]) {
@@ -254,7 +264,8 @@ export class Match {
   }
 
   private decided() {
-    return this.wins[0] >= TO_WIN || this.wins[1] >= TO_WIN || this.round >= MAX_ROUNDS;
+    const { toWin, maxRounds } = MATCH_RULES;
+    return this.wins[0] >= toWin || this.wins[1] >= toWin || this.round >= maxRounds;
   }
 
   private finish(): MatchEvent[] {
@@ -307,7 +318,7 @@ export function readSnap(d: unknown): MatchSnap | null {
     sq: num(s.sq, 0, 1e9) ?? 0,
     ph: Math.round(ph),
     t: num(s.t, 0, 600) ?? 0,
-    r: Math.round(num(s.r, 1, MAX_ROUNDS) ?? 1),
+    r: Math.round(num(s.r, 1, SNAP_MAX_ROUNDS) ?? 1),
     w: [Math.round(num(s.w[0], 0, 9) ?? 0), Math.round(num(s.w[1], 0, 9) ?? 0)],
     tm: num(s.tm, 0, ROUND_TIME) ?? ROUND_TIME,
     rw: Math.round(num(s.rw, -1, 2) ?? -1),

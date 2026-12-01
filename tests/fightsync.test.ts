@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MATCH_RULES, MAX_ROUNDS, TO_WIN } from '../src/client/fight/rounds';
 import * as THREE from 'three';
 
 /**
@@ -112,6 +113,10 @@ async function machine(id: string, seedBase: number, opts: { move?: (x: number, 
 }
 
 describe('fights over the network', () => {
+  // These drive the longer format (best of three) the round machinery still supports; play is one round.
+  beforeEach(() => Object.assign(MATCH_RULES, { toWin: 2, maxRounds: 5 }));
+  afterEach(() => Object.assign(MATCH_RULES, { toWin: TO_WIN, maxRounds: MAX_ROUNDS }));
+
   it('a friend sees the same guest fight you, punches land on both sides, knockouts show', async () => {
     const A = await machine('A', 0);
     const B = await machine('B', 1); // B's crowd plays different characters by default
