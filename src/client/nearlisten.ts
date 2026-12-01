@@ -28,7 +28,15 @@
  * is stopped the moment nobody is), only with the voice settings on (voice
  * replies on, voice chat not turned off or muted) and only once the mic is
  * already allowed (it never asks for it). On the Quest's offline recognizer
- * (Vosk) it listens with a small grammar: the library's own words.
+ * (Vosk) it listens freely (no grammar: the model's whole vocabulary and its
+ * language model, so ordinary talk gets through), or with the big grammar of
+ * every word the game understands where free listening is too slow (listen.ts).
+ *
+ * What it heard is read by intents.ts (about a hundred intents, every
+ * alternative tried); what they say back is talk.ts's. When it was plainly said
+ * to them (close, square on, words aimed at someone or a back-and-forth going)
+ * and nothing fit, they still acknowledge it; the little words ("yeah",
+ * "wait") only count when plainly said to them.
  *
  * It keeps going: a listen that ends (silence, a phrase heard, the recognizer
  * giving up) is followed by the next one; one that ends at once, or a
@@ -43,7 +51,24 @@
  * with a fake recognizer (tests/nearlisten.test.ts).
  */
 
-import { KEYWORD_VOCAB, MAX_WORDS, keywordOf, type KeywordHit } from './keywords';
+import { CONFIDENT, classify, legacyPlace, type IntentHit } from './intents';
+import { KEYWORD_VOCAB, MAX_WORDS, type NearKind } from './keywords';
+import type { Place } from './understand';
+
+/**
+ * What was said to someone: its intent (intents.ts) and keywords.ts's kind for
+ * it ('ack': nothing fit, but it was plainly said to them: they acknowledge it).
+ */
+export interface NearHit {
+  /** keywords.ts's kind (or the intent's id when it has none, or 'ack'). */
+  kind: NearKind | 'ack' | (string & {});
+  text: string;
+  place?: Place;
+  /** The intent, when there is one (missing: an older caller with just a kind). */
+  intent?: IntentHit | null;
+  /** Plainly said to them (close, facing them, talking to them). */
+  addressed?: boolean;
+}
 
 export const NEAR = {
   /** How close (m, on the floor) someone must be. */
@@ -72,12 +97,24 @@ export const NEAR = {
   friendClose: 1.6,
   /** A friend this close talking on voice chat: it's your conversation with them. */
   friendTalk: 3.5,
+  /**
+   * Plainly talking to them (an acknowledgement even when nothing fit): this
+   * close (m) and this square on (radians), and either words aimed at someone
+   * ("you", "hey", a question...) or a back-and-forth with them in the last
+   * `exchange` seconds.
+   */
+  addressRange: 1.9,
+  addressFacing: 0.6,
+  exchange: 25,
 };
+
+/** Words aimed at someone: "you", a hello, "excuse me", a question. */
+const AIMED = /(^|\s)(you|your|you're|youre|ya|u|ur|hey|hi|hello|yo|excuse|sir|maam|ma'am|miss|buddy|pal|man|dude|bro|mate|honey|darling)(\s|$)|^(what|whats|what's|how|hows|how's|where|wheres|where's|why|when|who|whos|who's|which|do|does|did|are|is|can|could|would|will|should|have|got|wanna|want)\b/i;
 
 export interface ListenerLike {
   enabled: boolean;
   state: string;
-  listen(vocab: string[], seconds?: number, opts?: { quiet?: boolean }): Promise<string | null>;
+  listen(vocab: string[], seconds?: number, opts?: { quiet?: boolean; free?: boolean }): Promise<string | null>;
   stop(): void;
 }
 
@@ -114,7 +151,7 @@ export interface NearListenDeps<P extends NearPersonLike> {
   /** Lines the game just played (so its own voices coming back through the mic don't count). */
   recentLines?(): string[];
   /** The person reacts. False: they couldn't (nothing happened, nothing counted). */
-  react(p: P, hit: KeywordHit, heard: string): boolean;
+  react(p: P, hit: NearHit, heard: string): boolean;
   /** Seconds. */
   now(): number;
   /** Each stage, for debugging (`?debug=near`). */
@@ -177,7 +214,7 @@ export function isEcho(heard: string, lines: readonly string[]): boolean {
 }
 
 export type NearOutcome =
-  | { did: 'react'; kind: KeywordHit['kind'] }
+  | { did: 'react'; kind: NearHit['kind'] }
   | { did: 'ignored'; why: 'busy' | 'echo' | 'long' | 'nothing' | 'friend' | 'nobody' | 'rate' | 'refused' };
 
 export class NearListen<P extends NearPersonLike> {
@@ -192,6 +229,8 @@ export class NearListen<P extends NearPersonLike> {
   private failRun = 0;
   private noise: number[] = [];
   private limit = new RateLimit<P>();
+  /** When each person last reacted to you (a back-and-forth: they know you're talking to them). */
+  private lastWith = new WeakMap<P, number>();
   /** Who'd answer now (the nearest person in front of you), if anyone. */
   target: P | null = null;
   /** What it did with what it heard (tests and debugging; newest last). */
@@ -241,18 +280,30 @@ export class NearListen<P extends NearPersonLike> {
 
   /** The nearest eligible person within range and in front of you (or null, e.g. a friend's closer). */
   pick(forVoice = true): P | null {
+    return this.nearest(forVoice, NEAR.range, NEAR.facing);
+  }
+
+  /** Is `p` plainly who you're talking to: close, square on, with words aimed at someone or a back-and-forth going? */
+  addressed(p: P, text: string): boolean {
+    if (this.nearest(true, NEAR.addressRange, NEAR.addressFacing) !== p) return false;
+    const t = this.d.now();
+    if (t - (this.lastWith.get(p) ?? -Infinity) < NEAR.exchange) return true;
+    return text.split('|').some((a) => AIMED.test(a.trim().replace(/[.,!?]/g, '')));
+  }
+
+  private nearest(forVoice: boolean, range: number, facing: number): P | null {
     const f = this.d.feet();
     const fw = this.d.forward();
     const fl = Math.hypot(fw.x, fw.z) || 1;
     let best: P | null = null,
-      bd = NEAR.range;
+      bd = range;
     for (const p of this.d.people()) {
       const dx = p.pos.x - f.x,
         dz = p.pos.z - f.z;
       const d = Math.hypot(dx, dz);
       if (d > bd || d < 0.2) continue;
       const cos = (dx * fw.x + dz * fw.z) / (d * fl);
-      if (Math.acos(Math.max(-1, Math.min(1, cos))) > NEAR.facing) continue;
+      if (Math.acos(Math.max(-1, Math.min(1, cos))) > facing) continue;
       if (!this.d.eligible(p)) continue;
       best = p;
       bd = d;
@@ -296,7 +347,8 @@ export class NearListen<P extends NearPersonLike> {
     this.starts++;
     this.startedAt = t;
     this.dbg('listen');
-    void L.listen(KEYWORD_VOCAB, NEAR.listenSeconds, { quiet: true }).then(
+    // Free listening (Vosk: no grammar, so nothing you say is thrown away as "[unk]"; the big grammar where that's too slow).
+    void L.listen(KEYWORD_VOCAB, NEAR.listenSeconds, { quiet: true, free: true }).then(
       (heard) => this.done(heard),
       () => this.done(null),
     );
@@ -357,17 +409,28 @@ export class NearListen<P extends NearPersonLike> {
         return { did: 'ignored', why: 'long' };
       }
     }
-    const hit = keywordOf(text);
-    this.dbg(hit ? `matched ${hit.kind} in "${hit.text}"` : 'no keyword');
+    // What it means (every alternative tried: intents.ts), and whether it was plainly said to them.
+    const it = classify(text);
+    const sure = !!it && it.conf >= CONFIDENT;
+    const p = this.pick(source === 'voice');
+    const addressed = !!p && this.addressed(p, text);
+    // The little words ("yeah", "wait", "damn"...) only count when they're plainly said to them.
+    const hit: NearHit | null =
+      sure && (!it!.def.weak || addressed)
+        ? { kind: it!.def.kind ?? it!.id, text: it!.text, intent: it, addressed, ...(it!.slots.place ? { place: legacyPlace(it!.slots.place) } : {}) }
+        : addressed
+          ? { kind: 'ack', text: it?.text ?? text.split('|')[0].trim(), intent: it, addressed }
+          : null;
+    this.dbg(hit ? (hit.kind === 'ack' ? `addressed, no intent ("${hit.text}"${it ? `: ${it.id} ${it.conf.toFixed(2)}` : ''}): acknowledge` : `matched ${hit.kind}${hit.kind !== it!.id ? ` (${it!.id} ${it!.conf.toFixed(2)})` : ''} in "${hit.text}"`) : 'no keyword');
     if (!hit) {
       if (source === 'voice') this.noisy(t);
       return { did: 'ignored', why: 'nothing' };
     }
-    const p = this.pick(source === 'voice');
     if (!p) return { did: 'ignored', why: this.pick(false) ? 'friend' : 'nobody' };
     if (!this.limit.allows(p, t)) return { did: 'ignored', why: 'rate' };
     if (!this.d.react(p, hit, text)) return { did: 'ignored', why: 'refused' };
     this.limit.mark(p, t);
+    this.lastWith.set(p, t);
     return { did: 'react', kind: hit.kind };
   }
 

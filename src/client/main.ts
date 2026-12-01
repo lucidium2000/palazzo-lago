@@ -772,6 +772,11 @@ async function main() {
     },
     // Naming a drink to the bartender orders it (she's behind the bar, so you're at it).
     orderDrink: (heard) => lounge.voiceOrder(heard),
+    // "Let's take a selfie": they pose, and a moment later a photo of what you see (photocam.ts; it lands on the photo board).
+    selfie: () => {
+      setTimeout(() => photoCams.shootView(), 700);
+      return true;
+    },
     hands,
     scene,
     camera,
