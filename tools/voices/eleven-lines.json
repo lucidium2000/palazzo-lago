@@ -1788,6 +1788,12 @@
   "p": 1
  },
  {
+  "id": "08c90708",
+  "voice": "el_crew_dev",
+  "text": "[dry] Living the dream.",
+  "p": 1
+ },
+ {
   "id": "096823dc",
   "voice": "el_crew_dev",
   "text": "Okay, that was worth the trip.",
@@ -2043,6 +2049,12 @@
   "id": "5cf74397",
   "voice": "el_crew_dev",
   "text": "Please. Don't say keynote. I'm on vacation.",
+  "p": 1
+ },
+ {
+  "id": "5e3c665e",
+  "voice": "el_crew_dev",
+  "text": "[dry] Dev. Your best friend. Allegedly.",
   "p": 1
  },
  {
@@ -3012,6 +3024,12 @@
   "p": 1
  },
  {
+  "id": "ab72ee92",
+  "voice": "el_crew_mikey",
+  "text": "So good! Best trip ever!",
+  "p": 1
+ },
+ {
   "id": "ad4e0330",
   "voice": "el_crew_mikey",
   "text": "Boys, she's on any minute. Get to the front!",
@@ -3189,6 +3207,12 @@
   "id": "de3ce8be",
   "voice": "el_crew_mikey",
   "text": "This is the best spot in Vegas.",
+  "p": 1
+ },
+ {
+  "id": "debc7cae",
+  "voice": "el_crew_mikey",
+  "text": "It's Mikey! Your buddy Mikey!",
   "p": 1
  },
  {
@@ -3600,9 +3624,21 @@
   "p": 1
  },
  {
+  "id": "5c9960fb",
+  "voice": "el_crew_rocco",
+  "text": "Never better, brother! Vegas!",
+  "p": 1
+ },
+ {
   "id": "5e808fce",
   "voice": "el_crew_rocco",
   "text": "Don't go far! Night's just starting!",
+  "p": 1
+ },
+ {
+  "id": "64c235aa",
+  "voice": "el_crew_rocco",
+  "text": "It's me, Rocco! How many drinks have you had?",
   "p": 1
  },
  {
@@ -4371,6 +4407,12 @@
   "id": "6f291fed",
   "voice": "el_croupier",
   "text": "Ow! Monsieur, really!",
+  "p": 1
+ },
+ {
+  "id": "6f55b6c6",
+  "voice": "el_croupier",
+  "text": "Très bien.",
   "p": 1
  },
  {
@@ -6648,6 +6690,12 @@
   "p": 1
  },
  {
+  "id": "47fba550",
+  "voice": "el_dealer",
+  "text": "Glad to hear it.",
+  "p": 1
+ },
+ {
   "id": "4a01a5c1",
   "voice": "el_dealer",
   "text": "Get closer to twenty-one than me without going over. Face cards are ten, aces one or eleven.",
@@ -6936,6 +6984,12 @@
   "p": 1
  },
  {
+  "id": "0dc4ad26",
+  "voice": "el_desk_elena",
+  "text": "I'm so sorry to hear that.",
+  "p": 1
+ },
+ {
   "id": "14c8142c",
   "voice": "el_desk_elena",
   "text": "Welcome to Palazzo Lago. You're all set in thirty-two oh-one, the suite at the very top. Enjoy your stay.",
@@ -6945,6 +6999,18 @@
   "id": "236dc6bf",
   "voice": "el_desk_elena",
   "text": "Welcome back. Diamond members, right this way.",
+  "p": 1
+ },
+ {
+  "id": "2cc45c7b",
+  "voice": "el_desk_elena",
+  "text": "I'm Elena. Welcome to Palazzo Lago.",
+  "p": 1
+ },
+ {
+  "id": "35dbfcee",
+  "voice": "el_desk_elena",
+  "text": "Wonderful.",
   "p": 1
  },
  {
@@ -7020,6 +7086,12 @@
   "p": 1
  },
  {
+  "id": "bfac7337",
+  "voice": "el_desk_elena",
+  "text": "I'm not sure, I'm afraid.",
+  "p": 1
+ },
+ {
   "id": "c3d0adf2",
   "voice": "el_desk_elena",
   "text": "My pleasure. Enjoy your stay.",
@@ -7047,6 +7119,12 @@
   "id": "f6b12e66",
   "voice": "el_desk_elena",
   "text": "Thirty-two oh-one, top floor. The elevators are to your right.",
+  "p": 1
+ },
+ {
+  "id": "fb7531b1",
+  "voice": "el_desk_elena",
+  "text": "Very well, thank you. A lovely evening.",
   "p": 1
  },
  {
@@ -7122,6 +7200,12 @@
   "p": 1
  },
  {
+  "id": "764908b5",
+  "voice": "el_desk_marco",
+  "text": "Awesome!",
+  "p": 1
+ },
+ {
   "id": "834afa6c",
   "voice": "el_desk_marco",
   "text": "Diamond members, the desk on the end. Elena will take care of you.",
@@ -7131,6 +7215,12 @@
   "id": "84fcbfcc",
   "voice": "el_desk_marco",
   "text": "Have a great night!",
+  "p": 1
+ },
+ {
+  "id": "9e9f34ea",
+  "voice": "el_desk_marco",
+  "text": "Great, thanks! Busy night!",
   "p": 1
  },
  {
@@ -7149,6 +7239,12 @@
   "id": "be65924d",
   "voice": "el_desk_marco",
   "text": "Sure thing, go ahead.",
+  "p": 1
+ },
+ {
+  "id": "c0b79e14",
+  "voice": "el_desk_marco",
+  "text": "I'm Marco! Welcome in.",
   "p": 1
  },
  {
@@ -7173,6 +7269,18 @@
   "id": "e70a95bf",
   "voice": "el_desk_marco",
   "text": "Happy to help! What do you need?",
+  "p": 1
+ },
+ {
+  "id": "e7cbc4cb",
+  "voice": "el_desk_marco",
+  "text": "Oh no, sorry to hear that!",
+  "p": 1
+ },
+ {
+  "id": "f61252c9",
+  "voice": "el_desk_marco",
+  "text": "Hmm, not sure, sorry!",
   "p": 1
  },
  {
@@ -16080,6 +16188,12 @@
   "p": 1
  },
  {
+  "id": "bbc13eb1",
+  "voice": "el_nixie",
+  "text": "Aw, no! Stay for the show. It helps.",
+  "p": 1
+ },
+ {
   "id": "c5719f87",
   "voice": "el_nixie",
   "text": "Aw, thank you! Wait till you hear the next set.",
@@ -16089,6 +16203,12 @@
   "id": "d14c1278",
   "voice": "el_nixie",
   "text": "Okay, I gotta warm up. Enjoy the show!",
+  "p": 1
+ },
+ {
+  "id": "d237c8c6",
+  "voice": "el_nixie",
+  "text": "Yay! Love that!",
   "p": 1
  },
  {
@@ -16113,6 +16233,12 @@
   "id": "e65c2751",
   "voice": "el_nixie",
   "text": "[laughs] I'll ask the band. No promises!",
+  "p": 1
+ },
+ {
+  "id": "ebc3eae4",
+  "voice": "el_nixie",
+  "text": "Ha, no idea! I just sing.",
   "p": 1
  },
  {
@@ -23604,6 +23730,12 @@
   "p": 1
  },
  {
+  "id": "539feeea",
+  "voice": "el_security",
+  "text": "Good for you.",
+  "p": 1
+ },
+ {
   "id": "607f3885",
   "voice": "el_security",
   "text": "Nice try.",
@@ -23628,6 +23760,18 @@
   "p": 1
  },
  {
+  "id": "74902785",
+  "voice": "el_security",
+  "text": "Rough. Take a breather.",
+  "p": 1
+ },
+ {
+  "id": "74fdfbaa",
+  "voice": "el_security",
+  "text": "The show's out at the pool. Later tonight.",
+  "p": 1
+ },
+ {
   "id": "7ab47aa2",
   "voice": "el_security",
   "text": "[roaring] OW! Alright, that's it!",
@@ -23637,6 +23781,18 @@
   "id": "8105ff61",
   "voice": "el_security",
   "text": "[calm, firm] Alright, alright. Break it up.",
+  "p": 1
+ },
+ {
+  "id": "8118d19e",
+  "voice": "el_security",
+  "text": "Quiet. Let's keep it that way.",
+  "p": 1
+ },
+ {
+  "id": "824edbb8",
+  "voice": "el_security",
+  "text": "Security. That's all you need to know.",
   "p": 1
  },
  {
@@ -24135,6 +24291,12 @@
   "id": "6c19d324",
   "voice": "el_stickman",
   "text": "The terrace is at the far end of the floor. Best view of the fountains.",
+  "p": 1
+ },
+ {
+  "id": "6f33249d",
+  "voice": "el_stickman",
+  "text": "That's what I like to hear, champ!",
   "p": 1
  },
  {
@@ -28332,6 +28494,12 @@
   "p": 1
  },
  {
+  "id": "077b6737",
+  "voice": "el_waiter",
+  "text": "I'm sorry to hear that.",
+  "p": 1
+ },
+ {
   "id": "0d705cd8",
   "voice": "el_waiter",
   "text": "[composed, annoyed] I'll... just fetch a towel, then.",
@@ -28437,6 +28605,12 @@
   "id": "55873bc0",
   "voice": "el_waiter",
   "text": "[yelling] OUCH! Security!",
+  "p": 1
+ },
+ {
+  "id": "56ca04f8",
+  "voice": "el_waiter",
+  "text": "Splendid.",
   "p": 1
  },
  {
@@ -28926,6 +29100,12 @@
   "p": 1
  },
  {
+  "id": "9f2db443",
+  "voice": "el_waitress",
+  "text": "Aw, sweetie. I'm sorry.",
+  "p": 1
+ },
+ {
   "id": "a1185860",
   "voice": "el_waitress",
   "text": "Good luck, sweetie! I'll bring you a lucky drink.",
@@ -28989,6 +29169,12 @@
   "id": "c905e2b4",
   "voice": "el_waitress",
   "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 1
+ },
+ {
+  "id": "ce5e6c97",
+  "voice": "el_waitress",
+  "text": "Yay! Love that!",
   "p": 1
  },
  {

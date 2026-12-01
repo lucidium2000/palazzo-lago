@@ -67,7 +67,9 @@ export type LineKey =
   | 'request_song'
   | 'love_nixie'
   | 'help_offer'
-  | 'from';
+  | 'from'
+  | 'name'
+  | 'how';
 
 export type TalkLines = Partial<Record<LineKey, string[]>>;
 
@@ -257,6 +259,8 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ["You're in it, hon! Tables are right behind you."],
   },
   waiter: {
+    sympathy: ["I'm sorry to hear that."],
+    glad: ['Splendid.'],
     ack: ['Indeed.'],
     greet_again: ['Welcome back, {name}.'],
     met: ['A pleasure, {name}.'],
@@ -269,6 +273,8 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ["You're standing in it. Do enjoy."],
   },
   waitress: {
+    sympathy: ["Aw, sweetie. I'm sorry."],
+    glad: ['Yay! Love that!'],
     ack: ['Totally!'],
     greet_again: ['Hey, {name}! Back again?'],
     met: ["Nice to meet you, {name}! I'm Mia."],
@@ -281,6 +287,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ["You're in it, sweetie!"],
   },
   dealer: {
+    glad: ['Glad to hear it.'],
     ack: ['Mm-hm.'],
     greet_again: ['Welcome back, {name}.'],
     met: ['Nice to meet you, {name}.'],
@@ -297,6 +304,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ["You're right in the middle of it."],
   },
   croupier: {
+    glad: ['Très bien.'],
     ack: ['Bien sûr.'],
     greet_again: ['Bonsoir again, {name}.'],
     met: ['Enchanté, {name}.'],
@@ -313,6 +321,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ['Monsieur, you are standing in it.'],
   },
   stickman: {
+    glad: ["That's what I like to hear, champ!"],
     ack: ['You know it, baby!'],
     greet_again: ['My shooter\'s back, {name}!'],
     met: ['Nice to meet ya, {name}! Benny!'],
@@ -329,6 +338,11 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ['You\'re in it, baby! Welcome!'],
   },
   security: {
+    how: ["Quiet. Let's keep it that way."],
+    when_show: ["The show's out at the pool. Later tonight."],
+    sympathy: ['Rough. Take a breather.'],
+    glad: ['Good for you.'],
+    name: ["Security. That's all you need to know."],
     ack: ['Mm-hm.', 'Uh-huh. Keep it moving.'],
     fight: ['Not in here, pal. Walk it off.', "Keep it friendly, or you're leaving."],
     drunk: ['Take it easy. Get some water.'],
@@ -342,6 +356,11 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ["You're in it."],
   },
   desk_elena: {
+    how: ['Very well, thank you. A lovely evening.'],
+    sympathy: ["I'm so sorry to hear that."],
+    dunno: ["I'm not sure, I'm afraid."],
+    glad: ['Wonderful.'],
+    name: ["I'm Elena. Welcome to Palazzo Lago."],
     ack: ['Of course.', 'Mm, I understand.'],
     greet_again: ['Welcome back, {name}.'],
     met: ['Lovely to meet you, {name}.'],
@@ -351,6 +370,11 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_exit: ['The main entrance is right through the revolving door.'],
   },
   desk_marco: {
+    how: ['Great, thanks! Busy night!'],
+    sympathy: ['Oh no, sorry to hear that!'],
+    dunno: ['Hmm, not sure, sorry!'],
+    glad: ['Awesome!'],
+    name: ["I'm Marco! Welcome in."],
     ack: ['You got it.', 'Totally, totally.'],
     greet_again: ['Hey, welcome back, {name}!'],
     met: ['Great to meet you, {name}!'],
@@ -369,6 +393,8 @@ export const TALK_LINES: Record<string, TalkLines> = {
 
   // --- Your crew ------------------------------------------------------------------------------
   crew_rocco: {
+    how: ['Never better, brother! Vegas!'],
+    name: ["It's me, Rocco! How many drinks have you had?"],
     ack: ['[laughs] Ha! Exactly!', "That's what I'm sayin'!"],
     joke: ["What happens in Vegas stays in Vegas. Except your credit card bill. [big laugh]"],
     lend: ['Again? [laughs] Fine. You owe me a steak.'],
@@ -384,6 +410,8 @@ export const TALK_LINES: Record<string, TalkLines> = {
     birthday: ['Birthday boy! Drinks on everybody!'],
   },
   crew_dev: {
+    how: ['[dry] Living the dream.'],
+    name: ['[dry] Dev. Your best friend. Allegedly.'],
     ack: ['[dry] Sure. Absolutely.', '[dry] Fascinating.'],
     joke: ['The house always wins. So I am staying in the house. Forever.'],
     lend: ["Absolutely not. [pause] How much?"],
@@ -399,6 +427,8 @@ export const TALK_LINES: Record<string, TalkLines> = {
     birthday: ['Happy birthday. I got you nothing. You\'re welcome.'],
   },
   crew_mikey: {
+    how: ['So good! Best trip ever!'],
+    name: ["It's Mikey! Your buddy Mikey!"],
     ack: ['Yeah! Yeah, totally!', 'Wait, what? Ha! Yeah!'],
     joke: ["Knock knock! Who's there? Vegas! Vegas who? Vegas the best! [giggles] I'm sorry."],
     lend: ["I already spent mine! Sorry, man!"],
@@ -416,6 +446,9 @@ export const TALK_LINES: Record<string, TalkLines> = {
 
   // --- Nixie, between her sets ---------------------------------------------------------------
   nixie: {
+    sympathy: ['Aw, no! Stay for the show. It helps.'],
+    dunno: ['Ha, no idea! I just sing.'],
+    glad: ['Yay! Love that!'],
     ack: ['[laughs] Totally!', "Ha! I love that."],
     greet_again: ['Hey, {name}! You came back!'],
     met: ['Hi, {name}! I\'m Nixie. Thanks for coming!'],

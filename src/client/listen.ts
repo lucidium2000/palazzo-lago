@@ -21,12 +21,18 @@
  * Vosk listens one of two ways:
  * - freely (`free`: proximity listening): no grammar, the model's whole
  *   vocabulary and its language model, so ordinary talk gets through instead
- *   of being thrown away as "[unk]". Measured on recorded voices (talk-asr in
- *   the commit notes), it's far more accurate than a big grammar (a flat list
- *   of 2,600 words loses the language model's sense of what follows what, and
- *   drops short words like "not") but about three times the work; where the
- *   device falls behind the mic (`LISTEN.maxLag`), background listening uses
- *   the big grammar instead (`asrWords`: every word the game understands);
+ *   of being thrown away as "[unk]". Measured with this model on 281 recorded
+ *   lines in the game's own voices (the player's replies and short lines from
+ *   twenty-odd characters, decoded in Node by vosk-browser's own worker), the
+ *   words were 13% wrong listening freely, 32% with the big grammar and 80%
+ *   with the old ~140-word keyword grammar; the intent read from what was
+ *   heard matched the intent of the real words 87%, 69% and 24% of the time.
+ *   A big flat grammar loses the language model's sense of what follows what
+ *   and drops short words ("not really" heard as "really"). Free listening is
+ *   about three times the work (0.49 x real time there, the big grammar
+ *   0.16): where the device falls behind the mic (`LISTEN.maxLag`), background
+ *   listening switches to the big grammar (`asrWords`: every word the game
+ *   understands, ~2,700, all in the model's lexicon);
  * - with a small grammar (a conversation's replies, a menu: the words that
  *   matter, plus "[unk]" for anything else), checked to be plain lowercase
  *   words the model knows (`voskGrammar` with asrvocab.json). If the

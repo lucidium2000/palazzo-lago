@@ -43,7 +43,7 @@ import { NEAR_GESTURE, nearChoices, type NearGesture } from './nearlines';
 import { CONCERT, CREW_PARTY, GAMBLING, NIXIE, type PartyPhase } from './party/concertlines';
 import { GUEST_TALK, HOW_RECORDED, STAFF_TALK, STAFF_WHERE, WHERE_RECORDED, type StaffId } from './smalltalk';
 import { BARTENDER_LINES, CHEERS_LINES, CREW_DAP_LINES, CREW_LINES, HUH_LINES, TIPSY_LINES } from './speech';
-import { TALK_LINES, bareLine, type LineKey } from './talklines';
+import { TALK_LINES, bareLine, isTalkLine, type LineKey } from './talklines';
 import { CLERK_LINES, COOK_LINES } from './promenadelines';
 
 // ---------------------------------------------------------------------------
@@ -218,8 +218,8 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
       // Hello again a moment later: a wave (and another hello, not the same one).
       if (t.now - mem.greetedAt < GREET_AGAIN_AFTER) return { tiers: [lg('greet')], gesture: 'wave' };
       // You've talked before: "back again, Chris?".
-      if (mem.talks > 0) return { tiers: [own(id, 'greet_again'), lg('greet')] };
-      const party = show && 'quips' in show ? show.quips : show && 'greet' in show ? show.greet : [];
+      if (mem.talks > 0) return { tiers: [own(id, 'greet_again'), id === 'nixie' ? NIXIE.greet : [], lg('greet')] };
+      const party = show && 'quips' in show ? show.quips : id === 'nixie' ? NIXIE.greet : [];
       return { tiers: [party, lg('greet')] };
     }
     case 'tell_name':
@@ -400,7 +400,13 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
     case 'security':
     case 'help':
       return {
-        tiers: [it.id === 'how_are_you' && show ? [show.how] : [], kind ? lg(kind) : [], it.id === 'tease' || it.id === 'laugh' ? own(id, 'ack') : []],
+        tiers: [
+          (it.id === 'how_are_you' || it.id === 'ask_luck') && (show || id === 'nixie') ? [(show ?? NIXIE).how] : [],
+          kind ? lg(kind) : [],
+          it.id === 'how_are_you' ? own(id, 'how') : [],
+          it.id === 'ask_name' ? [...own(id, 'name'), ...own(id, 'met').map(bareLine)] : [],
+          it.id === 'tease' || it.id === 'laugh' ? own(id, 'ack') : [],
+        ],
         act: it.id === 'excuse' ? 'makeWay' : it.id === 'security' || it.id === 'help' ? 'security' : undefined,
       };
   }
@@ -408,6 +414,13 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
 }
 
 const r0 = (t: TalkIn) => (t.rand ?? Math.random)();
+
+/** What suits an intent they have no answer for: a question gets "no idea", bad news sympathy, good news "glad". */
+const SAY_INSTEAD: Record<string, LineKey> = Object.fromEntries([
+  ...['ask_name', 'ask_from', 'ask_staying', 'ask_job', 'ask_first_time', 'ask_alone', 'ask_story', 'ask_good_here', 'ask_time', 'ask_opinion', 'how_play', 'tips_advice', 'whats_hot', 'rigged', 'what_song', 'who_playing', 'when_nixie', 'menu', 'ask_person', 'ask_unknown', 'crew_plan', 'where', 'lost', 'need_bathroom', 'hungry', 'check_in', 'cash_chips', 'smoke', 'joke_req', 'request_song', 'another', 'order_drink', 'order_generic', 'lend_money'].map((k) => [k, 'dunno'] as const),
+  ...['i_lost', 'tell_bad', 'sick', 'drunk', 'tell_tired', 'tell_bored'].map((k) => [k, 'sympathy'] as const),
+  ...['i_won', 'tell_good', 'tell_birthday', 'tell_bachelor', 'tell_first_time', 'love_song', 'great_party', 'love_nixie', 'tell_from', 'tell_about_self', 'compliment', 'compliment_person'].map((k) => [k, 'glad'] as const),
+]);
 
 /** The bartender pours; anyone else points you to her (or brings it, a server). */
 function drinks(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]; act?: TalkAction; drink?: string; gesture?: NearGesture } {
@@ -474,10 +487,15 @@ export function respond(t: TalkIn): TalkOut | null {
   // (Nothing about the games at the party.)
   const ok = (l: string) => !!l && (!t.party || !GAMBLING.test(l)) && (t.usable?.(l) ?? true);
   let line = choose(tiers.map((x) => x.filter(ok)), t, it?.id === 'repeat', r);
-  // Never silent when you're talking to them: if nothing fit, an acknowledgement.
+  // Never silent when you're talking to them: if nothing fit, something that suits it (a question: "no idea";
+  // bad news: sympathy; good news: "glad to hear it"), else an acknowledgement.
   if (!line && t.addressed && !act) {
     const words = t.hit?.words ?? t.heard.split(/\s+/).filter(Boolean).length;
-    line = choose(ackTiers(t.id, role, words, !!t.party, r).tiers.map((x) => x.filter(ok)), t, false, r);
+    const cat = it ? SAY_INSTEAD[it.id] : undefined;
+    const suits = cat ? [own(t.id, cat), cat === 'sympathy' && role === 'crew' ? CREW_LINES.loss : cat === 'glad' && role === 'crew' ? CREW_LINES.win : []] : [];
+    // (Bad news with nothing kind left to say: a nod, not a cheerful "totally!".)
+    const acks = cat === 'sympathy' ? [] : ackTiers(t.id, role, words, !!t.party, r).tiers;
+    line = choose([...suits, ...acks].map((x) => x.filter(ok)), t, false, r);
   }
   const filled = line ? fill(line, mem) : null;
   const bare = line ? bareLine(line) : null;
@@ -516,4 +534,14 @@ function choose(tiers: string[][], t: TalkIn, again: boolean, r: () => number): 
     fallback ??= list.find((l) => l !== mem.lastLine) ?? null;
   }
   return fallback;
+}
+
+const WHERE_TEXT = new Set(Object.values(STAFF_WHERE));
+/**
+ * May this line be shown as a caption before it's recorded in their voice? The
+ * new talk lines, and staff directions (better a caption giving the way than
+ * nothing: security and the front desk have no takes of them).
+ */
+export function captionOk(l: string): boolean {
+  return isTalkLine(l) || WHERE_TEXT.has(l);
 }

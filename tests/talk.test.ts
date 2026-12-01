@@ -9,8 +9,8 @@ import { menuVocabulary, vocabulary } from '../src/client/understand';
 import { lineId } from '../src/client/speech';
 import { BARTENDER_CUTOFF, CREW_DRUNK } from '../src/client/drunklines';
 import { STAFF_WHERE, WHERE_RECORDED } from '../src/client/smalltalk';
-import { newMem, respond, roleOf, TalkMemory, type TalkIn, type TalkMem } from '../src/client/talk';
-import { bareLine, isTalkLine, TALK_LINES, talkLines } from '../src/client/talklines';
+import { captionOk, newMem, respond, roleOf, TalkMemory, type TalkIn, type TalkMem } from '../src/client/talk';
+import { bareLine, TALK_LINES, talkLines } from '../src/client/talklines';
 import { MODEL, lexicon } from '../scripts/asrlexicon';
 import ASR from '../src/client/asrvocab.json';
 
@@ -43,7 +43,7 @@ const SPEAKERS = [
 
 function say(id: string, heard: string, mem: TalkMem = newMem(), o: Partial<TalkIn> = {}) {
   const has = o.has ?? recorded(id);
-  return respond({ id, heard, hit: classify(heard), addressed: true, mem, now: o.now ?? 100, has, usable: (l) => has(bareLine(l)) || isTalkLine(l), rand: () => 0, ...o });
+  return respond({ id, heard, hit: classify(heard), addressed: true, mem, now: o.now ?? 100, has, usable: (l) => has(bareLine(l)) || captionOk(l), rand: () => 0, ...o });
 }
 
 describe('who answers what (talk.ts): the same words, a different person, a different answer', () => {
@@ -212,7 +212,7 @@ describe('the new lines (talklines.ts)', () => {
     const chars = all.reduce((n, l) => n + l.t.length, 0);
     console.log(`talk lines: ${all.length} lines, ${chars} characters, ${Object.keys(TALK_LINES).length} voices`);
     expect(all.length).toBeGreaterThan(200);
-    expect(all.length).toBeLessThanOrEqual(320);
+    expect(all.length).toBeLessThanOrEqual(330);
     expect(chars).toBeLessThan(12000);
     for (const l of all) expect(l.t.length, l.t).toBeLessThan(130);
     expect(Object.keys(TALK_LINES).length).toBeGreaterThan(20);

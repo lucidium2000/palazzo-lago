@@ -7,7 +7,7 @@ import { micWorking, PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer,
 import type { NearHit } from './nearlisten';
 import { NEAR_GESTURES, type NearGesture } from './nearlines';
 import { asIntent, classify, CONFIDENT } from './intents';
-import { respond, TalkMemory } from './talk';
+import { captionOk, respond, TalkMemory } from './talk';
 import { bareLine, isTalkLine } from './talklines';
 import { EXCHANGES, OPENERS, PASSING, WIN_REACTIONS, type Audience, type Ctx, type Exchange, type Node, type Reply } from './dialogueLines';
 import { CONVO_BYE, HUH_LINES, STAFF, sceneVoice, type VoiceId } from './speech';
@@ -640,7 +640,7 @@ export class Dialogue {
     const sp = it && it.conf >= CONFIDENT ? this.speakerOf(c.npc) : null;
     if (it && sp) {
       const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
-      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem: this.talkMem.of(c.npc), now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)) || isTalkLine(l) });
+      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem: this.talkMem.of(c.npc), now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)) || captionOk(l) });
       if (out?.intent && out.line) {
         this.lastHeard = { heard, talk: out.intent };
         if (out.gesture) this.gesture(c.npc, out.gesture);
@@ -1035,7 +1035,7 @@ export class Dialogue {
       now,
       has,
       // Older near lines (nearlines.ts) only when recorded; talk.ts's new lines may be a caption until then.
-      usable: (l) => has(bareLine(l)) || isTalkLine(l),
+      usable: (l) => has(bareLine(l)) || captionOk(l),
     });
     if (!out) return false;
     // At the party: about the show (their concert lines for a hello, a toast, the music), nothing about the games.
@@ -1046,7 +1046,7 @@ export class Dialogue {
       text = extra.filter((l) => partySafe(l)).find(has) ?? text;
     }
     // A line counts when it's recorded, or a new one (a caption until it is); the older near lines need their take.
-    if (text && !has(text) && !isTalkLine(text, this.talkMem.of(p).name)) text = null;
+    if (text && !has(text) && !isTalkLine(text, this.talkMem.of(p).name) && !captionOk(text)) text = null;
     const gesture = out.gesture;
     this.gesture(p, out.act === 'highfive' ? 'wave' : gesture);
     this.lastNear = { heard, kind: String(hit.kind), who, line: text, gesture, intent: out.intent };
