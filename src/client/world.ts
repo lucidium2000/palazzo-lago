@@ -259,31 +259,82 @@ export class World {
 
   private inWalkable(x: number, z: number, r: number) {
     // The point must be inside some walkable rect, with the radius kept inside the union:
-    // check the four extreme points of the circle.
-    const pts: [number, number][] = [
-      [x, z],
-      [x + r, z],
-      [x - r, z],
-      [x, z + r],
-      [x, z - r],
-    ];
-    return pts.every(([px, pz]) => this.walk.some((w) => px >= w.x0 && px <= w.x1 && pz >= w.z0 && pz <= w.z1));
+    // check the four extreme points of the circle. (No arrays: this runs for every walking guest, every frame.)
+    return this.onWalk(x, z) && this.onWalk(x + r, z) && this.onWalk(x - r, z) && this.onWalk(x, z + r) && this.onWalk(x, z - r);
   }
+
+  private onWalk(px: number, pz: number): boolean {
+    for (const w of this.walk) if (px >= w.x0 && px <= w.x1 && pz >= w.z0 && pz <= w.z1) return true;
+    return false;
+  }
+
+  /** Each box's yaw as its cos and sin were last worked out for (a parked car's box moves: entrance.ts). */
+  private boxYaw: number[] = [];
+  private boxCos: number[] = [];
+  private boxSin: number[] = [];
 
   /** Pushes a circle of radius r (lowR against waist-high obstacles) out of obstacles. Returns the corrected point. */
   private pushOut(x: number, z: number, r0: number, seats = false, lowR = r0, onlyStations = false): [number, number] {
+    // (Every guest walking, every frame: the same pushes in the same order as ever, minus the work on
+    // obstacles too far off to touch the body and the passes after one that moved nothing.)
+    const boxes = this.boxes;
+    for (let i = this.boxYaw.length; i < boxes.length; i++) this.boxYaw.push(NaN), this.boxCos.push(1), this.boxSin.push(0);
     for (let iter = 0; iter < 3; iter++) {
-      for (const c of this.circles) if (!onlyStations || c.station) [x, z] = pushCircle(x, z, c.low ? lowR : r0, c.x, c.z, c.r);
-      if (seats) for (const c of this.seatList) [x, z] = pushCircle(x, z, r0, c.x, c.z, SEAT_SOLID);
-      for (const b of this.boxes) {
+      const x0 = x,
+        z0 = z;
+      for (const c of this.circles) {
+        if (onlyStations && !c.station) continue;
+        const min = c.r + (c.low ? lowR : r0);
+        const dx = x - c.x,
+          dz = z - c.z;
+        if (dx >= min || -dx >= min || dz >= min || -dz >= min) continue;
+        const d = Math.hypot(dx, dz);
+        if (d >= min) continue;
+        // Dead centre: leave in any direction.
+        if (d <= 1e-6) {
+          x = c.x + min;
+          z = c.z;
+        }
+        else {
+          x = c.x + (dx / d) * min;
+          z = c.z + (dz / d) * min;
+        }
+      }
+      if (seats)
+        for (const c of this.seatList) {
+          const min = SEAT_SOLID + r0;
+          const dx = x - c.x,
+            dz = z - c.z;
+          if (dx >= min || -dx >= min || dz >= min || -dz >= min) continue;
+          const d = Math.hypot(dx, dz);
+          if (d >= min) continue;
+          if (d <= 1e-6) {
+            x = c.x + min;
+            z = c.z;
+          }
+          else {
+            x = c.x + (dx / d) * min;
+            z = c.z + (dz / d) * min;
+          }
+        }
+      for (let i = 0; i < boxes.length; i++) {
+        const b = boxes[i];
         if (b.soft && !seats) continue;
         if (onlyStations && !b.station) continue;
         const r = b.low ? lowR : r0;
-        const cos = Math.cos(b.yaw),
-          sin = Math.sin(b.yaw);
         // World -> box local (box yaw rotates local +X to (cos, -sin)).
         const dx = x - b.x,
           dz = z - b.z;
+        // Further from its middle than its corners reach, plus the body: nowhere near it.
+        const reach = Math.abs(b.hw) + Math.abs(b.hd) + r;
+        if (dx >= reach || -dx >= reach || dz >= reach || -dz >= reach) continue;
+        if (this.boxYaw[i] !== b.yaw) {
+          this.boxYaw[i] = b.yaw;
+          this.boxCos[i] = Math.cos(b.yaw);
+          this.boxSin[i] = Math.sin(b.yaw);
+        }
+        const cos = this.boxCos[i],
+          sin = this.boxSin[i];
         const lx = dx * cos - dz * sin;
         const lz = dx * sin + dz * cos;
         const cx = THREE.MathUtils.clamp(lx, -b.hw, b.hw);
@@ -314,6 +365,8 @@ export class World {
         x = b.x + nlx * cos + nlz * sin;
         z = b.z - nlx * sin + nlz * cos;
       }
+      // A pass that moved nothing: the next would do the same.
+      if (x === x0 && z === z0) break;
     }
     return [x, z];
   }
@@ -433,13 +486,3 @@ function worldYaw(obj: THREE.Object3D) {
   return new THREE.Euler().setFromQuaternion(obj.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').y;
 }
 
-function pushCircle(x: number, z: number, r: number, cx: number, cz: number, cr: number): [number, number] {
-  const dx = x - cx,
-    dz = z - cz;
-  const d = Math.hypot(dx, dz);
-  const min = cr + r;
-  if (d >= min) return [x, z];
-  // Dead centre: leave in any direction.
-  if (d <= 1e-6) return [cx + min, cz];
-  return [cx + (dx / d) * min, cz + (dz / d) * min];
-}

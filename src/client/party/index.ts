@@ -98,6 +98,26 @@ const DECK_B_KEEP = 90;
 export const NIGHT_TIMES: NightTimes = nightTimes(HOUSE_PLAN.length, HOUSE_PLAN.bar);
 /** The DJ's call: the air horn as the countdown lights up, then his line (NIGHT_TIMES.announce); the decks ducked to this under him. */
 const CALL_DUCK = 0.5;
+/**
+ * Away from the deck (out of sight of it and out of earshot of the crowd: see partyNear), the show
+ * (the band, her audience, the crowd's hype, the lights, the decks' platters, the board, the doors,
+ * the crowd following a DJ) runs every this many frames, with all the time since. The night itself
+ * (the room's clock and plan, the countdown, the DJ's call, her set and her walk-on, the ovation)
+ * and the music, which carries a long way, keep every frame; come back and the first frame catches
+ * the show up.
+ */
+export const FAR_EVERY = 6;
+
+/**
+ * Could you see or hear the party from here (`where`: areas.ts)? The deck itself, the hotel's
+ * corridor out to its doors (the music leaks through them, and they open onto it), and the
+ * casino's east end and its terrace (the deck's lights over the hedge). Anywhere else (the rest of
+ * the casino floor, the lobby, the Promenade, the lanes, your suite) it's out of sight.
+ */
+export function partyNear(where: string, x: number, z: number): boolean {
+  if (where === 'pool' || where === 'hotel') return true;
+  return where === 'casino' && (x > 12 || z < -13);
+}
 
 export interface PartyDeps {
   scene: THREE.Scene;
@@ -339,7 +359,12 @@ export class Party {
   /** The schedule's grid, her set's length, the DJ's lead-in and his record after her (index.json's: the same for everyone). */
   timing(): Timing {
     // (Her music cut to 2:30, faded out by then: setlist.ts SET_CUT; then the ovation before the DJ's back.)
-    return { bar: HOUSE_PLAN.bar, liveLen: Math.max(HOUSE_PLAN.bar, setLength(this.songs)), lead: NIGHT_TIMES.lead, after: AFTER_PLAN?.length ?? 0, ovation: OVATION.hold };
+    // (Asked for several times a frame: worked out again only when her songs are in.)
+    const m = this.timingMemo;
+    if (m && m.songs === this.songs && m.after === AFTER_PLAN) return m.t;
+    const t = { bar: HOUSE_PLAN.bar, liveLen: Math.max(HOUSE_PLAN.bar, setLength(this.songs)), lead: NIGHT_TIMES.lead, after: AFTER_PLAN?.length ?? 0, ovation: OVATION.hold };
+    this.timingMemo = { songs: this.songs, after: AFTER_PLAN, t };
+    return t;
   }
 
   /** Wall-clock seconds as the music hears them (the audio clock while it plays, so the lights sit on the beat). */
@@ -667,7 +692,8 @@ export class Party {
   afterReady = false;
   private afterLoading = false;
   private afterFailedAt = -Infinity;
-  private pushedSchedule = '';
+  /** What the audio thread was last told of the night (liveReady, afterReady, the after-set's length, the plan's start and rev, her set's length). */
+  private pushedSchedule: unknown[] | null = null;
 
   /** Deck B: fetched while anyone's at the decks, let go a while after. */
   private manageDeckB(inUse: boolean) {
@@ -735,6 +761,13 @@ export class Party {
     this.lastFeet.copy(you.feet);
     const ctx = this.d.sound.listener.context;
     const w0 = this.d.where(you.feet);
+    // Away from the deck the show runs every few frames (with the time since); back in sight, at once.
+    const far = !partyNear(w0, you.feet.x, you.feet.z);
+    this.showDt += dt;
+    const tick = !far || ++this.farFrame % FAR_EVERY === 0;
+    this.far = far;
+    const sdt = tick ? this.showDt : 0;
+    if (tick) this.showDt = 0;
     if (ctx.state === 'running') {
       this.runningFor += dt;
       // Fetched as you head for the pool, or once the casino's music has been playing a while.
@@ -755,9 +788,10 @@ export class Party {
     // (The crowd's choices at the night's moments are seeded from it: the same on every machine.)
     this.hype.seed = hashKey(this.plan?.start ?? 0, night.round);
     this.logPhase(night, W);
-    const sched = JSON.stringify([this.liveReady, this.afterReady, this.afterPlan?.length, this.plan?.start, this.plan?.rev, this.timing().liveLen]);
-    if (sched !== this.pushedSchedule) {
-      this.pushedSchedule = sched;
+    const ps = this.pushedSchedule;
+    const liveLen = this.timing().liveLen;
+    if (!ps || ps[0] !== this.liveReady || ps[1] !== this.afterReady || ps[2] !== this.afterPlan?.length || ps[3] !== this.plan?.start || ps[4] !== this.plan?.rev || ps[5] !== liveLen) {
+      this.pushedSchedule = [this.liveReady, this.afterReady, this.afterPlan?.length, this.plan?.start, this.plan?.rev, liveLen];
       this.pushSchedule();
     }
     this.manageConcert(prog, W);
@@ -803,31 +837,40 @@ export class Party {
     const cutoff = 260 * Math.pow(75, open);
     // (Ducked under fight mode's music: Sound.worldDuck.)
     const vol = STACKS.vol * (0.05 + 0.95 * Math.pow(open, 1.5)) * (this.d.sound.musicOn ? 1 : 0) * (this.d.sound.worldDuck ?? 1);
-    for (const f of this.filters) f.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.08);
+    // (Set again only when it moves: out of earshot it sits still.)
+    if (!(Math.abs(cutoff - this.setCutoff) <= this.setCutoff * 1e-3)) {
+      this.setCutoff = cutoff;
+      for (const f of this.filters) f.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.08);
+    }
     // The stage mic (its PA plays from the same stacks); the music ducks while someone talks into it.
     this.mic.update(dt, you.head, !you.xr, open, cutoff);
     this.micHype(dt);
     this.callHer(night, W);
     if (this.playing) {
-      for (const a of this.stacks) a.gain.gain.setTargetAtTime(vol * this.mic.duck, ctx.currentTime, 0.02);
-      for (const a of this.stagePa) a.gain.gain.setTargetAtTime(vol * this.mic.duck, ctx.currentTime, 0.02);
+      const g = vol * this.mic.duck;
+      if (!(Math.abs(g - this.setVol) <= this.setVol * 1e-3)) {
+        this.setVol = g;
+        for (const a of this.stacks) a.gain.gain.setTargetAtTime(g, ctx.currentTime, 0.02);
+        for (const a of this.stagePa) a.gain.gain.setTargetAtTime(g, ctx.currentTime, 0.02);
+      }
     }
 
     // The stage, her band and her audience.
     const r = this.d.renderer;
     const scale = r.xr.isPresenting ? 750 : r.getDrawingBufferSize(this.v2).y / (2 * Math.tan(THREE.MathUtils.degToRad(this.d.camera.fov) / 2));
     const show: ShowState = { ready: this.liveReady, live, song, songBeat, toLive, bar: 240 / this.clock.bpm, t: songT };
+    // (Her stage every frame, near or far: when she's out decides the board's LIVE NOW, on your watch too.)
     this.stage.update(dt, b, show, scale);
-    this.band?.update(dt, b, live || (this.liveReady && toLive < 4 * this.house.bar), live && song >= 0 ? songT : -1, live && song >= 0 ? (this.maps[song] ?? null) : null);
-    if (this.audience) {
+    if (tick) this.band?.update(sdt, b, live || (this.liveReady && toLive < 4 * this.house.bar), live && song >= 0 ? songT : -1, live && song >= 0 ? (this.maps[song] ?? null) : null);
+    if (this.audience && tick) {
       // Her crowd gathers from just after the DJ's call (unless her music's just failed to load: the DJ plays on).
       const show = this.liveReady || this.time - this.concertFailedAt > 60;
       this.friendsAt.length = 0;
       for (const q of this.d.crowd.people) if (q.driven && !q.away) this.friendsAt.push(q.pos);
-      this.audience.update(dt, { gather: show ? night.gather : -1, since: night.since }, this.stage.herAt, you.feet, this.friendsAt);
+      this.audience.update(sdt, { gather: show ? night.gather : -1, since: night.since }, this.stage.herAt, you.feet, this.friendsAt);
     }
     // You're the DJ (up on the booth): the crowd follows your arms; or a friend's up there and it follows theirs.
-    this.dj.update(dt, { beat: b, bpm: this.clock.bpm, feet: you.feet, xr: you.xr, atDecks: this.decks.atDecks, deskMove: this.deskMove, presence: this.presence, friends: this.session?.friendStates() ?? [], selfId: this.session?.selfId ?? null });
+    if (tick) this.dj.update(sdt, { beat: b, bpm: this.clock.bpm, feet: you.feet, xr: you.xr, atDecks: this.decks.atDecks, deskMove: this.deskMove, presence: this.presence, friends: this.session?.friendStates() ?? [], selfId: this.session?.selfId ?? null });
     // The countdown to her walk-on (once her music's coming: if it failed, the DJ plays on and there's nothing to count to).
     const bar = 240 / this.clock.bpm;
     const coming = this.liveReady || this.time - this.concertFailedAt > 60;
@@ -835,16 +878,18 @@ export class Party {
     this.countdown = coming ? countdownAt(night, bar, HEADLINER.name, this.stage.sinceWalkOn) : { on: false, secs: 0, label: '', big: null, now: false };
     // (LIVE NOW only once she's really out: her music still loading, she isn't.)
     if (this.countdown.now && this.stage.hidden) this.countdown = { on: false, secs: 0, label: '', big: null, now: false };
-    this.board.update(dt, this.countdown, HEADLINER.name);
+    if (tick) this.board.update(sdt, this.countdown, HEADLINER.name);
     const status = this.countdown.on && this.presence > 0.5 ? this.countdown.label : null;
     if (status !== this.statusText) {
       this.statusText = status;
       this.d.status?.(status);
     }
     const called = night.phase === 'called' || night.phase === 'fade' || night.phase === 'walkon';
-    this.hype.update(dt, { beat: b, onBeat: this.clock.onBeat, onBar: this.clock.onBar, ready: this.liveReady, live, song, into: prog.into, toLive, bar: 240 / this.clock.bpm, called, presence: this.presence, you: you.feet, toWalkOn: toWalk, dj: this.dj.hypeIn, since: night.since });
-    // The doors her crowd comes and goes by slide open for whoever's at them.
-    this.doors.update(dt, this.audience?.extrasAt() ?? [], this.hype.back?.fansAt() ?? []);
+    if (tick) {
+      this.hype.update(sdt, { beat: b, onBeat: this.clock.onBeat, onBar: this.clock.onBar, ready: this.liveReady, live, song, into: prog.into, toLive, bar: 240 / this.clock.bpm, called, presence: this.presence, you: you.feet, toWalkOn: toWalk, dj: this.dj.hypeIn, since: night.since });
+      // The doors her crowd comes and goes by slide open for whoever's at them.
+      this.doors.update(sdt, this.audience?.extrasAt() ?? [], this.hype.back?.fansAt() ?? []);
+    }
     if (this.stage.live && this.presence > 0.5 && this.announced !== prog.set) {
       this.announced = prog.set;
       this.d.toast(`Live on the pool stage: ${HEADLINER.name}`);
@@ -857,7 +902,7 @@ export class Party {
     this.decks.onFader = fading && (night.phase === 'fade' || (night.phase === 'called' && night.party > NIGHT_TIMES.fadeAt - 1.2));
     if (fading && night.phase === 'fade' && !this.wasFade && this.decks.atDecks) this.d.toast(`The DJ's fading out: ${HEADLINER.name} is on next`);
     this.wasFade = night.phase === 'fade';
-    this.decks.update(dt, b, { feet: you.feet, xr: you.xr, held: you.atConsole });
+    if (tick) this.decks.update(sdt, b, { feet: you.feet, xr: you.xr, held: you.atConsole });
     this.mixDecks(this.shareDecks(dt), W);
 
     // The drop lands (where the measured drums jump), and the lights kick again half a phrase in.
@@ -906,9 +951,18 @@ export class Party {
 
     // Lights (dimmed while she holds a freeze).
     this.lights.dim = this.stage.blackout;
-    this.lights.update(dt, b, scale);
+    if (tick) this.lights.update(sdt, b, scale);
   }
   private v2 = new THREE.Vector2();
+  /** Out of sight and earshot of the deck (partyNear): the show runs every FAR_EVERY frames. */
+  far = false;
+  private farFrame = 0;
+  /** The show's time not yet run (s: away from the deck, between its frames). */
+  private showDt = 0;
+  /** What the stacks' filters and levels were last set to (only set again when they change). */
+  private setCutoff = NaN;
+  private setVol = NaN;
+  private timingMemo: { songs: (SongPlan | null)[]; after: TrackPlan | null; t: Timing } | null = null;
 
   /**
    * The DJ calls her (once a round, as the moment comes: everyone at the same

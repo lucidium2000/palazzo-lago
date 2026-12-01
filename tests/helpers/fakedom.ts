@@ -11,7 +11,8 @@ const ctx2d: unknown = new Proxy(
     get: (_t, k) => {
       if (k === 'measureText') return () => ({ width: 100, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 3 });
       if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern' || k === 'createConicGradient') return () => ({ addColorStop() {} });
-      if (k === 'getImageData' || k === 'createImageData') return (_x: number, _y: number, w = 4, h = 4) => ({ data: new Uint8ClampedArray(4 * Math.max(1, w | 0) * Math.max(1, h | 0)), width: w, height: h });
+      if (k === 'getImageData') return (_x: number, _y: number, w = 4, h = 4) => ({ data: new Uint8ClampedArray(4 * Math.max(1, w | 0) * Math.max(1, h | 0)), width: w, height: h });
+      if (k === 'createImageData') return (w = 4, h = 4) => ({ data: new Uint8ClampedArray(4 * Math.max(1, w | 0) * Math.max(1, h | 0)), width: w, height: h });
       return () => {};
     },
     set: () => true,
