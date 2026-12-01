@@ -867,7 +867,8 @@ async function main() {
     interaction,
     travel: (v) => player.travel(v),
     isFree: (x, z) => world.isFree(x, z, 0.24, true),
-    say: (who, text) => hud.say(who, text),
+    // (The party only says the MC's countdown call this way: critical in the VR info strip.)
+    say: (who, text) => hud.say(who, text, { priority: 'critical' }),
     status: (text) => hud.setStatus(text),
     listener,
   });
@@ -1309,6 +1310,7 @@ async function main() {
     onHeard: (text, out, source) => source === 'voice' && nearMic.heard(text, out.did === 'react', player.inXR),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.nearListen = nearListen;
+  (window as unknown as { casino: Record<string, unknown> }).casino.nearMic = nearMic;
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     // Typed near someone: the same keywords get the same reactions.
@@ -1699,6 +1701,7 @@ async function main() {
     buzz: () => ({ level: lounge.buzz.level, sick: lounge.buzz.phase !== 'ok', luck: luckPct(luckFor(lounge.buzz.level)) }),
     // Bearings from the session: 0 ahead, positive to your right (clockwise, like a watch hand).
     friends: () => (session ? session.friendDirections().map((f) => ({ name: f.name, color: typeof f.color === 'number' ? '#' + f.color.toString(16).padStart(6, '0') : String(f.color), bearing: -f.bearing, distance: f.distance, area: f.area, talking: f.talking })) : []),
+    note: () => (player.inXR ? hud.watchLine() : null),
     onTap: () => hud.toggleWrist(),
   });
   // Cameras to pick up and take photos with (hands first); K on a screen. Photos go on a board by the bar.

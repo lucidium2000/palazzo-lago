@@ -495,18 +495,22 @@ describe('gates that must not block a real hello', () => {
   });
 });
 
-describe('the listening dot (nearmic.ts): top right, out of the way', () => {
+describe('the listening dot (nearmic.ts): beside the reply strip', () => {
   beforeAll(() => installFakeDom());
 
-  it('VR: up and to the right of your view, clear of the info panel, inside both headsets’ view', async () => {
+  it('VR: just right of the reply strip, at the bottom of the lower-centre column, inside both headsets’ view', async () => {
     const { NEAR_DOT, NearMicDot } = await import('../src/client/nearmic');
-    const { CORNER, corner } = await import('../src/client/hudcorner');
-    // Right of the info panel (0.4 m wide at a metre: ±11.3°), and within the XREAL Aura's ~±17° vertical, ±28° horizontal.
-    expect(NEAR_DOT.right).toBeGreaterThanOrEqual(18);
-    expect(NEAR_DOT.right).toBeLessThanOrEqual(25);
-    expect(NEAR_DOT.up).toBeGreaterThanOrEqual(8);
-    expect(NEAR_DOT.up).toBeLessThanOrEqual(14);
-    expect(NEAR_DOT.right - CORNER.right).toBeGreaterThan(12);
+    const { corner } = await import('../src/client/hudcorner');
+    const { INFO } = await import('../src/client/vrinfo');
+    // Right of the strip's edge (±12.5°), by a little, not off on its own.
+    expect(NEAR_DOT.right).toBeGreaterThan(INFO.halfWidth);
+    expect(NEAR_DOT.right - INFO.halfWidth).toBeLessThanOrEqual(3);
+    // Level with the column's bottom row, below the middle of your view.
+    expect(NEAR_DOT.up).toBeGreaterThan(INFO.bottom);
+    expect(NEAR_DOT.up).toBeLessThan(INFO.bottom + 3);
+    // Inside the XREAL Aura budget (±20° across, 15° down), even at the large size.
+    expect(INFO.halfWidth * INFO.large + (NEAR_DOT.right - INFO.halfWidth)).toBeLessThanOrEqual(INFO.budget.h);
+    expect(-NEAR_DOT.up).toBeLessThanOrEqual(INFO.budget.v);
     const scene = new THREE.Scene();
     const dot = new NearMicDot(scene);
     const cam = new THREE.PerspectiveCamera();

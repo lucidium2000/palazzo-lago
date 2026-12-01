@@ -812,7 +812,7 @@ export class Dialogue {
       dur = voices.talk({ who: this.title(p), text, voice, at: mouthOf(p), priority: o.priority, group: o.priority ? 'convo' : undefined, captionFallback: false });
       if (o.priority) voiceArbiter.claim(dur);
     } else {
-      if (o.subtitle || (o.recordedOnly && !o.quiet)) this.d.hud.say(this.title(p), spoken(text));
+      if (o.subtitle || (o.recordedOnly && !o.quiet)) this.d.hud.say(this.title(p), spoken(text), { at: p.pos, direct: p === this.convo?.npc });
       if (o.voice && !o.recordedOnly && (o.priority || !voiceArbiter.busy())) this.voice(p, text, 1, !!o.priority);
     }
     this.d.crowd.speak(p, dur);
@@ -1191,9 +1191,9 @@ export class Dialogue {
   }
 
   private bubble(p: Person, text: string, seconds: number) {
-    // VR: the words go in the heads-up corner with the other captions, not over their head.
+    // VR: the words go in the info strip with the other captions, not over their head (only from someone near you, or the one you're talking with).
     if (this.d.hud.presenting) {
-      this.d.hud.say(this.title(p), text);
+      this.d.hud.say(this.title(p), text, { at: p.pos, direct: p === this.convo?.npc });
       return;
     }
     this.clearBubble(p);

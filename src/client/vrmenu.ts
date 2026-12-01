@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { infoText } from './hudcorner';
 import { nextDrunkFx } from './buzz';
 import type { Comfort } from './player';
 import { money } from './game';
@@ -186,6 +187,8 @@ export class VrMenu {
         ['music', () => (d.musicOn() ? 'Music on' : 'Music off'), () => d.toggleMusic()],
         ['sound', () => (d.soundOn() ? 'Sound on' : 'Sound off'), () => d.toggleSound()],
         ['captions', () => (d.captionsOn() ? 'Captions on' : 'Captions off'), () => d.toggleCaptions()],
+        // The VR info strip's text (hudcorner.ts): normal, or 1.3× for easier reading.
+        ['infosize', () => `Info text: ${infoText.large ? 'large' : 'normal'}`, () => (infoText.large = !infoText.large)],
         ['turn', () => (d.comfort().smoothTurn ? 'Turning: smooth' : 'Turning: snap'), () => d.setComfort({ smoothTurn: !d.comfort().smoothTurn })],
         ['tspeed', () => (d.comfort().smoothTurn ? `Turn speed: ${['slow', 'medium', 'fast'][speedIx(d.comfort().turnSpeed)]}` : `Snap: ${Math.round((d.comfort().snapAngle * 180) / Math.PI)}°`), () => {
           const c = d.comfort();

@@ -1,24 +1,30 @@
 import * as THREE from 'three';
 import { corner } from './hudcorner';
+import { INFO } from './vrinfo';
 import { OVERLAY_LAYER } from './replyhud';
 
 /**
  * The proximity listener's only sign of life (nearlisten.ts): a small mic dot,
  * out of the way in the top-right of the view. On screen, a dot in the
  * top-right corner, under the top bar's buttons and clear of the version label
- * (#near-mic, style.css); in VR, a tiny head-locked dot up and to the right of
- * your view (NEAR_DOT). Dim while someone's near and it may listen, brighter
+ * (#near-mic, style.css); in VR, a small dot just right of the reply strip, at
+ * the bottom of the lower-centre heads-up column (NEAR_DOT, hudcorner.ts), so
+ * "it's listening" and "speak into your microphone" are read together. Dim while someone's near and it may listen, brighter
  * while the mic is actually on for them, gone otherwise. No toast, no badge,
  * no sound.
  *
  * And, when something you said gets a reaction, a short, quiet caption of what
  * it heard ("heard: 'hey'") for two seconds: by the dot on screen, in the
- * info panel in VR. With the "show what the mic hears" setting (or
+ * info strip in VR. With the "show what the mic hears" setting (or
  * `?debug=near`), what it heard even when nothing matched.
  */
 
-/** Where the VR dot sits: degrees right of and up from the middle of your view. */
-export const NEAR_DOT = { right: 18, up: 11 };
+/**
+ * Where the VR dot sits (degrees right of and up from the column's gaze, at
+ * normal info size): just right of the reply strip's right edge, level with
+ * the bottom row of the column. With "Info text: large" it moves out with the strip.
+ */
+export const NEAR_DOT = { right: INFO.halfWidth + 1.5, up: INFO.bottom + 1.3 };
 
 /** How long the "heard: …" caption stays (ms). */
 export const HEARD_MS = 2000;
@@ -62,7 +68,8 @@ export class NearMicDot {
       this.el = this.cap = null;
     }
     this.mat = new THREE.MeshBasicMaterial({ color: 0xf3d58a, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
-    this.mesh = new THREE.Mesh(new THREE.CircleGeometry(0.006, 16), this.mat);
+    // About 0.7° across at the column's distance.
+    this.mesh = new THREE.Mesh(new THREE.CircleGeometry(0.0085, 20), this.mat);
     this.mesh.name = 'near-mic';
     this.mesh.renderOrder = 10001;
     this.mesh.frustumCulled = false;
@@ -118,7 +125,8 @@ export class NearMicDot {
     if (!this.mesh.visible) return;
     camera.layers.enable(OVERLAY_LAYER);
     if (!corner.fresh) corner.update(0, camera);
-    corner.place(this.mesh, NEAR_DOT.right, NEAR_DOT.up);
+    const s = corner.scale;
+    corner.place(this.mesh, INFO.halfWidth * s + (NEAR_DOT.right - INFO.halfWidth), INFO.bottom + (NEAR_DOT.up - INFO.bottom) * s);
   }
 }
 

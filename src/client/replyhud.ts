@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { CORNER, corner } from './hudcorner';
+import { corner, degToM, PPD, SANS } from './hudcorner';
 import { canvas } from './textures';
-import { GOLD, GOLD_LIGHT, roundRect, SERIF } from './panel';
+import { GOLD, GOLD_LIGHT, roundRect } from './panel';
+import { INFO } from './vrinfo';
 
 /**
- * VR replies as a head-locked subtitle strip: a small 2D overlay low in your
- * view (about 27 degrees below centre), never an object in the room. You answer
+ * VR replies as a subtitle strip: a small 2D overlay at the bottom of the
+ * lower-centre heads-up column (hudcorner.ts), right under the line you're
+ * answering, never an object in the room. You answer
  * without touching anything in 3D: say it (mic), press a controller button
  * (A, B, X/Y) or, with hand tracking, hold a pinch for a moment (thumb to
  * index, middle or ring finger).
@@ -201,12 +203,21 @@ export class PinchHold {
  */
 export const OVERLAY_LAYER = 3;
 
+/** The strip is drawn in a 1024-wide logical space, as wide as the info strip (25°), at PPD texels a degree. */
 const W = 1024;
+const S = (2 * INFO.halfWidth * PPD) / W;
 const ROW_H = 104;
 const GAP = 10;
 const H = 3 * ROW_H + 2 * GAP + 8;
-/** Strip width in metres (in the top-right corner, a metre away: text about 1.5° tall, easy to read in a headset). */
-const WIDTH_M = 0.5;
+/** The speak-into-your-microphone prompt's height (logical px). */
+const VOICE_H = 150;
+/** Degrees per logical px. */
+const DEG = (2 * INFO.halfWidth) / W;
+/** Label size: a cap height of about 1.1° (INFO.capDeg), like the info strip. */
+const LABEL_PX = Math.round(INFO.capDeg / 0.71 / DEG);
+const BACKING = 'rgba(10,10,14,0.72)';
+const EDGE = 'rgba(255,255,255,0.16)';
+const TEXT = '#f5f5f7';
 
 export interface ReplyHudState {
   input: ReplyInput;
@@ -230,13 +241,15 @@ export class ReplyHud {
   private time = 0;
 
   constructor(scene: THREE.Scene) {
-    const [c, ctx] = canvas(W, H);
+    // Drawn at PPD texels a degree (over twice the headset's pixels per degree), mipmapped: sharp, no shimmer.
+    const [c, ctx] = canvas(Math.round(W * S), Math.round(H * S));
     this.ctx = ctx;
     this.tex = new THREE.CanvasTexture(c);
     this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.tex.anisotropy = 4;
+    this.tex.anisotropy = 8;
+    this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH_M, (WIDTH_M * H) / W), this.mat);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.mat);
     this.mesh.name = 'reply-hud';
     // An overlay, not a thing in the room: drawn last and on top, never hit, never shadowed.
     this.mesh.renderOrder = 10000;
@@ -283,6 +296,7 @@ export class ReplyHud {
     this.opacity += Math.sign(target - this.opacity) * Math.min(Math.abs(target - this.opacity), dt / (this.shown ? 0.2 : REPLY_TIMING.fade));
     if (this.opacity <= 0.001 && !this.shown) {
       this.mesh.visible = false;
+      corner.replyDeg = 0;
       return;
     }
     this.mat.opacity = this.opacity;
@@ -291,14 +305,30 @@ export class ReplyHud {
     this.draw(state);
   }
 
+  /** The part of the canvas in use (logical px): the rows, or the speak prompt. */
+  private get usedH() {
+    return this.mode === 'voice' ? VOICE_H + 8 : 8 + Math.max(1, this.labels.length) * ROW_H + (Math.max(1, this.labels.length) - 1) * GAP;
+  }
+
+  /** Its height now (degrees, with the "Info text" size). */
+  get heightDeg() {
+    return this.usedH * DEG * corner.scale;
+  }
+
   /**
-   * In the heads-up corner (hudcorner.ts): top right of your view, just under the info panel,
-   * following your gaze lazily with it (no roll). The corner follows your gaze in hud.update.
+   * At the bottom of the heads-up column (hudcorner.ts), lower centre of your
+   * view, the info strip's messages stacked above it; it follows your gaze
+   * lazily with them (no roll). The column follows your gaze in hud.update.
    */
   private place(_dt: number, camera: THREE.Camera) {
     camera.layers.enable(OVERLAY_LAYER);
     if (!corner.fresh) corner.update(0, camera);
-    corner.place(this.mesh, CORNER.right, CORNER.replyUp);
+    const h = this.heightDeg;
+    this.mesh.scale.set(degToM(2 * INFO.halfWidth * corner.scale), degToM(h), 1);
+    this.tex.repeat.set(1, this.usedH / H);
+    this.tex.offset.set(0, 1 - this.usedH / H);
+    corner.replyDeg = h;
+    corner.place(this.mesh, 0, INFO.bottom + h / 2);
   }
 
   private draw(s: ReplyHudState) {
@@ -307,6 +337,7 @@ export class ReplyHud {
     if (sig === this.sig) return;
     this.sig = sig;
     const g = this.ctx;
+    g.setTransform(S, 0, 0, S, 0, 0);
     g.clearRect(0, 0, W, H);
     if (this.mode === 'voice') {
       this.drawVoice(g, s, pulse);
@@ -317,10 +348,10 @@ export class ReplyHud {
       const y = 4 + i * (ROW_H + GAP);
       const lit = i === this.picked;
       roundRect(g, 6, y, W - 12, ROW_H, ROW_H / 2);
-      g.fillStyle = lit ? 'rgba(92,66,24,0.92)' : 'rgba(14,10,8,0.8)';
+      g.fillStyle = lit ? 'rgba(92,66,24,0.92)' : BACKING;
       g.fill();
-      g.strokeStyle = lit ? GOLD_LIGHT : 'rgba(216,178,90,0.7)';
-      g.lineWidth = lit ? 4 : 2.5;
+      g.strokeStyle = lit ? GOLD_LIGHT : EDGE;
+      g.lineWidth = lit ? 4 : 2;
       g.stroke();
       const cx = 6 + ROW_H / 2,
         cy = y + ROW_H / 2;
@@ -337,30 +368,30 @@ export class ReplyHud {
         g.lineCap = 'butt';
       }
       const micW = s.mic === 'off' ? 0 : 56;
-      g.fillStyle = '#fbf1d6';
+      g.fillStyle = TEXT;
       g.textAlign = 'left';
       g.textBaseline = 'middle';
-      g.font = `600 54px ${SERIF}`;
+      g.font = `600 ${LABEL_PX}px ${SANS}`;
       g.fillText(fit(g, label, W - 12 - ROW_H - 24 - micW - 16), 6 + ROW_H + 14, cy + 2);
       if (s.mic !== 'off') micGlyph(g, W - 12 - 34, cy, s.mic === 'listening' ? 0.75 + pulse * 0.0625 : 0.4);
     });
     this.tex.needsUpdate = true;
   }
 
-  /** The mic works: no suggestions, one big obvious prompt to say it out loud (the mic pulsing while it listens). */
+  /** The mic works: no suggestions, one clear prompt to say it out loud (the mic pulsing while it listens). */
   private drawVoice(g: CanvasRenderingContext2D, s: ReplyHudState, pulse: number) {
-    const h = 2 * ROW_H + GAP,
+    const h = VOICE_H,
       y = 4;
-    roundRect(g, 6, y, W - 12, h, 40);
-    g.fillStyle = 'rgba(14,10,8,0.86)';
+    roundRect(g, 6, y, W - 12, h, 36);
+    g.fillStyle = BACKING;
     g.fill();
-    g.strokeStyle = GOLD_LIGHT;
-    g.lineWidth = 4;
+    g.strokeStyle = s.mic === 'listening' ? 'rgba(243,220,154,0.75)' : EDGE;
+    g.lineWidth = 3;
     g.stroke();
     const cx = 6 + h / 2,
       cy = y + h / 2;
     g.beginPath();
-    g.arc(cx, cy, 70, 0, Math.PI * 2);
+    g.arc(cx, cy, 52, 0, Math.PI * 2);
     g.fillStyle = '#2a2018';
     g.fill();
     g.strokeStyle = GOLD;
@@ -369,26 +400,31 @@ export class ReplyHud {
     if (s.mic === 'listening') {
       // Rings going out from the mic while it listens.
       g.beginPath();
-      g.arc(cx, cy, 72 + pulse * 3, 0, Math.PI * 2);
+      g.arc(cx, cy, 54 + pulse * 3, 0, Math.PI * 2);
       g.strokeStyle = `rgba(243,220,154,${0.25 + pulse * 0.12})`;
       g.lineWidth = 5;
       g.stroke();
     }
     g.save();
     g.translate(cx, cy + 2);
-    g.scale(1.9, 1.9);
+    g.scale(1.45, 1.45);
     micGlyph(g, 0, 0, s.mic === 'listening' ? 0.75 + pulse * 0.0625 : 0.55);
     g.restore();
-    const x = 6 + h + 10,
-      max = W - 12 - h - 28;
-    g.fillStyle = '#fbf1d6';
+    const x = 6 + h - 6,
+      max = W - 6 - x - 24;
+    g.fillStyle = TEXT;
     g.textAlign = 'left';
     g.textBaseline = 'middle';
-    g.font = `700 60px ${SERIF}`;
-    g.fillText(fit(g, SPEAK_PROMPT.title, max), x, cy - 34);
-    g.fillStyle = GOLD_LIGHT;
-    g.font = `italic 600 46px ${SERIF}`;
-    g.fillText(fit(g, SPEAK_PROMPT.sub, max), x, cy + 38);
+    // (A little smaller rather than cut, if a wide system font doesn't fit: never under ~0.95° caps.)
+    let px = LABEL_PX;
+    for (; px > LABEL_PX * 0.86; px--) {
+      g.font = `700 ${px}px ${SANS}`;
+      if (g.measureText(SPEAK_PROMPT.title).width <= max) break;
+    }
+    g.fillText(fit(g, SPEAK_PROMPT.title, max), x, cy - 26);
+    g.fillStyle = '#c9c9d2';
+    g.font = `500 ${Math.round(LABEL_PX * 0.78)}px ${SANS}`;
+    g.fillText(fit(g, SPEAK_PROMPT.sub, max), x, cy + 34);
   }
 }
 
@@ -413,7 +449,7 @@ function buttonGlyph(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
   g.fillStyle = GOLD_LIGHT;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = `700 ${letter.length > 1 ? 24 : 36}px system-ui, sans-serif`;
+  g.font = `700 ${letter.length > 1 ? 24 : 36}px ${SANS}`;
   g.fillText(letter, x, y + 2);
 }
 
