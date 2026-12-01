@@ -93,7 +93,7 @@ const PLACE_WORDS: [TalkPlace, string[]][] = [
 ];
 
 const GAME_WORDS: [string, string[]][] = [
-  ['craps', ['craps', 'dice', 'crabs', 'crap']],
+  ['craps', ['craps', 'dice', 'crabs']],
   ['roulette', ['roulette', 'the wheel', 'rule it']],
   ['blackjack', ['blackjack', 'twentyone', 'black jack']],
   ['poker', ['poker', 'holdem', 'texas holdem']],
@@ -430,9 +430,12 @@ function slotSim(a: string, b: string): boolean {
 /** Every word in a slot phrase, and which of them each heard word is near enough to (cached: it never changes). */
 let slotVocab: string[] | null = null;
 const slotNear = new Map<string, Set<string>>();
+/** Heard words that are never a slot, however close they sound ("oh crap" isn't the craps table). */
+const NEVER_SLOT = new Set(['crap', 'damn', 'later', 'here', 'there']);
 function nearSlotWords(w: string): Set<string> {
   let s = slotNear.get(w);
   if (s) return s;
+  if (NEVER_SLOT.has(w)) return new Set();
   slotVocab ??= [...new Set([...DRINK_PHRASES, ...PLACE_PHRASES, ...GAME_PHRASES, ...PERSON_PHRASES].flatMap((p) => p.words))];
   s = new Set();
   for (const v of slotVocab) if (Math.abs(v.length - w.length) <= 2 && slotSim(v, w)) s.add(v);

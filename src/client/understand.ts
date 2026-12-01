@@ -586,7 +586,7 @@ const YES_WORDS = 'yes yeah yep yup sure okay ok absolutely definitely certainly
 const NO_WORDS = 'no nope nah not never thanks thank you pass later nothing good fine alright set rather think so way chance tonight now today really interested skip hard maybe another time next'.split(' ');
 const ORD_WORDS = 'first second third last top bottom middle one two three number option choice a b c x the'.split(' ');
 const INTENT_WORDS =
-  'hi hey hello howdy evening morning up whats what is going how are you doing thanks thank appreciate it bye goodbye see later go gotta got to take care night cheers salud salute bottoms toast your name who where which way find bathroom restroom toilet elevator lift pool bar craps roulette blackjack poker slots arcade food eat hungry pizza cashier terrace shop winning fun nice suit jacket dress hat look looking great sharp funny shut get lost away annoying idiot leave me alone haha ha lol'.split(
+  'hi hey hello howdy evening morning up whats what is going how are you doing thanks thank appreciate it bye goodbye see later go gotta got to take care night cheers salud salute bottoms toast your name who where which way find bathroom restroom toilet elevator lift pool bar craps roulette blackjack poker slots arcade food eat hungry pizza cashier terrace shop winning fun nice suit jacket dress hat look looking great sharp funny shut get lost away annoying idiot leave me alone haha ha lol joke picture photo high five dance drunk water another one more time bowling lobby desk check room exit birthday play rules teach tips help sorry wait'.split(
     ' ',
   );
 

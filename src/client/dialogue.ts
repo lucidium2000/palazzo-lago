@@ -6,7 +6,7 @@ import type { Interaction } from './interaction';
 import { micWorking, PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer, replyButtons, replyPrompt, SPEAK_PROMPT, VOICE_TIMING, type ReplyInput } from './replyhud';
 import type { NearHit } from './nearlisten';
 import { NEAR_GESTURES, type NearGesture } from './nearlines';
-import { asIntent } from './intents';
+import { asIntent, classify, CONFIDENT } from './intents';
 import { respond, TalkMemory } from './talk';
 import { bareLine, isTalkLine } from './talklines';
 import { EXCHANGES, OPENERS, PASSING, WIN_REACTIONS, type Audience, type Ctx, type Exchange, type Node, type Reply } from './dialogueLines';
@@ -169,7 +169,7 @@ export class Dialogue {
   private vrEngaged = false;
   private fadeTimer: ReturnType<typeof setTimeout> | undefined;
   /** The last thing understood from your voice (tests and debugging). */
-  lastHeard: { heard: string; reply?: string; intent?: Intent } | null = null;
+  lastHeard: { heard: string; reply?: string; intent?: Intent; talk?: string } | null = null;
   /**
    * The pool party (party/index.ts sets it): out on the deck everyone talks about the show, in
    * recorded takes only; the performers keep quiet while they perform (party/partytalk.ts).
@@ -634,6 +634,18 @@ export class Dialogue {
     if (u && c.side < 3) {
       this.lastHeard = { heard, intent: u.intent };
       return this.intent(c, replies, u.intent);
+    }
+    // Something else they can answer (talk.ts: a joke, the time, the way to the bowling, "I'm drunk"...): an aside, and back to it.
+    const it = c.side < 3 ? classify(heard) : null;
+    const sp = it && it.conf >= CONFIDENT ? this.speakerOf(c.npc) : null;
+    if (it && sp) {
+      const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
+      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem: this.talkMem.of(c.npc), now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)) || isTalkLine(l) });
+      if (out?.intent && out.line) {
+        this.lastHeard = { heard, talk: out.intent };
+        if (out.gesture) this.gesture(c.npc, out.gesture);
+        return this.aside(c, out.line);
+      }
     }
     this.lastHeard = { heard };
     // Didn't catch it: roll with it.

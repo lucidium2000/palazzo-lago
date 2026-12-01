@@ -28,7 +28,15 @@
  * is stopped the moment nobody is), only with the voice settings on (voice
  * replies on, voice chat not turned off or muted) and only once the mic is
  * already allowed (it never asks for it). On the Quest's offline recognizer
- * (Vosk) it listens with a small grammar: the library's own words.
+ * (Vosk) it listens freely (no grammar: the model's whole vocabulary and its
+ * language model, so ordinary talk gets through), or with the big grammar of
+ * every word the game understands where free listening is too slow (listen.ts).
+ *
+ * What it heard is read by intents.ts (about a hundred intents, every
+ * alternative tried); what they say back is talk.ts's. When it was plainly said
+ * to them (close, square on, words aimed at someone or a back-and-forth going)
+ * and nothing fit, they still acknowledge it; the little words ("yeah",
+ * "wait") only count when plainly said to them.
  *
  * It keeps going: a listen that ends (silence, a phrase heard, the recognizer
  * giving up) is followed by the next one; one that ends at once, or a
@@ -106,7 +114,7 @@ const AIMED = /(^|\s)(you|your|you're|youre|ya|u|ur|hey|hi|hello|yo|excuse|sir|m
 export interface ListenerLike {
   enabled: boolean;
   state: string;
-  listen(vocab: string[], seconds?: number, opts?: { quiet?: boolean }): Promise<string | null>;
+  listen(vocab: string[], seconds?: number, opts?: { quiet?: boolean; free?: boolean }): Promise<string | null>;
   stop(): void;
 }
 
@@ -339,7 +347,8 @@ export class NearListen<P extends NearPersonLike> {
     this.starts++;
     this.startedAt = t;
     this.dbg('listen');
-    void L.listen(KEYWORD_VOCAB, NEAR.listenSeconds, { quiet: true }).then(
+    // Free listening (Vosk: no grammar, so nothing you say is thrown away as "[unk]"; the big grammar where that's too slow).
+    void L.listen(KEYWORD_VOCAB, NEAR.listenSeconds, { quiet: true, free: true }).then(
       (heard) => this.done(heard),
       () => this.done(null),
     );

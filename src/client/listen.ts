@@ -18,10 +18,20 @@
  * rest of the visit. Background (quiet) listening on a headset and anything
  * inside an immersive session uses Vosk first (`chooseEngine`).
  *
- * Vosk listens with a small grammar (the words that matter, plus "[unk]" for
- * anything else) checked to be plain lowercase words (`voskGrammar`); if the
- * recognizer rejects the grammar it listens freely instead (the keyword
- * matching downstream copes with anything). A listen resolves with the final
+ * Vosk listens one of two ways:
+ * - freely (`free`: proximity listening): no grammar, the model's whole
+ *   vocabulary and its language model, so ordinary talk gets through instead
+ *   of being thrown away as "[unk]". Measured on recorded voices (talk-asr in
+ *   the commit notes), it's far more accurate than a big grammar (a flat list
+ *   of 2,600 words loses the language model's sense of what follows what, and
+ *   drops short words like "not") but about three times the work; where the
+ *   device falls behind the mic (`LISTEN.maxLag`), background listening uses
+ *   the big grammar instead (`asrWords`: every word the game understands);
+ * - with a small grammar (a conversation's replies, a menu: the words that
+ *   matter, plus "[unk]" for anything else), checked to be plain lowercase
+ *   words the model knows (`voskGrammar` with asrvocab.json). If the
+ *   recognizer rejects a grammar anyway it listens freely from then on (the
+ *   matching downstream copes with anything). A listen resolves with the final
  * result, or the last partial one if no final came before time ran out.
  *
  * The mic reaches Vosk through an AudioWorklet (a ScriptProcessor where there
@@ -71,6 +81,10 @@ export interface VoskRecLike {
 export interface VoskSession {
   rec: VoskRecLike;
   close(): void;
+  /** Audio fed to it so far (s): with the results back, how far behind it is. */
+  fedSeconds?(): number;
+  /** Seconds of audio in one chunk (each chunk gets one result back). */
+  chunkSeconds?: number;
 }
 
 /** Why a Vosk session couldn't open: no model here, no mic, audio that won't run, or the grammar refused. */
@@ -101,6 +115,8 @@ export const LISTEN = {
   finalWait: 0.4,
   /** The AudioContext must be running within this long (s). */
   resumeTimeout: 1.5,
+  /** Listening freely and this far behind the mic (s): this device is too slow for it, use the big grammar. */
+  maxLag: 2.5,
 };
 
 /** A headset or phone browser (Quest Browser, Android: Android XR's Chrome, a phone). */
@@ -129,10 +145,11 @@ export function chooseEngine(o: { hasBrowser: boolean; browserFailed: boolean; v
 /**
  * Vosk's grammar for `vocab`: a JSON list of plain lowercase words (phrases
  * split into words; anything with characters the model has no words for
- * dropped), plus "[unk]" for everything else. Null (listen freely) when nothing
- * is left.
+ * dropped), plus "[unk]" for everything else. With `known` (the model's words:
+ * asrvocab.json), only words the model knows: one it doesn't would make Kaldi
+ * refuse the whole grammar. Null (listen freely) when nothing is left.
  */
-export function voskGrammar(vocab: readonly string[]): string | null {
+export function voskGrammar(vocab: readonly string[], known?: ReadonlySet<string> | null): string | null {
   const set = new Set<string>();
   for (const v of vocab)
     for (const w of v
@@ -140,9 +157,27 @@ export function voskGrammar(vocab: readonly string[]): string | null {
       .replace(/[^a-z' ]+/g, ' ')
       .split(/\s+/)) {
       const t = w.replace(/^'+|'+$/g, '');
-      if (t && /^[a-z]+('[a-z]+)?$/.test(t)) set.add(t);
+      if (t && /^[a-z]+('[a-z]+)?$/.test(t) && (!known || known.has(t))) set.add(t);
     }
   return set.size ? JSON.stringify([...set, '[unk]']) : null;
+}
+
+let asr: Promise<{ words: Set<string>; list: string[] } | null> | null = null;
+/** The words once loaded (null until then: the first grammar goes unchecked, as it always did). */
+let asrNow: { words: Set<string>; list: string[] } | null = null;
+/**
+ * The words the offline model knows that the game listens for (asrvocab.json,
+ * written by scripts/asr-vocab.ts; about 2,600, all in the model's lexicon),
+ * loaded on first use (its own small chunk).
+ */
+export function asrWords(): Promise<{ words: Set<string>; list: string[] } | null> {
+  return (asr ??= import('./asrvocab.json').then(
+    (m) => {
+      const list = (m.default as { words: string[] }).words;
+      return (asrNow = { words: new Set(list), list });
+    },
+    () => null,
+  ));
 }
 
 /** Vosk's text without its "[unk]"s. */
@@ -155,6 +190,8 @@ export class Listener {
   private voskFailed = false;
   /** The grammar was refused: listen freely from now on. */
   private grammarOff = false;
+  /** Listening freely fell behind the mic here (a slow device): background listening uses the big grammar instead. */
+  private freeSlow = false;
   private vosk: Promise<import('vosk-browser').Model | null> | null = null;
   private stream: MediaStream | null = null;
   private ctx: AudioContext | null = null;
@@ -281,8 +318,13 @@ export class Listener {
    * Listens for one short answer (up to `seconds`). Resolves with what was
    * heard ('' for silence), or null if listening isn't possible here.
    * `quiet`: no "listening…" badge or toast (listening in the background).
+   * `free`: Vosk listens with no grammar (its whole vocabulary and its language
+   * model: nothing anyone says is thrown away as "[unk]"), or, where that's too
+   * slow, with the big grammar (every word the game understands, ~2,600);
+   * otherwise it listens with `vocab` (a small grammar: a conversation's
+   * replies, a menu), checked against the model's words.
    */
-  async listen(vocab: string[], seconds = 7, opts: { quiet?: boolean } = {}): Promise<string | null> {
+  async listen(vocab: string[], seconds = 7, opts: { quiet?: boolean; free?: boolean } = {}): Promise<string | null> {
     if (!this.enabled) return null;
     this.stop();
     const gen = this.gen;
@@ -299,7 +341,7 @@ export class Listener {
       this.dbg('falling back to vosk');
     }
     if (engine === 'vosk') {
-      const heard = await this.listenVosk(vocab, seconds, gen);
+      const heard = await this.listenVosk(vocab, seconds, gen, !!opts.free);
       if (heard !== null || gen !== this.gen) return heard ?? '';
       // Vosk can't run here (no model): Web Speech if it's still worth a try.
       if (this.voskFailed && this.nextEngine(this.quiet) === 'browser') return this.listenBrowser(this.env.browserApi()!, seconds);
@@ -417,6 +459,7 @@ export class Listener {
   }
 
   private loadVosk() {
+    void asrWords();
     return (this.vosk ??= (async () => {
       try {
         const url = new URL(MODEL_URL, document.baseURI).href;
@@ -460,8 +503,10 @@ export class Listener {
     const sink = ctx.createGain();
     sink.gain.value = 0;
     let chunks = 0,
-      peak = 0;
+      peak = 0,
+      fed = 0;
     const feed = (d: Float32Array) => {
+      fed += d.length / ctx.sampleRate;
       try {
         rec.acceptWaveformFloat(d, ctx.sampleRate);
       } catch {
@@ -495,6 +540,8 @@ export class Listener {
     sink.connect(ctx.destination);
     return {
       rec: rec as unknown as VoskRecLike,
+      fedSeconds: () => fed,
+      chunkSeconds: 4096 / ctx.sampleRate,
       close: () => {
         try {
           if (node instanceof AudioWorkletNode) node.port.onmessage = null;
@@ -535,9 +582,14 @@ registerProcessor('mic-tap', MicTap);`;
     })());
   }
 
-  private async listenVosk(vocab: string[], seconds: number, gen: number): Promise<string | null> {
+  private async listenVosk(vocab: string[], seconds: number, gen: number, free = false): Promise<string | null> {
     this.setState('loading');
-    const grammar = this.grammarOff ? null : voskGrammar(vocab);
+    // Only words the model knows (asrvocab.json, loaded with the model: long before it's ready): one it doesn't
+    // would get the whole grammar refused.
+    void asrWords();
+    const known = asrNow;
+    const grammar = this.grammarOff || (free && !this.freeSlow) ? null : free ? voskGrammar(known?.list ?? vocab, known?.words) : voskGrammar(vocab, known?.words);
+    const freeNow = free && !grammar;
     let s = await this.env.openVosk(grammar);
     if (s === 'grammar') {
       this.grammarOff = true;
@@ -558,7 +610,7 @@ registerProcessor('mic-tap', MicTap);`;
     const sess = s;
     this.engine = 'vosk';
     this.hadMic = true;
-    this.dbg(`vosk listening${grammar ? '' : ' (free)'}`);
+    this.dbg(`vosk listening${grammar ? ` (grammar: ${JSON.parse(grammar).length - 1} words)` : ' (free)'}`);
     return new Promise((resolve) => {
       let done = false;
       let text = '';
@@ -580,7 +632,20 @@ registerProcessor('mic-tap', MicTap);`;
         if (!text.trim() && partial) this.dbg(`using partial "${partial}"`);
         resolve(out);
       };
+      // Each chunk of audio gets a result back: listening freely and falling far behind the mic means this
+      // device is too slow for it (background listening switches to the big grammar).
+      let answered = 0;
+      const behind = () => {
+        answered++;
+        if (!freeNow || this.freeSlow || !sess.fedSeconds || !sess.chunkSeconds) return;
+        const lag = sess.fedSeconds() - answered * sess.chunkSeconds;
+        if (lag > LISTEN.maxLag) {
+          this.freeSlow = true;
+          this.dbg(`vosk: ${lag.toFixed(1)} s behind listening freely → the big grammar from now on`);
+        }
+      };
       sess.rec.on('partialresult', (m) => {
+        behind();
         const t = clean(m.result?.partial);
         if (t && t !== partial) this.dbg(`partial "${t}"`);
         if (t) {
@@ -589,6 +654,7 @@ registerProcessor('mic-tap', MicTap);`;
         }
       });
       sess.rec.on('result', (m) => {
+        behind();
         const raw = m.result?.text ?? '';
         const t = clean(raw);
         if (raw) this.dbg(`final "${raw}"`);
@@ -630,6 +696,6 @@ registerProcessor('mic-tap', MicTap);`;
 
   /** Debug summary. */
   get status() {
-    return { engine: this.engine, browserFailed: this.browserFailed, voskFailed: this.voskFailed, grammarOff: this.grammarOff, state: this.state };
+    return { engine: this.engine, browserFailed: this.browserFailed, voskFailed: this.voskFailed, grammarOff: this.grammarOff, freeSlow: this.freeSlow, state: this.state };
   }
 }

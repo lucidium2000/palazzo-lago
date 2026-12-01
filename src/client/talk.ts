@@ -44,6 +44,7 @@ import { CONCERT, CREW_PARTY, GAMBLING, NIXIE, type PartyPhase } from './party/c
 import { GUEST_TALK, HOW_RECORDED, STAFF_TALK, STAFF_WHERE, WHERE_RECORDED, type StaffId } from './smalltalk';
 import { BARTENDER_LINES, CHEERS_LINES, CREW_DAP_LINES, CREW_LINES, HUH_LINES, TIPSY_LINES } from './speech';
 import { TALK_LINES, bareLine, type LineKey } from './talklines';
+import { CLERK_LINES, COOK_LINES } from './promenadelines';
 
 // ---------------------------------------------------------------------------
 // Who they are
@@ -185,7 +186,11 @@ function ackTiers(id: string, role: TalkRole, words: number, party: boolean, r: 
   const huhs = SMALLTALK_STAFF.has(id) || g ? HUH_LINES : [];
   const short = [...own(id, 'ack'), ...huhs.filter((l) => /^(Right on|You know what\? Same|Ha, totally|Sure thing)/.test(l))];
   const loud = [...own(id, 'ack_loud'), ...(show ? [show.huh] : []), ...(g ? g.huh : []), ...huhs.filter((l) => /loud|Say that again/.test(l))];
+  // The Promenade's cooks and clerk: their hello ("What'll it be?") is what they'd say to anything.
+  const prom = id === 'clerk' ? CLERK_LINES.hello : id.startsWith('cook_') ? (COOK_LINES[id.slice(5) as keyof typeof COOK_LINES]?.hello ?? []) : [];
+  short.push(...prom);
   const steer = [
+    ...prom,
     ...own(id, 'steer'),
     ...(role === 'crew' ? (party ? CREW_PARTY.dj : CREW_LINES.idle) : []),
     ...(g ? (party && show && 'quips' in show ? show.quips : g.quips) : []),
@@ -438,7 +443,8 @@ function drinks(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]; 
 export function respond(t: TalkIn): TalkOut | null {
   const r = t.rand ?? Math.random;
   const role = roleOf(t.id);
-  const it = t.hit && t.hit.conf >= CONFIDENT ? t.hit : null;
+  // (The little words, "yeah", "wait", only count when plainly said to them.)
+  const it = t.hit && t.hit.conf >= CONFIDENT && (!t.hit.def.weak || t.addressed) ? t.hit : null;
   if (!it && !t.addressed) return null;
   const mem = t.mem;
   let tiers: string[][];

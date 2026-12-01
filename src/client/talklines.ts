@@ -194,7 +194,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     ack: ['Mm. Quite so, dear.'],
     greet_again: ['Ah, {name}. How nice to see you again.'],
     met: ['A pleasure, {name}, dear. Eleanor.'],
-    joke: ['My first husband said he\'d never gamble away the house. He didn\'t. He gambled away mine.'],
+    joke: ["My first husband swore he'd never lose the house. He didn't. He lost mine."],
     glad: ['How lovely, dear.'],
     sympathy: ['Oh, dear. It\'s only money. Mostly.'],
     dunno: ["I couldn't say, dear."],
@@ -329,7 +329,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ['You\'re in it, baby! Welcome!'],
   },
   security: {
-    ack: ['Mm-hm.'],
+    ack: ['Mm-hm.', 'Uh-huh. Keep it moving.'],
     fight: ['Not in here, pal. Walk it off.', "Keep it friendly, or you're leaving."],
     drunk: ['Take it easy. Get some water.'],
     lend: ['Nice try.'],
@@ -342,7 +342,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_casino: ["You're in it."],
   },
   desk_elena: {
-    ack: ['Of course.'],
+    ack: ['Of course.', 'Mm, I understand.'],
     greet_again: ['Welcome back, {name}.'],
     met: ['Lovely to meet you, {name}.'],
     check_in: ['Of course. Step up to the desk and I\'ll take care of you.'],
@@ -351,7 +351,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_exit: ['The main entrance is right through the revolving door.'],
   },
   desk_marco: {
-    ack: ['You got it.'],
+    ack: ['You got it.', 'Totally, totally.'],
     greet_again: ['Hey, welcome back, {name}!'],
     met: ['Great to meet you, {name}!'],
     check_in: ['Sure thing! Come on up to the desk.'],
@@ -360,9 +360,16 @@ export const TALK_LINES: Record<string, TalkLines> = {
     where_exit: ['Exit is right through the revolving door!'],
   },
 
+  // --- The Promenade's cooks and clerk (their hellos are recorded already: promenadelines.ts) ---
+  cook_pizza: { ack: ["Ha! You got it, pal."] },
+  cook_burger: { ack: ['Ha! Sure thing, friend.'] },
+  cook_noodles: { ack: ['Mm. Fair enough.'] },
+  cook_gelato: { ack: ['Ha! Sì, sì.'] },
+  clerk: { ack: ['Of course. Take your time.'] },
+
   // --- Your crew ------------------------------------------------------------------------------
   crew_rocco: {
-    ack: ['[laughs] Ha! Exactly!'],
+    ack: ['[laughs] Ha! Exactly!', "That's what I'm sayin'!"],
     joke: ["What happens in Vegas stays in Vegas. Except your credit card bill. [big laugh]"],
     lend: ['Again? [laughs] Fine. You owe me a steak.'],
     selfie: ['Get in here, boys! Crew photo!'],
@@ -377,7 +384,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     birthday: ['Birthday boy! Drinks on everybody!'],
   },
   crew_dev: {
-    ack: ['[dry] Sure. Absolutely.'],
+    ack: ['[dry] Sure. Absolutely.', '[dry] Fascinating.'],
     joke: ['The house always wins. So I am staying in the house. Forever.'],
     lend: ["Absolutely not. [pause] How much?"],
     selfie: ['Fine. One photo. Then I delete it.'],
@@ -392,7 +399,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
     birthday: ['Happy birthday. I got you nothing. You\'re welcome.'],
   },
   crew_mikey: {
-    ack: ['Yeah! Yeah, totally!'],
+    ack: ['Yeah! Yeah, totally!', 'Wait, what? Ha! Yeah!'],
     joke: ["Knock knock! Who's there? Vegas! Vegas who? Vegas the best! [giggles] I'm sorry."],
     lend: ["I already spent mine! Sorry, man!"],
     selfie: ['Selfie! Wait, wait, let me do the peace sign!'],
@@ -409,7 +416,7 @@ export const TALK_LINES: Record<string, TalkLines> = {
 
   // --- Nixie, between her sets ---------------------------------------------------------------
   nixie: {
-    ack: ['[laughs] Totally!'],
+    ack: ['[laughs] Totally!', "Ha! I love that."],
     greet_again: ['Hey, {name}! You came back!'],
     met: ['Hi, {name}! I\'m Nixie. Thanks for coming!'],
     love_nixie: ['Aw, stop! That means so much. Thank you!'],
