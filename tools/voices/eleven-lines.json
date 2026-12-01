@@ -3246,6 +3246,12 @@
   "p": 1
  },
  {
+  "id": "7e0de317",
+  "voice": "el_crew_rocco",
+  "text": "[laughing] There it is! Now the night's started!",
+  "p": 1
+ },
+ {
   "id": "7ff6a0f0",
   "voice": "el_crew_rocco",
   "text": "[shouting] NIXIE! Let's GO!",
@@ -3447,12 +3453,6 @@
   "id": "cbfe080b",
   "voice": "el_crew_rocco",
   "text": "Whoa!",
-  "p": 1
- },
- {
-  "id": "cc9991c5",
-  "voice": "el_crew_rocco",
-  "text": "[laughing] There he is! Now the night's started!",
   "p": 1
  },
  {
