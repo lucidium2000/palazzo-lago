@@ -5,6 +5,7 @@ import { NOD_T, randomLook, staffLook, swingForward } from '../people';
 import type { Player } from '../player';
 import { elVoice, SPEAKERS } from '../cast';
 import { DESK_LINES, pickRecorded, STATION_SPEAKER } from '../frontdesklines';
+import { theKeyCard } from '../keycard';
 import { mouthOf, voices } from '../voices';
 import { SERIF } from '../panel';
 import type { World } from '../world';
@@ -241,6 +242,8 @@ export interface DeskDeps {
   ding(at: THREE.Vector3): void;
   /** A short message on screen (your room number). */
   toast?: (text: string) => void;
+  /** Your room key (keycard.ts; the visit's own by default): the clerk hands it over when it's your turn. */
+  keyCard?: { readonly has: boolean; readonly room: string; give(): void };
   /** Where friends' feet are (people in line too: the guests make room for them). */
   others?: () => { x: number; z: number }[];
 }
@@ -262,7 +265,8 @@ export class FrontDesk {
   private greetN = 0;
   /** Your own check-in at the desk: its clerk and how far the card's got. */
   private mine: { i: number; t0: number } | null = null;
-  private checkedIn = false;
+  /** When a clerk last called you up from the front of the line (checking in needs that: your turn). */
+  private calledFor = -1e9;
   private time = 0;
   /** Where each guest's person is shown (making room for players in line, stepping round them). */
   private shown = new Map<Person, Shown>();
@@ -292,7 +296,7 @@ export class FrontDesk {
     root.add(proxy);
     d.interaction.register({
       object: proxy,
-      label: () => (this.checkedIn ? 'Ask the front desk' : 'Check in'),
+      label: () => (this.hasKey ? 'Ask the front desk' : 'Check in'),
       enabled: () => this.atDesk(this.d.player.feet()) !== null,
       onSelect: () => this.checkIn(),
     });
@@ -479,7 +483,23 @@ export class FrontDesk {
     return dur;
   }
 
-  /** You check in: the nearest clerk looks up, slides your key across, and (once it's recorded) tells you your room. */
+  private get key() {
+    return this.d.keyCard ?? theKeyCard();
+  }
+  private get hasKey() {
+    return this.key.has;
+  }
+
+  /** Your turn at the desk: called up from the front of the line a little while ago. */
+  get yourTurn() {
+    return this.time - this.calledFor < TURN_SECS;
+  }
+
+  /**
+   * You check in: the nearest clerk looks up, slides your key card across, and
+   * (once it's recorded) tells you your room. Only when it's your turn: you
+   * waited in the check-in line and the clerk called you up from its front.
+   */
   checkIn() {
     const i = this.atDesk(this.d.player.feet());
     if (i === null) return;
@@ -488,12 +508,22 @@ export class FrontDesk {
     p.attendUntil = this.d.crowd.now + 6;
     p.snapX = -0.18;
     const lines = DESK_LINES[STATION_SPEAKER[i]];
-    this.say(i, this.checkedIn ? lines.again : lines.checkin);
-    if (!this.checkedIn) {
-      this.mine = { i, t0: this.time };
-      this.d.toast?.('Checked in · Room 3201, the suite on the top floor · your key card');
+    if (this.hasKey) {
+      this.say(i, lines.again);
+      return;
     }
-    this.checkedIn = true;
+    if (!this.yourTurn) {
+      // Not your turn: a smile and a gesture to the line.
+      p.waveT = Math.max(p.waveT, 1.0);
+      this.d.toast?.('Please wait in the check-in line · the front desk will call you up');
+      return;
+    }
+    this.say(i, lines.checkin);
+    this.mine = { i, t0: this.time };
+    this.calledFor = -1e9;
+    const room = this.key.room;
+    this.key.give();
+    this.d.toast?.(`Key card for room ${room} · the suite on the top floor · the elevators are to your right`);
   }
 
   update(dt: number, feet: THREE.Vector3, here: boolean) {
@@ -556,8 +586,12 @@ export class FrontDesk {
       const a = this.heldStations.has(i) ? { act: 'idle' as const, guest: null, k: 0 } : clerkAct(i, t);
       if (this.heldStations.has(i) && !wasHeld.has(i)) this.callUp(i, players, local);
       if (this.heldStations.has(i) && local) {
-        const f = alongPath((s.vip ? LINES.vip : LINES.main).queue, local.x, local.z);
-        if (this.atDesk(feet) === i || (f.off < IN_LANE && f.s < 0.45)) p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + 0.5);
+        const front = this.frontIsYou(s.vip ? LINES.vip : LINES.main, players, local);
+        // Still at the front (or walking up to the desk): still your turn.
+        if (front || (this.yourTurn && this.atDesk(feet) === i)) {
+          p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + 0.5);
+          if (front) this.calledFor = this.time;
+        }
       }
       const prev = this.lastAct[i];
       this.lastAct[i] = a.act;
@@ -622,16 +656,22 @@ export class FrontDesk {
     if (!p) return;
     p.waveT = Math.max(p.waveT, 1.2);
     p.snapX = -0.16;
-    if (!local || !players.length) return;
-    const f = alongPath((STATIONS[i].vip ? LINES.vip : LINES.main).queue, local.x, local.z);
-    if (f.off > IN_LANE || f.s > 0.45) return;
+    if (!local || !this.frontIsYou(STATIONS[i].vip ? LINES.vip : LINES.main, players, local)) return;
+    this.calledFor = this.time;
     // It's you: they call you up (a greeting once it's recorded), and say so on screen.
     p.attendUntil = this.d.crowd.now + 4;
     if (this.time - this.calledAt < 25) return;
     const lines = DESK_LINES[STATION_SPEAKER[i]];
-    if (!this.checkedIn) this.say(i, STATIONS[i].vip ? lines.diamond : lines.greet);
+    if (!this.hasKey) this.say(i, STATIONS[i].vip ? lines.diamond : lines.greet);
     this.calledAt = this.time;
-    this.d.toast?.(this.checkedIn ? 'The front desk waves you over' : "You're next · the front desk waves you up to check in");
+    this.d.toast?.(this.hasKey ? 'The front desk waves you over' : "You're next · the front desk waves you up to check in");
+  }
+
+  /** Are you the one at the front of this line (in it, nobody ahead of you)? */
+  private frontIsYou(l: LineSpec, players: { x: number; z: number }[], local: { x: number; z: number }) {
+    const f = alongPath(l.queue, local.x, local.z);
+    if (f.off > IN_LANE) return false;
+    return playersInLine(l.queue, players).every((s) => s >= f.s - 1e-6);
   }
 
   /** The clerk whose station you've walked up to (within a couple of metres of the desk), or null. */
@@ -674,6 +714,9 @@ export class FrontDesk {
       });
   }
 }
+
+/** How long after the clerk calls you up it's still your turn at the desk (s): time to walk up. */
+const TURN_SECS = 40;
 
 const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 

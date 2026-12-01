@@ -19,7 +19,8 @@ import { Dialogue, voiceArbiter } from './dialogue';
 import { AREA_NODES, buildAreas, PROMENADE_NODES, registerAreas } from './areas';
 import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
-import { onEntrance } from './areas/entranceplan';
+import { arrivalSpot, onEntrance } from './areas/entranceplan';
+import { theKeyCard } from './keycard';
 import { onBowling } from './bowling/plan';
 import { Boutique, FoodCourt, Wardrobe, WearView } from './promenadelife';
 import { ShopMirror } from './shopmirror';
@@ -643,8 +644,12 @@ async function main() {
     lifts.holders = () => crew.inTransit();
     lifts.boarders = (car) => crew.boarding(car);
     crew.lift = () => lifts.carAt(player.feet());
+    // Floors past the lobby and the casino / pool need your room key card (the front desk's, keycard.ts), or a friend with one in the car.
+    const keyCard = theKeyCard();
+    lifts.hasKey = () => keyCard.has;
     lifts.onRide = (dest, info) => {
       toastRide?.(dest, info);
+      if (dest === 'suite') keyCard.used();
       const along = crew.rideAlong(info.from, info.to);
       if (!npcsRideTo(dest)) clearPrivate(dest, along.map((b) => b.person));
     };
@@ -999,7 +1004,14 @@ async function main() {
       else player.travel(item.viewpoint);
     }
   };
-  player.place(lobby);
+  // You arrive by taxi: on the curb out front, looking up at the hotel (a spot of your own along it, so
+  // friends don't land in each other). `?start=casino` starts in the casino lobby as before.
+  const arrive = (i: number): Viewpoint => {
+    const a = arrivalSpot(i);
+    return { id: 'arrival', label: 'Arrival', position: new THREE.Vector3(a.x, 0, a.z), yaw: a.yaw, pitch: -0.02, eye: 1.65 };
+  };
+  const arrival = arrive(Math.floor(Math.random() * 6));
+  player.place(new URLSearchParams(location.search).get('start') === 'casino' ? lobby : arrival);
   player.current = null;
 
   /**
@@ -1504,6 +1516,21 @@ async function main() {
     });
     liftSync?.dispose();
     liftSync = new LiftSync(session, areas.elevators);
+    // Still standing where you arrived: move to your own spot on the curb once the room's given you a slot.
+    {
+      const s0 = session;
+      const t0 = performance.now();
+      const spread = setInterval(() => {
+        if (session !== s0 || performance.now() - t0 > 20000) return clearInterval(spread);
+        if (s0.slot < 0) return;
+        clearInterval(spread);
+        if (player.feet().distanceTo(arrival.position) > 0.3 || player.seated) return;
+        const mine = arrive(s0.slot);
+        arrival.position.copy(mine.position);
+        arrival.yaw = mine.yaw;
+        player.place(arrival);
+      }, 500);
+    }
     // Palazzo Lanes: friends on your lane, the ball and the pins streamed from whoever's bowling.
     bowlSync?.dispose();
     bowlSync = new BowlSync(session, areas.bowling.game);

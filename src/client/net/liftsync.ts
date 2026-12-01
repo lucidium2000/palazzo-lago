@@ -2,6 +2,13 @@ import type { Elevators } from '../areas/elevators';
 import { isLanding, readSlot } from '../areas/liftlogic';
 import type { Session } from './session';
 
+declare module './transport' {
+  interface PlayerState {
+    /** Holding your room's key card (keycard.ts): a friend in the same elevator can ride up to the room with you. */
+    kc?: number;
+  }
+}
+
 /**
  * Shared elevators: car calls and the open button go to everyone (reliable
  * events); a floor press goes to the host, who decides (first press wins)
@@ -15,6 +22,7 @@ import type { Session } from './session';
 export class LiftSync {
   private seen = new Set<string>();
   private timer: ReturnType<typeof setInterval>;
+  private prevExtra: Session['extraState'];
 
   constructor(
     private session: Session,
@@ -31,6 +39,10 @@ export class LiftSync {
       request: (d) => session.emit('lift?', d),
     };
     lifts.others = () => session.friendList().map((f) => (f.person ? f.person.pos : { x: Number(f.state.x) || 0, z: Number(f.state.z) || 0 }));
+    // Key cards: a friend with one in your cab takes the whole car up to the room.
+    lifts.keyFriends = () => session.friendList().filter((f) => f.state.kc).map((f) => (f.person ? f.person.pos : { x: Number(f.state.x) || 0, z: Number(f.state.z) || 0 }));
+    this.prevExtra = session.extraState;
+    session.extraState = () => ({ ...(this.prevExtra?.() ?? {}), kc: lifts.hasKey() ? 1 : undefined });
     session.on('lift?', (f, d) => {
       if (!session.host) return;
       const c = readSlot(d.c, n);
@@ -82,5 +94,7 @@ export class LiftSync {
     clearInterval(this.timer);
     this.lifts.net = null;
     this.lifts.others = () => [];
+    this.lifts.keyFriends = () => [];
+    this.session.extraState = this.prevExtra;
   }
 }

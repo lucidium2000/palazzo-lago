@@ -200,7 +200,11 @@ describe('the front desk with you (or a friend) in line (lobbydesk.ts)', () => {
   }, 30000);
 
   it('a friend in line gets the same room', async () => {
-    const r = await run({ at: [297.6, LINES.main.queue.zs[0]], seconds: 60, remote: true });
+    const r = await run({
+      at: [297.6, LINES.main.queue.zs[0]],
+      seconds: 60,
+      remote: true,
+    });
     expect(r.closest).toBeGreaterThanOrEqual(CLEAR - 0.01);
     expect(r.toasts).toEqual([]);
   }, 30000);

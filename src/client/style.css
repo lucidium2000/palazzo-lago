@@ -1636,3 +1636,25 @@ body.neon-slam .neon {
   margin-left: 6px;
   opacity: 0.85;
 }
+
+/* Your room's key card (keycard.ts): a small card bottom left while you have it. */
+#keycard {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #c9a050;
+  background: linear-gradient(135deg, #f2e6c4, #d8c08a);
+  color: #2a1e0c;
+  font: 600 13px Georgia, serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+#keycard.on {
+  display: block;
+}
+body.touch #keycard {
+  bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 150px);
+}

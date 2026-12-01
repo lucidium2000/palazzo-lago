@@ -188,7 +188,11 @@ export function walkRound(x0: number, z0: number, x1: number, z1: number, player
       tz = -tz;
     }
     const a = step / CLEAR;
-    return { x: p.x + (rx * Math.cos(a) + tx * Math.sin(a)) * CLEAR, z: p.z + (rz * Math.cos(a) + tz * Math.sin(a)) * CLEAR, moved: true };
+    return {
+      x: p.x + (rx * Math.cos(a) + tx * Math.sin(a)) * CLEAR,
+      z: p.z + (rz * Math.cos(a) + tz * Math.sin(a)) * CLEAR,
+      moved: true,
+    };
   }
   return { x: nx, z: nz, moved: false };
 }
