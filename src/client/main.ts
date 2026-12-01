@@ -2419,6 +2419,8 @@ async function main() {
     since = performance.now();
   let first = true;
   const head = new THREE.Vector3();
+  const viewFrustum = new THREE.Frustum();
+  const viewMat = new THREE.Matrix4();
   let casinoThings: THREE.Object3D[] | null = null;
   const inSuiteX = (x: number) => x > 500;
   const inResortX = (x: number) => x < 500 && !onPromenade(x) && !onBowling(x);
@@ -2772,6 +2774,14 @@ async function main() {
       player.danceRoll = db.roll;
     }
     npcLifts?.update(dt);
+    // What the view takes in (people outside it wait to be posed until they're seen): not while a
+    // camera in your hand or the boutique's mirror draws the room from somewhere else as well.
+    if (photoCams.live || shopMirror.glass.visible) crowd.view = null;
+    else {
+      camera.updateMatrixWorld();
+      viewFrustum.setFromProjectionMatrix(viewMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      crowd.view = viewFrustum;
+    }
     crowd.update(peopleDt, t, feet, head);
     faces.update(dt, t, crowd.people, head);
     beachBalls.update(dt);
