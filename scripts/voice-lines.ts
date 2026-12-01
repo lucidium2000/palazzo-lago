@@ -215,6 +215,11 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     const { deskLines } = await import('../src/client/frontdesklines');
     for (const [who, list] of Object.entries(deskLines())) for (const t of list) addEl(elVoice(who), t);
   }
+  // The valet's welcome at the curb as you arrive (arrival.ts), in the cocktail server's voice (the valets have none of their own).
+  {
+    const { VALET_SPEAKER, VALET_WELCOME } = await import('../src/client/arrival');
+    for (const t of VALET_WELCOME) addEl(elVoice(VALET_SPEAKER), t);
+  }
   for (const name of ['rocco', 'dev', 'mikey']) {
     const v = elVoice('crew_' + name);
     for (const list of Object.values(CREW_LINES)) for (const t of list) addEl(v, t);

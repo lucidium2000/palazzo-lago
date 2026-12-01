@@ -152,6 +152,12 @@ export interface NearListenDeps<P extends NearPersonLike> {
   recentLines?(): string[];
   /** The person reacts. False: they couldn't (nothing happened, nothing counted). */
   react(p: P, hit: NearHit, heard: string): boolean;
+  /**
+   * Something that isn't any one person's to answer, handled before anyone near reacts (true: handled):
+   * asking to check in near the front desk goes to the desk itself (lobbydesk.ts ask), which knows whose
+   * turn it is and whether you're at the counter.
+   */
+  intercept?(heard: string): boolean;
   /** Seconds. */
   now(): number;
   /** Each stage, for debugging (`?debug=near`). */
@@ -409,6 +415,7 @@ export class NearListen<P extends NearPersonLike> {
         return { did: 'ignored', why: 'long' };
       }
     }
+    if (this.d.intercept?.(text)) return { did: 'react', kind: 'check_in' };
     // What it means (every alternative tried: intents.ts), and whether it was plainly said to them.
     const it = classify(text);
     const sure = !!it && it.conf >= CONFIDENT;

@@ -23,6 +23,8 @@ import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
 import { arrivalSpot, onEntrance } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
+import { ArrivalGuide, VALET_SPEAKER } from './arrival';
+import { SIGNS } from './areas/lobbyplan';
 import { onBowling } from './bowling/plan';
 import { Boutique, FoodCourt, Wardrobe, WearView } from './promenadelife';
 import { ShopMirror } from './shopmirror';
@@ -172,7 +174,6 @@ async function main() {
   document.getElementById('app')!.appendChild(renderer.domElement);
 
   // Photo textures, the HDRI and the people (all CC0). Falls back to procedural art if anything fails.
-  const loadingSub = document.querySelector('#loading .sub');
   // Loading progress: three steps (assets, building the resort, lighting each area), a bar, time, tips.
   showVersion();
   const loadT0 = performance.now();
@@ -196,7 +197,8 @@ async function main() {
   /** Overall progress 0..1 with a step label: shows the bar and %, elapsed and (once it can tell) time left. */
   const loadStep = { name: '', t: 0, k: 0 };
   const loadProgress = (k: number, label: string) => {
-    if (loadingSub) loadingSub.textContent = label;
+    // (The headline is the trip's stage: intro.ts. What's loading goes small, with the time.)
+    const what = label.replace(/^Step \d of \d · /, '');
     // The bar, the % and the resort drawing itself in (intro.ts, which eases between updates).
     introProgress(k, label);
     const t = performance.now() / 1000;
@@ -206,7 +208,7 @@ async function main() {
     if (step !== loadStep.name) Object.assign(loadStep, { name: step, t, k });
     const dk = k - loadStep.k;
     const left = k >= 1 ? null : dk > 0.04 ? Math.max(1, Math.round(((t - loadStep.t) / dk) * (1 - k))) : null;
-    if (loadMeta) loadMeta.textContent = `${Math.round(el)} s${left !== null ? ` · about ${left} s to go` : k < 1 ? ' · estimating…' : ''}`;
+    if (loadMeta) loadMeta.textContent = `${what} · ${Math.round(el)} s${left !== null ? ` · about ${left} s to go` : k < 1 ? ' · estimating…' : ''}`;
   };
   await assets.load(renderer, (k) => loadProgress(k * 0.35, 'Step 1 of 3 · Opening the doors'));
   loadProgress(0.36, 'Step 2 of 3 · Building the resort');
@@ -758,8 +760,15 @@ async function main() {
     }
   };
   lounge.listener = listener;
+  // Asking to check in ("check in", "key card", "my room") near the front desk: the desk answers it, knowing
+  // whose turn it is and whether you're at the counter (lobbydesk.ts ask), not whoever happens to be nearest.
+  const deskAsk = (heard: string) => {
+    const f = player.feet();
+    return onEntrance(f.x) && !!areas.entrance.desk?.ask(heard, f);
+  };
   const dialogue = new Dialogue({
     listener,
+    intercept: deskAsk,
     // Your crew react in their own voices; "excuse me" makes someone step out of your way.
     crewOf: (p) => {
       const b = crew.buddies.find((x) => x.person === p);
@@ -1304,6 +1313,7 @@ async function main() {
       return party.talk.at(f.x, f.z) && party.talk.phase() === 'live';
     },
     recentLines: () => voices.recentLines(),
+    intercept: deskAsk,
     react: (p, hit, heard) => {
       const ok = dialogue.nearReact(p, hit, heard);
       const n = dialogue.lastNear;
@@ -1709,6 +1719,28 @@ async function main() {
     note: () => (player.inXR ? hud.watchLine() : null),
     onTap: () => hud.toggleWrist(),
   });
+  // Arriving and the night's objectives (arrival.ts): the valet welcomes you at the curb; check in, your room,
+  // the casino, the pool party, each ticked off as you get there (the HUD, the watch, once in the VR strip).
+  const valetVoice = elVoice(VALET_SPEAKER);
+  const arrivalGuide = new ArrivalGuide({
+    keyCard: theKeyCard(),
+    feet: () => player.feet(),
+    zone: (f) => envZoneAt(f),
+    onEntrance,
+    started: () => document.getElementById('enter')?.classList.contains('done') ?? true,
+    presenting: () => renderer.xr.isPresenting,
+    valets: () => areas.entrance.cast?.valets ?? [],
+    crowdNow: () => crowd.now,
+    speak: (p, sec) => crowd.speak(p as never, sec),
+    say: (p, text) => voices.talk({ who: 'Valet', text, voice: valetVoice, at: mouthOf(p), speaker: p, priority: true, group: 'valet', recordedOnly: true, captionFallback: true }),
+    recorded: (text) => voices.has(valetVoice, text),
+    setObjective: (label, w) => hud.setObjective(label, w),
+    toast: (text, kind) => hud.toast(text, kind),
+    vrInfo: (text) => hud.vrInfo(text),
+    marker: SIGNS.checkin,
+    scene,
+  });
+  (window as unknown as { casino: Record<string, unknown> }).casino.arrival = arrivalGuide;
   // Cameras to pick up and take photos with (hands first); K on a screen. Photos go on a board by the bar.
   const boardAt = (() => {
     const f = world.settle(-10.6, 4.4, 0.9);
@@ -2565,6 +2597,7 @@ async function main() {
     photoCams.update(dt);
     photoSync?.update(dt);
     watch.update(dt, player.inXR);
+    arrivalGuide.update(dt);
     looseSync?.update();
     crewSync?.update(dt);
     suiteSync?.update();

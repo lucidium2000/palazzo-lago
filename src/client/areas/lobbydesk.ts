@@ -5,7 +5,8 @@ import { NOD_T, randomLook, staffLook, swingForward } from '../people';
 import type { Player } from '../player';
 import { elVoice, SPEAKERS } from '../cast';
 import { DESK_LINES, pickRecorded, STATION_SPEAKER } from '../frontdesklines';
-import { theKeyCard } from '../keycard';
+import { theKeyCard, wantsCheckIn } from '../keycard';
+import { classify } from '../intents';
 import { mouthOf, voices } from '../voices';
 import { SERIF } from '../panel';
 import type { World } from '../world';
@@ -297,6 +298,15 @@ export class FrontDesk {
   private turns: Record<LineId, Turn | null> = { main: null, vip: null };
   /** When a clerk last called you up from the front of the line. */
   private calledAt = -1e9;
+  /** How many guests wait in each line right now (0: walk straight up). */
+  private waiting: Record<LineId, number> = { main: 1, vip: 1 };
+  /** How long you've stood at the counter, and whether that's been acted on (checked in, or told to wait). */
+  private dwell = 0;
+  private dwellDone = false;
+  private toldWait = -1e9;
+  private againAt = -1e9;
+  /** What a clerk said last (tests, debugging). */
+  lastSaid: { i: number; text: string } | null = null;
   private side = new THREE.Vector3();
   private tmp = new THREE.Object3D();
 
@@ -311,16 +321,31 @@ export class FrontDesk {
     this.cards.raycast = () => {};
     this.cards.name = 'key-cards';
     root.add(this.cards);
-    // "Check in" on the desk top (in front of any clerk).
-    const proxy = new THREE.Mesh(new THREE.BoxGeometry(DESK.x1 - DESK.x0, 0.2, DESK.z1 - DESK.z0 + 0.2), new THREE.MeshBasicMaterial({ visible: false }));
-    proxy.position.set((DESK.x0 + DESK.x1) / 2, DESK.h, (DESK.z0 + DESK.z1) / 2);
+    // "Check in" on the desk top (in front of any clerk): a click, a laser, or (hand tracking, where
+    // there's no laser) a tap of a fingertip on the counter. Walking up on your turn does it anyway (update).
+    const proxy = new THREE.Mesh(new THREE.BoxGeometry(DESK.x1 - DESK.x0, 0.08, DESK.z1 - DESK.z0 + 0.2), PROXY_MAT);
+    proxy.position.set((DESK.x0 + DESK.x1) / 2, DESK.h + 0.01, (DESK.z0 + DESK.z1) / 2);
     proxy.name = 'front-desk';
     root.add(proxy);
     d.interaction.register({
       object: proxy,
+      pokeable: true,
       label: () => (this.hasKey ? 'Ask the front desk' : 'Check in'),
       enabled: () => this.atDesk(this.d.player.feet()) !== null,
       onSelect: () => this.checkIn(),
+    });
+    // The clerks themselves: press one (laser, click, tap) to check in, from the counter.
+    STATIONS.forEach((st, i) => {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.9, 0.5), PROXY_MAT);
+      body.position.set(st.x, DESK.h + 0.45, CLERK_Z);
+      body.name = `clerk-${i}`;
+      root.add(body);
+      d.interaction.register({
+        object: body,
+        label: () => (this.hasKey ? 'Ask the front desk' : 'Check in'),
+        enabled: () => this.atDesk(this.d.player.feet()) !== null,
+        onSelect: () => this.checkIn(),
+      });
     });
   }
 
@@ -484,9 +509,14 @@ export class FrontDesk {
     return g;
   }
 
-  /** The station you're standing at (at the desk's front, within reach of its clerk), or null. */
+  /**
+   * The station you're standing at (at the desk's front, within reach of its clerk), or null. `f` is
+   * player.feet(): in VR that's your head over the floor, which at a counter is well ahead of your
+   * feet, over the counter top when you lean in: anywhere from AT_DESK.over over it to AT_DESK.back
+   * out in front of it counts. (The one test for "at the desk": walking up, voice, a press.)
+   */
   atDesk(f: THREE.Vector3): number | null {
-    if (!onEntrance(f.x) || f.z < DESK.z1 - 0.1 || f.z > DESK.z1 + 1.3 || f.x < DESK.x0 - 0.2 || f.x > DESK.x1 + 0.2) return null;
+    if (!onEntrance(f.x) || f.z < DESK.z1 - AT_DESK.over || f.z > DESK.z1 + AT_DESK.back || f.x < DESK.x0 - 0.2 || f.x > DESK.x1 + 0.2) return null;
     let best = 0;
     STATIONS.forEach((s, i) => {
       if (Math.abs(s.x - f.x) < Math.abs(STATIONS[best].x - f.x)) best = i;
@@ -494,16 +524,21 @@ export class FrontDesk {
     return best;
   }
 
-  private say(i: number, lines: readonly string[]): number {
+  /**
+   * Clerk i says one of `lines`: a recorded take in their own voice; otherwise (a greeting) the gesture is
+   * the whole of it, or (`caption`: what matters, your check-in) the line as a caption until it's recorded.
+   */
+  private say(i: number, lines: readonly string[], caption = false): number {
     const p = this.clerks[i];
-    if (!p) return 0;
+    if (!p || !lines.length) return 0;
     const id = STATION_SPEAKER[i];
     const voice = elVoice(id);
-    // Only a recorded take (in their own voice); otherwise the gesture is the whole greeting.
-    const text = pickRecorded(lines, (t) => voices.has(voice, t), this.greetN++);
+    const n = this.greetN++;
+    const text = pickRecorded(lines, (t) => voices.has(voice, t), n) ?? (caption ? lines[n % lines.length] : null);
     if (!text) return 0;
     const who = SPEAKERS.find((s) => s.id === id)?.name ?? 'Front desk';
-    const dur = voices.talk({ who, text, voice, at: mouthOf(p), priority: true, group: id, recordedOnly: true, captionFallback: false });
+    this.lastSaid = { i, text };
+    const dur = voices.talk({ who, text, voice, at: mouthOf(p), priority: true, group: id, recordedOnly: true, captionFallback: caption });
     this.d.crowd.speak(p, dur);
     return dur;
   }
@@ -525,30 +560,79 @@ export class FrontDesk {
    * (once it's recorded) tells you your room. Only when it's your turn: you
    * waited in the check-in line and the clerk called you up from its front.
    */
-  checkIn() {
-    const i = this.atDesk(this.d.player.feet());
-    if (i === null) return;
+  checkIn(feet: THREE.Vector3 = this.d.player.feet()): DeskAnswer | null {
+    const i = this.atDesk(feet);
+    if (i === null) return null;
     const p = this.clerks[i];
-    if (!p) return;
+    if (!p) return null;
     p.attendUntil = this.d.crowd.now + 6;
     p.snapX = -0.18;
     const lines = DESK_LINES[STATION_SPEAKER[i]];
+    this.dwellDone = true;
     if (this.hasKey) {
-      this.say(i, lines.again);
-      return;
+      if (this.time - this.againAt > 6) this.say(i, lines.again, true);
+      this.againAt = this.time;
+      return 'again';
     }
-    if (!this.yourTurn) {
-      // Not your turn: a smile and a gesture to the line.
+    if (!this.mayCheckIn(i)) {
+      // Not your turn: a smile and a gesture to the line (once in a while, not every time you lean on the counter).
       p.waveT = Math.max(p.waveT, 1.0);
-      this.d.toast?.('Please wait in the check-in line · the front desk will call you up');
-      return;
+      if (this.time - this.toldWait > 12) {
+        this.toldWait = this.time;
+        this.say(i, lines.queue, true);
+        this.d.toast?.('Please wait in the check-in line · the front desk will call you up');
+      }
+      return 'wait';
     }
-    this.say(i, lines.checkin);
+    // Your turn (or nobody's waiting): the clerk looks up with a smile, slides your key card across, tells you your room.
+    p.waveT = Math.max(p.waveT, 0.8);
+    this.say(i, lines.checkin, true);
     this.mine = { i, t0: this.time };
     this.calledFor = -1e9;
     const room = this.key.room;
     this.key.give();
+    this.d.ding(new THREE.Vector3(STATIONS[i].x + 0.55, DESK.h + 0.05, DESK.z1 - 0.12));
     this.d.toast?.(`Key card for room ${room} · the suite on the top floor · the elevators are to your right`);
+    return 'checkin';
+  }
+
+  /** May station i check you in now: it's your turn, or nobody's waiting in its line. */
+  private mayCheckIn(i: number): boolean {
+    return this.yourTurn || this.waiting[STATIONS[i].vip ? 'vip' : 'main'] === 0;
+  }
+
+  /**
+   * You asked to check in, out loud or typed ("check in", "key card", "my room"...): at the counter, the
+   * same as walking up (your key card, or "the line, please"); from across the lobby, the nearest clerk
+   * waves you up (or to the line). Null: not about checking in, or nowhere near the desk (not for them).
+   * "Come up to the desk" is only ever said away from it: the same atDesk test as everything else.
+   */
+  ask(heard: string, feet: THREE.Vector3 = this.d.player.feet()): DeskAnswer | null {
+    if (!wantsCheckIn(heard) && classify(heard)?.id !== 'check_in') return null;
+    if (!onEntrance(feet.x)) return null;
+    if (this.atDesk(feet) !== null) return this.checkIn(feet);
+    let i = 0;
+    STATIONS.forEach((s, j) => {
+      if (Math.hypot(s.x - feet.x, SERVE_Z - feet.z) < Math.hypot(STATIONS[i].x - feet.x, SERVE_Z - feet.z)) i = j;
+    });
+    if (Math.hypot(STATIONS[i].x - feet.x, SERVE_Z - feet.z) > ASK_RANGE) return null;
+    const p = this.clerks[i];
+    if (!p) return null;
+    p.attendUntil = this.d.crowd.now + 4;
+    p.waveT = Math.max(p.waveT, 1.2);
+    const lines = DESK_LINES[STATION_SPEAKER[i]];
+    if (this.hasKey) {
+      this.say(i, lines.again, true);
+      return 'again';
+    }
+    if (this.mayCheckIn(i)) {
+      this.say(i, lines.come, true);
+      this.d.toast?.('Step up to the front desk to check in');
+      return 'away';
+    }
+    this.say(i, lines.queue, true);
+    this.d.toast?.('Join the check-in line · the front desk will call you up');
+    return 'wait';
   }
 
   update(dt: number, feet: THREE.Vector3, here: boolean) {
@@ -592,6 +676,7 @@ export class FrontDesk {
         cur.push({ p, g, pose: guestPose(g, t), fresh });
       });
       this.makeRoom(l, cur, players, local, t, dt);
+      this.waiting[l.id] = cur.filter((e) => e.pose.phase === 'queue' || this.held.has(l.id + e.g.k)).length;
       for (const { p, g, pose } of cur) {
         this.place(p, dt);
         if (pose.phase === 'desk' && !this.held.has(l.id + g.k)) {
@@ -670,6 +755,15 @@ export class FrontDesk {
           const lines = DESK_LINES[STATION_SPEAKER[i]];
           this.say(i, STATIONS[i].vip ? lines.diamond : lines.greet);
         }
+      }
+      // Standing at the counter a moment (DWELL_SECS) is checking in: no button to find (VR hands have none).
+      // (Up at the counter, not passing along the aisle in front of it.)
+      const at = feet.z <= DESK.z1 + AT_DESK.stand ? this.atDesk(feet) : null;
+      if (at === null) {
+        this.dwell = 0;
+        this.dwellDone = false;
+      } else if ((this.dwell += dt) >= DWELL_SECS && (!this.dwellDone || (!this.hasKey && this.mayCheckIn(at)))) {
+        this.checkIn(feet);
       }
     }
   }
@@ -758,7 +852,7 @@ export class FrontDesk {
 
   /** The clerk whose station you've walked up to (within a couple of metres of the desk), or null. */
   near(f: THREE.Vector3): number | null {
-    if (!onEntrance(f.x) || f.z > DESK.z1 + 2.4 || f.z < DESK.z1 - 0.2) return null;
+    if (!onEntrance(f.x) || f.z > DESK.z1 + 2.4 || f.z < DESK.z1 - AT_DESK.over) return null;
     let best: number | null = null,
       bd = 2.0;
     STATIONS.forEach((s, i) => {
@@ -787,6 +881,20 @@ export class FrontDesk {
 
 /** How long after the clerk calls you up it's still your turn at the desk (s): time to walk up. */
 const TURN_SECS = 40;
+/** Standing at the counter this long (s) checks you in (on your turn). */
+export const DWELL_SECS = 1;
+/**
+ * "At the desk": from `over` m over the counter's front edge (a VR head leaning in, about 0.3 m ahead
+ * of the feet, the rig against the counter) to `back` m out in front of it. Standing still there checks
+ * you in from `stand` m in (up at the counter, not walking along the aisle in front of it).
+ */
+export const AT_DESK = { over: 0.7, back: 1.3, stand: 0.75 };
+/** Asking to check in from further than this from the desk (m) isn't for the clerks. */
+const ASK_RANGE = 9;
+const PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });
+
+/** What asking the desk got you: your key card, "you've got it", "the line please", "come up to the desk". */
+export type DeskAnswer = 'checkin' | 'again' | 'wait' | 'away';
 
 const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
