@@ -152,9 +152,10 @@ registerProcessor('palazzo-decks', PalazzoDecks);
   /**
    * When she's on (schedule.ts): `on` 0 keeps the decks playing whatever the
    * clock says; `after` (s, 0: none) the DJ's record from the end of each of her slots;
-   * the DJ's fade on the decks, `fadeLen` s long from `fadeTo` s before each set.
+   * the DJ's fade on the decks, `fadeLen` s long from `fadeTo` s before each set; her music
+   * faded out to nothing `cut` s into each set (over `cutFade` s); the decks back up over `rise` s after her slot.
    */
-  setSchedule(s: { on: number; start: number; slot: number; cycle: number; after: number; fadeTo: number; fadeLen: number }) {
+  setSchedule(s: { on: number; start: number; slot: number; cycle: number; after: number; fadeTo: number; fadeLen: number; cut?: number; cutFade?: number; rise?: number }) {
     if (this.node) this.post({ k: 'sched', s });
     else if (this.dsp) this.dsp.sched = s;
   }

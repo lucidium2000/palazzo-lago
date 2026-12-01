@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { NIGHT, afterAt, cycleLength, fadeGain, liveSlot, makePlan, needsPlan, newer, nightAt, nightTimes, packPlan, programAt, unpackPlan, type Plan, type Timing } from '../src/client/party/schedule';
+import { NIGHT, OVATION, afterAt, cycleLength, fadeGain, liveSlot, makePlan, needsPlan, newer, nightAt, nightTimes, ovationAt, ovationDue, packPlan, programAt, riseGain, unpackPlan, type Plan, type Timing } from '../src/client/party/schedule';
 import { packDecks, unpackDecks } from '../src/client/party/deckwire';
 import { measureTrack } from '../src/client/party/tempo';
 import { Audience, GATHER_OVER, audienceSpots } from '../src/client/party/audience';
-import { AFTER_PLAN, HOUSE_PLAN, INDEX_SONGS, concertLength } from '../src/client/party/setlist';
+import { AFTER_PLAN, HOUSE_PLAN, INDEX_SONGS, SET_CUT, SET_FADE, concertLength, playedBars, setFade, setLength } from '../src/client/party/setlist';
 import { DeckDSP } from '../src/client/party/scratch';
 import { STAGE } from '../src/client/areas/pool';
 import { Person } from '../src/client/people';
 
 const N = nightTimes(HOUSE_PLAN.length, HOUSE_PLAN.bar);
-const T: Timing = { bar: HOUSE_PLAN.bar, liveLen: concertLength(INDEX_SONGS), lead: N.lead, after: AFTER_PLAN?.length ?? 0 };
+// (As the party has it: her music cut to 2:30, the ovation's hold before the DJ's back.)
+const T: Timing = { bar: HOUSE_PLAN.bar, liveLen: setLength(INDEX_SONGS), lead: N.lead, after: AFTER_PLAN?.length ?? 0, ovation: OVATION.hold };
 
 describe('the night (schedule)', () => {
   const now = 1_765_000_000.123;
@@ -45,7 +46,10 @@ describe('the night (schedule)', () => {
   });
 
   it('calls her at 1:30, the crowd drifts over from a few seconds later, the fade at 2:30, her set, then One More Drop', () => {
-    expect(at(89.9).phase).toBe('dj');
+    // The countdown (and the call phase) a beat before his voice at 1:30.
+    expect(N.countAt).toBeCloseTo(90 - NIGHT.countEarly, 9);
+    expect(at(N.countAt - 0.1).phase).toBe('dj');
+    expect(at(N.countAt + 0.01)).toMatchObject({ phase: 'called', sinceCall: -1 });
     expect(at(90).phase).toBe('called');
     expect(at(90).sinceCall).toBeCloseTo(0, 4);
     expect(at(92.9).gather).toBe(-1);
@@ -68,7 +72,10 @@ describe('the night (schedule)', () => {
     // Her set's over: the DJ kicks back in with One More Drop, the crowd heads back.
     const slot = liveSlot(T);
     const e = at(N.lead + slot + 1);
-    expect(e).toMatchObject({ phase: 'after', gain: 1, gather: -1 });
+    expect(e).toMatchObject({ phase: 'after', gather: -1 });
+    // (The DJ pushing his fader back up over NIGHT.djIn.)
+    expect(e.gain).toBeCloseTo(riseGain(1, N), 6);
+    expect(at(N.lead + slot + N.djIn + 0.01).gain).toBe(1);
     expect(e.since).toBeCloseTo(1, 4);
     expect(afterAt(now + N.lead + slot + 1, plan, T, T.after)).toBeCloseTo(1, 4);
     expect(afterAt(now + N.lead + slot - 0.01, plan, T, T.after)).toBe(-1);
@@ -146,8 +153,8 @@ describe('the night (schedule)', () => {
     const p: Plan = { start: 1000, rev: 1, by: '1' };
     const slot = liveSlot(T),
       C = cycleLength(T);
-    expect(slot).toBeGreaterThanOrEqual(T.liveLen);
-    expect(slot - T.liveLen).toBeLessThan(T.bar);
+    expect(slot).toBeGreaterThanOrEqual(T.liveLen + OVATION.hold);
+    expect(slot - T.liveLen - OVATION.hold).toBeLessThan(T.bar);
     expect(programAt(900, p, T)).toMatchObject({ live: false, next: 100, set: -1 });
     expect(programAt(1010, p, T)).toMatchObject({ live: true, set: 0 });
     const after = programAt(1000 + slot + 5, p, T);
@@ -172,6 +179,125 @@ describe('the night (schedule)', () => {
     const back = unpackPlan(packPlan(c));
     expect(back).toEqual({ start: 2100, rev: 11, by: '9' });
     expect(unpackPlan('nope')).toBeNull();
+  });
+});
+
+describe('her set cut to 2:30, the ovation, and the DJ back', () => {
+  const now = 1_765_000_000.5;
+  const plan = makePlan(now, T, '3');
+  const at = (u: number) => nightAt(now + u, plan, T, N);
+  const slot = liveSlot(T);
+
+  it('is 150 s of her music in the schedule (the song is longer), faded out over its last few seconds', () => {
+    expect(concertLength(INDEX_SONGS)).toBeGreaterThan(200);
+    expect(SET_CUT).toBe(150);
+    expect(T.liveLen).toBe(150);
+    expect(SET_FADE).toBeGreaterThanOrEqual(4);
+    expect(SET_FADE).toBeLessThanOrEqual(6);
+    // The fade ends at the cut: full until 145 s, a fader's curve down, nothing from 150 s.
+    expect(setFade(100)).toBe(1);
+    expect(setFade(SET_CUT - SET_FADE)).toBe(1);
+    expect(setFade(SET_CUT - SET_FADE / 2)).toBeCloseTo(0.25, 6);
+    expect(setFade(SET_CUT - 0.01)).toBeLessThan(0.001);
+    expect(setFade(SET_CUT)).toBe(0);
+    expect(setFade(SET_CUT + 20)).toBe(0);
+    for (let u = SET_CUT - SET_FADE; u < SET_CUT; u += 0.25) expect(setFade(u + 0.25)).toBeLessThanOrEqual(setFade(u));
+    // Her routine: the bars before the cut.
+    const p = INDEX_SONGS[0]!;
+    expect(playedBars(INDEX_SONGS, 0)).toBe(Math.floor(150 / p.bar));
+    expect(playedBars(INDEX_SONGS, 0, 1000)).toBe(p.bars);
+    // She's performing (sung) to the cut; the rest of her slot is the ovation.
+    expect(programAt(now + N.lead + 149.9, plan, T)).toMatchObject({ live: true, sung: true });
+    expect(programAt(now + N.lead + 150.1, plan, T)).toMatchObject({ live: true, sung: false });
+    expect(at(N.lead + 150.1).phase).toBe('live');
+  });
+
+  it('brings the DJ back on the bar line after the ovation\'s hold, a cycle shorter by the rest of the song', () => {
+    expect(slot).toBeCloseTo(Math.ceil((150 + OVATION.hold) / T.bar - 1e-6) * T.bar, 9);
+    // (Before the cut, her slot ran to the end of the whole song.)
+    const full: Timing = { ...T, liveLen: concertLength(INDEX_SONGS), ovation: 0 };
+    expect(liveSlot(full) - slot).toBeGreaterThan(90);
+    expect(cycleLength(T)).toBeCloseTo(N.lead + slot + T.after, 6);
+    expect(afterAt(now + N.lead + slot - 0.01, plan, T, T.after)).toBe(-1);
+    expect(afterAt(now + N.lead + slot + 0.5, plan, T, T.after)).toBeCloseTo(0.5, 4);
+    expect(at(N.lead + slot - 0.01)).toMatchObject({ phase: 'live', gain: 0 });
+    expect(at(N.lead + slot + 0.01).phase).toBe('after');
+    // The crowd's walk back starts with the DJ.
+    expect(at(N.lead + slot + 2).since).toBeCloseTo(2, 4);
+    // The ovation's still going as he comes back in (its tail under his fade-in).
+    expect(OVATION.len).toBeGreaterThan(slot - 150 + 1);
+    expect(at(N.lead + slot + 1).ovation).toBeGreaterThan(0);
+  });
+
+  it('fires the ovation once at the end of each set, from the shared timeline, loud', () => {
+    expect(OVATION.gain).toBeGreaterThan(1.2);
+    expect(OVATION.gain).toBeLessThanOrEqual(1.6);
+    expect(OVATION.len).toBeGreaterThanOrEqual(6);
+    expect(OVATION.len).toBeLessThanOrEqual(10);
+    expect(at(N.lead + 149.9).ovation).toBe(-1);
+    expect(at(N.lead + 150.001).ovation).toBeCloseTo(0, 2);
+    expect(at(N.lead + 150 + OVATION.len + 0.1).ovation).toBe(-1);
+    expect(ovationAt(now + N.lead + 151, plan, T)).toBeCloseTo(1, 4);
+    expect(ovationAt(now + 10, plan, T)).toBe(-1);
+    // Frame by frame through two rounds of the night (and a joiner's first frame): one ovation a round, at the cut.
+    const C = cycleLength(T);
+    let fired = -1;
+    const fires: number[] = [];
+    for (let u = 0; u < 2 * C; u += 1 / 30) {
+      const n = at(u);
+      if (ovationDue(n, fired)) {
+        fired = n.round;
+        fires.push(u);
+      }
+    }
+    expect(fires).toHaveLength(2);
+    expect(fires[0] - N.lead).toBeCloseTo(150, 1);
+    expect(fires[1] - C - N.lead).toBeCloseTo(150, 1);
+    // Two machines, one a frame behind: the same moment.
+    expect(ovationDue(at(N.lead + 150.02), -1)).toBe(true);
+    expect(ovationDue(at(N.lead + 150.02), 0)).toBe(false);
+  });
+
+  it('fades her music out on the audio thread (the stage PA bus everyone hears), and the DJ back in after her slot', () => {
+    const SR = 8000;
+    const d = new DeckDSP(SR);
+    d.recs[0] = { data: new Float32Array(SR * 5).map((_, i) => Math.sin(i * 0.3) * 0.5), sr: SR, loop: 4 };
+    // Her song, longer than the cut.
+    d.live = { data: new Float32Array(SR * 60).map((_, i) => Math.sin(i * 0.21) * 0.5), sr: SR };
+    const lead = 30,
+      fadeAt = 10,
+      cut = 40,
+      slot = 44;
+    d.sched = { on: 1, start: 1000 + lead, slot, cycle: 300, after: 0, fadeTo: lead - fadeAt, fadeLen: 6, cut, cutFade: 5, rise: 3 };
+    d.t0 = 0;
+    d.w0 = 1000;
+    const rms = (w: number) => {
+      const out = new Float32Array(400),
+        live = new Float32Array(400);
+      let o = 0,
+        l = 0;
+      for (let k = 0; k < 3; k++) {
+        d.process(out, 400, w + (k * 400) / SR - 1000, live);
+        o += out.reduce((s, x) => s + x * x, 0);
+        l += live.reduce((s, x) => s + x * x, 0);
+      }
+      return { decks: Math.sqrt(o / 1200), live: Math.sqrt(l / 1200) };
+    };
+    const S = 1000 + lead;
+    const full = rms(S + 20).live;
+    expect(full).toBeGreaterThan(0.2);
+    expect(rms(S + cut - 6).live / full).toBeGreaterThan(0.95);
+    expect(rms(S + cut - 2.5).live / full).toBeCloseTo(0.25, 1);
+    expect(rms(S + cut + 0.5).live).toBeLessThan(1e-4);
+    expect(rms(S + slot - 1).live).toBeLessThan(1e-4);
+    // The decks: silent through the ovation's hold, back up over `rise` after her slot.
+    expect(rms(S + cut + 1).decks).toBeLessThan(0.01);
+    expect(d.djGain(S + slot + 1.5)).toBeCloseTo(riseGain(1.5, { djIn: 3 }), 6);
+    expect(d.djGain(S + slot + 3.5)).toBe(1);
+    const dj = rms(S + slot + 5).decks;
+    expect(dj).toBeGreaterThan(0.2);
+    expect(rms(S + slot + 0.3).decks / dj).toBeLessThan(0.4);
+    expect(d.cutGain(cut - 2.5)).toBeCloseTo(setFade(cut - 2.5, cut, 5), 9);
   });
 });
 

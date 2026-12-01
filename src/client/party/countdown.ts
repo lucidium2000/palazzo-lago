@@ -5,8 +5,9 @@ import type { NightState } from './schedule';
  * seconds. Pure (tests/djcrowd.test.ts): everything from the shared night
  * (schedule.ts nightAt), so a room counts down together.
  *
- * After the DJ's call ("in one minute...") an LED board on her stage's front
- * truss counts down to the moment she walks on ("NIXIE VALE IN 0:59"); a line
+ * A beat before the DJ's call ("in one minute...": schedule.ts NIGHT.countEarly,
+ * with his air horn, so the clock's already running as he speaks) an LED
+ * board on her stage's front truss counts down to the moment she walks on ("NIXIE VALE IN 0:59"); a line
  * in the top-right corner too while you're out at the pool. Over the last ten
  * seconds the board shows each number huge and the crowd counts with it (their
  * recorded voices when the takes are in; until then claps, rising whoops and a

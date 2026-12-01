@@ -135,7 +135,11 @@ export class DeckDSP {
   off: number[];
   /** The headliner's set: its samples and rate, and when it's on (schedule.ts: start, slot, cycle; wall s). */
   live: { data: Float32Array | null; sr: number };
-  sched: { on: number; start: number; slot: number; cycle: number; after?: number; fadeTo?: number; fadeLen?: number };
+  /**
+   * `cut`: her music fades out over `cutFade` s and is gone `cut` s into each set (setlist.ts SET_CUT: the
+   * ovation fills the rest of her slot); `rise`: the decks come back up over this long after her slot.
+   */
+  sched: { on: number; start: number; slot: number; cycle: number; after?: number; fadeTo?: number; fadeLen?: number; cut?: number; cutFade?: number; rise?: number };
   /** The DJ's record after each of her sets (played once through on deck A's channel from the end of her slot; `sched.after` its length, s). */
   after: { data: Float32Array | null; sr: number };
   afterAmt: number;
@@ -240,11 +244,29 @@ export class DeckDSP {
     if (rel >= 0) {
       const into = rel - Math.floor(rel / S.cycle) * S.cycle;
       if (into < S.slot) return 0;
+      // Her slot's over: the DJ pushes the fader back up (schedule.ts riseGain).
+      const up = S.rise || 0;
+      if (up > 0 && into - S.slot < up) {
+        const r = (into - S.slot) / up;
+        return r * (2 - r);
+      }
       to = S.cycle - into;
     }
     let g = (to - ((S.fadeTo || 0) - L)) / L;
     g = g < 0 ? 0 : g > 1 ? 1 : g;
     return g * g;
+  }
+
+  /** Her music's level `into` s into her set: faded out to nothing at the cut (setlist.ts setFade). */
+  cutGain(into: number) {
+    const S = this.sched;
+    const cut = S.cut || 0;
+    if (!(cut > 0)) return 1;
+    const L = S.cutFade || 0;
+    if (!(L > 0)) return into < cut ? 1 : 0;
+    let x = (cut - into) / L;
+    x = x < 0 ? 0 : x > 1 ? 1 : x;
+    return x * x;
   }
 
   readAfter(into: number) {
@@ -349,7 +371,7 @@ export class DeckDSP {
       const into = this.liveAt(w);
       const want = into >= 0 ? 1 : 0;
       this.liveAmt += Math.max(-liveStep, Math.min(liveStep, want - this.liveAmt));
-      const sung = this.liveAmt > 0 && into >= 0 ? this.readLive(into) * this.liveAmt : 0;
+      const sung = this.liveAmt > 0 && into >= 0 ? this.readLive(into) * this.liveAmt * this.cutGain(into) : 0;
       // Her set on its own bus (the stage's PA) when there's one, else mixed in with the decks.
       const x = live ? mix * (1 - this.liveAmt) : this.liveAmt > 0 ? mix * (1 - this.liveAmt) + sung : mix;
       // A DC blocker: a record held still sits on one sample value.

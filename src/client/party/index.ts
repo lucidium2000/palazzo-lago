@@ -24,11 +24,11 @@ import { PARTY_RATE, loadConcert, loadRecord } from './music';
 import { STACKS } from './pachain';
 import type { Performers } from './performers';
 import { BobDetector } from './rhythm';
-import { afterAt, cycleLength, liveSlot, nightAt, nightTimes, programAt, type NightState, type NightTimes, type Plan, type Program, type Timing } from './schedule';
+import { OVATION, afterAt, ovationDue, cycleLength, liveSlot, nightAt, nightTimes, programAt, type NightState, type NightTimes, type Plan, type Program, type Timing } from './schedule';
 import { MC } from './concertlines';
 import { elVoice, spoken } from '../cast';
 import { voices } from '../voices';
-import { AFTER_PLAN, DECK_B_PLAN, DJ_SET, HOUSE_PLAN, INDEX_SONGS, beatMatch, concertLength, deckArrangement, songAt, type SongPlan, type TrackPlan } from './setlist';
+import { AFTER_PLAN, DECK_B_PLAN, DJ_SET, HOUSE_PLAN, INDEX_SONGS, SET_FADE, beatMatch, deckArrangement, setLength, songAt, type SongPlan, type TrackPlan } from './setlist';
 import { HEADLINER, Stage, type ShowState } from './stage';
 import type { SongMaps } from './songmaps';
 import { StageMic } from './stagemic';
@@ -61,15 +61,17 @@ import { renderPartyRaw } from './track';
  *
  * The night (schedule.ts: the plan rides in everyone's state as `pz`, so a
  * room shares one running order): the first of you out at the pool starts the
- * party, the DJ dropping "No Tomorrow" from its top; at 1:30 he calls the
+ * party, the DJ dropping "No Tomorrow" from its top; the countdown board lights
+ * up with his air horn, and a beat later, at 1:30, he calls the
  * headliner over the booth's stacks ("in one minute...", the music ducked under
  * him: the take in his voice, el_dj, or until it's recorded a caption over an
  * air horn), the crowd cheers and starts drifting over to her stage
  * (audience.ts); at 2:30 he fades the decks out, the band walks on, she walks
  * on to a roar, and her set (concert_*.mp3) plays from her stage's PA (the
- * decks' engine has a bus for each) while the decks stay silent; then he kicks
- * back in with "One More Drop" (deck_c.mp3) as the crowd drifts back, and the
- * night goes round again.
+ * decks' engine has a bus for each) while the decks stay silent; her song
+ * fades out 2:30 in (setlist.ts SET_CUT) and the crowd gives her a loud ovation
+ * (hype.ts ovation()); then under its tail he fades back in with "One More
+ * Drop" (deck_c.mp3) as the crowd drifts back, and the night goes round again.
  *
  * The beat clock follows whichever is playing: the house record's measured
  * tempo and drops, or her song's tempo and sections.
@@ -94,8 +96,7 @@ const CONCERT_KEEP = 120;
 const DECK_B_KEEP = 90;
 /** The night's moments, from the house record as index.json has it (the same for everyone: schedule.ts). */
 export const NIGHT_TIMES: NightTimes = nightTimes(HOUSE_PLAN.length, HOUSE_PLAN.bar);
-/** The DJ's call: the air horn, then his line this long after (s); the decks ducked to this under him. */
-const CALL_AFTER_HORN = 0.9;
+/** The DJ's call: the air horn as the countdown lights up, then his line (NIGHT_TIMES.announce); the decks ducked to this under him. */
 const CALL_DUCK = 0.5;
 
 export interface PartyDeps {
@@ -149,6 +150,7 @@ export class Party {
   /** Where the night is (schedule.ts nightAt): for the curious, and the headless checks. */
   night: NightState = nightAt(0, null, { bar: 2, liveLen: 1, lead: 1, after: 0 }, NIGHT_TIMES);
   private calledRound = -1;
+  private ovationRound = -1;
   private wasFade = false;
   private callUntil = -Infinity;
   private ducked = 1;
@@ -211,7 +213,7 @@ export class Party {
   /** Seconds since anyone was at the decks (from the start: nobody, so deck A is on the night's grid at once). */
   private emptyFor = 3;
   private prevXf = 0;
-  private program: Program = { live: false, into: -1, next: Infinity, set: -1 };
+  private program: Program = { live: false, sung: false, into: -1, next: Infinity, set: -1 };
   private announced = -1;
   /** Drops that have landed (for the curious: window.casino.party). */
   drops = 0;
@@ -335,7 +337,8 @@ export class Party {
 
   /** The schedule's grid, her set's length, the DJ's lead-in and his record after her (index.json's: the same for everyone). */
   timing(): Timing {
-    return { bar: HOUSE_PLAN.bar, liveLen: Math.max(HOUSE_PLAN.bar, concertLength(this.songs)), lead: NIGHT_TIMES.lead, after: AFTER_PLAN?.length ?? 0 };
+    // (Her music cut to 2:30, faded out by then: setlist.ts SET_CUT; then the ovation before the DJ's back.)
+    return { bar: HOUSE_PLAN.bar, liveLen: Math.max(HOUSE_PLAN.bar, setLength(this.songs)), lead: NIGHT_TIMES.lead, after: AFTER_PLAN?.length ?? 0, ovation: OVATION.hold };
   }
 
   /** Wall-clock seconds as the music hears them (the audio clock while it plays, so the lights sit on the beat). */
@@ -622,7 +625,7 @@ export class Party {
     const on = this.liveReady && !!this.plan;
     const after = this.afterReady && this.afterPlan && this.plan ? Math.min(this.afterPlan.length, cycleLength(t) - liveSlot(t) - t.lead) : 0;
     const N = NIGHT_TIMES;
-    this.deck.setSchedule({ on: on ? 1 : 0, start: this.plan?.start ?? 0, slot: liveSlot(t), cycle: cycleLength(t), after, fadeTo: t.lead - N.fadeAt, fadeLen: N.fadeLen });
+    this.deck.setSchedule({ on: on ? 1 : 0, start: this.plan?.start ?? 0, slot: liveSlot(t), cycle: cycleLength(t), after, fadeTo: t.lead - N.fadeAt, fadeLen: N.fadeLen, cut: t.liveLen, cutFade: SET_FADE, rise: N.djIn });
   }
 
   /** Seconds into the DJ's after-set record at wall time `w` (-1: not on, or not loaded). */
@@ -758,8 +761,10 @@ export class Party {
     }
     this.manageConcert(prog, W);
     this.manageAfter(prog, W);
-    const live = prog.live && this.liveReady;
-    const afterT = live ? -1 : this.afterInto(W);
+    // She's performing while her music plays (to its cut); the rest of her slot is the ovation, and she's off.
+    const live = prog.sung && this.liveReady;
+    const toLive = prog.live && !prog.sung ? cycleLength(this.timing()) - prog.into : prog.next;
+    const afterT = prog.live ? -1 : this.afterInto(W);
 
     // The decks: yours and your friends' (deckshare.ts), else the house record at rest.
     this.manageDeckB(this.decks.atDecks || !!this.mix?.anyone);
@@ -810,9 +815,9 @@ export class Party {
     // The stage, her band and her audience.
     const r = this.d.renderer;
     const scale = r.xr.isPresenting ? 750 : r.getDrawingBufferSize(this.v2).y / (2 * Math.tan(THREE.MathUtils.degToRad(this.d.camera.fov) / 2));
-    const show: ShowState = { ready: this.liveReady, live, song, songBeat, toLive: prog.next, bar: 240 / this.clock.bpm, t: songT };
+    const show: ShowState = { ready: this.liveReady, live, song, songBeat, toLive, bar: 240 / this.clock.bpm, t: songT };
     this.stage.update(dt, b, show, scale);
-    this.band?.update(dt, b, live || (this.liveReady && prog.next < 4 * this.house.bar), live && song >= 0 ? songT : -1, live && song >= 0 ? (this.maps[song] ?? null) : null);
+    this.band?.update(dt, b, live || (this.liveReady && toLive < 4 * this.house.bar), live && song >= 0 ? songT : -1, live && song >= 0 ? (this.maps[song] ?? null) : null);
     if (this.audience) {
       // Her crowd gathers from just after the DJ's call (unless her music's just failed to load: the DJ plays on).
       const show = this.liveReady || this.time - this.concertFailedAt > 60;
@@ -836,13 +841,14 @@ export class Party {
       this.d.status?.(status);
     }
     const called = night.phase === 'called' || night.phase === 'fade' || night.phase === 'walkon';
-    this.hype.update(dt, { beat: b, onBeat: this.clock.onBeat, onBar: this.clock.onBar, ready: this.liveReady, live, song, into: prog.into, toLive: prog.next, bar: 240 / this.clock.bpm, called, presence: this.presence, you: you.feet, toWalkOn: toWalk, dj: this.dj.hypeIn, since: night.since });
+    this.hype.update(dt, { beat: b, onBeat: this.clock.onBeat, onBar: this.clock.onBar, ready: this.liveReady, live, song, into: prog.into, toLive, bar: 240 / this.clock.bpm, called, presence: this.presence, you: you.feet, toWalkOn: toWalk, dj: this.dj.hypeIn, since: night.since });
     // The doors her crowd comes and goes by slide open for whoever's at them.
     this.doors.update(dt, this.audience?.extrasAt() ?? [], this.hype.back?.fansAt() ?? []);
     if (this.stage.live && this.presence > 0.5 && this.announced !== prog.set) {
       this.announced = prog.set;
       this.d.toast(`Live on the pool stage: ${HEADLINER.name}`);
     }
+    this.ovation(night, W);
 
     // The decks (and the DJ's hand on deck A's fader as he fades out for her: the audio thread fades the sound itself).
     const fading = this.liveReady && !!this.plan;
@@ -911,7 +917,10 @@ export class Party {
    */
   private callHer(n: NightState, w: number) {
     const ctx = this.d.sound.listener.context;
-    if (n.sinceCall >= 0 && n.sinceCall < 4 && this.calledRound !== n.round) {
+    // (From the moment the countdown lights up: the horn then, his voice on the night's clock a beat later.)
+    const sinceCount = n.party - NIGHT_TIMES.countAt;
+    const calling = n.phase === 'called' || n.phase === 'fade' || n.phase === 'walkon';
+    if (calling && sinceCount >= 0 && sinceCount < 4 && this.calledRound !== n.round) {
       this.calledRound = n.round;
       const here = this.presence > 0.05;
       this.hype.called(here);
@@ -919,7 +928,8 @@ export class Party {
       if (here) {
         for (const a of this.stacks) if (a.parent) this.d.sound.play('airHorn', a.parent, { volume: 0.9, ref: STACKS.ref, rolloff: STACKS.rolloff });
         const est = 0.9 + spoken(MC.call).length * 0.06;
-        this.callUntil = this.time + CALL_AFTER_HORN + (voices.duration(elVoice(MC.id), MC.call) ?? est) + 0.3;
+        const toVoice = Math.max(0, NIGHT_TIMES.announce - n.party);
+        this.callUntil = this.time + toVoice + (voices.duration(elVoice(MC.id), MC.call) ?? est) + 0.3;
         const voice = elVoice(MC.id);
         setTimeout(() => {
           if (!voices.has(voice, MC.call)) {
@@ -935,7 +945,7 @@ export class Party {
             src.connect(this.callBus());
             src.start();
           });
-        }, CALL_AFTER_HORN * 1000);
+        }, toVoice * 1000);
       }
     }
     // (Arriving after the call: the countdown board and the live clock in the corner say how long.)
@@ -945,6 +955,23 @@ export class Party {
       this.ducked = duck;
       this.deck.duck(duck);
     }
+  }
+
+  /**
+   * Her music's faded out (the end of her set, on the shared timeline: every
+   * machine at once, once a set): the crowd's ovation, loud (hype.ts), and a
+   * toast. Not if her music never loaded (the DJ played on through her slot).
+   */
+  private ovation(n: NightState, w: number) {
+    if (!ovationDue(n, this.ovationRound)) return;
+    this.ovationRound = n.round;
+    if (!this.liveReady) return;
+    const here = this.presence > 0.05;
+    this.hype.ovation(here, hashKey(this.hype.seed, 11));
+    this.note(`ovation (${n.party.toFixed(1)} s into the night)`, w);
+    const first = HEADLINER.name.split(' ')[0];
+    const name = first.charAt(0) + first.slice(1).toLowerCase();
+    if (this.presence > 0.25) this.d.toast(`${name}! ${name}! The crowd goes wild`);
   }
 
   /** His mic on the booth's stacks (their distance and muffling, not the music's limiter or duck). */

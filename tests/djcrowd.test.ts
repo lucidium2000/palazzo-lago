@@ -4,7 +4,7 @@ import { GestureReader, type DjGesture, type GestureOut, type HandIn } from '../
 import { DeskGesture, DjBrain, FOLLOW, IDLE_DJ, SwayTrack, caughtOn, clapAlong, djController, isDrunkGuy, mirrorOf, respond, traits, type DjState } from '../src/client/party/djcrowd';
 import { packDj, unpackDj } from '../src/client/party/deckwire';
 import { COUNT_FROM, WALK_ON_BARS, anticipation, backstage, clock, countdownAt, toWalkOn } from '../src/client/party/countdown';
-import { makePlan, nightAt, nightTimes, type Timing } from '../src/client/party/schedule';
+import { NIGHT, makePlan, nightAt, nightTimes, type Timing } from '../src/client/party/schedule';
 import { onStage } from '../src/client/party/partytalk';
 import { addPerformers, SINGER_WING } from '../src/client/party/performers';
 import { COUNTDOWN, countLine, GAMBLING } from '../src/client/party/concertlines';
@@ -346,6 +346,22 @@ describe('the countdown to her walk-on', () => {
     // Her walk-on: two bars before her set, where the stage puts it (and nowhere near a second either side).
     expect(walkAt).toBeCloseTo(n.lead - 2 * bar);
     expect(toWalkOn(nightAt(P0 + walkAt, plan, t, n), bar)).toBeCloseTo(0, 6);
+  });
+
+  it('lights up a beat before the DJ starts speaking: the clock is already running as he calls her', () => {
+    expect(n.countAt).toBeCloseTo(n.announce - NIGHT.countEarly, 9);
+    expect(NIGHT.countEarly).toBeGreaterThanOrEqual(0.5);
+    expect(NIGHT.countEarly).toBeLessThanOrEqual(1);
+    expect(cd(n.countAt - 0.05).on).toBe(false);
+    const first = cd(n.countAt + 0.01);
+    expect(first.on).toBe(true);
+    // Before his voice: on, and already counting down (to the same walk-on).
+    const pre = cd(n.announce - 0.05);
+    expect(pre.on).toBe(true);
+    expect(pre.secs).toBeLessThanOrEqual(first.secs);
+    expect(pre.secs).toBe(Math.ceil(walkAt - n.announce + 0.05));
+    expect(nightAt(P0 + n.announce - 0.05, plan, t, n)).toMatchObject({ phase: 'called', sinceCall: -1 });
+    expect(nightAt(P0 + n.announce, plan, t, n).sinceCall).toBeCloseTo(0, 6);
   });
 
   it('the last ten seconds: each number huge', () => {

@@ -819,8 +819,30 @@ export class Sound {
     this.listener.setMasterVolume(m ? 0 : 1);
   }
 
-  /** Plays a one-shot at a world position (or attached to an object). */
-  play(name: SoundName, at?: THREE.Vector3 | THREE.Object3D, opts: { volume?: number; rate?: number; ref?: number; rolloff?: number } = {}) {
+  /**
+   * The loud bus: a limiter (nothing much past -1 dBFS) for one-shots played
+   * hot (`loud`: the pool crowd's ovation, at up to ~1.6), so they're big
+   * without clipping.
+   */
+  private loudBus: AudioNode | null = null;
+  private routed = new WeakMap<THREE.PositionalAudio, AudioNode>();
+  private loudIn(): AudioNode {
+    if (!this.loudBus) {
+      const ctx = this.listener.context;
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -4;
+      lim.knee.value = 2;
+      lim.ratio.value = 20;
+      lim.attack.value = 0.002;
+      lim.release.value = 0.2;
+      lim.connect(this.listener.getInput());
+      this.loudBus = lim;
+    }
+    return this.loudBus;
+  }
+
+  /** Plays a one-shot at a world position (or attached to an object); `loud`: through the limiter (volume over 1). */
+  play(name: SoundName, at?: THREE.Vector3 | THREE.Object3D, opts: { volume?: number; rate?: number; ref?: number; rolloff?: number; loud?: boolean } = {}) {
     if (this.listener.context.state !== 'running') return null;
     let a = this.pool.find((p) => !p.isPlaying);
     if (!a) {
@@ -839,6 +861,13 @@ export class Sound {
       a.position.copy(at ?? new THREE.Vector3());
       this.scene.add(a);
     }
+    // (Straight to the listener, or through the loud bus's limiter.)
+    const route = opts.loud ? this.loudIn() : this.listener.getInput();
+    if ((this.routed.get(a) ?? this.listener.getInput()) !== route) {
+      a.gain.disconnect();
+      a.gain.connect(route);
+    }
+    this.routed.set(a, route);
     a.setBuffer(this.bufferOf(name));
     a.setLoop(false);
     a.setVolume(opts.volume ?? 1);

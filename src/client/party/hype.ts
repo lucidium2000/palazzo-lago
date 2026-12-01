@@ -13,6 +13,7 @@ import type { MicReaction } from './michype';
 import { anticipation } from './countdown';
 import type { DjPose } from './djcrowd';
 import { onStage, phaseAt } from './partytalk';
+import { OVATION } from './schedule';
 
 /**
  * The concert's hype: what makes her set feel like a real show around you.
@@ -23,7 +24,9 @@ import { onStage, phaseAt } from './partytalk';
  *   energy; the crowd clapping together on the beat in the build-ups (and the
  *   last bars before she walks on, with a "hey!" on each bar); wordless
  *   whoops from men and women all through it, thicker in the choruses; a roar
- *   as she walks on, as a song ends, and as her set does (crowdsfx.ts).
+ *   as she walks on and as a song ends (crowdsfx.ts); and as her set fades
+ *   out, the night's loudest moment: the ovation (ovation(): the recorded
+ *   applause layered with roars, cheers and whoops, through a limiter).
  * - The crowd's bodies: hands up in the choruses, phones up filming her
  *   (people.ts draws the phone, dance.ts holds it up), and dozens more fans
  *   filling the deck behind them (backcrowd.ts).
@@ -235,6 +238,45 @@ export class ConcertHype {
    */
   seed = 0;
 
+  /** The ovation's end (this crowd's clock, s): the crowd's at full tilt until then. */
+  private ovationUntil = -Infinity;
+
+  /**
+   * Her music's faded out (the end of her set, on the shared timeline: every
+   * machine at once): the whole audience goes wild for ~OVATION.len s. The
+   * recorded applause (twice, overlapping, to carry it) layered with the
+   * crowd's roar, the recorded cheer and a run of whoops, all hot (up to
+   * OVATION.gain) through the loud bus's limiter; and every guest's hands up
+   * (cheerPlan: never performers, staff, swimmers or friends), the same ones
+   * on every machine (`key`). `here`: you're out at the party (else only the energy).
+   */
+  ovation(here: boolean, key: number) {
+    this.energy = 1;
+    this.ovationUntil = this.time + OVATION.len;
+    this.note('ovation');
+    // Hands up all over the deck: nearly everyone, and they stay up through it.
+    seededCheer(this.d.crowd.people, CROWD_AT, 60, hashKey(key, 1), 3, 0.5, OVATION.len - 2);
+    if (!here) return;
+    const G = OVATION.gain;
+    const loud = (name: Parameters<Sound['play']>[0], v: number, at: THREE.Vector3, rate = 1, delay = 0) => {
+      const go = () => this.d.sound.play(name, at.clone(), { volume: Math.min(G, v), ref: 6, rolloff: 1, rate, loud: true });
+      if (delay > 0) setTimeout(go, delay * 1000);
+      else go();
+    };
+    const left = this.v.copy(CROWD_AT).setX(CROWD_AT.x - 2.5).clone(),
+      right = this.v.copy(CROWD_AT).setX(CROWD_AT.x + 2.5).clone(),
+      back = this.v.copy(CROWD_AT).setZ(CROWD_AT.z + 4).clone();
+    loud('applause', G, CROWD_AT);
+    loud('crowdRoar', G, CROWD_AT);
+    loud('crowdCheer', G * 0.9, right, 1.02);
+    loud('crowdRoar', G * 0.8, back, 0.95, 1.6);
+    // The recorded applause again, a little slower from the other side, to carry it on past its own six seconds.
+    loud('applause', G * 0.95, left, 0.97, 2.6);
+    loud('crowdCheer', G * 0.75, back, 0.97, 3.8);
+    loud('crowdRoar', G * 0.6, CROWD_AT, 1, 4.2);
+    this.whoops_(14, 0.8, 300);
+  }
+
   /** The DJ's just called her ("in one minute"): a cheer, whoops and hands up all over. */
   called(here: boolean) {
     this.energy = Math.max(this.energy, 0.6);
@@ -269,7 +311,10 @@ export class ConcertHype {
     this.micLift = Math.max(0, this.micLift - dt * 0.08);
     want = Math.max(want, this.micLift);
     want = Math.max(want, ant.level);
-    if (dj && dj.quiet > 0) want *= 1 - 0.85 * dj.quiet;
+    // The ovation: flat out.
+    const ovation = this.time < this.ovationUntil;
+    if (ovation) want = 1;
+    if (dj && dj.quiet > 0 && !ovation) want *= 1 - 0.85 * dj.quiet;
     want = Math.min(1, want);
     this.energy += (want - this.energy) * Math.min(1, dt * (want > this.energy ? 2 : dj && dj.quiet > 0.5 ? 3 : 0.5));
 
@@ -305,11 +350,8 @@ export class ConcertHype {
       this.crowdSound('crowdRoar', 0.8);
       this.note('next-song');
     }
-    if (this.wasLive && !o.live && here) {
-      this.crowdSound('crowdRoar', 1);
-      this.burst(8, 0.55, hashKey(this.seed, 5));
-      this.note('set-end');
-    }
+    // (Her set's over: the ovation, from the shared timeline: party/index.ts calls ovation().)
+    if (this.wasLive && !o.live && here) this.note('set-end');
     // A chorus lands: whoops and hands up.
     const chorus = o.live && b.part === 'chorus';
     if (chorus && this.prevPart !== 'chorus' && here) {
