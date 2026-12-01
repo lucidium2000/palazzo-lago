@@ -3,7 +3,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tilt+Neon&family=Instrument+Sans:wght@400;500;600;700&family=Permanent+Marker&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
-/* Layout: the hotel's last night read top to bottom. Neon sign and a demolition notice, the last-calls board, then each room as a keepsake tag, then the box they fill and the implosion at dawn. One deliberate dark world. */
+/* Layout: the hotel's last night read top to bottom. Neon sign and a demolition notice, the two ways to play, the resort map, then each room as a keepsake tag, then the box they fill and the implosion at dawn. One deliberate dark world. */
 :root {
   --night: #0e0b15;
   --night-2: #18121f;
@@ -82,21 +82,45 @@ h2 { font-family: var(--f-neon); font-weight: 400; font-size: clamp(28px, 4vw, 4
 .beat h3 { font-size: 17px; }
 .beat p { color: var(--muted); font-size: 15px; }
 
-/* ---------- last calls board ---------- */
-.board-scroll { overflow-x: auto; }
-.calls { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 0 4px; font-family: var(--f-mono); }
-.calls th { text-align: left; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 0 12px 6px; }
-.calls td { background: #0a0810; padding: 10px 12px; font-size: 15px; color: var(--gold); border-top: 1px solid #241c2e; border-bottom: 1px solid #241c2e; white-space: nowrap; }
-.calls td:first-child { border-left: 1px solid #241c2e; border-radius: 4px 0 0 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.calls td:last-child { border-right: 1px solid #241c2e; border-radius: 0 4px 4px 0; }
-.calls td.what { color: var(--text); white-space: normal; font-family: var(--f-body); font-size: 15px; }
-.calls td.fl { text-align: center; }
-.calls tr.big td { color: var(--pink); }
-.calls tr.end td { color: var(--dawn); }
-.calls .st { font-size: 12px; letter-spacing: .1em; }
-.calls .st.closed { color: #6e637c; }
-.calls .st.open { color: #7fd6a2; }
-.board-note { margin-top: 16px; color: var(--muted); font-size: 14px; max-width: 72ch; }
+/* ---------- two ways to play ---------- */
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.mode { border: 1px solid var(--line); border-radius: 8px; padding: 22px; display: grid; gap: 10px; align-content: start; background: var(--night-2); }
+.mode.story { border-color: rgba(240,189,85,.5); background: linear-gradient(180deg, rgba(240,189,85,.06), var(--night-2)); }
+.mode .kicker { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; color: var(--muted); }
+.mode.story .kicker { color: var(--gold); }
+.mode h3 { font-family: var(--f-neon); font-weight: 400; font-size: 26px; }
+.mode ul { margin: 0; padding: 0; display: grid; gap: 8px; }
+.mode li { list-style: none; padding-left: 18px; position: relative; font-size: 15px; color: var(--muted); }
+.mode li::before { content: ""; position: absolute; left: 0; top: .6em; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.mode.story li::before { background: var(--gold); }
+.mode li b { color: var(--text); font-weight: 600; }
+.start-how { margin-top: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.start-how > div { display: grid; gap: 4px; }
+.start-how b { font-size: 15px; }
+.start-how span { color: var(--muted); font-size: 14px; }
+
+/* ---------- resort map ---------- */
+.map-wrap { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+@media (max-width: 820px) { .map-wrap { grid-template-columns: 1fr; } }
+.floors { display: grid; gap: 10px; }
+.flr { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: center; background: #0a0810; border: 1px solid #241c2e; border-radius: 6px; padding: 12px 14px; }
+.flr .btn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-family: var(--f-mono); font-size: 13px; font-weight: 700; border: 2px solid var(--line); color: var(--muted); transition: all .3s; }
+.flr.done .btn { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 12px rgba(240,189,85,.35); }
+.flr .info { display: grid; gap: 6px; min-width: 0; }
+.flr .nm { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); background: var(--night-2); transition: all .3s; }
+.chip.done { border-color: rgba(240,189,85,.5); color: var(--gold); background: rgba(240,189,85,.08); }
+.chip.done::before { content: "✓ "; }
+.chip.secret { border-style: dashed; color: var(--muted); }
+.dawn { display: grid; gap: 12px; }
+.sky { height: 150px; border-radius: 8px; border: 1px solid var(--line); position: relative; overflow: hidden; background: #0c0a18; }
+.sky .fill { position: absolute; inset: 0; background: linear-gradient(180deg,#3a2552 0%,#b2476b 60%,#ffb37d 100%); transition: opacity .8s ease; }
+.sky .city { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; }
+.sky .city svg { width: 100%; height: 100%; display: block; }
+.dawn p { color: var(--muted); font-size: 14px; }
+.dawn .lbl { font-family: var(--f-mono); font-size: 13px; color: var(--dawn); }
+@media (prefers-reduced-motion: reduce) { .sky .fill, .flr .btn, .chip { transition: none; } }
 
 /* ---------- storyboard panels ---------- */
 .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 44px 28px; }
@@ -209,22 +233,21 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
 <div class="hero">
   <div class="wrap">
     <div class="hero-main">
-      <p class="eyebrow">Palazzo Lago · storyboard draft 2 · the last night</p>
+      <p class="eyebrow">Palazzo Lago · storyboard draft 3 · open world, the last night</p>
       <h1 class="sign" aria-label="No Tomorrow"><span class="no">NO</span><span class="tm">TOMOR<span class="out">R</span>OW</span></h1>
-      <p class="tagline">The hotel comes down at 6:59 AM.</p>
-      <p class="body">Your crew's first Vegas trip was here. Tonight is the last night Palazzo Lago exists. At dawn it's imploded in front of a crowd on the Strip, the way Vegas has always said goodbye to its old casinos. Every room is having its last call, one by one, all night. Be there for each one, take a piece of it with you, and watch it come down at sunrise.</p>
+      <p class="tagline">The hotel comes down at first light.</p>
+      <p class="body">Your crew's first Vegas trip was here. Tonight is the last night Palazzo Lago exists. At dawn it's imploded in front of a crowd on the Strip, the way Vegas has always said goodbye to its old casinos. Play it as the open resort it already is. Or, whenever you choose, start the last night: every room gives you its goodbye when you get there, you take a piece of it with you, and you walk out to watch it come down when you're ready.</p>
     </div>
     <aside class="notice" aria-label="Demolition notice">
       <span class="kicker">Notice to all guests</span>
       <h3>Controlled implosion</h3>
       <dl>
         <dt>Property</dt><dd>Palazzo Lago Resort &amp; Casino</dd>
-        <dt>Final check-in</dt><dd>10:00 PM</dd>
-        <dt>Building vacated</dt><dd>5:30 AM</dd>
-        <dt>Implosion</dt><dd>6:59 AM</dd>
+        <dt>Status</dt><dd>Final night of operation</dd>
+        <dt>Implosion</dt><dd>At first light</dd>
         <dt>Viewing</dt><dd>Lakefront, across the Strip</dd>
       </dl>
-      <p class="fine">Thank you for 31 years. All venues will close tonight on the schedule posted at the front desk. Please do not remove fixtures from the property.</p>
+      <p class="fine">Thank you for 31 years. All venues remain open for our farewell night. Please do not remove fixtures from the property.</p>
       <p class="scrawl">lol — Mikey</p>
     </aside>
   </div>
@@ -233,15 +256,36 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
 <section>
   <div class="wrap">
     <header>
-      <p class="eyebrow">The core loop</p>
-      <h2>Last call, one room at a time</h2>
-      <p class="lede">The building tells you where to go. Nobody needs a quest log when the lights are going out.</p>
+      <p class="eyebrow">Open world first</p>
+      <h2>The story waits until you start it</h2>
+      <p class="lede">Nothing changes about the game unless you choose to begin. No timers, no nagging, no rooms going dark. The last night is something you opt into, and you can put it down again.</p>
     </header>
-    <div class="loop">
-      <div class="beat"><span class="n">1</span><h3>Last call is announced</h3><p>The PA calls it, your watch shows what's closing next, and the crew argues about whether you'll make it.</p></div>
-      <div class="beat"><span class="n">2</span><h3>Be there for the final moment</h3><p>The last spin, the last hand, the last song. Each room has one moment the whole place gathers for.</p></div>
-      <div class="beat"><span class="n">3</span><h3>Take a piece of it</h3><p>Staff hand out pieces of the room to whoever was part of the end. It goes in your keepsake box.</p></div>
-      <div class="beat"><span class="n">4</span><h3>Lights out</h3><p>Chairs go up, the room goes dark behind you and a rope goes across the door. That floor's elevator button goes dark too.</p></div>
+    <div class="modes">
+      <div class="mode">
+        <span class="kicker">Default</span>
+        <h3>Just hang out</h3>
+        <ul>
+          <li><b>The resort as it is today.</b> Every game, bar, show and floor open, lit and full.</li>
+          <li><b>No missions on screen.</b> No keepsake box, no hints, no sky changes.</li>
+          <li><b>The crew is just the crew.</b> They hype wins and razz losses, and never steer you anywhere.</li>
+          <li><b>The demolition notice is just set dressing</b> on the front desk until you pick it up.</li>
+        </ul>
+      </div>
+      <div class="mode story">
+        <span class="kicker">When you choose</span>
+        <h3>Start the last night</h3>
+        <ul>
+          <li><b>Still open world.</b> Any room, any order, as many times as you like.</li>
+          <li><b>Each room's goodbye happens when you arrive.</b> Walk into the poker room and it's "just in time, last hand."</li>
+          <li><b>The sky moves when you do.</b> Each keepsake brings dawn a little closer. Nothing ticks on its own.</li>
+          <li><b>You end it.</b> Walk out the front doors to the lakefront whenever you're ready, and it comes down.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="start-how">
+      <div><b>Starting it</b><span>Pick up the demolition notice at the front desk, or say yes when Rocco asks "You in for a proper goodbye?" Also on the wrist menu.</span></div>
+      <div><b>Pausing it</b><span>"Not tonight" on the wrist menu. The box keeps what you've saved, the hints stop, and the sky stays where it was.</span></div>
+      <div><b>Coming back</b><span>The night saves with you. Pick it up next session from where you left it.</span></div>
     </div>
   </div>
 </section>
@@ -249,17 +293,34 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
 <section>
   <div class="wrap">
     <header>
-      <p class="eyebrow">Posted at the front desk</p>
-      <h2>Tonight's last calls</h2>
-      <p class="lede">The schedule is the story. Miss a room's moment and it's gone for good, like it would be.</p>
+      <p class="eyebrow">Once the night is started</p>
+      <h2>Arrive, say goodbye, take a piece</h2>
+      <p class="lede">The same four beats in every room, whenever you get there.</p>
     </header>
-    <div class="board-scroll">
-      <table class="calls">
-        <thead><tr><th>Time</th><th>Floor</th><th>Venue</th><th>Final moment</th></tr></thead>
-        <tbody id="calls"></tbody>
-      </table>
+    <div class="loop">
+      <div class="beat"><span class="n">1</span><h3>Walk in</h3><p>Any room, any time. The staff notice you: this is the moment they've been saving.</p></div>
+      <div class="beat"><span class="n">2</span><h3>Be part of the last moment</h3><p>The last hand, the last roll, the last song. It starts when you take part, and waits if you wander off.</p></div>
+      <div class="beat"><span class="n">3</span><h3>Take a piece of it</h3><p>The staff hand you a keepsake. It goes in your box and the sky outside lightens a little.</p></div>
+      <div class="beat"><span class="n">4</span><h3>The room winds down</h3><p>The lights soften and a few chairs go up, but it stays open. Play on, or move on.</p></div>
     </div>
-    <p class="board-note">Closings are spaced so there's always one coming up and room to wander between them. Miss one and the night keeps going: you just don't get that keepsake. The secret moments can happen anytime.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">Progress without a schedule</p>
+      <h2>The resort map</h2>
+      <p class="lede">Instead of a timetable, the elevator and the wrist map show where you've said goodbye. A floor's button turns gold once every room on it is done. Try the "Keep it" buttons below and watch this fill.</p>
+    </header>
+    <div class="map-wrap">
+      <div class="floors" id="floors"></div>
+      <div class="dawn">
+        <span class="lbl" id="dawnlbl"></span>
+        <div class="sky"><div class="fill" id="skyfill"></div><div class="city"><svg viewBox="0 0 300 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 46 V30 h20 v-8 h14 v12 h18 V14 h10 v-6 h6 v6 h10 v32 h16 V24 h22 v10 h18 V4 h14 v42 h12 V20 h20 v14 h16 V26 h24 v8 h18 V18 h14 v28 Z" fill="#120a16"/></svg></div></div>
+        <p>Outside the windows the sky follows your keepsakes, not a clock. Twelve rooms is first light. Stop at any point and it holds.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -268,13 +329,13 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
     <header>
       <p class="eyebrow">Storyboard · tap "Keep it" to try the box</p>
       <h2>Twelve rooms, twelve goodbyes</h2>
-      <p class="lede">Each panel: when the room closes, its final moment, how you're part of it, the keepsake you leave with, and what the staff and the crew say.</p>
+      <p class="lede">Each panel: the floor, the room's last moment, how you take part, the keepsake you leave with, and what the staff and the crew say. Visit in any order.</p>
     </header>
     <div class="board" id="board"></div>
 
     <div class="sub">
       <h3>Secret moments</h3>
-      <p class="lede">Off the schedule. The place has no tomorrow, so the rules are softer tonight.</p>
+      <p class="lede">Not on the map. The place has no tomorrow, so the rules are softer tonight.</p>
     </div>
     <div class="board" id="secrets"></div>
   </div>
@@ -283,19 +344,19 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
 <section>
   <div class="wrap">
     <header>
-      <p class="eyebrow">The finale · always reached, whatever you kept</p>
-      <h2>6:59 AM, across the lake</h2>
+      <p class="eyebrow">The finale · whenever you walk out the front</p>
+      <h2>First light, across the lake</h2>
     </header>
     <div class="finale">
       <div class="scene" style="--sky:linear-gradient(180deg,#3a2552 0%,#b2476b 58%,#ffb37d 100%)" id="finale-art"></div>
       <div style="display:grid;gap:18px">
         <div class="countdown" aria-label="Countdown, ten seconds">00:00:10</div>
         <ol class="beats">
-          <li><time>5:30 AM</time><span>Security walks the last guests out the front. The revolving door turns for the last time.</span></li>
-          <li><time>6:30 AM</time><span>The crowd on the lakefront. Your crew, your keepsake box, a coffee from a cart.</span></li>
-          <li><time>6:58 AM</time><span>Sirens. The crowd counts down. Mikey goes quiet for once.</span></li>
-          <li><time>6:59 AM</time><span>The charges ripple floor by floor, the tower folds into its own dust, and "No Tomorrow" comes in on the drop.</span></li>
-          <li><time>7:15 AM</time><span>A cab to the airport. Each keepsake you saved plays back as a memory of its room. Sleep on the plane.</span></li>
+          <li><time>You</time><span>Walk out through the revolving door and tell the crew "let's go watch it." The game asks once, so nobody ends the night by accident.</span></li>
+          <li><time>Then</time><span>The sky jumps to first light. Security walks the last guests out, and the crowd gathers on the lakefront.</span></li>
+          <li><time>Sirens</time><span>The crowd counts down from ten. Mikey goes quiet for once.</span></li>
+          <li><time>Drop</time><span>The charges ripple floor by floor, the tower folds into its own dust, and "No Tomorrow" comes in on the drop.</span></li>
+          <li><time>After</time><span>A cab to the airport. Each keepsake you saved plays back as a memory of its room. Sleep on the plane.</span></li>
         </ol>
       </div>
     </div>
@@ -333,7 +394,7 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
       <p class="lede">The crew keeps it funny. The staff make it matter. Both already exist in the game; this gives them something to say.</p>
     </header>
     <div class="cast">
-      <div class="who"><span class="role">The crew</span><h3>Rocco</h3><p>Planned this trip around the closing. Wants to do everything one last time and keeps the schedule on his phone. The one who says "we have twelve minutes, move."</p></div>
+      <div class="who"><span class="role">The crew</span><h3>Rocco</h3><p>Planned this trip around the closing and wants to do everything one last time. Once the night is started, he's the one who says "we haven't hit the lanes yet," and only if you've been wandering a while.</p></div>
       <div class="who"><span class="role">The crew</span><h3>Dev</h3><p>Pretends it's just a building. Cracks first, at the piano's last song. Says nothing about it afterwards.</p></div>
       <div class="who"><span class="role">The crew</span><h3>Mikey</h3><p>Taking everything not bolted down, and trying the bolted things too. The comic relief, and the one who brought the box.</p></div>
       <div class="who"><span class="role">The staff</span><h3>The people who worked here</h3><p>The croupier, the stickman, the bartender, the pianist, the cooks, the clerk. Each gets a goodbye line and hands over the keepsake. Many have been here for decades.</p></div>
@@ -345,15 +406,15 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
   <div class="wrap">
     <header>
       <p class="eyebrow">Design rules</p>
-      <h2>Urgent, not stressful</h2>
+      <h2>Open world, always</h2>
     </header>
     <div class="rules">
+      <div class="rule"><h3>Off until you opt in</h3><p>The game plays exactly as it does today until you pick up the notice. Nothing story-related appears before that.</p></div>
+      <div class="rule"><h3>No clock, no missing out</h3><p>Every room's moment waits for you. There's no way to be too late for anything.</p></div>
       <div class="rule"><h3>No fail states</h3><p>Losing chips never costs a keepsake. Each moment has a way in that's just "be there and take part".</p></div>
-      <div class="rule"><h3>Plenty of warning</h3><p>Last call comes 15 minutes ahead (game time) on the PA and your watch, and the crew starts walking you there.</p></div>
-      <div class="rule"><h3>The clock is game time</h3><p>The night runs about 60 to 90 real minutes. It pauses in menus and moves only while you're playing.</p></div>
-      <div class="rule"><h3>Closed rooms stay walkable</h3><p>Dark, chairs up, the rope across. You can still wander in; there's just nobody left.</p></div>
-      <div class="rule"><h3>One box for the room</h3><p>With friends, a keepsake anyone earns goes in a shared box, and the room shares one clock.</p></div>
-      <div class="rule"><h3>A new night every night</h3><p>Start again and the Palazzo is open, a fresh last night. It never has a tomorrow; that's the point.</p></div>
+      <div class="rule"><h3>Rooms never lock</h3><p>After its goodbye a room dims a little and winds down, but every game in it still works.</p></div>
+      <div class="rule"><h3>Hints are rare and optional</h3><p>The crew suggests a room only after a long wander, and the hints switch off on the wrist menu.</p></div>
+      <div class="rule"><h3>One box for the room</h3><p>With friends, a keepsake anyone earns goes in a shared box. Only the host can walk everyone out to the finale, after asking.</p></div>
     </div>
   </div>
 </section>
@@ -365,10 +426,10 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
       <h2>Open questions</h2>
     </header>
     <ol class="qs">
-      <li><div><b>How long is the night?</b><span>About 60 to 90 real minutes from check-in to the implosion, or longer with a slower clock?</span></div></li>
-      <li><div><b>Does the order flex?</b><span>Fixed closing times as on the board, or rooms shuffled a little each night so repeat plays differ?</span></div></li>
+      <li><div><b>How much should a finished room change?</b><span>Dim the lights and stack a few chairs, or stay fully lit so the party never thins out?</span></div></li>
+      <li><div><b>Replaying a moment</b><span>Can you roll the final dice or hear the last song again for fun, with the keepsake only given the first time?</span></div></li>
       <li><div><b>How sad should it get?</b><span>Mostly party with one or two quiet beats (the piano, the lakefront), or more weight in the staff goodbyes?</span></div></li>
-      <li><div><b>Free roam after?</b><span>After the implosion, end the session, or offer "another last night" with the resort open again?</span></div></li>
+      <li><div><b>After the implosion</b><span>End the session, or wake up to "another last night" with the resort open again and a new box?</span></div></li>
       <li><div><b>The implosion itself</b><span>A full in-engine collapse of the tower seen from the lakefront, or a stylized sequence (flashes, dust, cut to the plane)?</span></div></li>
     </ol>
   </div>
@@ -377,7 +438,7 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
 <footer>
   <div class="wrap">
     <p class="tagline">Sleep on the plane.</p>
-    <p>Draft storyboard 2 for No Tomorrow. Every final moment uses a mechanic already in the game.</p>
+    <p>Draft storyboard 3 for No Tomorrow. Every final moment uses a mechanic already in the game.</p>
   </div>
 </footer>
 
@@ -394,7 +455,7 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
     poker: `<ellipse cx="80" cy="50" rx="58" ry="24" ${glow(G)}/><ellipse cx="80" cy="50" rx="44" ry="16" ${glow(P)}/>${[50,66,82,98].map(x=>`<rect x="${x}" y="44" width="10" height="14" rx="1.5" fill="${W}" opacity=".9"/>`).join("")}<circle cx="114" cy="40" r="5" fill="${W}"/>`,
     food: `<rect x="18" y="26" width="124" height="14" ${glow(G)}/>${[30,58,86,114].map((x,i)=>`<rect x="${x}" y="48" width="18" height="26" ${glow(i%2?P:W)}/>`).join("")}<text x="80" y="36" fill="${W}" font-size="8" font-family="monospace" text-anchor="middle">KITCHEN CLOSING · ALL FREE</text>`,
     pool: `<path d="M18 22 H142 M26 22 V70 M134 22 V70" ${glow(W)}/>${[44,64,84,104,120].map((x,i)=>`<path d="M${x} 22 L${x+(i%2?-8:8)} 36" stroke="${i%2?P:G}" stroke-width="5" stroke-linecap="round" opacity=".55"/>`).join("")}<circle cx="80" cy="48" r="6" ${glow(P)}/><path d="M80 54 V70 M80 60 L70 50 M80 60 L90 50" ${glow(P)}/>${[36,48,112,124].map(x=>`<path d="M${x} 86 v-12 M${x-5} 70 l5 5 l5 -5" ${glow(G)}/>`).join("")}`,
-    arcade: `${[34,66,98].map((x,i)=>`<rect x="${x}" y="18" width="28" height="56" rx="2" ${glow(i===1?P:G)}/><rect x="${x+5}" y="24" width="18" height="16" fill="${i===1?P:G}" opacity=".35"/>`).join("")}<text x="80" y="86" fill="${W}" font-size="8" font-family="monospace" text-anchor="middle">POWER OFF 1:00</text>`,
+    arcade: `${[34,66,98].map((x,i)=>`<rect x="${x}" y="18" width="28" height="56" rx="2" ${glow(i===1?P:G)}/><rect x="${x+5}" y="24" width="18" height="16" fill="${i===1?P:G}" opacity=".35"/>`).join("")}<text x="80" y="86" fill="${W}" font-size="8" font-family="monospace" text-anchor="middle">FINAL SCORES</text>`,
     bowling: `<path d="M20 80 L68 20 M140 80 L92 20" ${glow(G)}/>${[[80,26],[75,32],[85,32],[70,38],[80,38],[90,38]].map(([x,y])=>`<path d="M${x} ${y} v6" ${glow(W)}/>`).join("")}<circle cx="80" cy="68" r="9" ${glow(P)}/>`,
     piano: `<path d="M30 68 Q30 26 76 26 Q118 26 130 50 L130 68 Z" ${glow(W)}/><rect x="36" y="68" width="88" height="8" fill="${W}" opacity=".85"/><circle cx="58" cy="50" r="6" ${glow(G)}/><path d="M58 56 V68" ${glow(G)}/><path d="M104 16 q6 -8 10 0 M110 10 v12 M120 22 q6 -8 10 0" ${glow(P)}/>`,
     craps: `<rect x="16" y="24" width="128" height="46" rx="20" ${glow(G)}/><rect x="56" y="38" width="16" height="16" rx="3" ${glow(W)} transform="rotate(-14 64 46)"/><rect x="84" y="40" width="16" height="16" rx="3" ${glow(P)} transform="rotate(16 92 48)"/><text x="80" y="84" fill="${W}" font-size="8" font-family="monospace" text-anchor="middle">LAST ROLL</text>`,
@@ -437,30 +498,27 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
   const thingSvg = (k) => `<svg viewBox="0 0 100 100" aria-hidden="true">${thing[k]}</svg>`;
 
   const rooms = [
-    { k: "lobby", at: "10:00 PM", floor: "G", place: "Front desk", moment: "<b>The last check-in ever.</b> The clerks have been waiting all evening to cut the final key.", earn: ["Check in before the desk closes"], keep: "The last key card", keepNote: "Cut for Suite 3201, the final room the Palazzo ever sold.", staff: ["The clerk", "Thirty-one years of check-ins and you're the last. Welcome to Palazzo Lago."], crew: ["Rocco", "Phones on silent. Nobody sleeps. It's the last night, we owe it that."] },
-    { k: "boutique", at: "10:30 PM", floor: "M", place: "Lago Luxe", moment: "<b>The closing sale.</b> Everything must go, down to what's on the mannequins.", earn: ["Walk out in shades and a fedora", "Buy the last thing on the shelf"], keep: "The window fedora", keepNote: "Simone takes it off the mannequin herself.", staff: ["Simone", "Take the one from the window. Nobody else gets to wear it now."], crew: ["Dev", "You look like a guy who owns a boat."] },
-    { k: "poker", at: "11:00 PM", floor: "C", place: "Poker room", moment: "<b>The final hand.</b> Every regular stays in for it, whatever they're holding.", earn: ["Win the last pot", "Be dealt in and play it out to the river"], keep: "The dealer button", keepNote: "Passed around the table until the last hand.", staff: ["The dealer", "Last hand in this room. Ever. Make it a good one, gentlemen."], crew: ["Mikey", "I'm all in. It's the last hand, what's it gonna do, keep my money?"] },
-    { k: "food", at: "11:30 PM", floor: "M", place: "Food court", moment: "<b>Clearing the walk-in.</b> The kitchens are cooking everything that's left, and it's all free.", earn: ["Eat something from every counter: pizza, burgers, noodles, gelato"], keep: "The last order ticket", keepNote: "Tony tears it off the rail and writes your name on it.", staff: ["Tony", "Last pie out of this oven. Who wants it? Nobody pays tonight."], crew: ["Rocco", "Four counters, four stomachs, twelve minutes. Go."] },
-    { k: "pool", at: "12:00 AM", floor: "C", place: "Pool deck", moment: "<b>Nixie Vale's farewell show.</b> She played her first Vegas gig on this stage.", earn: ["Be in the front row when her set starts", "Take the decks after and mix in the second record"], keep: "Her setlist", keepNote: "Taped to the stage monitor, signed when she sees you looking.", staff: ["Nixie Vale", "This stage gave me my start. Let's give it a send-off it'll never forget."], crew: ["Dev", "Front row or it didn't happen."] },
-    { k: "arcade", at: "1:00 AM", floor: "M", place: "Lago Arcade", moment: "<b>The power goes off.</b> Whatever's on the high-score tables at 1:00 stays there forever.", earn: ["Get your initials on any high-score table", "Win a plush from the Lucky Claw"], keep: "The final high scores", keepNote: "Printed off the cabinet before it goes dark.", staff: ["The attendant", "These boards are being frozen at one o'clock. Last chance to be on one."], crew: ["Mikey", "Three letters. Forever. Make 'em count."] },
-    { k: "bowling", at: "2:00 AM", floor: "B", place: "Palazzo Lanes", moment: "<b>The last frame.</b> The league regulars bowl lane 8 one last time, and you're invited.", earn: ["Roll a strike in the last game", "Bowl a full game with the crew"], keep: "A pin from the last strike", keepNote: "Signed by the league in marker.", staff: ["A league regular", "Thursday nights for nineteen years. Come on, bowl the last one with us."], crew: ["Rocco", "Shoes are rentals. Dignity is not."] },
-    { k: "piano", at: "3:00 AM", floor: "C", place: "Grand piano", moment: "<b>The pianist's last song.</b> The quiet moment of the night.", earn: ["Tip him for the last song", "Sit beside him and play the closing chord"], keep: "His sheet music", keepNote: "The song he played on his first night here too.", staff: ["The pianist", "I played this on my first night. Seems right to play it on the last."], crew: ["Dev", "...It's just a building. Shut up. I'm fine."] },
-    { k: "craps", at: "4:00 AM", floor: "C", place: "Craps", moment: "<b>The final roll.</b> The whole floor crowds the rail to see who shoots it.", earn: ["Be the shooter on the last roll", "Win a hardway on the last roll"], keep: "The cancelled dice", keepNote: "Drilled through by the boxman, as casinos do with retired dice.", staff: ["The stickman", "Last dice this table will ever see. Shooter, make it count."], crew: ["Mikey", "Give him the dice! Give him the dice!"] },
-    { k: "roulette", at: "4:30 AM", floor: "C", place: "Roulette", moment: "<b>The final spin.</b> The croupier lets the crowd call it.", earn: ["Win on a number on the final spin", "Hit a slot bonus before the machines go dark"], keep: "The last ball", keepNote: "Lifted out of the pocket it landed in.", staff: ["The croupier", "No more bets. For the last time, no more bets."], crew: ["Dev", "Seventeen. It's always seventeen."] },
-    { k: "bar", at: "5:00 AM", floor: "C", place: "Bar Lago", moment: "<b>Last call, for real.</b> The bartender rings the brass bell one final time.", earn: ["Buy the room a round", "Toast with your crew at the bell"], keep: "The last-call bell", keepNote: "Unscrewed from the bar and handed across.", staff: ["The bartender", "Twenty-two years I've rung this. Here. You ring it."], crew: ["Rocco", "To the Palazzo. And to us, back when we could do this every night."] },
-    { k: "suite", at: "5:30 AM", floor: "32", place: "Suite 3201", moment: "<b>The last look.</b> Bags packed, one minute at the window over the Strip before security sweeps the floor.", earn: ["Go up and stand at the window before 5:30"], keep: "The door number", keepNote: "Mikey unscrews it from the door. Technically a fixture.", staff: ["Security", "Time to go, folks. Elevators are going down for good."], crew: ["Mikey", "They said no fixtures. This is a souvenir."] },
+    { k: "lobby", floor: "G", fname: "Lobby", place: "Front desk", moment: "<b>The last check-in ever.</b> The clerks have been saving the final key for whoever asks.", earn: ["Check in at the front desk"], keep: "The last key card", keepNote: "Cut for Suite 3201, the final room the Palazzo ever sold.", staff: ["The clerk", "Thirty-one years of check-ins and you're the last. Welcome to Palazzo Lago."], crew: ["Rocco", "Phones on silent. Nobody sleeps. It's the last night, we owe it that."] },
+    { k: "boutique", floor: "M", fname: "Promenade", place: "Lago Luxe", moment: "<b>The closing sale.</b> Everything must go, down to what's on the mannequins.", earn: ["Walk out in shades and a fedora", "Buy the last thing on the shelf"], keep: "The window fedora", keepNote: "Simone takes it off the mannequin herself.", staff: ["Simone", "Take the one from the window. Nobody else gets to wear it now."], crew: ["Dev", "You look like a guy who owns a boat."] },
+    { k: "poker", floor: "C", fname: "Casino", place: "Poker room", moment: "<b>The final hand.</b> Every regular stays in for it, whatever they're holding.", earn: ["Win the last pot", "Be dealt in and play it out to the river"], keep: "The dealer button", keepNote: "Passed around the table until the last hand.", staff: ["The dealer", "Last hand in this room. Ever. Make it a good one, gentlemen."], crew: ["Mikey", "I'm all in. It's the last hand, what's it gonna do, keep my money?"] },
+    { k: "food", floor: "M", fname: "Promenade", place: "Food court", moment: "<b>Clearing the walk-in.</b> The kitchens are cooking everything that's left, and it's all free.", earn: ["Eat something from every counter: pizza, burgers, noodles, gelato"], keep: "The last order ticket", keepNote: "Tony tears it off the rail and writes your name on it.", staff: ["Tony", "Last pie out of this oven. Who wants it? Nobody pays tonight."], crew: ["Rocco", "Four counters, four stomachs. Go."] },
+    { k: "pool", floor: "C", fname: "Casino", place: "Pool deck", moment: "<b>Nixie Vale's farewell show.</b> She played her first Vegas gig on this stage.", earn: ["Be in the front row when her set starts", "Take the decks after and mix in the second record"], keep: "Her setlist", keepNote: "Taped to the stage monitor, signed when she sees you looking.", staff: ["Nixie Vale", "This stage gave me my start. Let's give it a send-off it'll never forget."], crew: ["Dev", "Front row or it didn't happen."] },
+    { k: "arcade", floor: "M", fname: "Promenade", place: "Lago Arcade", moment: "<b>The final high scores.</b> When the boards are printed tonight, whatever's on them stays there forever.", earn: ["Get your initials on any high-score table", "Win a plush from the Lucky Claw"], keep: "The final high scores", keepNote: "Printed off the cabinet before it goes dark.", staff: ["The attendant", "These boards get printed tonight and framed. Want to be on one?"], crew: ["Mikey", "Three letters. Forever. Make 'em count."] },
+    { k: "bowling", floor: "B", fname: "Bowling", place: "Palazzo Lanes", moment: "<b>The last frame.</b> The league regulars bowl lane 8 one last time, and you're invited.", earn: ["Roll a strike in the last game", "Bowl a full game with the crew"], keep: "A pin from the last strike", keepNote: "Signed by the league in marker.", staff: ["A league regular", "Thursday nights for nineteen years. Come on, bowl the last one with us."], crew: ["Rocco", "Shoes are rentals. Dignity is not."] },
+    { k: "piano", floor: "C", fname: "Casino", place: "Grand piano", moment: "<b>The pianist's last song.</b> The quiet moment of the night.", earn: ["Tip him for the last song", "Sit beside him and play the closing chord"], keep: "His sheet music", keepNote: "The song he played on his first night here too.", staff: ["The pianist", "I played this on my first night. Seems right to play it on the last."], crew: ["Dev", "...It's just a building. Shut up. I'm fine."] },
+    { k: "craps", floor: "C", fname: "Casino", place: "Craps", moment: "<b>The final roll.</b> The whole floor crowds the rail to see who shoots it.", earn: ["Be the shooter on the last roll", "Win a hardway on the last roll"], keep: "The cancelled dice", keepNote: "Drilled through by the boxman, as casinos do with retired dice.", staff: ["The stickman", "Last dice this table will ever see. Shooter, make it count."], crew: ["Mikey", "Give him the dice! Give him the dice!"] },
+    { k: "roulette", floor: "C", fname: "Casino", place: "Roulette", moment: "<b>The final spin.</b> The croupier lets the crowd call it.", earn: ["Win on a number on the final spin", "Hit a slot bonus before the machines go dark"], keep: "The last ball", keepNote: "Lifted out of the pocket it landed in.", staff: ["The croupier", "No more bets. For the last time, no more bets."], crew: ["Dev", "Seventeen. It's always seventeen."] },
+    { k: "bar", floor: "C", fname: "Casino", place: "Bar Lago", moment: "<b>Last call, for real.</b> The bartender rings the brass bell one final time.", earn: ["Buy the room a round", "Toast with your crew at the bell"], keep: "The last-call bell", keepNote: "Unscrewed from the bar and handed across.", staff: ["The bartender", "Twenty-two years I've rung this. Here. You ring it."], crew: ["Rocco", "To the Palazzo. And to us, back when we could do this every night."] },
+    { k: "suite", floor: "32", fname: "Suite", place: "Suite 3201", moment: "<b>The last look.</b> Bags packed, one minute at the window over the Strip.", earn: ["Go up and stand at the window"], keep: "The door number", keepNote: "Mikey unscrews it from the door. Technically a fixture.", staff: ["The housekeeper", "Take your time, hon. Nobody's checking in after you."], crew: ["Mikey", "They said no fixtures. This is a souvenir."] },
   ];
   const secrets = [
     { k: "fight", at: "Anytime", floor: "?", place: "Wherever it starts", moment: "<b>Settle an old score.</b> Security has bigger problems tonight.", earn: ["Win a fight, best of three"], keep: "A torn glove", keepNote: "Nobody asks where it came from.", staff: ["Vinnie", "Twenty years I've wanted to do this. Tonight there's no tomorrow."], crew: ["Mikey", "Okay, we never speak of this."], secret: true },
-    { k: "swim", at: "After 2 AM", floor: "C", place: "Pool deck", moment: "<b>The lifeguards went home.</b> The pool is being drained tomorrow anyway.", earn: ["Jump in with your clothes on"], keep: "A life ring", keepNote: "Mikey carries it around for the rest of the night.", staff: ["Nobody", "There's no one left to tell you not to."], crew: ["Dev", "My phone was in that jacket."], secret: true },
-    { k: "sign", at: "After 5 AM", floor: "G", place: "Porte-cochère", moment: "<b>The sign is coming down early.</b> A letter falls out of PALAZZO LAGO.", earn: ["Be out front when the crane lowers the sign"], keep: "The A from LAGO", keepNote: "Three feet tall. It does not fit in the box.", staff: ["The crane operator", "That one's yours if you can carry it."], crew: ["Rocco", "We are not taking that on the plane. ...We're taking that on the plane."], secret: true },
+    { k: "swim", at: "Anytime", floor: "C", fname: "Casino", place: "Pool deck", moment: "<b>The lifeguards went home.</b> The pool is being drained tomorrow anyway.", earn: ["Jump in with your clothes on"], keep: "A life ring", keepNote: "Mikey carries it around for the rest of the night.", staff: ["Nobody", "There's no one left to tell you not to."], crew: ["Dev", "My phone was in that jacket."], secret: true },
+    { k: "sign", at: "Near dawn", floor: "G", fname: "Lobby", place: "Porte-cochère", moment: "<b>The sign is coming down early.</b> Once the sky starts to lighten, A letter falls out of PALAZZO LAGO.", earn: ["Be out front once the sky starts to lighten"], keep: "The A from LAGO", keepNote: "Three feet tall. It does not fit in the box.", staff: ["The crane operator", "That one's yours if you can carry it."], crew: ["Rocco", "We are not taking that on the plane. ...We're taking that on the plane."], secret: true },
   ];
   const all = [...rooms, ...secrets];
 
-  document.getElementById("calls").innerHTML = rooms.map((r) => {
-    const cls = r.k === "pool" ? "big" : r.k === "suite" ? "end" : "";
-    return `<tr class="${cls}"><td>${r.at}</td><td class="fl">${r.floor}</td><td>${r.place}</td><td class="what">${r.moment.replace(/<\/?b>/g, "")}</td></tr>`;
-  }).join("") + `<tr class="end"><td>6:59 AM</td><td class="fl">—</td><td>Lakefront</td><td class="what">Controlled implosion. Viewing across the Strip.</td></tr>`;
+  const FLOORS = [["32","Suite 3201"],["M","Promenade"],["C","Casino and pool"],["G","Lobby and entrance"],["B","Palazzo Lanes"]];
 
   const sample = new Set(["lobby", "poker", "food", "pool", "bowling", "bar"]);
   let kept = new Set(sample);
@@ -473,7 +531,7 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
     el.className = "panel";
     el.dataset.k = r.k;
     el.innerHTML = `
-      <div class="panel-meta"><span>${r.secret ? '<span class="label s">Secret</span> ' : 'Closes '}<span class="closes">${r.at}</span></span><span class="floor" title="Elevator floor">${r.floor}</span></div>
+      <div class="panel-meta"><span>${r.secret ? '<span class="label s">Secret</span> <span class="closes">' + r.at + '</span>' : '<span class="closes">' + r.fname + '</span>'}</span><span class="floor" title="Elevator floor">${r.floor}</span></div>
       <div class="scene" style="--sky:${sky[r.k]}">${sceneSvg(r.k)}<div class="dark"><span>CLOSED</span></div></div>
       <h3>${r.place}</h3>
       <p class="moment">${r.moment}</p>
@@ -522,6 +580,14 @@ footer .tagline { font-size: 22px; margin-bottom: 8px; }
     const main = rooms.filter((r) => kept.has(r.k)).length;
     const sec = secrets.filter((r) => kept.has(r.k)).length;
     document.getElementById("count").textContent = `${main} of ${rooms.length} · ${sec} of ${secrets.length} secret`;
+    document.getElementById("floors").innerHTML = FLOORS.map(([f, name]) => {
+      const here = rooms.filter((r) => r.floor === f);
+      const sec = secrets.filter((r) => r.floor === f && kept.has(r.k));
+      const done = here.length && here.every((r) => kept.has(r.k));
+      return `<div class="flr${done ? " done" : ""}"><span class="btn">${f}</span><div class="info"><span class="nm">${name}</span><div class="chips">${here.map((r) => `<span class="chip${kept.has(r.k) ? " done" : ""}">${r.place}</span>`).join("")}${sec.map((r) => `<span class="chip secret done">${r.keep}</span>`).join("")}</div></div></div>`;
+    }).join("");
+    document.getElementById("skyfill").style.opacity = (main / rooms.length).toFixed(2);
+    document.getElementById("dawnlbl").textContent = main === 0 ? "Deep night" : main >= rooms.length ? "First light" : main >= 8 ? "The sky is turning" : main >= 4 ? "Past the middle of the night" : "The night is young";
     const tier = main >= 10 ? 10 : main >= 5 ? 5 : 0;
     document.querySelectorAll(".ending").forEach((e) => e.classList.toggle("on", +e.dataset.min === tier));
     document.getElementById("secretline").textContent = sec
