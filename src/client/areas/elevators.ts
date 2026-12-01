@@ -1095,28 +1095,29 @@ function plateTexture(btns: Hall, lit: Hall): THREE.CanvasTexture {
   for (const [dir, cy] of list) {
     const on = lit[dir];
     if (on) {
-      const glow = g.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.9);
-      glow.addColorStop(0, 'rgba(255,190,80,0.95)');
-      glow.addColorStop(1, 'rgba(255,190,80,0)');
+      // Light spilling onto the brass round it.
+      const glow = g.createRadialGradient(cx, cy, r * 0.8, cx, cy, r * 2.1);
+      glow.addColorStop(0, 'rgba(255,200,90,1)');
+      glow.addColorStop(0.5, 'rgba(255,170,50,0.55)');
+      glow.addColorStop(1, 'rgba(255,160,40,0)');
       g.fillStyle = glow;
-      g.fillRect(0, cy - r * 2, W, r * 4);
+      g.fillRect(0, cy - r * 2.2, W, r * 4.4);
     }
     g.beginPath();
     g.arc(cx, cy, r + 5, 0, Math.PI * 2);
-    g.fillStyle = '#7a5a22';
+    g.fillStyle = on ? '#ffcf6a' : '#6a4c1c';
     g.fill();
     g.beginPath();
     g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.fillStyle = on ? '#fff1c8' : '#e8dcc0';
-    g.fill();
     if (on) {
-      g.lineWidth = 4;
-      g.strokeStyle = '#ffb030';
-      g.beginPath();
-      g.arc(cx, cy, r - 2, 0, Math.PI * 2);
-      g.stroke();
-    }
-    g.fillStyle = on ? '#c05a00' : '#8a6a3a';
+      const face = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      face.addColorStop(0, '#ffffff');
+      face.addColorStop(0.6, '#fff0c0');
+      face.addColorStop(1, '#ffc050');
+      g.fillStyle = face;
+    } else g.fillStyle = '#b8ab92';
+    g.fill();
+    g.fillStyle = on ? '#e06800' : '#5e4a2c';
     const s = r * 0.5;
     g.beginPath();
     if (dir === 'up') {
