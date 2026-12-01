@@ -66,7 +66,7 @@ export const SECRETS = KEEPSAKES.filter((k) => k.secret).map((k) => k.id as Secr
 export const keepsake = (id: KeepId): Keepsake => KEEPSAKES.find((k) => k.id === id)!;
 
 /** The four food court counters: one bite from each earns the food court's keepsake. */
-export const COUNTERS = ['pizza', 'burgers', 'noodles', 'gelato'] as const;
+export const COUNTERS = ['pizza', 'burger', 'noodles', 'gelato'] as const;
 export type Counter = (typeof COUNTERS)[number];
 
 /** Rooms kept before the sign comes down (the sky has started to lighten). */

@@ -250,13 +250,13 @@ export class Hud {
     this.vrPush(sub ? `${title} · ${sub}` : title, 'win', 'normal');
   }
 
-  setGoals(goals: Goal[]) {
-    const sig = goals.map((g) => g.id + (g.done ? 1 : 0)).join();
+  setGoals(goals: Goal[], title = 'Tonight') {
+    const sig = title + goals.map((g) => g.id + (g.done ? 1 : 0) + g.label).join();
     if (sig === this.goalsSig) return;
     this.goalsSig = sig;
     const done = goals.filter((g) => g.done).length;
     this.goalsEl.innerHTML =
-      `<button class="head">Tonight · ${done}/${goals.length}</button><ul>` +
+      `<button class="head">${title} · ${done}/${goals.length}</button><ul>` +
       goals.map((g) => `<li class="${g.done ? 'done' : ''}">${g.label}</li>`).join('') +
       '</ul>';
     (this.goalsEl.querySelector('.head') as HTMLElement).onclick = () => this.goalsEl.classList.toggle('open');

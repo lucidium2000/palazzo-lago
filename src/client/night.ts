@@ -63,8 +63,18 @@ export class Night {
     return (Object.keys(GOALS) as GoalId[]).map((id) => ({ id, label: GOALS[id], done: this.done.has(id) }));
   }
 
+  /** The Last Night takes the list over while it's on (lastnight/). */
+  goalsOverride: (() => { title: string; goals: Goal[] } | null) | null = null;
+
+  /** Redraw the goals list. */
+  refresh() {
+    this.render();
+  }
+
   private render() {
-    this.hud.setGoals(this.goals());
+    const o = this.goalsOverride?.();
+    if (o) this.hud.setGoals(o.goals, o.title);
+    else this.hud.setGoals(this.goals());
   }
 
   complete(id: GoalId) {
