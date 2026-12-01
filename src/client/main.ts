@@ -23,6 +23,7 @@ import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
 import { arrivalSpot, onEntrance } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
+import { NpcLifts } from './npclifts';
 import { ArrivalGuide, VALET_SPEAKER } from './arrival';
 import { SIGNS } from './areas/lobbyplan';
 import { onBowling } from './bowling/plan';
@@ -641,14 +642,19 @@ async function main() {
   const waiterTrays = new WaiterTrays({ crowd, lounge, hands, inXR: () => player.inXR, feet: () => player.feet() }, waiters);
   // Your crew for the night, and the shape of the night.
   const crew = new Crew(crowd, world, player, hud, sound, randomLook);
+  let npcLifts: NpcLifts | null = null;
   // Elevators: NPCs standing in a cab ride along (never up to your room); your crew, if they're with
   // you when you step into a car, walk in after you and ride (crewlift.ts): only those in the cab come.
   {
     const lifts = areas.elevators;
     const toastRide = lifts.onRide;
     lifts.passengers = () => crowd.people.filter((p) => !p.driven && !crew.buddies.some((b) => b.person === p));
-    lifts.holders = () => crew.inTransit();
-    lifts.boarders = (car) => crew.boarding(car);
+    // Guests take the lifts too, like anyone: call, wait, in, their floor, out (npclifts.ts).
+    npcLifts = new NpcLifts({ crowd, lifts, world, players: () => [player.feet(), ...lifts.others()], keep: (p) => crew.buddies.some((b) => b.person === p), max: light ? 2 : undefined });
+    const riders = npcLifts;
+    (window as unknown as { casino: Record<string, unknown> }).casino.npcLifts = riders;
+    lifts.holders = () => [...crew.inTransit(), ...riders.inTransit()];
+    lifts.boarders = (car) => [...crew.boarding(car), ...riders.boarding(car)];
     crew.lift = () => lifts.carAt(player.feet());
     // Floors past the lobby and the casino / pool need your room key card (the front desk's, keycard.ts), or a friend with one in the car.
     const keyCard = theKeyCard();
@@ -2762,6 +2768,7 @@ async function main() {
       player.danceBob = db.bob;
       player.danceRoll = db.roll;
     }
+    npcLifts?.update(dt);
     crowd.update(peopleDt, t, feet, head);
     faces.update(dt, t, crowd.people, head);
     beachBalls.update(dt);

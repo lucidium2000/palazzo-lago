@@ -10,9 +10,11 @@ declare module './transport' {
 }
 
 /**
- * Shared elevators: car calls and the open button go to everyone (reliable
- * events); a floor press goes to the host, who decides (first press wins)
- * and announces the ride, which every machine then runs the same way. A
+ * Shared elevators: car calls (up or down) and the open button go to
+ * everyone (reliable events); a floor press goes to the host, who lights it
+ * for everyone ('stop') and sends the car in travel order, announcing each
+ * leg ('ride'), which every machine then runs the same way. Guests riding
+ * the lifts (npclifts.ts) are the host's to pick, and everyone hears who. A
  * refusal comes back with the rides in the way; no answer within a couple of
  * seconds (the host dropped out, or its game stalled), or no host at all, and
  * the guest decides the ride itself and tells everyone.
@@ -47,15 +49,28 @@ export class LiftSync {
       if (!session.host) return;
       const c = readSlot(d.c, n);
       if (c === null || !isLanding(d.d)) return;
-      // Turned down: say so (and which rides are in the way), so they don't wait for nothing.
-      if (!lifts.hostRide(c, d.d)) session.emit('lift', { k: 'no', c, to: f.id, r: lifts.blockers(c, d.d) });
+      // Lit for everyone, and the car goes in travel order; a floor it can't go to is turned down (so they don't wait for nothing).
+      if (!lifts.hostStop(c, d.d, false, true)) session.emit('lift', { k: 'no', c, to: f.id, r: lifts.blockers(c, d.d) });
     });
     session.on('lift', (f, d) => {
       const c = readSlot(d.c, n);
       switch (d.k) {
         case 'call':
-          if (c !== null) lifts.call(lifts.cars[c], true);
+          // (Which button: 1 up, 0 down; an older build doesn't say.)
+          if (c !== null) lifts.call(lifts.cars[c], true, d.u === 1 ? 'up' : d.u === 0 ? 'down' : undefined);
           break;
+        case 'stop':
+          // A floor asked for in a car (the host's word, or a guest's own): lit here too.
+          if (c !== null && isLanding(d.d)) lifts.lightStop(lifts.cars[c], d.d);
+          break;
+        case 'npc': {
+          // A guest taking a lift (the host decides who), or done with it (c: -1).
+          const u = Number(d.n);
+          if (!Number.isInteger(u) || u < 0) break;
+          if (d.c === -1) lifts.releaseNpc(u, true);
+          else if (c !== null && isLanding(d.d)) lifts.assignNpc(u, c, d.d, true);
+          break;
+        }
         case 'open':
           if (c !== null) lifts.open(lifts.cars[c], true);
           break;

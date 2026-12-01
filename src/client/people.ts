@@ -180,6 +180,8 @@ export class Person {
   onUpdate?: (p: Person, dt: number) => void;
   /** Driven by a real player over the network: no automatic head turning. */
   driven = false;
+  /** Walked by something else for now (taking a lift: npclifts.ts): the crowd's wandering leaves them be. */
+  steered = false;
   /** Has a mouth of its own (a friend's avatar, mouth driven by their voice): faces.ts leaves it alone. */
   ownMouth = false;
   /** Runs after the animation pose each frame (arms reaching for real hands, the mouth talking). */
@@ -869,7 +871,7 @@ export class Crowd {
       const fighting = p.fight !== null && !p.driven;
       if (!fighting) {
         p.onUpdate?.(p, dt);
-        if (p.role === 'wander' || p.role === 'waiter') this.walk(p, dt, player);
+        if ((p.role === 'wander' || p.role === 'waiter') && !p.steered) this.walk(p, dt, player);
         else if (p.role === 'pair') this.walkBeside(p, dt);
       }
       p.blush = Math.max(0, p.blush - dt);
@@ -1153,7 +1155,7 @@ export class Crowd {
     if (p.role === 'wander' && p.chatCd <= 0) {
       p.chatCd = 2 + Math.random() * 2;
       for (const o of this.people) {
-        if (o === p || o.role !== 'wander' || o.pause > 0 || o.chatCd > 0 || o.follow) continue;
+        if (o === p || o.role !== 'wander' || o.pause > 0 || o.chatCd > 0 || o.follow || o.steered) continue;
         if (Math.abs(o.pos.x - p.pos.x) > 1.4 || Math.abs(o.pos.z - p.pos.z) > 1.4) continue;
         if (Math.random() < 0.25) {
           const t = 4 + Math.random() * 5;
