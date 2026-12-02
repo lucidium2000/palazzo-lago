@@ -3,6 +3,7 @@ import { NOD_T, type Crowd, type Person, type Talk } from './people';
 import type { Sound } from './audio';
 import type { Hud } from './hud';
 import type { Interaction } from './interaction';
+import { SpeakCue, type SpeakCueState } from './speakcue';
 import { micWorking, PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer, replyButtons, replyPrompt, SPEAK_PROMPT, VOICE_TIMING, type ReplyInput } from './replyhud';
 import type { NearHit } from './nearlisten';
 import { NEAR_GESTURES, type NearGesture } from './nearlines';
@@ -186,6 +187,10 @@ export class Dialogue {
   /** Mid-pick in VR (a pinch or a face button held). */
   private vrEngaged = false;
   private fadeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The mic works: the brief "Speak now" cue, then a tiny mic dot (speakcue.ts). */
+  readonly speakCue = new SpeakCue();
+  /** What the on-screen cue shows now (it's redrawn only when this changes). */
+  private chipsCue: string = '';
   /** The last thing understood from your voice (tests and debugging). */
   lastHeard: { heard: string; reply?: string; intent?: Intent; talk?: string } | null = null;
   /**
@@ -524,6 +529,9 @@ export class Dialogue {
           if (phase === 'closed') return this.endConvo(this.byeOf(c.npc).timedOut, true);
         }
       }
+      // "Speak now" while they wait for your spoken answer: once a conversation, then just the dot (speakcue.ts).
+      this.speakCue.wait(!!c.replies && c.stripUp && c.voice && c.waitingSince > 0);
+      this.showCue(this.speakCue.step(dt, !!this.d.listener?.hearing), this.speakCue.heard);
       return;
     }
     this.globalCd -= dt;
@@ -589,6 +597,7 @@ export class Dialogue {
     // Their circle pauses while they talk to you.
     if (p.talk) this.scenes.delete(p.talk);
     this.convo = { npc: p, replies: null, readyAt: 0, waitingSince: 0, ending: false, side: 0, party, timer: null, stripUp: false, voice: false, micFailed: false };
+    this.speakCue.start();
     this.say(node);
   }
 
@@ -852,6 +861,7 @@ export class Dialogue {
     this.d.listener?.stop();
     this.convo = null;
     this.hideReplies();
+    this.speakCue.end();
     this.globalCd = 12 + Math.random() * 10;
     this.lookAt = null;
   }
@@ -1530,10 +1540,12 @@ export class Dialogue {
     this.chips.classList.toggle('voice', voice);
     this.chipsHover = false;
     this.chips.innerHTML = '';
+    this.chipsCue = '';
     if (voice) {
+      // A small pill ("🎤 Speak now") that shrinks into a dot (showCue).
       const d = document.createElement('div');
       d.className = 'reply speak';
-      d.innerHTML = `<span class="mic">🎤</span> <b>${SPEAK_PROMPT.title}</b> · ${SPEAK_PROMPT.sub}`;
+      d.innerHTML = `<span class="mic">🎤</span><b>${SPEAK_PROMPT.title}</b>`;
       this.chips.appendChild(d);
     }
     if (!voice) replies.forEach((r, i) => {
@@ -1552,11 +1564,22 @@ export class Dialogue {
     document.body.style.setProperty('--replies-h', `${this.chips.offsetHeight}px`);
   }
 
+  /** On screen: the "Speak now" pill, the dot it shrinks into (pulsing while it hears you), or nothing. */
+  private showCue(state: SpeakCueState, hearing: boolean) {
+    const key = `${state}/${hearing}`;
+    if (key === this.chipsCue || !this.chips.classList.contains('voice')) return;
+    this.chipsCue = key;
+    this.chips.classList.toggle('cue-dot', state === 'dot');
+    this.chips.classList.toggle('cue-off', state === 'hidden');
+    this.chips.classList.toggle('hearing', hearing);
+  }
+
   /** `fade`: they went by themselves (a quick fade on screen; the VR strip always fades). */
   private hideReplies(picked = -1, fade = false) {
     clearTimeout(this.fadeTimer);
     const clear = () => {
-      this.chips.classList.remove('on', 'fading', 'voice');
+      this.chips.classList.remove('on', 'fading', 'voice', 'cue-dot', 'cue-off', 'hearing');
+      this.chipsCue = '';
       this.chips.innerHTML = '';
       document.body.classList.remove('replying');
       this.chipsHover = false;
@@ -1598,9 +1621,9 @@ export class Dialogue {
    */
   private updateVrReplies(dt: number) {
     const c = this.convo;
-    const up = c?.replies && c.waitingSince > 0 && c.stripUp && this.d.inXR() ? c.replies : null;
-    // The mic works: the strip only says to speak (the buttons and pinches go back to what they do).
+    // The mic works: the strip only shows the "Speak now" cue, then its dot (the buttons and pinches go back to what they do).
     const mode = c?.voice ? 'voice' : 'suggest';
+    const up = c?.replies && c.waitingSince > 0 && c.stripUp && this.d.inXR() && (mode === 'suggest' || this.speakCue.state !== 'hidden') ? c.replies : null;
     const replies = up && mode === 'suggest' ? up : null;
     const hud = this.vrReplies;
     if (up && (!hud.isShown || hud.mode !== mode)) {
@@ -1641,7 +1664,7 @@ export class Dialogue {
     }
     if (!hud.visible && !hud.isShown) return;
     const l = this.d.listener;
-    hud.update(dt, this.d.camera, { input, mic: !l?.enabled ? 'off' : l.state === 'listening' ? 'listening' : 'on', progress });
+    hud.update(dt, this.d.camera, { input, mic: !l?.enabled ? 'off' : l.state === 'listening' ? 'listening' : 'on', progress, cue: this.speakCue.state, hearing: this.speakCue.heard });
   }
 
   /** Is a conversation with you going on? */
