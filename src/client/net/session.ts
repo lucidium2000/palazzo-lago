@@ -10,6 +10,7 @@ import { Voice } from './voice';
 import { AVATAR_DETAIL_M, coarseState, Glide, isShow, nearFriends, pickVoicePeers, sendPlan } from './scale';
 import { succession } from './star';
 import { makeMouth, reach, setFingers, setOpen } from './embody';
+import { armsOf, type ArmBody } from '../armik';
 import { blendPose, OPEN, packPose, unpackPose, type FingerPose } from '../fingers';
 import type { Player } from '../player';
 import type { Hud } from '../hud';
@@ -1093,6 +1094,8 @@ export class Session {
     if (floored) {
       for (const ph of [r.posed?.l, r.posed?.r]) if (ph) ph.visible = false;
       for (const S of ['L', 'R']) (b[`Wrist${S}`] ?? b[`Hand${S}`])?.scale.setScalar(1);
+      armsOf(rig).L?.reset();
+      armsOf(rig).R?.reset();
       return;
     }
     this.dancer?.(p, r.state, !!(r.hands.l || r.hands.r));
@@ -1116,6 +1119,9 @@ export class Session {
         r.posed.r.setColor(c);
       }
     }
+    rig.root.updateMatrixWorld(true);
+    const arms = armsOf(rig);
+    const armBody: ArmBody = { fwd, left, scale: sc, height: female ? 1.72 : 1.82, chest: b.Chest?.getWorldPosition(new THREE.Vector3()), top: b.Neck?.getWorldPosition(new THREE.Vector3()).y, bottom: b.Hips?.getWorldPosition(new THREE.Vector3()).y };
     // Far off (beyond AVATAR_DETAIL_M): the avatar's own hands, no finger poses (cheaper, and too small to see).
     const detail = !r.far;
     for (const [side, dir] of [['l', 1], ['r', -1]] as const) {
@@ -1135,15 +1141,25 @@ export class Session {
       }
       // The avatar's own hand becomes a small fist tucked inside the real-looking one.
       end?.scale.setScalar(wrist ? 0.001 : 1);
-      if (!target || !upper || !lower || !end) continue;
-      const shoulder = upper.getWorldPosition(new THREE.Vector3());
-      const pole = shoulder.clone().add(new THREE.Vector3(0, -0.6, 0)).addScaledVector(fwd, -0.35).addScaledVector(left, 0.45 * dir);
-      reach(upper, lower, end, target, pole, 1);
+      if (!target || !upper || !lower || !end) {
+        arms[S]?.reset();
+        continue;
+      }
+      // Two-bone IK in the world's frame (armik.ts): the elbow down and out, the arm lengthened and
+      // stretched a little to meet their hand wherever it is (the same as your own body's).
+      const arm = arms[S];
+      if (arm) arm.solve(target, wrist?.q ?? null, armBody, 1 / 60);
+      else {
+        const shoulder = upper.getWorldPosition(new THREE.Vector3());
+        const pole = shoulder.clone().add(new THREE.Vector3(0, -0.6, 0)).addScaledVector(fwd, -0.35).addScaledVector(left, 0.45 * dir);
+        reach(upper, lower, end, target, pole, 1);
+      }
       if (detail) setFingers(b, S, wrist ? [1, 1, 1, 1, 1] : r.pose[side]);
     }
     // Dabbing with you: the whole pose over everything else, arms and head (their real hands hide for that beat).
     const dab = dabWeight(p.dabT);
     if (dab > 0) {
+      if (dab > 0.5) arms.L?.reset(), arms.R?.reset();
       rig.root.updateMatrixWorld(true);
       poseDab(b, p.yaw, sc, dab);
       if (dab > 0.5)

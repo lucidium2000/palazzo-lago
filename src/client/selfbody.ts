@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { assets, spawnCharacter } from './assets';
 import { strideOf } from './retarget';
 import { AVATARS, avatarLook } from './net/avatars';
-import { reach, setFingers } from './net/embody';
+import { setFingers } from './net/embody';
+import { armsOf, type ArmBody } from './armik';
 import type { FingerPose } from './fingers';
 import { skinTone } from './posedhand';
 import { POSE, lookPaint } from './people';
@@ -314,19 +315,19 @@ export class SelfBody {
       this.keep.apply(this.hull, rig.root, o.head, way, fwd, moving, dt);
     }
     const left = new THREE.Vector3(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw));
-    for (const [side, S, dir] of [['l', 'L', 1], ['r', 'R', -1]] as const) {
+    const arms = armsOf(rig);
+    const body: ArmBody = { fwd, left, scale: sc, height: female ? 1.72 : 1.82, chest: b.Chest?.getWorldPosition(new THREE.Vector3()), top: b.Neck?.getWorldPosition(new THREE.Vector3()).y, bottom: b.Hips?.getWorldPosition(new THREE.Vector3()).y, eye: o.head };
+    for (const [side, S] of [['l', 'L'], ['r', 'R']] as const) {
       const w0 = o.wrists?.[side];
       // With a hand model there, the forearm ends a little inside it (no gap, no seam).
       const target = w0 ? w0.p.clone().addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(w0.q), ARM_INTO_HAND) : o.hands[side];
-      const upper = b[`UpperArm${S}`],
-        lower = b[`LowerArm${S}`],
-        end = b[`Wrist${S}`];
+      const arm = arms[S];
+      const end = b[`Wrist${S}`];
       // (Lying: your arms stay by your sides unless your hands come up off the mattress.)
-      if (target && upper && lower && end && !(lie && target.y < lie.top + 0.08)) {
-        const shoulder = upper.getWorldPosition(new THREE.Vector3());
-        const pole = shoulder.clone().add(new THREE.Vector3(0, -0.6, 0)).addScaledVector(fwd, -0.3).addScaledVector(left, 0.45 * dir);
-        reach(upper, lower, end, target, pole, 1);
-      }
+      // Two-bone IK in the world's frame, elbow down and out, the arm lengthened to a person's and
+      // stretched a little to meet the hand wherever it is (armik.ts).
+      if (target && arm && !(lie && target.y < lie.top + 0.08)) arm.solve(target, w0?.q ?? null, body, dt);
+      else arm?.reset();
       // The character's own hand becomes a small fist tucked inside the real
       // hand model, turned the same way, so the forearm runs full width into it.
       const w = o.wrists?.[side];
