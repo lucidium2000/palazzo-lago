@@ -1,14 +1,15 @@
-import { currentObjective, OBJECTIVES, type ObjectiveId } from './arrival';
-import { COUNTERS, KEEPSAKES, nextHint, ROOMS, roomsKept, SECRETS, secretsKept, skyLabel, type Keepsake, type RoomId, type StoryState } from './lastnight/story';
+import { canSkip, currentMission, freshMissions, isPassed, MISSIONS, missionLine, progressFrac, progressText, type MissionState } from './missions';
+import { COUNTERS, KEEPSAKES, nextHint, ROOM_GOALS, ROOMS, roomsKept, SECRETS, secretsKept, skyLabel, type Keepsake, type RoomId, type StoryState } from './lastnight/story';
 
 /**
  * Your goals, as one checklist (the watch's Goals card in VR, the Goals panel
  * on a screen): pure, no scene, no DOM (tests/goals.test.ts).
  *
- *  - Before the Last Night: the arrival objectives (arrival.ts: check in, your
- *    room, the casino, the pool party), then one more: start the Last Night.
- *  - Once it's on: its twelve rooms, ticked as each keepsake's earned, how many
- *    (3/12) and the sky; the secrets only once found (else "??? 2 hidden").
+ *  - Before the Last Night: the night's missions (missions.ts: check in, a win
+ *    at craps, the piggy slot, …), then one more: start the Last Night.
+ *  - Once it's on: its twelve rooms, each with what to do there (story.ts
+ *    ROOM_GOALS), ticked as each keepsake's earned, how many (3/12) and the
+ *    sky; the secrets only once found (else "??? 2 hidden").
  *
  * The current item is highlighted, with where it is (place · floor). Nothing
  * here is saved: every load is a fresh night.
@@ -27,6 +28,17 @@ export interface GoalItem {
   skipped?: boolean;
   current?: boolean;
   secret?: boolean;
+  /** What to do there, in full ("Win a bet at craps"): a Last Night room's goal, a mission's title with its count. */
+  detail?: string;
+  /** A mission's line of why (the crew's voice, text only). */
+  why?: string;
+  /** A mission's count ("1/2", "$120/$300") and how far along (0..1). */
+  progress?: string;
+  frac?: number;
+  /** A mission's chips on completion. */
+  reward?: number;
+  /** May be skipped from the Goals card now (optional, or relaxed after being stuck). */
+  skippable?: boolean;
 }
 
 export interface GoalsView {
@@ -55,20 +67,18 @@ export function keepsakeWhere(k: Keepsake): string {
   return floor.startsWith(k.place) ? floor : `${k.place} · ${floor}`;
 }
 
-/** Where each arrival objective is. */
-export const ARRIVAL_WHERE: Record<ObjectiveId, string> = {
-  checkin: 'Front desk · Lobby',
-  room: 'Suite 3201 · Floor 32 (lifts)',
-  casino: 'Casino floor · Floor 1',
-  pool: 'Pool deck · Casino floor',
-};
-
 /** The arrival list's last item: the nudge into the Last Night. */
-export const START_ITEM = { id: 'ln-start', label: 'Start The Last Night', line: 'Start The Last Night (the notice at the front desk, or the menu)', where: 'Notice at the front desk · Menu' } as const;
+export const START_ITEM = {
+  id: 'ln-start',
+  label: 'Start The Last Night',
+  line: 'Start The Last Night (the notice at the front desk, or the menu)',
+  where: 'Notice at the front desk · Menu',
+  why: 'Rocco: The Palazzo comes down at first light. Let us give it a proper goodbye.',
+} as const;
 
 export interface GoalsInput {
-  /** Arrival objectives done (ArrivalGuide.done). */
-  arrival: ReadonlySet<ObjectiveId>;
+  /** The night's missions (ArrivalGuide.state). */
+  missions: MissionState;
   /** The Last Night's state (LastNight.state). */
   story: StoryState;
   /** The room the crew last suggested (LastNight.hinted): the current item while it's still to do. */
@@ -79,17 +89,33 @@ export interface GoalsInput {
 export function goalsView(i: GoalsInput): GoalsView {
   const s = i.story;
   if (s.started && !s.ended) return lastNightView(s, i.hinted ?? null);
-  const cur = currentObjective(i.arrival);
-  const items: GoalItem[] = OBJECTIVES.map((o, n) => {
-    const done = i.arrival.has(o.id);
-    const skipped = !done && !!o.optional && OBJECTIVES.slice(n + 1).some((x) => i.arrival.has(x.id));
-    return { id: 'a-' + o.id, label: o.watch + (o.optional ? ' (optional)' : ''), line: o.label, where: ARRIVAL_WHERE[o.id], done, skipped: skipped || undefined, current: cur?.id === o.id || undefined };
+  const ms = i.missions ?? freshMissions();
+  const cur = currentMission(ms);
+  const items: GoalItem[] = MISSIONS.map((m) => {
+    const done = ms.done.includes(m.id);
+    const skipped = !done && isPassed(ms, m.id);
+    const progress = !done ? (progressText(m, ms) ?? undefined) : undefined;
+    return {
+      id: 'a-' + m.id,
+      label: m.watch + (progress ? ` ${progress}` : '') + (m.optional ? ' (optional)' : ''),
+      line: missionLine(m, ms),
+      where: m.where,
+      done,
+      skipped: skipped || undefined,
+      current: cur?.id === m.id || undefined,
+      detail: missionLine(m, ms),
+      why: m.why,
+      progress,
+      frac: m.need ? progressFrac(m, ms) : undefined,
+      reward: m.reward,
+      skippable: canSkip(ms, m.id) || undefined,
+    };
   });
-  items.push({ ...START_ITEM, label: s.ended ? 'Start another Last Night' : START_ITEM.label, line: s.ended ? 'Start another Last Night (the menu)' : START_ITEM.line, done: false, current: !cur || undefined });
+  items.push({ ...START_ITEM, label: s.ended ? 'Start another Last Night' : START_ITEM.label, line: s.ended ? 'Start another Last Night (the menu)' : START_ITEM.line, detail: s.ended ? 'Start another Last Night' : START_ITEM.label, done: false, current: !cur || undefined });
   const counted = items.filter((x) => !x.skipped);
   return {
     kind: 'arrival',
-    title: 'Goals',
+    title: 'Missions',
     done: counted.filter((x) => x.done).length,
     total: counted.length,
     sub: s.ended ? 'The Last Night is over' : null,
@@ -105,8 +131,9 @@ function lastNightView(s: StoryState, hinted: RoomId | null): GoalsView {
   const items: GoalItem[] = KEEPSAKES.filter((k) => !k.secret).map((k) => ({
     id: 'ln-' + k.id,
     label: k.id === 'food' && !s.kept.includes('food') && s.ate.length ? `${k.place} ${s.ate.length}/${COUNTERS.length}` : k.place,
-    line: `Last Night: ${keepsakeWhere(k)}`,
+    line: `Last Night: ${ROOM_GOALS[k.id as RoomId]} · ${keepsakeWhere(k)}`,
     where: keepsakeWhere(k),
+    detail: ROOM_GOALS[k.id as RoomId],
     done: s.kept.includes(k.id),
     current: k.id === next || undefined,
   }));
@@ -160,7 +187,7 @@ export class Nudger {
 
   /** Returns the goal to nudge toward now, or null. */
   update(dt: number, v: GoalsView, quiet: boolean): GoalItem | null {
-    const sig = v.items.map((x) => (x.done ? '1' : '0')).join('') + (v.current?.id ?? '');
+    const sig = v.items.map((x) => (x.done ? '1' : '0') + (x.progress ?? '')).join('') + (v.current?.id ?? '');
     if (sig !== this.sig) {
       this.sig = sig;
       this.idle = 0;

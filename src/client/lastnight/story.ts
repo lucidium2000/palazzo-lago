@@ -61,6 +61,25 @@ export const KEEPSAKES: readonly Keepsake[] = [
   { id: 'sign', place: 'Porte-cochère', floor: 'G', name: 'The A from LAGO', staff: 'Crane operator', staffLine: "That letter's yours if you can carry it.", crew: 'Rocco', crewLine: "We are not taking that on the plane. ...We're taking that on the plane.", hint: '', secret: true },
 ];
 
+/**
+ * What each room wants, said plainly (the watch's Goals card, the Goals panel):
+ * worded from earns() below, so it's exactly what counts.
+ */
+export const ROOM_GOALS: Record<RoomId, string> = {
+  lobby: 'Check in at the front desk',
+  boutique: 'Buy and wear shades and a hat',
+  poker: 'Win a pot, or play a hand to the showdown',
+  food: 'Eat at all 4 food court counters',
+  pool: "Front row for Nixie's set (or 20 s on the decks)",
+  arcade: 'Set a high score, or win at the claw',
+  bowling: 'Bowl a strike, or finish a game',
+  piano: 'Tip the pianist, or play a few bars yourself',
+  craps: 'Win a bet at craps (the last dice)',
+  roulette: 'Win a spin at roulette (or a slot bonus)',
+  bar: 'Buy the boys a round at Bar Lago',
+  suite: 'Take in the view at the suite window',
+};
+
 export const ROOMS = KEEPSAKES.filter((k) => !k.secret).map((k) => k.id as RoomId);
 export const SECRETS = KEEPSAKES.filter((k) => k.secret).map((k) => k.id as SecretId);
 export const keepsake = (id: KeepId): Keepsake => KEEPSAKES.find((k) => k.id === id)!;
@@ -101,7 +120,10 @@ export type StoryEvent =
   | { kind: 'bowlGame' }
   | { kind: 'pianoTip' }
   | { kind: 'pianoPlayed' }
+  /** You threw the dice at craps (no keepsake on its own: it wants a win). */
   | { kind: 'shot' }
+  /** A bet of yours won at craps. */
+  | { kind: 'crapsWin' }
   | { kind: 'rouletteWin' }
   | { kind: 'slotBonus' }
   | { kind: 'round' }
@@ -136,6 +158,8 @@ export function earns(e: StoryEvent, s: StoryState): KeepId | null {
     case 'pianoPlayed':
       return 'piano';
     case 'shot':
+      return null;
+    case 'crapsWin':
       return 'craps';
     case 'rouletteWin':
     case 'slotBonus':

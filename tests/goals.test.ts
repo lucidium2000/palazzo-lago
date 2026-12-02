@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { ObjectiveId } from '../src/client/arrival';
+import { freshMissions, type MissionId, type MissionState } from '../src/client/missions';
 import { checkToast, goalsView, keepsakeWhere, newlyChecked, NUDGE_AFTER, Nudger } from '../src/client/goals';
 import { drawGoalsCard, GoalsBoard } from '../src/client/goalscard';
 import { KEY, LastNight } from '../src/client/lastnight';
@@ -19,42 +19,51 @@ beforeAll(() => {
   };
 });
 
-const ids = (...x: ObjectiveId[]) => new Set<ObjectiveId>(x);
+const ids = (...x: MissionId[]): MissionState => ({ ...freshMissions(), done: x });
 const started = (): StoryState => ({ ...freshState(), started: true });
 const run = (s: StoryState, ...es: StoryEvent[]) => es.reduce((st, e) => apply(st, e).state, s);
-const view = (arrival = ids(), story = freshState(), hinted: string | null = null) => goalsView({ arrival, story, hinted: hinted as never });
+const view = (missions = ids(), story = freshState(), hinted: string | null = null) => goalsView({ missions, story, hinted: hinted as never });
 
-describe('before the Last Night: the arrival list, then a nudge to start it', () => {
-  it('lists the arrival objectives in order and ends with starting the Last Night', () => {
+describe('before the Last Night: the missions, then a nudge to start it', () => {
+  const ALL = ['a-checkin', 'a-room', 'a-craps', 'a-piggy', 'a-bar', 'a-blackjack', 'a-roulette', 'a-poker', 'a-winnings', 'a-pool', 'ln-start'];
+  it('lists the missions in order and ends with starting the Last Night', () => {
     const v = view();
     expect(v.kind).toBe('arrival');
-    expect(v.items.map((x) => x.id)).toEqual(['a-checkin', 'a-room', 'a-casino', 'a-pool', 'ln-start']);
+    expect(v.title).toBe('Missions');
+    expect(v.items.map((x) => x.id)).toEqual(ALL);
     expect(v.items.every((x) => !x.done)).toBe(true);
     expect(v.current?.id).toBe('a-checkin');
     expect(v.current?.where).toBe('Front desk · Lobby');
+    expect(v.current?.why).toMatch(/key card/);
+    expect(v.current?.reward).toBe(50);
     expect(v.items.find((x) => x.id === 'a-room')!.label).toMatch(/optional/);
+    expect(v.items.find((x) => x.id === 'a-room')!.skippable).toBe(true);
+    expect(v.items.find((x) => x.id === 'a-craps')!.skippable).toBeUndefined();
     expect(v.items.at(-1)!.where).toMatch(/front desk/i);
-    expect(`${v.done}/${v.total}`).toBe('0/5');
+    expect(`${v.done}/${v.total}`).toBe('0/11');
     expect(v.hiddenSecrets).toBe(0);
   });
 
-  it('checks off in order; the optional room is skipped once you move on; then the Last Night is next', () => {
+  it('checks off in order; an optional one is passed by once you move on; counts show; then the Last Night is next', () => {
     expect(view(ids('checkin')).current?.id).toBe('a-room');
-    const v = view(ids('checkin', 'casino'));
+    const v = view(ids('checkin', 'craps'));
     const room = v.items.find((x) => x.id === 'a-room')!;
     expect(room.done).toBe(false);
     expect(room.skipped).toBe(true);
-    expect(v.current?.id).toBe('a-pool');
-    expect(v.total).toBe(4);
-    const all = view(ids('checkin', 'casino', 'pool'));
+    expect(v.current?.id).toBe('a-piggy');
+    expect(v.total).toBe(10);
+    const bj = view({ ...ids('checkin', 'craps', 'piggy', 'bar'), progress: { blackjack: 1 } });
+    expect(bj.current).toMatchObject({ id: 'a-blackjack', progress: '1/2', frac: 0.5, line: 'Win 2 hands of blackjack 1/2' });
+    expect(bj.current?.label).toBe('Blackjack wins 1/2');
+    const all = view(ids('checkin', 'craps', 'piggy', 'bar', 'blackjack', 'roulette', 'poker', 'winnings', 'pool'));
     expect(all.current?.id).toBe('ln-start');
     expect(all.current?.line).toMatch(/Last Night/);
     // Exactly one current item.
-    for (const vv of [v, all, view()]) expect(vv.items.filter((x) => x.current)).toHaveLength(1);
+    for (const vv of [v, all, view(), bj]) expect(vv.items.filter((x) => x.current)).toHaveLength(1);
   });
 
   it('a finished Last Night offers another', () => {
-    const v = view(ids('checkin', 'casino', 'pool'), { ...started(), ended: true, kept: ['lobby'] });
+    const v = view(ids('checkin', 'craps', 'piggy', 'bar', 'blackjack', 'roulette', 'winnings', 'pool'), { ...started(), ended: true, kept: ['lobby'] });
     expect(v.kind).toBe('arrival');
     expect(v.current?.label).toBe('Start another Last Night');
   });
@@ -62,7 +71,7 @@ describe('before the Last Night: the arrival list, then a nudge to start it', ()
 
 describe('once the Last Night is on: the twelve rooms', () => {
   it('lists the rooms with their checks, the count and the sky; secrets hidden until found', () => {
-    const s = run(started(), { kind: 'checkin' }, { kind: 'shot' });
+    const s = run(started(), { kind: 'checkin' }, { kind: 'crapsWin' });
     const v = view(ids('checkin'), s);
     expect(v.title).toBe('The Last Night');
     expect(v.items.map((x) => x.id)).toEqual(ROOMS.map((r) => 'ln-' + r));
@@ -73,6 +82,10 @@ describe('once the Last Night is on: the twelve rooms', () => {
     // Next: the first room still to do, with where it is.
     expect(v.current?.id).toBe('ln-boutique');
     expect(v.current?.where).toBe('Lago Luxe · Promenade');
+    // What it wants there, plainly.
+    expect(v.current?.detail).toBe('Buy and wear shades and a hat');
+    expect(v.items.find((x) => x.id === 'ln-craps')!.detail).toBe('Win a bet at craps (the last dice)');
+    expect(v.current?.line).toBe('Last Night: Buy and wear shades and a hat · Lago Luxe · Promenade');
     expect(keepsakeWhere(keepsake('poker'))).toBe('Poker room · Casino floor');
     expect(keepsakeWhere(keepsake('suite'))).toBe('Suite 3201 · Floor 32');
     // A secret shows once found (and the hidden count drops).
@@ -96,13 +109,15 @@ describe('once the Last Night is on: the twelve rooms', () => {
 
   it('says what was checked, and what is next', () => {
     const a = view(ids(), run(started(), { kind: 'checkin' }));
-    const b = view(ids(), run(started(), { kind: 'checkin' }, { kind: 'shot' }));
+    const b = view(ids(), run(started(), { kind: 'checkin' }, { kind: 'crapsWin' }));
     const fresh = newlyChecked(a, b);
     expect(fresh.map((x) => x.id)).toEqual(['ln-craps']);
     expect(checkToast(fresh[0], b)).toBe('✓ Craps · 2/12 · Next: Lago Luxe');
     expect(newlyChecked(null, b)).toEqual([]);
     const t = view(ids('checkin'));
     expect(checkToast(t.items[0], t)).toBe('✓ Check in at desk · Next: Up to your room (optional)');
+    // Merely throwing the dice no longer earns the craps keepsake: a win does.
+    expect(apply(started(), { kind: 'shot' }).earned).toBeNull();
   });
 
   it('draws on the watch card without throwing (both lists)', () => {
@@ -127,6 +142,12 @@ describe('the nudge', () => {
     expect(n.update(1, v1, true)).toBeNull();
     expect(n.since).toBeLessThan(2);
     expect(n.update(NUDGE_AFTER, v1, true)?.id).toBe('a-room');
+    // Progress on a count (1/2) starts the clock again too.
+    const n2 = new Nudger();
+    const b0 = view(ids('checkin', 'craps', 'piggy', 'bar'));
+    n2.update(NUDGE_AFTER - 10, b0, true);
+    expect(n2.update(1, view({ ...ids('checkin', 'craps', 'piggy', 'bar'), progress: { blackjack: 1 } }), true)).toBeNull();
+    expect(n2.since).toBeLessThan(2);
   });
 
   it('nothing left to do: no nudge', () => {
@@ -137,12 +158,12 @@ describe('the nudge', () => {
 
 describe('GoalsBoard', () => {
   function board() {
-    const arrival = ids();
+    let missions = ids();
     let story = freshState();
     const out = { obj: [] as (string | null)[], watch: [] as (string | null)[], sounds: 0, vr: [] as string[], pulses: 0 };
     let presenting = true;
     const b = new GoalsBoard({
-      input: () => ({ arrival, story }),
+      input: () => ({ missions, story }),
       setObjective: (l, w) => (out.obj.push(l), out.watch.push(w)),
       checkSound: () => out.sounds++,
       vrInfo: (t) => out.vr.push(t),
@@ -151,23 +172,23 @@ describe('GoalsBoard', () => {
       presenting: () => presenting,
       quiet: () => true,
     });
-    return { b, arrival, out, setStory: (s: StoryState) => (story = s), screen: () => (presenting = false) };
+    return { b, out, done: (id: MissionId) => (missions = { ...missions, done: [...missions.done, id] }), setStory: (s: StoryState) => (story = s), screen: () => (presenting = false) };
   }
 
   it('the objective line and the watch follow the current item; a check sounds once', () => {
     const e = board();
     expect(e.out.obj.at(-1)).toBe('Check in at the front desk');
     expect(e.out.watch.at(-1)).toBe('→ Check in at desk');
-    e.arrival.add('checkin');
+    e.done('checkin');
     e.b.update(0.1);
     e.b.update(0.1);
     expect(e.out.sounds).toBe(1);
-    expect(e.out.obj.at(-1)).toBe('Head up to your room (optional)');
+    expect(e.out.obj.at(-1)).toBe('Drop your bags in Suite 3201');
     // The Last Night starts: its rooms take over.
     e.setStory(run(started(), { kind: 'checkin' }));
     e.b.update(0.1);
     expect(e.out.watch.at(-1)).toBe('→ Lago Luxe');
-    expect(e.out.obj.at(-1)).toBe('Last Night: Lago Luxe · Promenade');
+    expect(e.out.obj.at(-1)).toBe('Last Night: Buy and wear shades and a hat · Lago Luxe · Promenade');
     expect(e.b.current.title).toBe('The Last Night');
   });
 
@@ -175,7 +196,7 @@ describe('GoalsBoard', () => {
     const e = board();
     for (let t = 0; t < NUDGE_AFTER + 5; t += 1) e.b.update(1);
     expect(e.out.pulses).toBe(1);
-    expect(e.out.vr).toEqual(['Next: Check in at desk · Front desk · Lobby']);
+    expect(e.out.vr).toEqual(['Next: Check in at the front desk · Front desk · Lobby']);
     for (let t = 0; t < NUDGE_AFTER * 2; t += 1) e.b.update(1);
     expect(e.out.vr.length).toBe(1);
   });
@@ -209,9 +230,9 @@ describe('every load is a fresh night', () => {
     expect(ln.state).toEqual(freshState());
     expect(ln.started).toBe(false);
     expect(mem.has(KEY)).toBe(false);
-    expect(goalsView({ arrival: ids(), story: ln.state }).kind).toBe('arrival');
+    expect(goalsView({ missions: ids(), story: ln.state }).kind).toBe('arrival');
     ln.start();
-    ln.event({ kind: 'shot' });
+    ln.event({ kind: 'crapsWin' });
     expect(ln.state.kept).toEqual(['craps']);
     expect(mem.has(KEY)).toBe(false);
     // The next load: unstarted again.

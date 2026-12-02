@@ -53,7 +53,9 @@ export interface WatchDeps {
 const CARD_W = 0.12,
   CARD_H = 0.09,
   CARD_PX_W = 512,
-  CARD_PX_H = 384;
+  CARD_PX_H = 384,
+  /** Seconds a mission's check stamp shows on the card. */
+  STAMP_S = 2.4;
 export const CARD_AT = new THREE.Vector3(-0.022, 0.021 + 0.008 + CARD_H / 2, 0.0045);
 
 const FACE = 256;
@@ -129,6 +131,7 @@ export class Watch {
   private cardSig = '';
   /** A nudge: the dial's ring glows and the card's edge with it (s left). */
   private pulseT = 0;
+  private stampT = 0;
 
   constructor(private d: WatchDeps) {
     this.canvas.width = this.canvas.height = FACE;
@@ -189,6 +192,14 @@ export class Watch {
     }
   }
 
+  /** A mission (or keepsake) done (missionfx.ts): the card glows and a gold check stamps onto it. */
+  tick() {
+    this.stampT = STAMP_S;
+    this.pulseT = Math.max(this.pulseT, 1.5);
+    this.redrawIn = 0;
+    this.cardSig = '';
+  }
+
   /** The goals card is showing (you're looking at the watch). */
   get goalsShown() {
     return this.card.visible;
@@ -216,6 +227,7 @@ export class Watch {
     this.awake += ((looking ? 1 : 0) - this.awake) * Math.min(1, dt * 8);
     this.faceMat.opacity = 0.45 + 0.55 * this.awake;
     this.pulseT = Math.max(0, this.pulseT - dt);
+    this.stampT = Math.max(0, this.stampT - dt);
     this.updateCard();
     this.redrawIn -= dt;
     if (this.redrawIn <= 0) {
@@ -235,10 +247,11 @@ export class Watch {
     if (!show) return;
     this.cardMat.opacity = k;
     const glow = this.pulseT > 0 ? 0.5 + 0.5 * Math.sin(this.pulseT * 6) : 0;
-    const sig = JSON.stringify(v) + (this.pulseT > 0 ? Math.round(glow * 4) : '');
+    const stamp = this.stampT / STAMP_S;
+    const sig = JSON.stringify(v) + (this.pulseT > 0 ? Math.round(glow * 4) : '') + (stamp > 0 ? '|' + Math.round(stamp * 12) : '');
     if (sig === this.cardSig) return;
     this.cardSig = sig;
-    drawGoalsCard(this.cardCtx!, v!, CARD_PX_W, CARD_PX_H, glow);
+    drawGoalsCard(this.cardCtx!, v!, CARD_PX_W, CARD_PX_H, glow, stamp);
     this.cardTex.needsUpdate = true;
   }
 

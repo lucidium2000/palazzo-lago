@@ -1,45 +1,12 @@
 import * as THREE from 'three';
 import elevenJson from '../tools/voices/eleven-lines.json?raw';
 import { describe, expect, it } from 'vitest';
-import { ArrivalGuide, currentObjective, OBJECTIVES, objectiveForZone, readProgress, VALET_SPEAKER, VALET_WELCOME, type ObjectiveId, type ValetLike } from '../src/client/arrival';
-import { STALE_MS } from '../src/client/keycard';
+import { ArrivalGuide, VALET_SPEAKER, VALET_WELCOME, type ValetLike } from '../src/client/arrival';
+import type { Mission } from '../src/client/missions';
 import { elVoice } from '../src/client/cast';
 import { lineId } from '../src/client/speech';
 
-/** Arriving at the curb (the valet's welcome) and the night's objectives (arrival.ts). */
-
-const ids = (...x: ObjectiveId[]) => new Set<ObjectiveId>(x);
-
-describe('the night’s objectives', () => {
-  it('go in order: check in, your room (optional), the casino, the pool party', () => {
-    expect(OBJECTIVES.map((o) => o.id)).toEqual(['checkin', 'room', 'casino', 'pool']);
-    expect(currentObjective(ids())?.id).toBe('checkin');
-    expect(currentObjective(ids('checkin'))?.id).toBe('room');
-    expect(currentObjective(ids('checkin', 'room'))?.id).toBe('casino');
-    // Your room is optional: straight to the casino skips it.
-    expect(currentObjective(ids('checkin', 'casino'))?.id).toBe('pool');
-    // Checking in isn't: the casino first still leaves it to do.
-    expect(currentObjective(ids('casino'))?.id).toBe('checkin');
-    expect(currentObjective(ids('checkin', 'casino', 'pool'))).toBeNull();
-    for (const o of OBJECTIVES) expect(o.watch.length).toBeLessThanOrEqual(20);
-  });
-
-  it('tick off by where you get to', () => {
-    expect(objectiveForZone('suite')).toBe('room');
-    expect(objectiveForZone('casino')).toBe('casino');
-    expect(objectiveForZone('pool')).toBe('pool');
-    expect(objectiveForZone('entrance')).toBeNull();
-  });
-
-  it('are kept for the night, like the key card', () => {
-    const now = 1_800_000_000_000;
-    const raw = JSON.stringify({ done: ['checkin', 'casino', 'bogus'], at: now - 3600_000 });
-    expect(readProgress(raw, now)).toEqual(['checkin', 'casino']);
-    expect(readProgress(raw, now + STALE_MS)).toEqual([]);
-    expect(readProgress('not json', now)).toEqual([]);
-    expect(readProgress(null, now)).toEqual([]);
-  });
-});
+/** Arriving at the curb (the valet's welcome) and the night's missions (arrival.ts; the rules: missions.test.ts). */
 
 function guide(o: { has?: boolean; feet?: THREE.Vector3; started?: boolean } = {}) {
   const key = { has: !!o.has };
@@ -49,6 +16,10 @@ function guide(o: { has?: boolean; feet?: THREE.Vector3; started?: boolean } = {
   const toasts: string[] = [];
   const vr: string[] = [];
   const obj: { label: string | null; watch: string | null } = { label: null, watch: null };
+  const paid: [number, string][] = [];
+  const parties: [string, number, string | null][] = [];
+  let chainDone = 0;
+  let live = false;
   let zone = 'entrance';
   let started = o.started ?? true;
   let presenting = false;
@@ -67,6 +38,10 @@ function guide(o: { has?: boolean; feet?: THREE.Vector3; started?: boolean } = {
     setObjective: (l, w) => Object.assign(obj, { label: l, watch: w }),
     toast: (t) => toasts.push(t),
     vrInfo: (t) => vr.push(t),
+    concertLive: () => live,
+    reward: (n, m) => paid.push([n, m.id]),
+    celebrate: (m: Mission, n: number, next: Mission | null) => parties.push([m.id, n, next?.id ?? null]),
+    chainDone: () => chainDone++,
     marker: { x: 297.9, z: -9.45 },
     scene: new THREE.Scene(),
   });
@@ -79,6 +54,10 @@ function guide(o: { has?: boolean; feet?: THREE.Vector3; started?: boolean } = {
     toasts,
     vr,
     obj,
+    paid,
+    parties,
+    chained: () => chainDone,
+    setLive: (v: boolean) => (live = v),
     setZone: (z: string) => (zone = z),
     start: () => (started = true),
     vrOn: () => (presenting = true),
@@ -106,28 +85,66 @@ describe('arriving at the Palazzo Lago (ArrivalGuide)', () => {
     expect(e.obj.watch).toContain('Check in');
   });
 
-  it('the objective shows once in the VR strip, then lives on the watch; each ticks off by itself', () => {
+  it('the mission shows once in the VR strip, then lives on the watch; each done pays once and celebrates, then reveals the next', () => {
     const e = guide();
     e.vrOn();
     e.run(6);
-    expect(e.vr).toEqual(['Objective: Check in at the front desk']);
+    expect(e.vr).toEqual(['Mission: Check in at the front desk']);
     e.run(5);
     expect(e.vr.length).toBe(1);
     // The key card's issued.
     e.key.has = true;
     e.run(0.1);
-    expect(e.toasts.at(-1)).toBe('✓ Checked in · Next: Head up to your room (optional)');
-    expect(e.obj.label).toBe('Head up to your room (optional)');
-    // Straight to the casino (your room skipped), then the pool.
+    expect(e.parties).toEqual([['checkin', 50, 'room']]);
+    expect(e.paid).toEqual([[50, 'checkin']]);
+    expect(e.obj.label).toBe('Drop your bags in Suite 3201');
+    // Walking onto the casino floor isn't a mission any more: a win is.
     e.setZone('casino');
     e.run(1);
-    expect(e.obj.label).toBe('Find the pool party');
-    e.setZone('pool');
-    e.run(1);
-    expect(e.obj.label).toBeNull();
-    expect(e.toasts.at(-1)).toMatch(/The night is yours/);
-    // (The toasts said what's next: nothing more in the strip.)
+    expect(e.obj.label).toBe('Drop your bags in Suite 3201');
+    e.g.event({ kind: 'result', game: 'craps', staked: 10, returned: 20, profit: 10 });
+    expect(e.parties.at(-1)).toEqual(['craps', 150, 'piggy']);
+    // Your room is passed by (optional, something after it's done).
+    expect(e.obj.label).toBe('Hit 5× your bet on Porkbelly Payday');
+    // The same win again pays nothing more.
+    e.g.event({ kind: 'result', game: 'craps', staked: 10, returned: 20, profit: 10 });
+    expect(e.paid.filter(([, id]) => id === 'craps')).toHaveLength(1);
+    // Progress shows on the objective line.
+    e.g.event({ kind: 'result', game: 'blackjack', staked: 10, returned: 20 });
+    expect(e.g.state.progress.blackjack).toBe(1);
+    // (The celebrations said what's next: nothing more in the strip.)
     expect(e.vr.length).toBe(1);
+  });
+
+  it("Nixie's set: a few seconds on the pool deck while she's on", () => {
+    const e = guide({ has: true });
+    e.setZone('pool');
+    e.run(10);
+    expect(e.g.done.has('pool')).toBe(false);
+    e.setLive(true);
+    e.run(7);
+    expect(e.g.done.has('pool')).toBe(true);
+  });
+
+  it('every mission done: the chain-done hook goes once (the Last Night briefing)', () => {
+    const e = guide({ has: true });
+    e.run(0.1);
+    for (const id of ['craps', 'piggy', 'bar', 'blackjack', 'roulette', 'poker', 'winnings', 'pool'] as const) e.g.complete(id);
+    e.run(1);
+    expect(e.g.current).toBeNull();
+    expect(e.obj.label).toBeNull();
+    expect(e.chained()).toBe(1);
+    e.run(5);
+    expect(e.chained()).toBe(1);
+  });
+
+  it('a fresh night every load: nothing carried over', () => {
+    const e = guide({ has: true });
+    e.run(0.1);
+    e.g.complete('craps');
+    const f = guide();
+    expect(f.g.state.done).toEqual([]);
+    expect(f.g.current?.id).toBe('checkin');
   });
 
   it('nobody at the curb (started inside): no welcome', () => {

@@ -44,6 +44,11 @@ export class Night {
         this.startBalance = this.bankroll.balance;
         return;
       }
+      // A mission's bonus chips aren't won at a game: they don't count toward being up on the night.
+      if (c.reason === 'mission') {
+        this.startBalance += c.delta;
+        return;
+      }
       if (this.bankroll.balance >= this.startBalance + 1000) this.complete('up1k');
     });
     this.render();
