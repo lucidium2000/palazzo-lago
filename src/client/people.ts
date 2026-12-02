@@ -265,7 +265,9 @@ export class Person {
    * Turned to face you for a moment (something you said near them: dialogue.ts nearReact): until
    * `until` (crowd time) they turn toward you, then back to `yaw`. Only someone standing still.
    */
-  faceYou: { yaw: number; until: number } | null = null;
+  faceYou: { yaw: number; until: number; away?: boolean } | null = null;
+  /** How happy they are with you, 1..10 (mood.ts; mirrored here by main.ts for the face: a smile when happy, a frown when not). */
+  mood = 5;
   /** Saying a line (outside a circle): talking gestures until then. */
   speakUntil = 0;
   /** In a fight (fight/): the fight module moves them and poses their arms; their usual walking stops. */
@@ -1304,7 +1306,8 @@ export class Crowd {
       p.faceYou = null;
       return;
     }
-    const want = time < f.until ? Math.atan2(at.x - p.pos.x, at.z - p.pos.z) : f.yaw;
+    // (`away`: fed up with you, they turn their back on you instead.)
+    const want = time < f.until ? Math.atan2(at.x - p.pos.x, at.z - p.pos.z) + (f.away ? Math.PI : 0) : f.yaw;
     let dy = want - p.yaw;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     p.yaw += dy * Math.min(1, dt * 4);

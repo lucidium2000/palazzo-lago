@@ -51,6 +51,7 @@
  * with a fake recognizer (tests/nearlisten.test.ts).
  */
 
+import { isQuestion } from './question';
 import { CONFIDENT, classify, legacyPlace, type IntentHit } from './intents';
 import { KEYWORD_VOCAB, MAX_WORDS, type NearKind } from './keywords';
 import type { Place } from './understand';
@@ -300,7 +301,8 @@ export class NearListen<P extends NearPersonLike> {
     if (this.nearest(true, NEAR.addressRange, NEAR.addressFacing) !== p) return false;
     const t = this.d.now();
     if (t - (this.lastWith.get(p) ?? -Infinity) < NEAR.exchange) return true;
-    return text.split('|').some((a) => AIMED.test(a.trim().replace(/[.,!?]/g, '')));
+    // A question to the person you're square on with is for them (talk.ts: an answer, or "no idea, ask someone else").
+    return isQuestion(text) || text.split('|').some((a) => AIMED.test(a.trim().replace(/[.,!?]/g, '')));
   }
 
   /** Who you'd plainly be talking to if you spoke now: the nearest eligible person close and square on (attention.ts). */

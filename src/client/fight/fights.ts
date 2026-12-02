@@ -333,6 +333,11 @@ export class Fights {
     if (a.add(kind, power)) this.boil(p);
   }
 
+  /** A fight with a guest you were in is over: who won (mood.ts: you won, they're down to 1; they won, back to 5). */
+  onOutcome: ((p: Person, winner: 'you' | 'them') => void) | null = null;
+  /** A slap or a punch of yours landed (not blocked) on someone (mood.ts, and the people right beside them). */
+  onLanded: ((p: Person, slap: boolean, power: number) => void) | null = null;
+
   /** You got physical with someone (net/npcsync.ts tells the room, so they flinch and seethe there too). */
   onProvoke: ((p: Person, kind: Provocation, power: number) => void) | null = null;
 
@@ -432,6 +437,7 @@ export class Fights {
       p.gaspT = Math.max(p.gaspT, slap ? 0.8 : 1);
     }
     this.hitFx(p, zone, power, v, blocked, slap, cheek, imp);
+    if (!blocked) this.onLanded?.(p, slap, power);
     if (imp && lf) {
       // Big ones: a freeze of a couple of frames, the bars shake, a crack on a crit, a rumble in your hands.
       if (!blocked) this.mode.impact(imp.crit ? 1 : imp.power);
@@ -636,6 +642,8 @@ export class Fights {
     else this.d.hud.toast(`K.O.! ${finish.name || 'Your friend'} uppercut ${f.name} out cold`, 'info');
     this.d.crew.react('bigwin', { force: true, cheer: true });
     this.angerOf(p).vent(0);
+    // You won (a match is decided by its result instead).
+    if (!f.match) this.onOutcome?.(p, 'you');
     this.session?.emit('fgk', { i: f.idx, w: 'n', ...(finish ? { ...finisherWire(finish.dir), by: finish.by } : {}) });
   }
 
@@ -901,6 +909,7 @@ export class Fights {
         const won = e.winner === 1;
         // (Queued in their mouth: dropped if they say something else first.)
         if (e.winner !== 2) voices.later(f.p, 1.3, () => this.fighterLine(f, won ? 'win' : 'lose', 1));
+        if (e.winner !== 2) this.onOutcome?.(f.p, won ? 'them' : 'you');
         if (e.winner === 0) {
           this.d.crew.react('bigwin', { force: true, cheer: true });
           this.d.crowd.react(f.p.pos, 8, 'cheer');
@@ -1281,7 +1290,11 @@ export class Fights {
         this.fighterLine(f, 'land', 1);
         continue;
       }
-      if (!f.brawl.over && !f.brawl.down) f.brawl.show('leave');
+      if (!f.brawl.over && !f.brawl.down) {
+        f.brawl.show('leave');
+        // They won.
+        this.onOutcome?.(f.p, 'them');
+      }
     }
   }
 

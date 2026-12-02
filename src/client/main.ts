@@ -108,6 +108,8 @@ import { Party } from './party';
 import { DJ } from './areas/pool';
 import { Boxing } from './net/boxing';
 import { NpcSync } from './net/npcsync';
+import { MoodSync } from './net/moodsync';
+import { bystanders, moodBand, speakers, type MoodEvent } from './mood';
 import { Fights } from './fight/fights';
 import { Bodies, friendShove } from './bodies';
 import { VisitLatch } from './station';
@@ -776,6 +778,8 @@ async function main() {
     onBump: (p, k, say) => {
       // They notice: a word (in their own voice, now and then across the crowd), or at least a breath.
       if (k > 0.2) fights.provoke(p, 'pushed', k);
+      // Walked into them: a point off their mood (once per 2 s each: mood.ts).
+      moodEvent(p, 'bump');
       if (say === 'line' && reactTo(p, 'pushed') > 0) return;
       if (say !== 'none' && k > 0.1 && !silent(p)) sound.play('gasp', p.pos, { volume: 0.1 + 0.3 * Math.min(k, 0.6), rate: 1.2 + Math.random() * 0.25 });
     },
@@ -870,8 +874,24 @@ async function main() {
     const f = player.feet();
     return onEntrance(f.x) && !!areas.entrance.desk?.ask(heard, f);
   };
+  // How happy each person is with you (mood.ts): the host's book is the room's (net/moodsync.ts). Fresh every load.
+  const moods = new MoodSync(() => crowd.now);
+  /** Their mood, or null for anyone who doesn't keep one (your crew, friends, performers on stage). */
+  const moodOf = (p: Person): number | null => (p.uid >= 0 && !p.driven && !p.performer && p.role !== 'buddy' ? moods.get(p.uid) : null);
+  const moodEvent = (p: Person, ev: MoodEvent) => {
+    if (moodOf(p) !== null) moods.report(p.uid, ev);
+  };
+  moods.onValue = (uid, v) => {
+    const p = crowd.people.find((q) => q.uid === uid);
+    if (p) p.mood = v;
+  };
+  let moodSyncT = 0;
   const dialogue = new Dialogue({
     listener,
+    mood: moodOf,
+    onMood: (p, ev) => moodEvent(p, ev),
+    // A happy person bought you a drink: a real glass, handed over (stock.ts).
+    giftDrink: (p) => stock.gift(p),
     intercept: deskAsk,
     // Your crew react in their own voices; "excuse me" makes someone step out of your way.
     crewOf: (p) => {
@@ -1052,6 +1072,68 @@ async function main() {
     },
     myName: () => me.name,
   });
+  // Moods (mood.ts): a slap -2, a punch -3 (each that lands); win a fight and they're down to 1, lose and they're back to 5.
+  // Anyone right beside the one you hurt (about three feet) flinches, steps back, glares, -1; one or two say so.
+  let witnessLineAt = -99;
+  fights.onLanded = (p, slap) => {
+    moodEvent(p, slap ? 'slap' : 'punch');
+    const near = bystanders(crowd.people, p);
+    if (!near.length) return;
+    const now = crowd.now;
+    const say = now - witnessLineAt > 4 ? speakers(near, p, near.length > 2 ? 2 : 1) : [];
+    let spoke = 0;
+    for (const q of near) {
+      moodEvent(q, 'witness');
+      const ux = q.pos.x - p.pos.x,
+        uz = q.pos.z - p.pos.z;
+      const l = Math.hypot(ux, uz) || 1;
+      if (!fights.fighting(q)) bodies.shove(q, ux / l, uz / l, 0.25, 0.3, p.pos, true);
+      if (dialogue.witnessed(q, p.pos, say.includes(q) && (spoke === 0 || Math.random() < 0.5)) > 0) spoke++;
+    }
+    if (spoke) witnessLineAt = now;
+  };
+  fights.onOutcome = (p, winner) => moodEvent(p, winner === 'you' ? 'fightWin' : 'fightLoss');
+  // Debugging: casino.mood.get(uid | 'nearest'), .set(uid | 'nearest', 1..10), .near() (who's around and how they feel).
+  {
+    const pick = (q: number | string): Person | null => {
+      if (typeof q === 'number') return crowd.people.find((p) => p.uid === q) ?? null;
+      const f = player.feet();
+      let best: Person | null = null,
+        bd = 1e9;
+      for (const p of crowd.people) {
+        if (moodOf(p) === null) continue;
+        const d = Math.hypot(p.pos.x - f.x, p.pos.z - f.z);
+        if (d < bd) (bd = d), (best = p);
+      }
+      return best;
+    };
+    const info = (p: Person) => ({ uid: p.uid, who: dialogue.title(p), mood: moods.get(p.uid), band: moodBand(moods.get(p.uid)), d: Math.round(p.pos.distanceTo(player.feet()) * 10) / 10 });
+    (window as unknown as { casino: Record<string, unknown> }).casino.mood = {
+      sync: moods,
+      get: (q: number | string = 'nearest') => {
+        const p = pick(q);
+        return p ? info(p) : null;
+      },
+      set: (q: number | string, v: number) => {
+        const p = pick(q);
+        if (!p) return null;
+        moods.set(p.uid, v);
+        p.mood = moods.get(p.uid);
+        return info(p);
+      },
+      event: (q: number | string, ev: MoodEvent) => {
+        const p = pick(q);
+        if (p) moodEvent(p, ev);
+        return p ? info(p) : null;
+      },
+      near: (r = 6) =>
+        crowd.people
+          .filter((p) => moodOf(p) !== null && p.pos.distanceTo(player.feet()) < r)
+          .map(info)
+          .sort((a, b) => a.d - b.d),
+      offers: dialogue.offers,
+    };
+  }
   // The Last Night's secret: win a fight (wrapped: Fights owns onCall).
   {
     const onCall = fights.mode.onCall;
@@ -1515,7 +1597,11 @@ async function main() {
     // Taking someone's dinner or their drink: they let you know (and the hot-headed take it badly).
     onSnatch: (p) => {
       fights.provoke(p, 'pushed', 0.35);
-      reactTo(p, 'pushed');
+      // Stealing: -2, and they turn on you ("Hey! What do you think you're doing?").
+      moodEvent(p, 'steal');
+      const b = crew.buddies.find((x) => x.person === p);
+      if (b) reactTo(p, 'pushed');
+      else dialogue.stolenFrom(p);
     },
   });
   setOutDisplays({ stock, loose, lounge, promenade, cast: () => areas.promenadeCast, pool: areas.pool });
@@ -1792,6 +1878,7 @@ async function main() {
     pushFriend = friendShove(session, player, buzz);
     // After the drinks and loose things: fights add to what you publish (extraState chains).
     fights.connect(session);
+    moods.connect(session);
     session.onCheers = (at, name) => {
       lounge.cheers(at, undefined, true);
       hud.toast(`Cheers with ${name}!`, 'win');
@@ -2151,6 +2238,7 @@ async function main() {
       boxing = null;
       npcSync?.dispose();
       npcSync = null;
+      moods.disconnect();
       fights.onProvoke = null;
       fights.boxing = null;
       fights.disconnect();
@@ -2890,6 +2978,14 @@ async function main() {
     drinkPhysics.update(dt);
     loose.update(dt);
     stock.update(dt);
+    // Moods: the drift and late joiners' snapshot (host or alone), and everyone's face showing theirs.
+    moods.update();
+    moodSyncT -= dt;
+    if (moodSyncT <= 0) {
+      moodSyncT = 0.5;
+      for (const p of crowd.people) if (p.uid >= 0) p.mood = moods.get(p.uid);
+      for (const p of crowd.people) if (p.uid >= 0) dialogue.offers.mood(p, p.mood >= 8, p.mood <= 3);
+    }
     {
       const now = [craps.chip, roulette.chip, ...blackjacks.map((b) => b.chip)].join();
       if (now !== seenChips) {
