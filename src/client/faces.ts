@@ -279,6 +279,16 @@ export function nextBlinkGap(laughing: boolean, rnd: () => number = Math.random)
 }
 
 /** Mouth opening for a speech frame: loud and vowel-y opens wide, quiet or hissy stays narrow. */
+/** A happy person's resting smile (mood 8–10: 0.25..0.35; else 0). */
+export function moodSmile(mood: number): number {
+  return mood >= 8 ? 0.25 + 0.05 * (Math.min(10, mood) - 8) : 0;
+}
+
+/** A fed-up person's frown (mood 1–3: 0.5..1; else 0). */
+export function moodFrown(mood: number): number {
+  return mood <= 3 ? 0.5 + 0.25 * (3 - Math.max(1, mood)) : 0;
+}
+
 export function speechOpen(level: number, vowel: number): number {
   return THREE.MathUtils.clamp(level * (0.45 + 0.75 * vowel), 0, 1);
 }
@@ -561,7 +571,10 @@ export class Faces {
     const laugh = p.laughT > 0 ? Math.min(1, p.laughT * 2) : 0;
     const cheer = p.cheer > 0 ? Math.min(1, p.cheer * 2) : 0;
     const k = Math.min(1, dt * 8);
-    st.smile += (Math.max(laugh, cheer) - st.smile) * k;
+    // Their mood with you (mood.ts): a soft smile when happy, brows down and a tight mouth when fed up.
+    const glad = p.driven ? 0 : moodSmile(p.mood);
+    const sour = p.driven ? 0 : moodFrown(p.mood);
+    st.smile += (Math.max(laugh, cheer, glad) - st.smile) * k;
     st.wide += (gasp - st.wide) * Math.min(1, dt * (gasp > st.wide ? 22 : 5));
 
     // --- Mouth -----------------------------------------------------------------
@@ -616,7 +629,7 @@ export class Faces {
     const shut = this.opts.eyes?.(p) ?? 0;
     const upper = Math.max(blink, 0.22 * st.smile * (1 - st.wide), 0.92 * shut);
     const lower = 0.42 * st.smile * (1 - blink);
-    const browUp = 0.0055 * st.wide + 0.0018 * cheer + (heard ? 0.0012 * heard.level : 0) - 0.0032 * p.angry * (1 - st.wide);
+    const browUp = 0.0055 * st.wide + 0.0018 * cheer + (heard ? 0.0012 * heard.level : 0) - 0.0032 * Math.max(p.angry, 0.55 * sour) * (1 - st.wide);
     st.brow += (browUp - st.brow) * Math.min(1, dt * 12);
 
     // This person's own skin and brow colour (painted), else the model's.
@@ -664,7 +677,7 @@ export class Faces {
       const m = lay.mouth;
       const sh = mouthShape(st.open);
       // The vowel: rounder and narrower for "oo", wider for "ah" (singing and talking).
-      const vw = heard ? 0.88 + 0.2 * st.vowel : 1;
+      const vw = (heard ? 0.88 + 0.2 * st.vowel : 1) * (1 - 0.14 * sour);
       sh.lips.sx *= vw;
       sh.inner.sx *= vw;
       const sm = st.smile;

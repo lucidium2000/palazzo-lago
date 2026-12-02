@@ -24,6 +24,9 @@ import { chatterGap, chatterPool, concertSet, partyReactions, partySafe, silent,
 import { GUEST_DRUNK } from './drunklines';
 import { ATTEND, conversational } from './attention';
 import { attend } from './gaze';
+import { moodBand } from './mood';
+import { moodOwn, type MoodKey } from './moodlines';
+import { DrinkOffers } from './drinkoffer';
 
 /**
  * Who's speaking out loud right now. One voice at a time across the whole
@@ -130,6 +133,12 @@ export interface DialogueDeps {
   selfie?(p: Person): boolean;
   /** Said in a conversation but for the place, not the person (asking to check in at the front desk): true, handled. */
   intercept?(heard: string): boolean;
+  /** How happy this person is with you, 1..10 (mood.ts; null: they don't keep a mood). */
+  mood?(p: Person): number | null;
+  /** Something you said to them counts toward their mood: a nice word or an answer (+1), an insult (-1). */
+  onMood?(p: Person, ev: 'nice' | 'insult'): void;
+  /** They bought you a drink: a real glass for you (stock.ts gift). True if it's yours. */
+  giftDrink?(p: Person): boolean;
   /** Your VR hands (hand tracking answers replies with a pinch). */
   hands?: {
     tracked(side: 'left' | 'right'): boolean;
@@ -169,7 +178,7 @@ export class Dialogue {
   /** You insulted a hot-head: it adds to their anger (fights.provoke), `power` 0..1 (words near them count less than in their face). */
   onProvoke: ((p: Person, power?: number) => void) | null = null;
   /** The last thing said near someone that they reacted to (proximity listening: tests and debugging). */
-  lastNear: { heard: string; kind: string; who: string; line: string | null; gesture: NearGesture; intent?: string | null } | null = null;
+  lastNear: { heard: string; kind: string; who: string; line: string | null; gesture: NearGesture; intent?: string | null; band?: string; question?: boolean } | null = null;
   /** What each person remembers of you (talk.ts): your name, your hello, your drink, their last lines. */
   readonly talkMem = new TalkMemory<Person>();
   /** You're hovering a reply chip (desktop): the strip stays while you pick. */
@@ -553,6 +562,12 @@ export class Dialogue {
     if (this.lookFor < (staff ? 0.6 : 1.0)) return;
     if (this.time < (this.talkedTo.get(best) ?? -1e9) + (staff ? 60 : 150)) return;
     if (staff && this.d.mayGreet && !this.d.mayGreet(best)) return;
+    // Fed up with you: they don't strike up a conversation (a look, and they turn away).
+    if (this.unhappy(best)) {
+      this.talkedTo.set(best, this.time);
+      this.coldShoulder(best, 3);
+      return;
+    }
     if (voiceArbiter.busy() || voices.priorityBusy) return;
     if (staff) this.d.greeted?.(best);
     this.startConvo(best);
@@ -660,7 +675,8 @@ export class Dialogue {
     if (it && sp) {
       const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
       // (Recorded lines only: one with no take falls through to the nearest that has one.)
-      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem: this.talkMem.of(c.npc), now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)) });
+      this.d.onMood?.(c.npc, it.id === 'insult' || it.id === 'fight_talk' ? 'insult' : 'nice');
+      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem: this.talkMem.of(c.npc), now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)), mood: this.d.mood?.(c.npc) ?? undefined });
       if (out?.intent && out.line) {
         this.lastHeard = { heard, talk: out.intent };
         if (out.gesture) this.gesture(c.npc, out.gesture);
@@ -688,6 +704,8 @@ export class Dialogue {
   /** What they do when you said something other than a reply. */
   private intent(c: Convo, replies: Reply[], it: Intent) {
     const p = c.npc;
+    // Words count toward their mood: an insult -1, anything friendly they understood +1.
+    this.d.onMood?.(p, it.kind === 'insult' ? 'insult' : 'nice');
     const guest = this.isGuest(p);
     const ch = guest ? this.character(p) : null;
     const staff = guest ? null : this.staffId(p);
@@ -791,6 +809,8 @@ export class Dialogue {
   private pick(r: Reply, spokenAloud = false) {
     const c = this.convo;
     if (!c) return;
+    // Answering them (their opener asks you something): a nice word (mood.ts +1).
+    this.d.onMood?.(c.npc, 'nice');
     this.d.listener?.stop();
     // Naming a drink to the bartender (a reply or a click) orders it.
     if (this.isBartender(c.npc) && this.d.orderDrink?.(r.label)) {
@@ -980,6 +1000,8 @@ export class Dialogue {
    */
   remark(p: Person, moment: 'buzz' | 'drunk'): number {
     const sp = this.speakerOf(p);
+    // (Fed up with you: no friendly remarks.)
+    if (this.unhappy(p)) return 0;
     const set = sp ? GUEST_DRUNK[sp.id]?.[moment] : undefined;
     if (!sp || !set?.length || silent(p) || p.talk || this.convo?.npc === p || voiceArbiter.busy()) return 0;
     const t = this.time;
@@ -1049,8 +1071,29 @@ export class Dialogue {
     }
     const party = this.atParty(p);
     const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
+    // Their offer of a drink, answered: yes, a real glass (and they're glad); no, that's fine.
+    const ans = this.offers.answer(heard, now);
+    if (ans) {
+      const q = ans.who;
+      if (ans.yes) {
+        const given = !!this.d.giftDrink?.(q);
+        this.d.onMood?.(q, 'nice');
+        this.gesture(q, 'cheer');
+        this.lastNear = { heard, kind: 'offer', who: this.title(q), line: null, gesture: 'cheer', intent: given ? 'offer_yes' : 'offer_failed' };
+        this.moodLine(q, 'offer_ok', { caption: true, near: true });
+      } else {
+        this.gesture(q, 'nod');
+        this.lastNear = { heard, kind: 'offer', who: this.title(q), line: null, gesture: 'nod', intent: 'offer_no' };
+      }
+      this.lastOffer = { who: q, yes: ans.yes };
+      return true;
+    }
     const intent = hit.intent !== undefined ? hit.intent : hit.kind === 'ack' ? null : asIntent(hit.kind, hit.text, hit.place);
+    const mood = this.d.mood?.(p) ?? undefined;
+    const asked = now - (this.askedAt.get(p) ?? -99) < 8;
+    const iid = intent && intent.conf >= CONFIDENT ? intent.id : null;
     const out = respond({
+      mood: mood ?? undefined,
       id: sp.id,
       heard,
       hit: intent,
@@ -1064,6 +1107,11 @@ export class Dialogue {
       usable: (l) => has(bareLine(l)),
     });
     if (!out) return false;
+    // What you said counts toward how they feel about you: an insult -1, anything else they understood (or an
+    // answer to their question, or a question of yours) +1. (After their answer, which was in the mood they were
+    // in: a nice word to someone fed up still gets the cold answer, and slowly wins them back.)
+    if (iid === 'insult' || iid === 'fight_talk') this.d.onMood?.(p, 'insult');
+    else if (iid || asked || out.question) this.d.onMood?.(p, 'nice');
     // At the party: about the show (their concert lines for a hello, a toast, the music), nothing about the games.
     let text = out.line;
     if (party && !out.take && (hit.kind === 'party' || hit.kind === 'greet' || hit.kind === 'cheers')) {
@@ -1113,12 +1161,14 @@ export class Dialogue {
     const saying = !!text && !voices.priorityBusy;
     // Body language. A laugh with a line: the line is its sound (the bounce starts with the clip); alone, their laugh take.
     if (!(saying && gesture === 'laugh')) this.gesture(p, out.act === 'highfive' ? 'wave' : gesture);
+    let lineDur = 0;
     if (text && saying) {
       const voice = voices.has(sp.voice, text) ? sp.voice : sp.alt;
       this.onSpeak?.({ p, kind: 'line', text, voice, alt: sp.alt, who, volume: 1, gesture });
       // Recorded: their voice. Not yet: a caption (never the robot voice).
       const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: 'near', captionFallback: true, recordedOnly: true, onStart: gesture === 'laugh' ? () => this.laughing(p) : undefined });
       voiceArbiter.claim(dur);
+      lineDur = dur;
       // Looking at you while they answer, and a few seconds after.
       attend(p, now, dur + 3);
       this.d.crowd.speak(p, dur);
@@ -1129,7 +1179,105 @@ export class Dialogue {
       this.lastNear.line = null;
       this.onSpeak?.({ p, kind: 'cue', text: '', voice: sp.voice, who, volume: 0, gesture });
     }
+    this.lastNear.band = out.band;
+    this.lastNear.question = out.question;
+    // Their own question to you (a line ending in "?"): your answer in the next few seconds counts.
+    if (text && /\?\s*$/.test(spoken(text))) this.askedAt.set(p, now);
+    // Fed up: they turn their back on you.
+    if (out.turnAway) this.coldShoulder(p, 2.5 + (text ? 1.5 : 0));
+    // Happy: now and then, "let me buy you a drink!" (once a night each; nobody within three minutes of the last).
+    else if (out.band === 'happy' && !party && !p.performer && this.d.giftDrink && this.offers.may(p, true, now)) {
+      const after = lineDur > 0 ? lineDur + 0.5 : 0.4;
+      voices.later(p, after, () => {
+        if (this.convo || (this.d.mood?.(p) ?? 0) < 8) return;
+        if (this.moodLine(p, 'offer', { caption: true, near: true }) > 0) this.offers.offered(p, this.d.crowd.now);
+      });
+    }
     return true;
+  }
+
+  /** Drink offers from happy people (drinkoffer.ts). */
+  readonly offers = new DrinkOffers<Person>();
+  /** The last offer answered (tests, debugging). */
+  lastOffer: { who: Person; yes: boolean } | null = null;
+  /** When each person last asked you something (their line ended in "?"). */
+  private askedAt = new WeakMap<Person, number>();
+
+  /** Is this person fed up with you (mood 1–3)? */
+  unhappy(p: Person): boolean {
+    const m = this.d.mood?.(p);
+    return m !== null && m !== undefined && moodBand(m) === 'unhappy';
+  }
+
+  /** They turn their back on you for a few seconds (and frown). */
+  coldShoulder(p: Person, secs: number) {
+    if (p.seated || p.driven || p.fight) {
+      p.angry = Math.max(p.angry, 0.5);
+      return;
+    }
+    const now = this.d.crowd.now;
+    p.faceYou = { yaw: p.faceYou?.yaw ?? p.yaw, until: now + secs, away: true };
+    p.angry = Math.max(p.angry, 0.5);
+  }
+
+  /**
+   * One of their mood lines (moodlines.ts) out loud: the recorded take, or (`caption`: a new line that's
+   * fine as a caption until it's recorded, like an offer of a drink) a caption with no moving mouth.
+   * Returns how long they talk (0: nothing said).
+   */
+  moodLine(p: Person, key: MoodKey, o: { caption?: boolean; near?: boolean } = {}): number {
+    const sp = this.speakerOf(p);
+    if (!sp || silent(p)) return 0;
+    const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
+    const list = moodOwn(sp.id, key);
+    const rec = list.filter(has);
+    const text = rec.length ? rec[Math.floor(Math.random() * rec.length)] : o.caption && list.length ? list[Math.floor(Math.random() * list.length)] : null;
+    if (!text) return 0;
+    const who = this.title(p);
+    const voice = voices.has(sp.voice, text) ? sp.voice : sp.alt;
+    this.onSpeak?.({ p, kind: 'line', text, voice, alt: sp.alt, who, volume: 1 });
+    const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: o.near ? 'near' : 'react', captionFallback: !!o.caption, recordedOnly: true });
+    attend(p, this.d.crowd.now, dur + 3);
+    this.d.crowd.speak(p, has(text) ? dur : 0);
+    if (voices.captions || !has(text)) this.bubble(p, spoken(text), dur + 0.6);
+    this.lastMoodLine = { who, key, text, recorded: has(text) };
+    return Math.max(dur, 0.8);
+  }
+  /** The last mood line said (tests, debugging). */
+  lastMoodLine: { who: string; key: MoodKey; text: string; recorded: boolean } | null = null;
+
+  /**
+   * You took their drink (or their dinner): they turn on you, arms out, a frown, and say so (their
+   * "Hey! What do you think you're doing?" once it's recorded; until then their recorded "hey, watch it").
+   */
+  stolenFrom(p: Person): number {
+    if (silent(p)) return 0;
+    const now = this.d.crowd.now;
+    attend(p, now, 4);
+    if (!p.seated && !p.driven && !p.fight) p.faceYou = { yaw: p.yaw, until: now + 3.5 };
+    p.angry = Math.max(p.angry, 0.8);
+    p.gaspT = Math.max(p.gaspT, 0.5);
+    p.snapX = 0.1;
+    const dur = this.moodLine(p, 'steal');
+    if (dur > 0) return dur;
+    return this.react(p, 'pushed');
+  }
+
+  /**
+   * Someone right next to a person you hurt: a startled, disapproving look (main.ts steps them back), and (`speak`:
+   * one or two of them, not everyone at once) a "Whoa! Take it easy!" once it's recorded.
+   */
+  witnessed(p: Person, victim: { x: number; z: number }, speak: boolean): number {
+    if (silent(p) || p.driven) return 0;
+    const now = this.d.crowd.now;
+    p.gaspT = Math.max(p.gaspT, 0.7);
+    p.angry = Math.max(p.angry, 0.45);
+    attend(p, now, 2.5);
+    void victim;
+    if (!speak || (this.reactCool.get(p) ?? -9) > this.time) return 0;
+    const dur = this.moodLine(p, 'witness');
+    if (dur > 0) this.reactCool.set(p, this.time + dur + 2);
+    return dur;
   }
 
   /** Someone was cut off mid-line by you (attention.ts): the proximity listener gets ready for what you say (main.ts). */
@@ -1304,7 +1452,7 @@ export class Dialogue {
     for (const r of n.replies ?? []) if (r.end) voices.prefetch(voice, r.end);
   }
 
-  private title(p: Person) {
+  title(p: Person) {
     if (p.performer === 'singer') return NIXIE.name;
     if (p.speaker) return SPEAKERS.find((s) => s.id === p.speaker)?.name ?? 'Staff';
     if (p.role === 'croupier') return 'Dealer';

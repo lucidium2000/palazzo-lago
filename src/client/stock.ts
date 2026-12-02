@@ -117,7 +117,7 @@ export class Stock {
   private npcAt = new Map<Person, THREE.Vector3>();
   private npcGrabs = new Map<Person, Grabbable>();
   /** Counters for tests and tuning. */
-  readonly stats = { taken: 0, restocked: 0, cleared: 0, snatched: 0 };
+  readonly stats = { taken: 0, restocked: 0, cleared: 0, snatched: 0, gifts: 0 };
 
   constructor(private d: StockDeps) {
     d.loose.onSpawnFrom = (from) => this.remoteTook(from);
@@ -396,6 +396,37 @@ export class Stock {
     if (xr && free) this.d.hands.grabWith(free, g);
     else this.toDesk(g);
     return g;
+  }
+
+  /**
+   * Someone bought you a drink (drinkoffer.ts): a real glass, free, handed over from them: into a free
+   * hand in VR (else stood on the floor in reach, between you and them), into your hand on a screen.
+   */
+  gift(p: Person): boolean {
+    const idx = this.d.crowd.people.indexOf(p);
+    const kinds = ['Lago Spritz', 'Negroni', 'Scotch on the rocks', 'Virgin Mojito'];
+    const kind = DRINKS.find((k) => k.name === kinds[(Math.max(0, idx) + Math.floor(this.time)) % kinds.length]) ?? DRINKS[0];
+    const feet = this.d.feet();
+    const xr = this.d.inXR();
+    const free = xr ? this.d.hands.hands.find((h) => !h.held && h.ctrl.userData.connected !== false) : null;
+    // Half way between you, at a hand's height (or on the floor in front of you, VR with both hands full).
+    const dx = p.pos.x - feet.x,
+      dz = p.pos.z - feet.z;
+    const l = Math.hypot(dx, dz) || 1;
+    const k = Math.min(0.45, l / 2);
+    let at = new THREE.Vector3(feet.x + (dx / l) * k, feet.y + (xr && !free ? 0.02 : 1.05), feet.z + (dz / l) * k);
+    if (free) at = free.grip.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.06, 0));
+    const { drink, grab } = this.d.lounge.spawnDrink(kind, at, `gift${Math.max(0, idx)}~${this.tag}${(++this.n).toString(36)}`, 0.9);
+    drink.group.rotation.y = p.yaw;
+    this.live.push({ drink });
+    this.stats.gifts++;
+    this.capLive();
+    const g = Object.assign(Object.create(null), grab, { obj: drink }) as Grabbable & { obj: Drink };
+    if (xr) {
+      if (free) this.d.hands.grabWith(free, g);
+      return true;
+    }
+    return this.toDesk(g) || true;
   }
 
   /** VR: a grab handle on each guest's drink near you. */
