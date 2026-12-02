@@ -66,7 +66,7 @@ describe('moods in conversation (dialogue.ts)', () => {
       expect(dlg.nearReact(p, hit(heard), heard)).toBe(true);
       for (const s of spoken.filter((x) => x.kind === 'line')) expect(toneOf(s.text), `${heard}: ${s.text}`).toBe('unhappy');
       expect(dlg.lastNear?.band).toBe('unhappy');
-      expect(p.faceYou?.away).toBe(true);
+      expect((p.faceYou as { away?: boolean } | null)?.away).toBe(true);
       expect(p.angry).toBeGreaterThan(0.4);
     }
   });
