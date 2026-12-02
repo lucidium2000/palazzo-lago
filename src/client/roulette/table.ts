@@ -970,7 +970,7 @@ export class RouletteTable {
     const label = `${pocketLabel(result.pocket)} ${result.color}`;
     if (result.totalReturned > 0) {
       this.ctx.hud.toast(`${label} · You win ${money(result.totalReturned)}`, 'win');
-      this.ctx.sound.play(result.totalReturned >= result.totalStaked * 10 ? 'winBig' : 'winSmall', this.wheelGroup);
+      // (The win's jingle and the rest come with its celebration: celebrate.ts, from onResult.)
     } else {
       this.ctx.hud.toast(result.totalStaked > 0 ? `${label} · Better luck next spin` : label, 'info');
     }

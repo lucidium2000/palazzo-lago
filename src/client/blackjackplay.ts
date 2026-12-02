@@ -227,8 +227,8 @@ export interface BlackjackCtx {
   interaction?: Interaction;
   /** Your name (shown to your friend). */
   name?(): string;
-  /** A round you played is settled: total staked and returned. */
-  onResult?(staked: number, returned: number): void;
+  /** A round you played is settled: total staked and returned (`natural`: one of your hands was a paid blackjack). */
+  onResult?(staked: number, returned: number, natural?: boolean): void;
 }
 
 const pend = (o: SeatOwner) => Math.max(0, o.betTotal - o.consumed - o.refunded);
@@ -293,6 +293,8 @@ export class BlackjackPlay {
   private myRoundSeat: number | null = null;
   private staked = 0;
   private returned = 0;
+  /** One of your hands this round was a natural that paid (the celebration goes big). */
+  private natural = false;
   private lastBet = 0;
   chip: number;
   readonly denoms: ChipDenom[];
@@ -1026,6 +1028,7 @@ export class BlackjackPlay {
     this.phase = 'betting';
     this.waiting = null;
     this.staked = this.returned = 0;
+    this.natural = false;
     this.betTotal = 0;
     this.creditedRefund = 0;
     this.applied = 0;
@@ -1109,6 +1112,7 @@ export class BlackjackPlay {
     this.myRoundSeat = null;
     this.staked = 0;
     this.returned = 0;
+    this.natural = false;
     this.waiting = null;
     this.turnAt = Infinity;
     this.dealAsked = false;
@@ -1441,6 +1445,7 @@ export class BlackjackPlay {
       const mine = this.mine(k);
       if (mine) {
         this.returned += st.returned;
+        if (st.outcome === 'blackjack') this.natural = true;
         if (st.returned > 0) {
           const amt = st.returned;
           const reason = st.outcome === 'push' ? 'refund' : 'win';
@@ -1454,7 +1459,7 @@ export class BlackjackPlay {
         this.dealerReach(T);
         this.sound(T + 0.45, 'chips', circle, 0.22);
         if (who) this.cue(T + 0.5, () => (who.cheer = Math.max(who.cheer, st.outcome === 'blackjack' ? 1.6 : 0.9)));
-        if (mine) this.sound(T + 0.5, st.outcome === 'blackjack' ? 'winBig' : 'winSmall', circle, 0.35);
+        // (Your own win's jingle comes with its celebration: celebrate.ts, from onResult.)
         won.push({ k, h });
         T += 0.9;
       } else if (st.outcome === 'lose') {
@@ -1487,12 +1492,13 @@ export class BlackjackPlay {
     T += 0.8;
     if (this.myRoundSeat !== null) {
       const staked = this.staked,
-        returned = this.returned;
+        returned = this.returned,
+        natural = this.natural;
       this.cue(T, () => {
         this.ctx.bankroll?.countRound();
         const net = returned - staked;
         this.ctx.toast?.(net > 0 ? `Blackjack: you win ${money(net)}` : net < 0 ? `Blackjack: you lose ${money(-net)}` : 'Blackjack: push', net > 0 ? 'win' : 'info');
-        this.ctx.onResult?.(staked, returned);
+        this.ctx.onResult?.(staked, returned, natural);
       });
     }
     // Sweep the cards to the discard rack, dealer's hand last.

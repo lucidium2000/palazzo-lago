@@ -27,6 +27,8 @@ export class Night {
   private streak = 0;
   private startBalance: number;
   private confetti: Confetti;
+  /** Big wins throw their own confetti and cheer (false: celebrate.ts does it instead). */
+  ownFx = true;
 
   constructor(
     scene: THREE.Scene,
@@ -111,9 +113,12 @@ export class Night {
     }
     if (big) {
       this.hud.banner('BIG WIN', money(returned));
-      this.confetti.burst(at.clone().setY(at.y + 1.2), 220);
-      this.crowd.react(at, 4, 'cheer');
-      this.sound.play('cheer', at, { volume: 1 });
+      // (With the tiered celebrations on, celebrate.ts throws the confetti and brings the crowd.)
+      if (this.ownFx) {
+        this.confetti.burst(at.clone().setY(at.y + 1.2), 220);
+        this.crowd.react(at, 4, 'cheer');
+        this.sound.play('cheer', at, { volume: 1 });
+      }
       this.crew.react('bigwin', { force: true });
     } else if (win && this.streak === 3) {
       this.hud.banner('ON FIRE', 'Three wins in a row');
