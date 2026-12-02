@@ -66,7 +66,7 @@ describe('keepsakes', () => {
   it('the sign comes down only once the sky has started to lighten', () => {
     let s = started();
     expect(apply(s, { kind: 'outFront' }).earned).toBeNull();
-    const es: StoryEvent[] = [{ kind: 'checkin' }, { kind: 'round' }, { kind: 'strike' }, { kind: 'shot' }, { kind: 'claw' }, { kind: 'pianoTip' }, { kind: 'rouletteWin' }, { kind: 'suiteWindow' }];
+    const es: StoryEvent[] = [{ kind: 'checkin' }, { kind: 'round' }, { kind: 'strike' }, { kind: 'crapsWin' }, { kind: 'claw' }, { kind: 'pianoTip' }, { kind: 'rouletteWin' }, { kind: 'suiteWindow' }];
     s = run(s, ...es.slice(0, SIGN_AFTER - 1));
     expect(apply(s, { kind: 'outFront' }).earned).toBeNull();
     s = run(s, es[SIGN_AFTER - 1]);
@@ -81,7 +81,7 @@ describe('the sky and the ending follow the keepsakes, not a clock', () => {
     s = run(s, { kind: 'checkin' }, { kind: 'swim' });
     expect(dawn(s)).toBeCloseTo(1 / ROOMS.length);
     expect(ending(s)).toBe('passing');
-    s = run(s, { kind: 'round' }, { kind: 'strike' }, { kind: 'shot' }, { kind: 'claw' });
+    s = run(s, { kind: 'round' }, { kind: 'strike' }, { kind: 'crapsWin' }, { kind: 'claw' });
     expect(ending(s)).toBe('lastcall');
   });
 

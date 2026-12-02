@@ -25,7 +25,7 @@ import { arrivalSpot, onEntrance, REVOLVING } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
 import { NpcLifts } from './npclifts';
 import { ArrivalGuide, VALET_SPEAKER } from './arrival';
-import { GoalsBoard } from './goalscard';
+import { drawGoalsCard, GoalsBoard } from './goalscard';
 import { SIGNS } from './areas/lobbyplan';
 import { onBowling } from './bowling/plan';
 import { Boutique, FoodCourt, Wardrobe, WearView } from './promenadelife';
@@ -85,7 +85,10 @@ import { gameOver } from './bowling/score';
 import { TouchControls } from './touch';
 import type { Control } from './hud';
 import { CHIP_COLORS, CHIP_DENOMS, chipLabel, type ChipDenom } from './textures';
-import { CREW_DAP_LINES, CROUPIER_LINES, STAFF, rouletteCall } from './speech';
+import { CREW_DAP_LINES, CREW_LINES, CROUPIER_LINES, STAFF, rouletteCall } from './speech';
+import { MissionFx } from './missionfx';
+import { canSkip, missionLine } from './missions';
+import { Briefing } from './lastnight/briefing';
 import { mouthOf, voices } from './voices';
 import { Attention, conversational, MicMeter } from './attention';
 import { attend } from './gaze';
@@ -511,6 +514,7 @@ async function main() {
         name: () => me.name,
         onResult: (staked, returned) => {
           if (session && returned >= Math.max(staked * 2.5, 250)) session.bigWin('blackjack', returned);
+          arrivalGuide.event({ kind: 'result', game: 'blackjack', staked, returned });
         },
       },
       t,
@@ -575,6 +579,7 @@ async function main() {
         // The Last Night: a pot won, or a hand played out to the showdown.
         const seat = poker.mySeat !== null ? poker.view.seats.get(poker.mySeat) : undefined;
         lastNight.event({ kind: 'pokerHand', won: returned > 0, showdown: !!seat?.shown && !seat.folded });
+        arrivalGuide.event({ kind: 'result', game: 'poker', staked, returned, showdown: !!seat?.shown && !seat.folded });
       },
       leave: () => {
         player.stand();
@@ -623,6 +628,10 @@ async function main() {
     const staked = r.results.filter((x) => x.outcome !== 'move').reduce((s, x) => s + (x.outcome === 'lose' || !x.staysUp ? x.stake : 0), 0);
     const returned = r.results.reduce((s, x) => s + x.returned, 0);
     night.result('craps', staked, returned, craps.group.position);
+    // A bet of yours won (pass line, a point made, the field, …): the missions' and the Last Night's craps win.
+    const profit = r.results.reduce((s, x) => s + (x.outcome === 'win' ? x.won : 0), 0);
+    if (r.results.length) arrivalGuide.event({ kind: 'result', game: 'craps', staked, returned, profit });
+    if (profit > 0) lastNight.event({ kind: 'crapsWin' });
     if (r.pointMade || (r.comeOut && (r.total === 7 || r.total === 11))) {
       crowd.react(craps.group.position, 4, 'cheer');
       sound.play('cheer', craps.group, { volume: r.pointMade ? 0.9 : 0.5 });
@@ -667,7 +676,10 @@ async function main() {
     };
   }
   roulette.onResult = (pocket, staked, returned) => {
-    if (staked > 0 && returned > 0 && spinBets.has(`straight:${pocketLabel(pocket)}`)) lastNight.event({ kind: 'rouletteWin' });
+    const straight = staked > 0 && returned > 0 && spinBets.has(`straight:${pocketLabel(pocket)}`);
+    // The Last Night's roulette moment: a spin won (or a number hit).
+    if (straight || (staked > 0 && returned > staked)) lastNight.event({ kind: 'rouletteWin' });
+    if (staked > 0) arrivalGuide.event({ kind: 'result', game: 'roulette', staked, returned, straight });
     const call = rouletteCall(pocketLabel(pocket), pocketColor(pocket));
     if (near(roulette.group.position, 6)) croupierSays(call);
     night.result('roulette', staked, returned, roulette.group.position);
@@ -821,6 +833,31 @@ async function main() {
     react: (p, kind) => reactTo(p, kind),
   });
   const night = new Night(scene, hud, sound, crew, crowd, bankroll);
+  // A mission (or a keepsake) done (missionfx.ts): a chime and fanfare, a small gold card / the VR strip, confetti
+  // from your watch hand, a haptic double pulse, the watch's card ticking, the boys cheering (recorded lines only).
+  const missionFx = new MissionFx({
+    scene,
+    camera,
+    presenting: () => renderer.xr.isPresenting,
+    wrist: () => hands.wristPose('left')?.p ?? null,
+    play: (name, volume) => sound.play(name as never, undefined, { volume }),
+    haptic: (side, s, ms) => buzz(side, s, ms),
+    vrLine: (text, win) => (win ? hud.toast(text, 'win') : hud.vrInfo(text)),
+    cheer: (line) => {
+      if (line) crew.hypeRecorded([...CREW_LINES.goal, ...CREW_LINES.win]);
+      else for (const b of crew.buddies) b.person.cheer = 1.4 + Math.random() * 0.5;
+    },
+    tickWatch: () => watch.tick(),
+  });
+  // The Last Night's briefing (lastnight/briefing.ts): when the missions are done, and once per start.
+  const briefing = new Briefing({
+    scene,
+    camera,
+    interaction,
+    presenting: () => renderer.xr.isPresenting,
+    start: () => lastNight.start({ briefed: true }),
+    click: () => sound.play('ding', undefined, { volume: 0.25 }),
+  });
   // Your goals checklist (goals.ts, goalscard.ts): made further down, once the watch and the hints are.
   let goalsBoard: GoalsBoard | null = null;
   // The Last Night (lastnight/): the resort's farewell, open world until you start it.
@@ -848,11 +885,18 @@ async function main() {
       night.refresh();
       goalsBoard?.refresh();
     },
+    // Once per start (not again when the start came from the briefing itself).
+    brief: () => briefing.show('started'),
+    celebrate: (c) => missionFx.celebrate(c),
+    reward: (amount) => bankroll.credit(amount, 'mission'),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
   night.goalsOverride = () => lastNight.goals();
   night.refresh();
-  craps.onThrow = () => lastNight.event({ kind: 'shot' });
+  craps.onThrow = () => {
+    lastNight.event({ kind: 'shot' });
+    arrivalGuide.event({ kind: 'throw' });
+  };
   // Guests talk among themselves, and to you when you stop and look at them.
   const startChips = bankroll.balance;
   // Answer people out loud (voice replies): browser speech recognition, or offline Vosk on Quest.
@@ -943,6 +987,7 @@ async function main() {
   machines.forEach((m) => {
     m.onResult = (staked, won, feature) => {
       night.result('slots', staked, won, m.group.position);
+      arrivalGuide.event({ kind: 'result', game: 'slots', staked, returned: won });
       if (feature) {
         night.complete('bonus');
         lastNight.event({ kind: 'slotBonus' });
@@ -950,11 +995,15 @@ async function main() {
       }
     };
     m.onPick = (_won, done, total) => {
-      if (done) night.result('slots', 0, total, m.group.position);
+      if (done) {
+        night.result('slots', 0, total, m.group.position);
+        arrivalGuide.event({ kind: 'result', game: 'slots', staked: 0, returned: total });
+      }
     };
   });
   piggy.onResult = (staked, won, feature) => {
     night.result('slots', staked, won, piggy.group.position);
+    arrivalGuide.event({ kind: 'result', game: 'piggy', staked, returned: won, bet: staked, bonus: !!feature });
     if (feature) {
       night.complete('bonus');
       lastNight.event({ kind: 'slotBonus' });
@@ -963,6 +1012,7 @@ async function main() {
   };
   piggy.onBonusEnd = (won, features) => {
     night.result('slots', 0, won, piggy.group.position);
+    arrivalGuide.event({ kind: 'result', game: 'piggy', staked: 0, returned: won, bet: piggy.bonusBet });
     if (features.length > 1 || won >= piggy.bonusBet * 50) {
       crowd.react(piggy.group.position, 4, 'cheer');
       sound.play('cheer', piggy.group, { volume: 0.8 });
@@ -976,6 +1026,7 @@ async function main() {
   };
   lounge.onRound = () => {
     night.complete('round');
+    arrivalGuide.event({ kind: 'round' });
     lastNight.event({ kind: 'round' });
     crew.react('round', { force: true });
   };
@@ -1969,10 +2020,41 @@ async function main() {
     toast: (text, kind) => hud.toast(text, kind),
     vrInfo: (text) => hud.vrInfo(text),
     finalNext: () => (lastNight.started ? null : 'Start The Last Night (the notice at the front desk, or the menu)'),
+    concertLive: () => party.onAir === 'live',
+    reward: (amount) => bankroll.credit(amount, 'mission'),
+    celebrate: (m, amount, next) =>
+      missionFx.celebrate({
+        kind: 'mission',
+        tag: 'MISSION COMPLETE',
+        name: m.done,
+        reward: amount,
+        next: next ? { label: 'Next mission', title: missionLine(next, arrivalGuide.state), why: next.why, where: next.where } : lastNight.started ? null : { label: 'Missions done', title: 'Next: The Last Night', why: 'The Palazzo comes down at first light.' },
+      }),
+    relaxed: (m) => {
+      watch.pulse();
+      hud.toast(`Tough table? Easier now: ${m.relaxed}. Or skip it (Goals panel · wrist menu).`, 'info');
+    },
+    // Every mission done: the Last Night, explained, with a button to start it.
+    chainDone: () => {
+      if (!lastNight.started) setTimeout(() => !lastNight.started && briefing.show('offer'), 4200);
+    },
     marker: SIGNS.checkin,
     scene,
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.arrival = arrivalGuide;
+  (window as unknown as { casino: Record<string, unknown> }).casino.missions = {
+    guide: arrivalGuide,
+    fx: missionFx,
+    briefing,
+    /** The watch's Goals card as an image (screenshots, debugging). */
+    card: (stamp = 0) => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 384;
+      if (goalsBoard) drawGoalsCard(c.getContext('2d')!, goalsBoard.current, 512, 384, 0, stamp);
+      return c.toDataURL();
+    },
+  };
   // Cameras to pick up and take photos with (hands first); K on a screen. Photos go on a board by the bar.
   const boardAt = (() => {
     const f = world.settle(-10.6, 4.4, 0.9);
@@ -2182,7 +2264,9 @@ async function main() {
   // Your goals checklist (goals.ts): arrival's objectives, then the Last Night's rooms. On the watch in VR (raise
   // your wrist: a card beside the dial), N or the objective line (top left) on a screen. Ticks, and a gentle nudge.
   goalsBoard = new GoalsBoard({
-    input: () => ({ arrival: arrivalGuide.done, story: lastNight.state, hinted: lastNight.hinted }),
+    input: () => ({ missions: arrivalGuide.state, story: lastNight.state, hinted: lastNight.hinted }),
+    celebrates: true,
+    skip: (id) => arrivalGuide.skip(id as never),
     setObjective: (label, w) => hud.setObjective(label, w),
     checkSound: () => sound.play('winSmall', undefined, { volume: 0.4 }),
     vrInfo: (text) => hud.vrInfo(text),
@@ -2198,9 +2282,17 @@ async function main() {
     if (e.code !== 'KeyN' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || player.inXR || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     goalsBoard?.toggle();
   });
+  arrivalGuide.onChange = () => goalsBoard?.refresh();
   const vrMenu = new VrMenu(hud.wrist, {
     hud,
     lastNight,
+    mission: {
+      skipLabel: () => {
+        const c = arrivalGuide.current;
+        return c && !lastNight.started && canSkip(arrivalGuide.state, c.id) ? `Skip mission: ${c.watch}` : null;
+      },
+      skip: () => arrivalGuide.skip(),
+    },
     interaction,
     scene,
     camera,
@@ -2877,6 +2969,8 @@ async function main() {
     photoSync?.update(dt);
     watch.update(dt, player.inXR);
     arrivalGuide.update(dt);
+    missionFx.update(dt);
+    briefing.update(dt, player.feet());
     goalsBoard?.update(dt);
     looseSync?.update();
     crewSync?.update(dt);

@@ -70,6 +70,8 @@ export interface VrMenuDeps {
   exitVR(): void;
   /** The Last Night: start / pause / resume it, and end it out front (lastnight/). */
   lastNight?: { menuLabel(): string; toggle(): void; canFinale(): boolean; finale(): void };
+  /** The current mission, when it may be skipped (optional, or relaxed after being stuck): its menu line; null: none. */
+  mission?: { skipLabel(): string | null; skip(): void };
   helpText(): string[];
   /** The chip you bet with (touch a table to put one down). */
   betChip(): ChipDenom;
@@ -186,7 +188,9 @@ export class VrMenu {
         });
     } else if (this.tab === 'menu') {
       const ln = d.lastNight;
+      const ms = d.mission;
       const items: [string, () => string, () => void][] = [
+        ...(ms?.skipLabel() ? ([['skipmission', () => ms.skipLabel() ?? 'Mission skipped', () => ms.skip()]] as [string, () => string, () => void][]) : []),
         ...(ln
           ? ([
               ['lastnight', () => ln.menuLabel(), () => ln.toggle()],

@@ -6,6 +6,7 @@ import { FACADE_Z, onEntrance, REVOLVING } from '../areas/entranceplan';
 import { STAGE } from '../areas/pool';
 import { SUITE } from '../areas/suite';
 import { goalsView } from '../goals';
+import { freshMissions } from '../missions';
 import { setDawn, syncSky } from './sky';
 import {
   apply,
@@ -70,7 +71,27 @@ export interface LastNightDeps {
   viewFinale(): void;
   /** The goals list should be redrawn (Night owns it). */
   refreshGoals(): void;
+  /** The briefing card (briefing.ts): shown once per start, unless the start came from it. */
+  brief?(): void;
+  /** A keepsake's moment (missionfx.ts), in place of the plain fanfare and banner. */
+  celebrate?(c: KeepsakeMoment): void;
+  /** Chips for a keepsake (once each). */
+  reward?(amount: number): void;
 }
+
+/** What a keepsake's celebration shows. */
+export interface KeepsakeMoment {
+  kind: 'keepsake' | 'milestone';
+  tag: string;
+  name: string;
+  reward: number;
+  next: { label: string; title: string; where?: string } | null;
+}
+
+/** Chips for a keepsake, and more for reaching an ending's threshold (5: Last Call, 10: Closed the Place Down, all 12). */
+export const KEEPSAKE_REWARD = 100;
+export const MILESTONE_REWARD = 250;
+export const MILESTONES: Record<number, string> = { 5: 'LAST CALL ENDING UNLOCKED', 10: 'CLOSED THE PLACE DOWN UNLOCKED', 12: 'EVERY ROOM SAID GOODBYE' };
 
 type Step = { at: number; run: () => void };
 
@@ -92,6 +113,8 @@ export class LastNight {
   private finaleSteps: Step[] = [];
   private dust: Dust | null = null;
   private panel: HTMLDivElement | null = null;
+  /** Times the night's been started this load (tests). */
+  starts = 0;
   /** Shown/hidden with the state (the desktop menu button). */
   onChange: (() => void) | null = null;
   /** The crew just suggested a room (goalscard.ts: the watch buzzes, the list highlights it). */
@@ -127,13 +150,16 @@ export class LastNight {
 
   // ---- starting, pausing, ending ---------------------------------------------------------------
 
-  start() {
+  /** Start the night. `briefed`: started from the briefing card itself (no second card). */
+  start(opts: { briefed?: boolean } = {}) {
     if (this.finaleT >= 0) return;
     if (this.state.started && !this.state.ended) {
       if (this.state.paused) this.resume();
       return;
     }
     this.state = { ...freshState(), started: true };
+    this.starts++;
+    if (!opts.briefed) this.d.brief?.();
     this.sinceProgress = 0;
     this.hintAt = HINT_FIRST;
     this.d.hud.banner('THE LAST NIGHT', 'Palazzo Lago comes down at first light');
@@ -324,21 +350,36 @@ export class LastNight {
   private present(id: KeepId) {
     const k = keepsake(id);
     this.showing = 9;
-    this.d.sound.play('fanfare', undefined, { volume: 0.45 });
-    this.d.hud.banner(k.secret ? 'SECRET KEEPSAKE' : 'KEEPSAKE', k.name);
+    const n = roomsKept(this.state);
+    const cel = this.d.celebrate;
+    if (cel) {
+      const mile = !k.secret ? MILESTONES[n] : undefined;
+      const amount = KEEPSAKE_REWARD + (mile ? MILESTONE_REWARD : 0);
+      this.d.reward?.(amount);
+      const v = goalsView({ missions: freshMissions(), story: this.state, hinted: this.lastHint });
+      cel({
+        kind: mile ? 'milestone' : 'keepsake',
+        tag: mile ?? (k.secret ? 'SECRET KEEPSAKE' : `KEEPSAKE ${n}/${ROOMS.length}`),
+        name: mile ? `${k.name} · ${n}/${ROOMS.length}` : k.name,
+        reward: amount,
+        next: v.current ? { label: `${skyLabel(this.state)} · next`, title: v.current.detail ?? v.current.label, where: v.current.where } : null,
+      });
+    } else {
+      this.d.sound.play('fanfare', undefined, { volume: 0.45 });
+      this.d.hud.banner(k.secret ? 'SECRET KEEPSAKE' : 'KEEPSAKE', k.name);
+    }
     setTimeout(() => this.d.hud.say(k.staff, k.staffLine, { direct: true }), 1400);
     setTimeout(() => {
       const b = this.buddy(k.crew);
       if (b) this.d.crew.say(b, k.crewLine, true);
       else this.d.hud.say(k.crew, k.crewLine);
     }, 5200);
-    const n = roomsKept(this.state);
     if (!k.secret) {
       setTimeout(() => {
         if (n === ROOMS.length) this.d.hud.banner('FIRST LIGHT', 'Every room said goodbye. Walk out front when you\'re ready.');
-        else {
+        else if (!cel) {
           // Ticked off the list (goals.ts): a check, and what's next.
-          const v = goalsView({ arrival: new Set(), story: this.state, hinted: this.lastHint });
+          const v = goalsView({ missions: freshMissions(), story: this.state, hinted: this.lastHint });
           this.d.sound.play('winSmall', undefined, { volume: 0.4 });
           this.d.hud.toast(`✓ ${k.place} · ${n}/${ROOMS.length} · ${skyLabel(this.state)}${v.current ? ` · Next: ${v.current.label}` : ''}`, 'win');
         }
