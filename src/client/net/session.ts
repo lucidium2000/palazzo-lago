@@ -335,7 +335,8 @@ export class Session {
       at: engaged?.key,
       chips: Math.round(this.d.bankroll.balance),
       v: this.voice?.enabled ?? false,
-      hh: Math.round((p.camera.getWorldPosition(new THREE.Vector3()).y - p.rig.position.y) * 100) / 100,
+      // (Your eyes over your feet, with your settled height: xrheight.ts.)
+      hh: Math.round(p.headUp * 100) / 100,
       sw: p.swimming ? 1 : 0,
       cr: p.crouch.drop > 0.01 && !p.seated && !stool ? Math.round(p.crouch.drop * 100) / 100 : undefined,
       mo: this.voice?.enabled ? Math.round(this.voice.level() * 9) : 0,

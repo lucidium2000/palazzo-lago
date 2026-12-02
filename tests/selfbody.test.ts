@@ -184,6 +184,37 @@ describe('your body while you glide (selfbody.ts, behind.ts)', () => {
     // A running stride moves a foot ~6 cm a frame at 72 Hz; a pop would be far more.
     expect(worst).toBeLessThan(0.08);
   });
+
+  it('looking down, leaning in or crouching for real, your body stays your size (the knees bend instead)', () => {
+    const sb = new SelfBody(new THREE.Scene());
+    sb.setAvatar(0);
+    const dt = 1 / 72;
+    const head = new THREE.Vector3(0, 1.7, 0);
+    const up = new THREE.Vector3(0, 1, 0);
+    const fig = sb.figure!;
+    const pose = (y: number, secs: number, pitch = 0) => {
+      const dir = new THREE.Vector3(0, Math.sin(pitch), -Math.cos(pitch));
+      const u = up.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch);
+      for (let k = 0; k < secs * 72; k++) {
+        head.y = y;
+        sb.update(dt, { on: true, head, dir, up: u, floorY: 0, hands: { l: null, r: null }, poses: { l: OPEN, r: OPEN }, speed: 0 });
+      }
+      fig.root.updateMatrixWorld(true);
+      return { scale: fig.root.scale.x, hips: fig.bones.Hips!.getWorldPosition(new THREE.Vector3()).y };
+    };
+    const standing = pose(1.7, 1);
+    // Bent over a table (head 30 cm down, looking down), then a real crouch (60 cm down).
+    const leaning = pose(1.4, 2, -0.9);
+    const crouched = pose(1.1, 2, -0.3);
+    // (It used to scale with your head: 18% and 35% smaller.)
+    expect(Math.abs(leaning.scale / standing.scale - 1)).toBeLessThan(0.02);
+    expect(Math.abs(crouched.scale / standing.scale - 1)).toBeLessThan(0.03);
+    expect(standing.hips - crouched.hips).toBeGreaterThan(0.35);
+    // Up again: your size and hips as before.
+    const again = pose(1.7, 1);
+    expect(again.scale).toBeCloseTo(standing.scale, 2);
+    expect(again.hips).toBeCloseTo(standing.hips, 2);
+  });
 });
 
 describe('KeepBehind', () => {

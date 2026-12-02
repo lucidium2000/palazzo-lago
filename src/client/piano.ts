@@ -610,7 +610,7 @@ export class Piano {
       this.headRef = -1;
       this.dropWant = 0;
     } else {
-      const eyes = this.d.camera.position.y; // above the rig's floor
+      const eyes = p.headUp; // above your feet (the settled height: xrheight.ts)
       if (this.headRef < 0 || Math.abs(eyes - this.headRef) < 0.2) {
         if (this.headRef < 0) this.headRef = eyes;
         this.headOff = 0;
