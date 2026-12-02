@@ -678,6 +678,17 @@ export class Crowd {
     return this.time;
   }
 
+  /**
+   * A circle's shared laugh: who laughs (dialogue.ts circleLaugh: only out
+   * loud, with their laugh takes). Unset: nobody laughs (never a silent laugh).
+   */
+  onLaugh: ((members: Person[]) => void) | null = null;
+  /**
+   * Is a sound of theirs playing (voices.ts voiced)? A line's talking hands
+   * only move with it (main.ts sets it; unset: they always do).
+   */
+  voiced: ((p: Person) => boolean) | null = null;
+
   /** Makes `p` the one talking for `seconds` (gestures; in a circle, holds the turn). */
   speak(p: Person, seconds: number) {
     const t = p.talk;
@@ -1073,9 +1084,9 @@ export class Crowd {
         const n = t.members.length;
         t.speaker = (t.speaker + 1 + Math.floor(Math.random() * (n - 1))) % n;
         t.nextTurn = time + 2.5 + Math.random() * 4.5;
-        if (Math.random() < 0.28) {
+        if (Math.random() < 0.28 && this.onLaugh) {
           t.laughUntil = time + 1.4;
-          for (const m of t.members) m.laughT = 1.2 + Math.random() * 0.4;
+          this.onLaugh(t.members);
         }
       }
       t.members.forEach((m, k) => {
@@ -1086,7 +1097,9 @@ export class Crowd {
     // Two strangers-turned-friends stopped mid-walk, and anyone saying a line.
     for (const p of this.people) {
       if (time < p.speakUntil && !p.talk) {
-        p.talking += (1 - p.talking) * 0.15;
+        // (Their hands talk only while their words are heard: not for a caption, nor a clip that never played.)
+        const want = !this.voiced || this.voiced(p) ? 1 : 0;
+        p.talking += (want - p.talking) * 0.15;
         continue;
       }
       if (!p.chatWith) continue;

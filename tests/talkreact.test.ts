@@ -87,6 +87,10 @@ describe('their reaction (dialogue.ts nearReact with talk.ts): real actions, cap
       selfie: () => (selfies++, true),
     });
     dlg.onSpeak = (l) => spoken.push({ kind: l.kind, text: l.text, gesture: l.gesture });
+    // The real takes (public/voices/index.json): what they say is what's recorded.
+    const { voices } = await import('../src/client/voices');
+    const { readFileSync } = await import('node:fs');
+    (voices as unknown as { index: unknown }).index = JSON.parse(new TextDecoder().decode(readFileSync('public/voices/index.json'))).voices;
     return { dlg, p, tts, said, spoken, orders, selfies: () => selfies };
   }
   const hit = (heard: string): NearHit => {
@@ -105,7 +109,7 @@ describe('their reaction (dialogue.ts nearReact with talk.ts): real actions, cap
     expect(tts).toEqual([]);
   });
 
-  it('a regular asked for a joke: their new line as a caption (no take yet), never the browser voice', async () => {
+  it('a regular asked for a joke: their recorded joke, never the browser voice', async () => {
     const { dlg, p, tts, spoken, said } = await setup();
     dlg.nearReact(p, hit('tell me a joke'), 'tell me a joke');
     const id = dlg.character(p).id;
@@ -133,7 +137,8 @@ describe('their reaction (dialogue.ts nearReact with talk.ts): real actions, cap
   it('they remember your name ("I\'m Chris"), and use it next time', async () => {
     const { dlg, p } = await setup('bartender');
     dlg.nearReact(p, hit("hi i'm chris"), "hi i'm chris");
-    expect(dlg.lastNear?.line).toBe('Got it, Chris. I never forget a name.');
+    // (The take is recorded without your name: that's what's said, and heard.)
+    expect(dlg.lastNear?.line).toBe('Got it. I never forget a name.');
     expect(dlg.talkMem.of(p).name).toBe('Chris');
   });
 });

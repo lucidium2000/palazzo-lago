@@ -279,6 +279,19 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     const { talkLines } = await import('../src/client/talklines');
     for (const [id, list] of Object.entries(talkLines())) for (const t of list) addEl(elVoice(id), t);
   }
+  // Laughing out loud (laughs.ts): a short wordless laugh in everyone's voice. The laugh's body language only ever
+  // comes with one of these (no take: no laugh), so it's priority 1.
+  {
+    const { LAUGH_LINES } = await import('../src/client/laughs');
+    for (const [v, list] of Object.entries(LAUGH_LINES)) for (const t of list) addEl(v, t);
+  }
+  // Directions (smalltalk.ts STAFF_WHERE) from the people talk.ts asks them of who had no take of them (security, the
+  // Promenade's cooks and clerk; your crew and Nixie's "where to?"): until recorded, the next recorded line answers instead.
+  {
+    const { STAFF_WHERE } = await import('../src/client/smalltalk');
+    for (const id of ['security', 'cook_pizza', 'cook_burger', 'cook_noodles', 'cook_gelato', 'clerk']) for (const t of Object.values(STAFF_WHERE)) addEl(elVoice(id), t, 2);
+    for (const id of ['crew_rocco', 'crew_dev', 'crew_mikey', 'nixie']) addEl(elVoice(id), STAFF_WHERE.unknown, 2);
+  }
   const elLines = [...el.values()].sort((x, y) => (x.voice + x.id).localeCompare(y.voice + y.id));
   writeFileSync('tools/voices/eleven-lines.json', JSON.stringify(elLines, null, 1));
   const chars = elLines.reduce((n, l) => n + l.text.length, 0);

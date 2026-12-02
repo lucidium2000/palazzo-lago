@@ -245,12 +245,16 @@ async function main() {
 
   const ctx: GameContext = { scene, interaction, sound, bankroll, hud, rng: new CryptoRng(), quality };
   const crowd = new Crowd(scene, quality, world, assets.people);
+  // A line's talking hands only move while its words are heard (voices.ts voiced).
+  crowd.voiced = (p) => voices.voiced(p);
   // Faces up close: lips that follow the words, blinking, eyes that look at you.
   // (The headliner's face carries further, and her mouth and eyes follow her song: party/stage.ts.)
   const faces = new Faces(crowd.group, {
     radius: 6,
     max: quality.name === 'desktop' ? 10 : 6,
     level: (p) => party.mouthLevel(p) ?? voices.mouthLevel(p),
+    // (Talking and laughing mouths only with a sound: voices.ts voiced.)
+    voiced: (p) => voices.voiced(p),
     eyes: (p) => party.eyesClosed(p),
     star: () => party.stage.singer,
   });

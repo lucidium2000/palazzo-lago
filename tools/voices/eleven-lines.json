@@ -216,6 +216,12 @@
   "p": 1
  },
  {
+  "id": "20c8dd1a",
+  "voice": "el_bartender",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "2140ad69",
   "voice": "el_bartender",
   "text": "Lemonade. Good choice.",
@@ -600,6 +606,12 @@
   "p": 1
  },
  {
+  "id": "aa498737",
+  "voice": "el_bartender",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "b09bd64f",
   "voice": "el_bartender",
   "text": "No rush. I'm here all night.",
@@ -786,16 +798,52 @@
   "p": 1
  },
  {
+  "id": "02b9e908",
+  "voice": "el_clerk",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "0af8f4e0",
   "voice": "el_clerk",
   "text": "Ahem. The register is right here, darling.",
   "p": 1
  },
  {
+  "id": "0cee9f27",
+  "voice": "el_clerk",
+  "text": "The terrace is at the far end of the floor. Best view of the fountains.",
+  "p": 2
+ },
+ {
   "id": "0fd48212",
   "voice": "el_clerk",
   "text": "[groans] Ow! You'll be leaving. Immediately.",
   "p": 1
+ },
+ {
+  "id": "11f2692f",
+  "voice": "el_clerk",
+  "text": "Roulette's in the pit, on the bar side. Listen for the wheel.",
+  "p": 2
+ },
+ {
+  "id": "15755553",
+  "voice": "el_clerk",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
+ },
+ {
+  "id": "19a2396e",
+  "voice": "el_clerk",
+  "text": "Lago Luxe is on the Promenade, by the food court. Take the elevators.",
+  "p": 2
+ },
+ {
+  "id": "19aa8f10",
+  "voice": "el_clerk",
+  "text": "The elevators are in the hotel lobby, just east of the casino floor.",
+  "p": 2
  },
  {
   "id": "1a8dbb89",
@@ -834,9 +882,21 @@
   "p": 1
  },
  {
+  "id": "3234a820",
+  "voice": "el_clerk",
+  "text": "The cashier is over by the entrance.",
+  "p": 2
+ },
+ {
   "id": "36cc5a46",
   "voice": "el_clerk",
   "text": "Welcome to Lago Luxe. Try anything on.",
+  "p": 1
+ },
+ {
+  "id": "388fecc9",
+  "voice": "el_clerk",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -850,6 +910,12 @@
   "voice": "el_clerk",
   "text": "[cold] Do that again and you will shop elsewhere.",
   "p": 1
+ },
+ {
+  "id": "4f690766",
+  "voice": "el_clerk",
+  "text": "The slots are on the east side of the floor. You'll hear them.",
+  "p": 2
  },
  {
   "id": "5a4e5402",
@@ -906,16 +972,46 @@
   "p": 1
  },
  {
+  "id": "8fe66404",
+  "voice": "el_clerk",
+  "text": "The pool's through the hotel lobby, past the elevators, then out the doors.",
+  "p": 2
+ },
+ {
   "id": "adca58a7",
   "voice": "el_clerk",
   "text": "Wonderful choice. Have a great night.",
   "p": 1
  },
  {
+  "id": "ae563892",
+  "voice": "el_clerk",
+  "text": "The poker room is through the west wall, past Bar Lago.",
+  "p": 2
+ },
+ {
   "id": "b713b61e",
   "voice": "el_clerk",
   "text": "A fedora. Very Rat Pack. Have a great night.",
   "p": 1
+ },
+ {
+  "id": "be09aab4",
+  "voice": "el_clerk",
+  "text": "Bar Lago is along the west wall, by the poker room. Follow the piano.",
+  "p": 2
+ },
+ {
+  "id": "c4a82de4",
+  "voice": "el_clerk",
+  "text": "The blackjack tables are right in the middle of the pit.",
+  "p": 2
+ },
+ {
+  "id": "c6b084b8",
+  "voice": "el_clerk",
+  "text": "For food, take the elevators to the Promenade. Pizza, burgers, noodles and gelato.",
+  "p": 2
  },
  {
   "id": "ce01fa9b",
@@ -928,6 +1024,12 @@
   "voice": "el_clerk",
   "text": "All yours. May they roll sevens.",
   "p": 1
+ },
+ {
+  "id": "d2c8dee2",
+  "voice": "el_clerk",
+  "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
+  "p": 2
  },
  {
   "id": "d5eae3d2",
@@ -946,6 +1048,18 @@
   "voice": "el_clerk",
   "text": "Thank you. Enjoy the fedora.",
   "p": 1
+ },
+ {
+  "id": "e7fe71ab",
+  "voice": "el_clerk",
+  "text": "The arcade's on the Promenade. Take the elevators in the hotel lobby.",
+  "p": 2
+ },
+ {
+  "id": "eec70637",
+  "voice": "el_clerk",
+  "text": "Restrooms are past the slots, on the left.",
+  "p": 2
  },
  {
   "id": "f019e9df",
@@ -978,6 +1092,12 @@
   "p": 1
  },
  {
+  "id": "0823a382",
+  "voice": "el_cook_burger",
+  "text": "The arcade's on the Promenade. Take the elevators in the hotel lobby.",
+  "p": 2
+ },
+ {
   "id": "0a8adc62",
   "voice": "el_cook_burger",
   "text": "Ow! Quit it, ya knucklehead!",
@@ -1002,6 +1122,12 @@
   "p": 1
  },
  {
+  "id": "2dc4780d",
+  "voice": "el_cook_burger",
+  "text": "The pool's through the hotel lobby, past the elevators, then out the doors.",
+  "p": 2
+ },
+ {
   "id": "2ee89d65",
   "voice": "el_cook_burger",
   "text": "Whoa there, partner!",
@@ -1011,6 +1137,12 @@
   "id": "2fbb3ca5",
   "voice": "el_cook_burger",
   "text": "[annoyed] Well, that's one way to cool off the grill.",
+  "p": 1
+ },
+ {
+  "id": "2ff42659",
+  "voice": "el_cook_burger",
+  "text": "[chuckles] Heh heh.",
   "p": 1
  },
  {
@@ -1026,6 +1158,12 @@
   "p": 1
  },
  {
+  "id": "3572add9",
+  "voice": "el_cook_burger",
+  "text": "Bar Lago is along the west wall, by the poker room. Follow the piano.",
+  "p": 2
+ },
+ {
   "id": "35f80e43",
   "voice": "el_cook_burger",
   "text": "Real funny, friend. Real funny.",
@@ -1036,6 +1174,18 @@
   "voice": "el_cook_burger",
   "text": "Hungry? You came to the right place, friend.",
   "p": 1
+ },
+ {
+  "id": "3836f304",
+  "voice": "el_cook_burger",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
+ },
+ {
+  "id": "3af7cf2b",
+  "voice": "el_cook_burger",
+  "text": "The cashier is over by the entrance.",
+  "p": 2
  },
  {
   "id": "44210ec2",
@@ -1050,16 +1200,34 @@
   "p": 1
  },
  {
+  "id": "473f0733",
+  "voice": "el_cook_burger",
+  "text": "The elevators are in the hotel lobby, just east of the casino floor.",
+  "p": 2
+ },
+ {
   "id": "59788e4e",
   "voice": "el_cook_burger",
   "text": "The double cheeseburger? Atta way! Give me a few.",
   "p": 1
  },
  {
+  "id": "62072be5",
+  "voice": "el_cook_burger",
+  "text": "The slots are on the east side of the floor. You'll hear them.",
+  "p": 2
+ },
+ {
   "id": "68661e33",
   "voice": "el_cook_burger",
   "text": "Sorry, friend. Chips only, and you're comin' up short.",
   "p": 1
+ },
+ {
+  "id": "6dcb7397",
+  "voice": "el_cook_burger",
+  "text": "The blackjack tables are right in the middle of the pit.",
+  "p": 2
  },
  {
   "id": "700d888a",
@@ -1072,6 +1240,12 @@
   "voice": "el_cook_burger",
   "text": "Ha! Sure thing, friend.",
   "p": 1
+ },
+ {
+  "id": "74e5cca4",
+  "voice": "el_cook_burger",
+  "text": "Restrooms are past the slots, on the left.",
+  "p": 2
  },
  {
   "id": "8230efe0",
@@ -1092,6 +1266,12 @@
   "p": 1
  },
  {
+  "id": "91853c5b",
+  "voice": "el_cook_burger",
+  "text": "The poker room is through the west wall, past Bar Lago.",
+  "p": 2
+ },
+ {
   "id": "91cb37be",
   "voice": "el_cook_burger",
   "text": "Order up! One smash burger.",
@@ -1102,6 +1282,12 @@
   "voice": "el_cook_burger",
   "text": "[annoyed] Throw one more thing and you're flippin' burgers yourself.",
   "p": 1
+ },
+ {
+  "id": "975ef097",
+  "voice": "el_cook_burger",
+  "text": "For food, take the elevators to the Promenade. Pizza, burgers, noodles and gelato.",
+  "p": 2
  },
  {
   "id": "9d953e74",
@@ -1116,16 +1302,40 @@
   "p": 1
  },
  {
+  "id": "a559f4c0",
+  "voice": "el_cook_burger",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "afae116b",
   "voice": "el_cook_burger",
   "text": "[yelling] OUCH! You're eighty-sixed, buddy!",
   "p": 1
  },
  {
+  "id": "be8b3412",
+  "voice": "el_cook_burger",
+  "text": "The terrace is at the far end of the floor. Best view of the fountains.",
+  "p": 2
+ },
+ {
+  "id": "c00596e3",
+  "voice": "el_cook_burger",
+  "text": "Lago Luxe is on the Promenade, by the food court. Take the elevators.",
+  "p": 2
+ },
+ {
   "id": "c82aa2f2",
   "voice": "el_cook_burger",
   "text": "Howdy! Grill's hot. What're we havin'?",
   "p": 1
+ },
+ {
+  "id": "ca4734ce",
+  "voice": "el_cook_burger",
+  "text": "Roulette's in the pit, on the bar side. Listen for the wheel.",
+  "p": 2
  },
  {
   "id": "d49608d7",
@@ -1144,6 +1354,12 @@
   "voice": "el_cook_burger",
   "text": "One Lago double, comin' right up!",
   "p": 1
+ },
+ {
+  "id": "e3824763",
+  "voice": "el_cook_burger",
+  "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
+  "p": 2
  },
  {
   "id": "f0270caf",
@@ -1176,10 +1392,28 @@
   "p": 1
  },
  {
+  "id": "05d3efc8",
+  "voice": "el_cook_gelato",
+  "text": "The slots are on the east side of the floor. You'll hear them.",
+  "p": 2
+ },
+ {
+  "id": "0b80db82",
+  "voice": "el_cook_gelato",
+  "text": "The pool's through the hotel lobby, past the elevators, then out the doors.",
+  "p": 2
+ },
+ {
   "id": "11608ce4",
   "voice": "el_cook_gelato",
   "text": "Ecco! One stracciatella cone. Enjoy!",
   "p": 1
+ },
+ {
+  "id": "15638d09",
+  "voice": "el_cook_gelato",
+  "text": "The terrace is at the far end of the floor. Best view of the fountains.",
+  "p": 2
  },
  {
   "id": "16138a09",
@@ -1224,10 +1458,34 @@
   "p": 1
  },
  {
+  "id": "28e921a7",
+  "voice": "el_cook_gelato",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "29502471",
   "voice": "el_cook_gelato",
   "text": "[shouting] SECURITY! Aiuto! Help!",
   "p": 1
+ },
+ {
+  "id": "3c49eea9",
+  "voice": "el_cook_gelato",
+  "text": "The arcade's on the Promenade. Take the elevators in the hotel lobby.",
+  "p": 2
+ },
+ {
+  "id": "4a863788",
+  "voice": "el_cook_gelato",
+  "text": "The poker room is through the west wall, past Bar Lago.",
+  "p": 2
+ },
+ {
+  "id": "56864e3a",
+  "voice": "el_cook_gelato",
+  "text": "For food, take the elevators to the Promenade. Pizza, burgers, noodles and gelato.",
+  "p": 2
  },
  {
   "id": "57c90589",
@@ -1270,6 +1528,12 @@
   "voice": "el_cook_gelato",
   "text": "Che schifo! That's disgusting!",
   "p": 1
+ },
+ {
+  "id": "74714b14",
+  "voice": "el_cook_gelato",
+  "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
+  "p": 2
  },
  {
   "id": "77f44e63",
@@ -1320,6 +1584,18 @@
   "p": 1
  },
  {
+  "id": "a77d788a",
+  "voice": "el_cook_gelato",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
+  "id": "a793218e",
+  "voice": "el_cook_gelato",
+  "text": "The blackjack tables are right in the middle of the pit.",
+  "p": 2
+ },
+ {
   "id": "a93ed44b",
   "voice": "el_cook_gelato",
   "text": "Stracciatella, just for you. Buon appetito!",
@@ -1330,6 +1606,24 @@
   "voice": "el_cook_gelato",
   "text": "Ecco! One pistachio cone. Enjoy!",
   "p": 1
+ },
+ {
+  "id": "c1d7df16",
+  "voice": "el_cook_gelato",
+  "text": "The elevators are in the hotel lobby, just east of the casino floor.",
+  "p": 2
+ },
+ {
+  "id": "c3099dc2",
+  "voice": "el_cook_gelato",
+  "text": "The cashier is over by the entrance.",
+  "p": 2
+ },
+ {
+  "id": "c3e311c1",
+  "voice": "el_cook_gelato",
+  "text": "Restrooms are past the slots, on the left.",
+  "p": 2
  },
  {
   "id": "c477316f",
@@ -1344,10 +1638,22 @@
   "p": 1
  },
  {
+  "id": "cb7a1080",
+  "voice": "el_cook_gelato",
+  "text": "Lago Luxe is on the Promenade, by the food court. Take the elevators.",
+  "p": 2
+ },
+ {
   "id": "d0d14228",
   "voice": "el_cook_gelato",
   "text": "[gasps] Ma dai! Seriously?!",
   "p": 1
+ },
+ {
+  "id": "d0d1ea11",
+  "voice": "el_cook_gelato",
+  "text": "Roulette's in the pit, on the bar side. Listen for the wheel.",
+  "p": 2
  },
  {
   "id": "d5c22c9d",
@@ -1360,6 +1666,18 @@
   "voice": "el_cook_gelato",
   "text": "Ah, stracciatella. A classic. Subito!",
   "p": 1
+ },
+ {
+  "id": "ee13ad86",
+  "voice": "el_cook_gelato",
+  "text": "Bar Lago is along the west wall, by the poker room. Follow the piano.",
+  "p": 2
+ },
+ {
+  "id": "f15e3eed",
+  "voice": "el_cook_gelato",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
  },
  {
   "id": "f7e34bc1",
@@ -1428,6 +1746,12 @@
   "p": 1
  },
  {
+  "id": "2eb35944",
+  "voice": "el_cook_noodles",
+  "text": "The blackjack tables are right in the middle of the pit.",
+  "p": 2
+ },
+ {
   "id": "3350924f",
   "voice": "el_cook_noodles",
   "text": "Sesame beef noodles, hot from the wok.",
@@ -1444,6 +1768,36 @@
   "voice": "el_cook_noodles",
   "text": "Garlic chili noodles, coming right up.",
   "p": 1
+ },
+ {
+  "id": "3b62a217",
+  "voice": "el_cook_noodles",
+  "text": "Restrooms are past the slots, on the left.",
+  "p": 2
+ },
+ {
+  "id": "4cf918f2",
+  "voice": "el_cook_noodles",
+  "text": "The poker room is through the west wall, past Bar Lago.",
+  "p": 2
+ },
+ {
+  "id": "68f70894",
+  "voice": "el_cook_noodles",
+  "text": "Bar Lago is along the west wall, by the poker room. Follow the piano.",
+  "p": 2
+ },
+ {
+  "id": "69abd468",
+  "voice": "el_cook_noodles",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
+  "id": "6f58ed80",
+  "voice": "el_cook_noodles",
+  "text": "The cashier is over by the entrance.",
+  "p": 2
  },
  {
   "id": "75b19b2d",
@@ -1470,10 +1824,28 @@
   "p": 1
  },
  {
+  "id": "9527514f",
+  "voice": "el_cook_noodles",
+  "text": "Roulette's in the pit, on the bar side. Listen for the wheel.",
+  "p": 2
+ },
+ {
   "id": "9bee58e1",
   "voice": "el_cook_noodles",
   "text": "Welcome to Golden Dragon. Noodles are pulled fresh.",
   "p": 1
+ },
+ {
+  "id": "9cbed28b",
+  "voice": "el_cook_noodles",
+  "text": "The arcade's on the Promenade. Take the elevators in the hotel lobby.",
+  "p": 2
+ },
+ {
+  "id": "a4bc2d70",
+  "voice": "el_cook_noodles",
+  "text": "The elevators are in the hotel lobby, just east of the casino floor.",
+  "p": 2
  },
  {
   "id": "aa66986e",
@@ -1500,6 +1872,12 @@
   "p": 1
  },
  {
+  "id": "ad67468e",
+  "voice": "el_cook_noodles",
+  "text": "Lago Luxe is on the Promenade, by the food court. Take the elevators.",
+  "p": 2
+ },
+ {
   "id": "b55e5e29",
   "voice": "el_cook_noodles",
   "text": "[dry] The wok is hot. So is my temper.",
@@ -1516,6 +1894,12 @@
   "voice": "el_cook_noodles",
   "text": "Here you go. Sesame beef noodles. Enjoy.",
   "p": 1
+ },
+ {
+  "id": "be851347",
+  "voice": "el_cook_noodles",
+  "text": "The terrace is at the far end of the floor. Best view of the fountains.",
+  "p": 2
  },
  {
   "id": "c90f6983",
@@ -1536,10 +1920,22 @@
   "p": 1
  },
  {
+  "id": "d66c4618",
+  "voice": "el_cook_noodles",
+  "text": "For food, take the elevators to the Promenade. Pizza, burgers, noodles and gelato.",
+  "p": 2
+ },
+ {
   "id": "d6beb8a8",
   "voice": "el_cook_noodles",
   "text": "Order up. Your sesame beef noodles.",
   "p": 1
+ },
+ {
+  "id": "e12b3b82",
+  "voice": "el_cook_noodles",
+  "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
+  "p": 2
  },
  {
   "id": "e67a7d74",
@@ -1554,6 +1950,18 @@
   "p": 1
  },
  {
+  "id": "eeb8bd64",
+  "voice": "el_cook_noodles",
+  "text": "The pool's through the hotel lobby, past the elevators, then out the doors.",
+  "p": 2
+ },
+ {
+  "id": "efbd9a29",
+  "voice": "el_cook_noodles",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "f028205f",
   "voice": "el_cook_noodles",
   "text": "[annoyed] Hey! Not at the kitchen!",
@@ -1564,6 +1972,18 @@
   "voice": "el_cook_noodles",
   "text": "Garlic chili noodles, hot from the wok.",
   "p": 1
+ },
+ {
+  "id": "f212fc73",
+  "voice": "el_cook_noodles",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
+ },
+ {
+  "id": "f4cacd86",
+  "voice": "el_cook_noodles",
+  "text": "The slots are on the east side of the floor. You'll hear them.",
+  "p": 2
  },
  {
   "id": "002d491d",
@@ -1590,6 +2010,18 @@
   "p": 1
  },
  {
+  "id": "17d40bea",
+  "voice": "el_cook_pizza",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
+  "id": "1f4005b4",
+  "voice": "el_cook_pizza",
+  "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
+  "p": 2
+ },
+ {
   "id": "2918f25f",
   "voice": "el_cook_pizza",
   "text": "Pepperoni? Now we're talkin'. Gimme a minute.",
@@ -1608,16 +2040,46 @@
   "p": 1
  },
  {
+  "id": "36cb9db1",
+  "voice": "el_cook_pizza",
+  "text": "Roulette's in the pit, on the bar side. Listen for the wheel.",
+  "p": 2
+ },
+ {
+  "id": "37a24368",
+  "voice": "el_cook_pizza",
+  "text": "The poker room is through the west wall, past Bar Lago.",
+  "p": 2
+ },
+ {
   "id": "38055aa4",
   "voice": "el_cook_pizza",
   "text": "[angry] Hey! Who's throwin' stuff at the cook?!",
   "p": 1
  },
  {
+  "id": "3986f9e8",
+  "voice": "el_cook_pizza",
+  "text": "The slots are on the east side of the floor. You'll hear them.",
+  "p": 2
+ },
+ {
+  "id": "3cb043e6",
+  "voice": "el_cook_pizza",
+  "text": "Bar Lago is along the west wall, by the poker room. Follow the piano.",
+  "p": 2
+ },
+ {
   "id": "3e8fe9a7",
   "voice": "el_cook_pizza",
   "text": "One margherita, fresh basil and everything.",
   "p": 1
+ },
+ {
+  "id": "3eeef422",
+  "voice": "el_cook_pizza",
+  "text": "The cashier is over by the entrance.",
+  "p": 2
  },
  {
   "id": "48d79548",
@@ -1632,9 +2094,27 @@
   "p": 1
  },
  {
+  "id": "523b8c62",
+  "voice": "el_cook_pizza",
+  "text": "The pool's through the hotel lobby, past the elevators, then out the doors.",
+  "p": 2
+ },
+ {
+  "id": "55aa768d",
+  "voice": "el_cook_pizza",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
+ },
+ {
   "id": "5e158b81",
   "voice": "el_cook_pizza",
   "text": "Order up! Your pepperoni slice.",
+  "p": 1
+ },
+ {
+  "id": "65331407",
+  "voice": "el_cook_pizza",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -1648,6 +2128,12 @@
   "voice": "el_cook_pizza",
   "text": "[annoyed] Aw, come on! On the apron?",
   "p": 1
+ },
+ {
+  "id": "7945b821",
+  "voice": "el_cook_pizza",
+  "text": "Restrooms are past the slots, on the left.",
+  "p": 2
  },
  {
   "id": "7a101d32",
@@ -1698,10 +2184,22 @@
   "p": 1
  },
  {
+  "id": "a495b39a",
+  "voice": "el_cook_pizza",
+  "text": "For food, take the elevators to the Promenade. Pizza, burgers, noodles and gelato.",
+  "p": 2
+ },
+ {
   "id": "a4a7d12f",
   "voice": "el_cook_pizza",
   "text": "[shouting] SECURITY! We got a wise guy at the pizza counter!",
   "p": 1
+ },
+ {
+  "id": "aacbdd6e",
+  "voice": "el_cook_pizza",
+  "text": "The blackjack tables are right in the middle of the pit.",
+  "p": 2
  },
  {
   "id": "acde99a7",
@@ -1716,10 +2214,34 @@
   "p": 1
  },
  {
+  "id": "b88e38f6",
+  "voice": "el_cook_pizza",
+  "text": "The elevators are in the hotel lobby, just east of the casino floor.",
+  "p": 2
+ },
+ {
+  "id": "ba7c0329",
+  "voice": "el_cook_pizza",
+  "text": "The terrace is at the far end of the floor. Best view of the fountains.",
+  "p": 2
+ },
+ {
+  "id": "be324089",
+  "voice": "el_cook_pizza",
+  "text": "The arcade's on the Promenade. Take the elevators in the hotel lobby.",
+  "p": 2
+ },
+ {
   "id": "cbf7f213",
   "voice": "el_cook_pizza",
   "text": "Pepperoni, hot outta the oven. Enjoy!",
   "p": 1
+ },
+ {
+  "id": "d1272520",
+  "voice": "el_cook_pizza",
+  "text": "Lago Luxe is on the Promenade, by the food court. Take the elevators.",
+  "p": 2
  },
  {
   "id": "d96ec1b4",
@@ -1839,6 +2361,12 @@
   "id": "19472295",
   "voice": "el_crew_dev",
   "text": "I've got a good feeling about tonight.",
+  "p": 1
+ },
+ {
+  "id": "1a97a19a",
+  "voice": "el_crew_dev",
+  "text": "[chuckles] Heh heh.",
   "p": 1
  },
  {
@@ -2050,6 +2578,12 @@
   "voice": "el_crew_dev",
   "text": "Please. Don't say keynote. I'm on vacation.",
   "p": 1
+ },
+ {
+  "id": "5db65cbd",
+  "voice": "el_crew_dev",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
  },
  {
   "id": "5e3c665e",
@@ -2343,6 +2877,12 @@
   "id": "c1fbc5ff",
   "voice": "el_crew_dev",
   "text": "[sighs] Okay. Quick one.",
+  "p": 1
+ },
+ {
+  "id": "c33d03b7",
+  "voice": "el_crew_dev",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -2640,6 +3180,12 @@
   "p": 1
  },
  {
+  "id": "22a0edc0",
+  "voice": "el_crew_mikey",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "24bae909",
   "voice": "el_crew_mikey",
   "text": "[laughs, then annoyed] Okay, that was funny. But also, why?!",
@@ -2776,6 +3322,12 @@
   "voice": "el_crew_mikey",
   "text": "Easy there, champ!",
   "p": 1
+ },
+ {
+  "id": "51e059fb",
+  "voice": "el_crew_mikey",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
  },
  {
   "id": "549da42c",
@@ -3183,6 +3735,12 @@
   "id": "d699e4fd",
   "voice": "el_crew_mikey",
   "text": "Is she on yet? Come on, come on!",
+  "p": 1
+ },
+ {
+  "id": "d8ffb861",
+  "voice": "el_crew_mikey",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -3672,6 +4230,12 @@
   "p": 1
  },
  {
+  "id": "782f4d4e",
+  "voice": "el_crew_rocco",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "78887eea",
   "voice": "el_crew_rocco",
   "text": "Ooh, fancy.",
@@ -3882,6 +4446,12 @@
   "p": 1
  },
  {
+  "id": "c4d88efb",
+  "voice": "el_crew_rocco",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "c550c5b0",
   "voice": "el_crew_rocco",
   "text": "Let it ride!",
@@ -4078,6 +4648,12 @@
   "voice": "el_crew_rocco",
   "text": "That's alright, next one.",
   "p": 1
+ },
+ {
+  "id": "fd123e3e",
+  "voice": "el_crew_rocco",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
  },
  {
   "id": "ffbb91e3",
@@ -4440,6 +5016,12 @@
   "p": 1
  },
  {
+  "id": "7af4c7c6",
+  "voice": "el_croupier",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "7f343fe2",
   "voice": "el_croupier",
   "text": "[amused] Ah, the wheel is my only love, I'm afraid.",
@@ -4635,6 +5217,12 @@
   "id": "c3f442f8",
   "voice": "el_croupier",
   "text": "Santé.",
+  "p": 1
+ },
+ {
+  "id": "c58a84cb",
+  "voice": "el_croupier",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -6504,6 +7092,12 @@
   "p": 2
  },
  {
+  "id": "f48b9dd3",
+  "voice": "el_dale",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "f4b8ad65",
   "voice": "el_dale",
   "text": "Hot enough outside to fry an egg on the sidewalk.",
@@ -6520,6 +7114,12 @@
   "voice": "el_dale",
   "text": "Was it good?",
   "p": 2
+ },
+ {
+  "id": "f8b5f2a6",
+  "voice": "el_dale",
+  "text": "[laughs] Ha ha!",
+  "p": 1
  },
  {
   "id": "f8c625ab",
@@ -6711,6 +7311,12 @@
   "id": "526cd351",
   "voice": "el_dealer",
   "text": "Of course. Jump in whenever you like.",
+  "p": 1
+ },
+ {
+  "id": "52db2482",
+  "voice": "el_dealer",
+  "text": "[chuckles] Heh heh.",
   "p": 1
  },
  {
@@ -6924,6 +7530,12 @@
   "p": 1
  },
  {
+  "id": "e574507f",
+  "voice": "el_dealer",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "e874aa69",
   "voice": "el_dealer",
   "text": "Of course, go ahead.",
@@ -6987,6 +7599,12 @@
   "id": "0dc4ad26",
   "voice": "el_desk_elena",
   "text": "I'm so sorry to hear that.",
+  "p": 1
+ },
+ {
+  "id": "10703688",
+  "voice": "el_desk_elena",
+  "text": "[chuckles] Heh heh.",
   "p": 1
  },
  {
@@ -7116,6 +7734,12 @@
   "p": 1
  },
  {
+  "id": "d3146249",
+  "voice": "el_desk_elena",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "d797e1e1",
   "voice": "el_desk_elena",
   "text": "Of course. If you'd join the line just there, we'll call you right up.",
@@ -7224,6 +7848,12 @@
   "p": 1
  },
  {
+  "id": "7aa17447",
+  "voice": "el_desk_marco",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "834afa6c",
   "voice": "el_desk_marco",
   "text": "Diamond members, the desk on the end. Elena will take care of you.",
@@ -7233,6 +7863,12 @@
   "id": "84fcbfcc",
   "voice": "el_desk_marco",
   "text": "Have a great night!",
+  "p": 1
+ },
+ {
+  "id": "9775b952",
+  "voice": "el_desk_marco",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -8004,6 +8640,12 @@
   "p": 2
  },
  {
+  "id": "625a1da7",
+  "voice": "el_destiny",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "64adf7a3",
   "voice": "el_destiny",
   "text": "[giggles] Hi!",
@@ -8158,6 +8800,12 @@
   "voice": "el_destiny",
   "text": "This is my lucky shirt.",
   "p": 2
+ },
+ {
+  "id": "79890932",
+  "voice": "el_destiny",
+  "text": "[laughs] Ha ha!",
+  "p": 1
  },
  {
   "id": "79a106b5",
@@ -10050,6 +10698,12 @@
   "p": 2
  },
  {
+  "id": "8a851a8f",
+  "voice": "el_eleanor",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "8a95e0b1",
   "voice": "el_eleanor",
   "text": "Bachelor party's at the pool later.",
@@ -10659,6 +11313,12 @@
   "id": "ee30cc47",
   "voice": "el_eleanor",
   "text": "[disapproving] Such behaviour in a place like this.",
+  "p": 1
+ },
+ {
+  "id": "f136425a",
+  "voice": "el_eleanor",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -11862,6 +12522,12 @@
   "p": 2
  },
  {
+  "id": "9fdd1b91",
+  "voice": "el_kayla",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "a4669f23",
   "voice": "el_kayla",
   "text": "Best weekend in years.",
@@ -12142,6 +12808,12 @@
   "voice": "el_kayla",
   "text": "This carpet is wild.",
   "p": 2
+ },
+ {
+  "id": "ce0e8878",
+  "voice": "el_kayla",
+  "text": "[laughs] Ha ha!",
+  "p": 1
  },
  {
   "id": "cebd2f97",
@@ -13740,6 +14412,12 @@
   "p": 2
  },
  {
+  "id": "a64c2dd7",
+  "voice": "el_marcus",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "a6895ea0",
   "voice": "el_marcus",
   "text": "[grunts] Ooh! Okay, that was real.",
@@ -13887,6 +14565,12 @@
   "id": "bdfc47d2",
   "voice": "el_marcus",
   "text": "[angry] Did you just throw that at me?",
+  "p": 1
+ },
+ {
+  "id": "bed326ba",
+  "voice": "el_marcus",
+  "text": "[chuckles] Heh heh.",
   "p": 1
  },
  {
@@ -14484,6 +15168,12 @@
   "p": 2
  },
  {
+  "id": "0fcd248b",
+  "voice": "el_margo",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "10929e97",
   "voice": "el_margo",
   "text": "The one who hit seventeen twice?",
@@ -14782,6 +15472,12 @@
   "voice": "el_margo",
   "text": "We passed the budget yesterday.",
   "p": 2
+ },
+ {
+  "id": "3cb2f55e",
+  "voice": "el_margo",
+  "text": "[laughs] Ha ha!",
+  "p": 1
  },
  {
   "id": "3d01cb80",
@@ -16098,6 +16794,12 @@
   "p": 1
  },
  {
+  "id": "13e10740",
+  "voice": "el_nixie",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "1c66b84f",
   "voice": "el_nixie",
   "text": "[yelps] Ow! Hey, save the throwing for the confetti!",
@@ -16119,6 +16821,12 @@
   "id": "3486f4eb",
   "voice": "el_nixie",
   "text": "I'm back on soon! Stay close to the stage!",
+  "p": 1
+ },
+ {
+  "id": "34c939e1",
+  "voice": "el_nixie",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -16180,6 +16888,12 @@
   "voice": "el_nixie",
   "text": "See you out front!",
   "p": 1
+ },
+ {
+  "id": "805aa67b",
+  "voice": "el_nixie",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
  },
  {
   "id": "9478a659",
@@ -16504,6 +17218,12 @@
   "voice": "el_priya",
   "text": "This pool party is insane, right?",
   "p": 2
+ },
+ {
+  "id": "2770b4ae",
+  "voice": "el_priya",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
  },
  {
   "id": "27e96ed8",
@@ -17326,6 +18046,12 @@
   "voice": "el_priya",
   "text": "I booked the tasting menu for nine.",
   "p": 2
+ },
+ {
+  "id": "965b9e53",
+  "voice": "el_priya",
+  "text": "[laughs] Ha ha!",
+  "p": 1
  },
  {
   "id": "970a6a91",
@@ -18450,6 +19176,12 @@
   "p": 2
  },
  {
+  "id": "2b0f469b",
+  "voice": "el_reggie",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "2b6297cc",
   "voice": "el_reggie",
   "text": "You too!",
@@ -18694,6 +19426,12 @@
   "voice": "el_reggie",
   "text": "A dice man. Respect.",
   "p": 2
+ },
+ {
+  "id": "50b47d96",
+  "voice": "el_reggie",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
  },
  {
   "id": "52140ede",
@@ -20304,6 +21042,12 @@
   "p": 2
  },
  {
+  "id": "4f722e18",
+  "voice": "el_rosa",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "4fec56a6",
   "voice": "el_rosa",
   "text": "Enjoy it, seriously!",
@@ -20589,6 +21333,12 @@
   "id": "74746e6d",
   "voice": "el_rosa",
   "text": "[cool] Mm. Read you like a hand.",
+  "p": 1
+ },
+ {
+  "id": "749aebd9",
+  "voice": "el_rosa",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -21780,6 +22530,12 @@
   "p": 1
  },
  {
+  "id": "05519e60",
+  "voice": "el_sal",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "0593d5fc",
   "voice": "el_sal",
   "text": "[shouting louder] FOUR!",
@@ -21862,6 +22618,12 @@
   "voice": "el_sal",
   "text": "Okay, one more hand and then dinner.",
   "p": 2
+ },
+ {
+  "id": "135836f9",
+  "voice": "el_sal",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
  },
  {
   "id": "14827416",
@@ -23670,6 +24432,12 @@
   "p": 1
  },
  {
+  "id": "1d55d9ed",
+  "voice": "el_security",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "1e9c339a",
   "voice": "el_security",
   "text": "[calm] It's over. Walk it off.",
@@ -23716,6 +24484,12 @@
   "voice": "el_security",
   "text": "[pained] Not my night.",
   "p": 1
+ },
+ {
+  "id": "4264a827",
+  "voice": "el_security",
+  "text": "The elevators are in the hotel lobby, just east of the casino floor.",
+  "p": 2
  },
  {
   "id": "4628f0f6",
@@ -23778,6 +24552,24 @@
   "p": 1
  },
  {
+  "id": "6fc763c3",
+  "voice": "el_security",
+  "text": "The blackjack tables are right in the middle of the pit.",
+  "p": 2
+ },
+ {
+  "id": "70e45201",
+  "voice": "el_security",
+  "text": "The pool's through the hotel lobby, past the elevators, then out the doors.",
+  "p": 2
+ },
+ {
+  "id": "71b0825f",
+  "voice": "el_security",
+  "text": "The poker room is through the west wall, past Bar Lago.",
+  "p": 2
+ },
+ {
   "id": "7457d3cd",
   "voice": "el_security",
   "text": "[low] You picked the wrong guy.",
@@ -23794,6 +24586,12 @@
   "voice": "el_security",
   "text": "The show's out at the pool. Later tonight.",
   "p": 1
+ },
+ {
+  "id": "7739913e",
+  "voice": "el_security",
+  "text": "The arcade's on the Promenade. Take the elevators in the hotel lobby.",
+  "p": 2
  },
  {
   "id": "7ab47aa2",
@@ -23844,6 +24642,12 @@
   "p": 1
  },
  {
+  "id": "980e913f",
+  "voice": "el_security",
+  "text": "The cashier is over by the entrance.",
+  "p": 2
+ },
+ {
   "id": "9b1c5a45",
   "voice": "el_security",
   "text": "[warning] Don't push me.",
@@ -23862,6 +24666,12 @@
   "p": 1
  },
  {
+  "id": "a1814c06",
+  "voice": "el_security",
+  "text": "The terrace is at the far end of the floor. Best view of the fountains.",
+  "p": 2
+ },
+ {
   "id": "a3831962",
   "voice": "el_security",
   "text": "[groaning] I don't get paid enough for this.",
@@ -23872,6 +24682,12 @@
   "voice": "el_security",
   "text": "[firm] Alright. You want it the hard way.",
   "p": 1
+ },
+ {
+  "id": "a5bf9f11",
+  "voice": "el_security",
+  "text": "The slots are on the east side of the floor. You'll hear them.",
+  "p": 2
  },
  {
   "id": "a89b65c9",
@@ -23916,10 +24732,28 @@
   "p": 1
  },
  {
+  "id": "c265a893",
+  "voice": "el_security",
+  "text": "For food, take the elevators to the Promenade. Pizza, burgers, noodles and gelato.",
+  "p": 2
+ },
+ {
   "id": "c33b9acc",
   "voice": "el_security",
   "text": "Keep it friendly, or you're leaving.",
   "p": 1
+ },
+ {
+  "id": "cb3e285c",
+  "voice": "el_security",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
+  "id": "cbe6ed70",
+  "voice": "el_security",
+  "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
+  "p": 2
  },
  {
   "id": "ceebea0a",
@@ -23934,16 +24768,40 @@
   "p": 1
  },
  {
+  "id": "d582f388",
+  "voice": "el_security",
+  "text": "Restrooms are past the slots, on the left.",
+  "p": 2
+ },
+ {
   "id": "d6d7a681",
   "voice": "el_security",
   "text": "Mm-hm. Have a good night.",
   "p": 1
  },
  {
+  "id": "d904709f",
+  "voice": "el_security",
+  "text": "Lago Luxe is on the Promenade, by the food court. Take the elevators.",
+  "p": 2
+ },
+ {
+  "id": "da00ed8d",
+  "voice": "el_security",
+  "text": "Bar Lago is along the west wall, by the poker room. Follow the piano.",
+  "p": 2
+ },
+ {
   "id": "e1c87562",
   "voice": "el_security",
   "text": "Go ahead. Watch your step.",
   "p": 1
+ },
+ {
+  "id": "e2619c22",
+  "voice": "el_security",
+  "text": "Roulette's in the pit, on the bar side. Listen for the wheel.",
+  "p": 2
  },
  {
   "id": "ec831170",
@@ -23962,6 +24820,12 @@
   "voice": "el_security",
   "text": "[deadpan] I'm working. Move along.",
   "p": 1
+ },
+ {
+  "id": "fd43350f",
+  "voice": "el_security",
+  "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
+  "p": 2
  },
  {
   "id": "027f6c18",
@@ -24180,9 +25044,21 @@
   "p": 1
  },
  {
+  "id": "3400584b",
+  "voice": "el_stickman",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "34a99eb5",
   "voice": "el_stickman",
   "text": "The cashier is over by the entrance.",
+  "p": 1
+ },
+ {
+  "id": "39aadf1e",
+  "voice": "el_stickman",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -24912,6 +25788,12 @@
   "p": 2
  },
  {
+  "id": "0a828383",
+  "voice": "el_tommy",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "0bad8d1b",
   "voice": "el_tommy",
   "text": "It's worked for thirty years.",
@@ -25426,6 +26308,12 @@
   "voice": "el_tommy",
   "text": "It's midnight.",
   "p": 2
+ },
+ {
+  "id": "58bcc696",
+  "voice": "el_tommy",
+  "text": "[laughs] Ha ha!",
+  "p": 1
  },
  {
   "id": "592eac5c",
@@ -27354,6 +28242,12 @@
   "p": 2
  },
  {
+  "id": "69da1a15",
+  "voice": "el_vinnie",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "6ac8c370",
   "voice": "el_vinnie",
   "text": "We're on six. We see a parking lot.",
@@ -27627,6 +28521,12 @@
   "id": "8df94965",
   "voice": "el_vinnie",
   "text": "Alright, alright. Go get rich!",
+  "p": 1
+ },
+ {
+  "id": "8ed144cc",
+  "voice": "el_vinnie",
+  "text": "[chuckles] Heh heh.",
   "p": 1
  },
  {
@@ -28656,6 +29556,12 @@
   "p": 1
  },
  {
+  "id": "7240fbb9",
+  "voice": "el_waiter",
+  "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
   "id": "7acf1384",
   "voice": "el_waiter",
   "text": "[startled] Oh! Who threw that?",
@@ -28665,6 +29571,12 @@
   "id": "7e3f60f7",
   "voice": "el_waiter",
   "text": "For food, take the elevators to the Promenade. Pizza, burgers, noodles and gelato.",
+  "p": 1
+ },
+ {
+  "id": "8034a320",
+  "voice": "el_waiter",
+  "text": "[laughs] Ha ha!",
   "p": 1
  },
  {
@@ -29004,6 +29916,12 @@
   "p": 1
  },
  {
+  "id": "4343af70",
+  "voice": "el_waitress",
+  "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
   "id": "49b62398",
   "voice": "el_waitress",
   "text": "You know what? Same.",
@@ -29079,6 +29997,12 @@
   "id": "6f400a5f",
   "voice": "el_waitress",
   "text": "Aw, thanks, sweetie! You just made my night.",
+  "p": 1
+ },
+ {
+  "id": "71886a09",
+  "voice": "el_waitress",
+  "text": "[chuckles] Heh heh.",
   "p": 1
  },
  {

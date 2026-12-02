@@ -336,7 +336,22 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
       dlg.nearReact(p, { kind: k, text: k }, k);
     }
     expect(tts).toEqual([]);
-    expect(p.laughT).toBeGreaterThan(0);
+    // No laugh take in their voice: no laugh at all (never a silent "ha ha"), a nod instead.
+    expect(p.laughT).toBe(0);
+    expect(p.nodT).toBeGreaterThan(0);
+  });
+
+  it('with their laugh take recorded: the laugh is heard, and its bounce comes with the sound', async () => {
+    const { dlg, p, voices } = await setup();
+    const { lineId } = await import('../src/client/speech');
+    const { LAUGH_TEXTS } = await import('../src/client/laughs');
+    const v = 'el_' + dlg.character(p).id;
+    (voices as unknown as { index: Record<string, Record<string, number>> }).index = { [v]: { [lineId(v, LAUGH_TEXTS[0])]: 1.1 } };
+    const before = voices.log.length;
+    dlg.gesture(p, 'laugh');
+    expect(voices.log.slice(before)).toMatchObject([{ text: LAUGH_TEXTS[0], voice: v, recorded: true }]);
+    expect(p.laughT).toBeCloseTo(1.1, 5);
+    (voices as unknown as { index: Record<string, Record<string, number>> }).index = {};
   });
 
   it('with their take recorded: that line, in their own voice, with the gesture, sent to friends', async () => {
@@ -372,12 +387,12 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
     for (let t = 4; t < 7 && p.faceYou; t += 0.05) step.call({}, p, 0.05, you, t);
     expect(p.yaw).toBeCloseTo(Math.PI / 2, 5);
     expect(p.faceYou).toBeNull();
-    // Seated: the head turns (no body turn), and a laugh comes with a nod.
+    // Seated: the head turns (no body turn), and (no laugh take) a nod, not a silent laugh.
     const { dlg: d2, p: q } = await setup();
     q.seated = true;
     d2.nearReact(q, { kind: 'laugh', text: 'haha' }, 'haha');
     expect(q.faceYou).toBeNull();
-    expect(q.laughT).toBeGreaterThan(1);
+    expect(q.laughT).toBe(0);
     expect(q.nodT).toBeGreaterThan(0);
     expect(q.attendUntil).toBeGreaterThan(2);
   });
@@ -434,10 +449,18 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
     expect(back).toMatchObject({ kind: 'cue', gesture: 'laugh', uid: 3 });
     // A cue with no gesture is junk.
     expect(decodeNpcLine({ ...wire, g: 99 })).toBeNull();
-    // And on a friend's machine, the guest laughs.
-    const { dlg, p } = await setup();
+    // And on a friend's machine, the guest laughs: out loud with their laugh take, else a nod (never a silent laugh).
+    const { dlg, p, voices } = await setup();
     expect(dlg.hear(back!, p, p.pos)).toBe(0);
-    expect(p.laughT).toBeGreaterThan(0);
+    expect(p.laughT).toBe(0);
+    expect(p.nodT).toBeGreaterThan(0);
+    const { lineId } = await import('../src/client/speech');
+    const { LAUGH_TEXTS } = await import('../src/client/laughs');
+    const v = 'el_' + dlg.character(p).id;
+    (voices as unknown as { index: Record<string, Record<string, number>> }).index = { [v]: { [lineId(v, LAUGH_TEXTS[1])]: 0.9 } };
+    dlg.hear(back!, p, p.pos);
+    expect(p.laughT).toBeCloseTo(0.9, 5);
+    (voices as unknown as { index: Record<string, Record<string, number>> }).index = {};
   });
 });
 
