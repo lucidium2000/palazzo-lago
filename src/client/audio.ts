@@ -924,30 +924,6 @@ export class Sound {
     return renderPiano(this.listener.context.sampleRate);
   }
 
-  /**
-   * A spoken line (croupier calls, the crew's banter). Uses the browser's own
-   * speech voices; each speaker gets a distinct voice, pitch and pace.
-   */
-  say(text: string, opts: { pitch?: number; rate?: number; voice?: number; interrupt?: boolean; volume?: number } = {}) {
-    if (this.muted) return;
-    try {
-      const synthApi = globalThis.speechSynthesis;
-      if (!synthApi) return;
-      if (opts.interrupt) synthApi.cancel();
-      // Don't let a backlog build up: drop lines if two are already waiting.
-      if (synthApi.pending && !opts.interrupt) return;
-      const u = new SpeechSynthesisUtterance(text);
-      const voices = synthApi.getVoices().filter((v) => /^en/i.test(v.lang));
-      if (voices.length) u.voice = voices[(opts.voice ?? 0) % voices.length];
-      u.rate = opts.rate ?? 1;
-      u.pitch = opts.pitch ?? 1;
-      u.volume = Math.max(0, Math.min(1, opts.volume ?? 1));
-      synthApi.speak(u);
-    } catch {
-      /* no speech on this device */
-    }
-  }
-
   private music: THREE.Audio | null = null;
   private musicLevel = 0.2;
   musicOn = true;

@@ -7,10 +7,17 @@ import { Mouths, MOUTH_FADE, type MouthLine } from './mouths';
 /**
  * People talking out loud. Every line is a recorded clip (public/voices, made
  * with tools/voices/render.py) played as 3D sound from the speaker's mouth, so
- * you hear who is talking and where. Lines without a clip fall back to the
- * browser's speech voice, unless the caller asks for recordings only
- * (`recordedOnly`: then it's a caption). Captions are off unless you turn them on (or a line
- * has no recording).
+ * you hear who is talking and where. A line without a clip is a caption, never
+ * the browser's speech voice (`recordedOnly` is the only behaviour now). Captions
+ * are off unless you turn them on (or a line has no recording, or its clip
+ * wouldn't play).
+ *
+ * A mouth only moves with a sound (`voiced`): faces.ts opens a person's mouth
+ * only while a clip of theirs is actually playing (or, with the game muted, a
+ * recorded line of theirs is running its length), never for a caption, a clip
+ * still loading, one that failed to load or arrived too late, or a suspended
+ * audio context. `stats` and `log` count what happened (debugging, the
+ * headless check in scripts/).
  *
  * One voice per person (mouths.ts): a line from someone who's still talking
  * cuts off what they were saying (a short fade), and their queued lines
@@ -60,10 +67,25 @@ export interface TalkOpts {
   group?: string;
   /** Show a caption even with captions off when there's no recording (default true). */
   captionFallback?: boolean;
-  /** Browser speech fallback tone. */
+  /** (Unused: there is no speech-voice fallback any more. Kept so older callers compile.) */
   fallback?: { pitch?: number; rate?: number; voice?: number };
-  /** Never the browser's speech voice: a line with no recording is a caption only (if captionFallback allows). */
+  /** (Always true now: a line with no recording is a caption only, if captionFallback allows. Kept for callers.) */
   recordedOnly?: boolean;
+  /** Called when the clip really starts (its length in s): what goes with the sound (a laugh's bounce) starts with it. Never for a caption. */
+  onStart?: (seconds: number) => void;
+}
+
+/** What became of a line (debugging and the headless check). */
+export interface TalkLog {
+  text: string;
+  voice: VoiceId;
+  /** Has a take. */
+  recorded: boolean;
+  /** Whose mouth it is. */
+  speaker: boolean;
+  /** 'playing': its clip started; 'caption': no take; 'muted'; or why it never played. */
+  outcome: 'pending' | 'playing' | 'caption' | 'muted' | 'failed' | 'late' | 'suspended' | 'cut';
+  at: number;
 }
 
 const now = () => performance.now() / 1000;
@@ -84,8 +106,12 @@ export class Voices {
   readonly mouths = new Mouths<object>();
   /** Someone stopped talking before their line was over (superseded or hushed): their talking gestures stop too. */
   onHush: ((speaker: object) => void) | null = null;
-  /** The browser-speech line playing, and whose it is (so it can be cut off too). */
-  private tts: { speaker: object | null; until: number } | null = null;
+  /** Muted (or no audio yet): a recorded line still runs its length, so the mouth follows it as if heard. */
+  private silentUntil = new WeakMap<object, number>();
+  /** Counts (debugging, scripts' headless check): lines started, captions, clips that never played and why. */
+  readonly stats = { playing: 0, caption: 0, muted: 0, failed: 0, late: 0, suspended: 0, cut: 0 };
+  /** The last lines and what became of them. */
+  readonly log: TalkLog[] = [];
 
   init(sound: Sound, hud: Hud, scene: THREE.Scene) {
     this.sound = sound;
@@ -157,7 +183,7 @@ export class Voices {
 
   /**
    * Says a line. Returns how long it takes (the recording's length, or an
-   * estimate for the fallback voice).
+   * estimate of a caption's reading time).
    */
   /** The first of these voices that has this line recorded (or the first one). */
   pick(text: string, ...voices: (VoiceId | undefined)[]): VoiceId {
@@ -190,13 +216,21 @@ export class Voices {
     const est = 0.9 + shown.length * 0.06;
     // (In VR only from someone near you or talking with you: Hud.say.)
     if (this.captions || (dur === null && o.captionFallback !== false)) this.hud?.say(o.who, shown, { at: o.at ?? null, direct: !!o.priority });
-    const s = this.sound;
-    if (!s || s.muted) return dur ?? est;
+    const rec: TalkLog = { text, voice: o.voice, recorded: dur !== null, speaker: !!speaker, outcome: 'pending', at: now() };
+    this.log.push(rec);
+    if (this.log.length > 60) this.log.shift();
+    // No take: a caption (never the browser's speech voice), and no mouth.
     if (dur === null) {
-      if (o.recordedOnly) return est;
-      s.say(shown, { ...o.fallback, volume: o.volume, interrupt: !!o.group && o.priority });
-      this.tts = { speaker, until: now() + est };
+      this.outcome(rec, 'caption');
       return est;
+    }
+    const s = this.sound;
+    if (!s || s.muted) {
+      // Muted: nothing's heard by anyone, so the line still "runs" (mouth and all) for its recorded length.
+      this.outcome(rec, 'muted');
+      if (speaker) this.silentUntil.set(speaker, now() + dur);
+      o.onStart?.(dur);
+      return dur;
     }
     if (o.group) this.stop(o.group);
     const t0 = now();
@@ -224,8 +258,11 @@ export class Voices {
       // Cut off already, or so late it would answer the wrong moment: skip it.
       const late = now() - t0 > (entry.priority ? 4 : 2);
       // (Cut off already: its player went back to the pool, maybe to someone else's line by now. Hands off.)
-      if (!this.live.includes(entry)) return;
+      if (!this.live.includes(entry)) return this.outcome(rec, 'cut');
       if (!buf || late || s.listener.context.state !== 'running') {
+        // Never heard: no mouth either (it only moves while the clip plays). Someone talking to you: the words as a caption.
+        this.outcome(rec, !buf ? 'failed' : late ? 'late' : 'suspended');
+        if (entry.priority && !this.captions) this.hud?.say(o.who, shown, { at: o.at ?? null, direct: true });
         this.release(entry);
         return;
       }
@@ -243,23 +280,31 @@ export class Voices {
         }
       }
       entry.until = now() + buf.duration + 0.1;
+      this.outcome(rec, 'playing');
+      o.onStart?.(buf.duration);
     });
     return dur;
+  }
+
+  private outcome(rec: TalkLog, o: Exclude<TalkLog['outcome'], 'pending'>) {
+    rec.outcome = o;
+    this.stats[o]++;
+  }
+
+  /**
+   * Is a sound of theirs playing right now (a clip of theirs started and not
+   * yet over or cut off; or, muted, a recorded line still running its
+   * length)? The only thing that moves a mouth (faces.ts) and the talking
+   * hands (people.ts).
+   */
+  voiced(speaker: object): boolean {
+    if (this.live.some((l) => l.speaker === speaker && l.audio.isPlaying)) return true;
+    return (this.silentUntil.get(speaker) ?? 0) > now();
   }
 
   /** Stops what a group is saying (a new call cuts off the last one), with the same short fade. */
   stop(group: string) {
     for (const l of [...this.live]) if (l.group === group) this.fadeOut(l, MOUTH_FADE);
-  }
-
-  /**
-   * Someone's line is going out through the browser's speech voice (an older
-   * fallback, dialogue.ts): it's still their one voice, so what they were
-   * saying stops first, and a later line of theirs cuts this one off.
-   */
-  beginFallback(speaker: object, seconds: number) {
-    this.hushNow(speaker, false);
-    this.tts = { speaker, until: now() + seconds };
   }
 
   /** Is this person saying a line (or about to: its clip loading)? */
@@ -285,13 +330,8 @@ export class Voices {
   private hushNow(speaker: object, gestures: boolean): boolean {
     const was = this.live.find((e) => e.speaker === speaker);
     let any = this.mouths.hush(speaker);
-    if (this.tts && this.tts.speaker === speaker && this.tts.until > now()) {
-      try {
-        globalThis.speechSynthesis?.cancel();
-      } catch {
-        /* no speech synthesis */
-      }
-      this.tts = null;
+    if ((this.silentUntil.get(speaker) ?? 0) > now()) {
+      this.silentUntil.delete(speaker);
       any = true;
     }
     if (was) this.hud?.unsay(was.who);

@@ -7,8 +7,9 @@ import { micWorking, PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer,
 import type { NearHit } from './nearlisten';
 import { NEAR_GESTURES, type NearGesture } from './nearlines';
 import { asIntent, classify, CONFIDENT } from './intents';
-import { captionOk, respond, TalkMemory } from './talk';
-import { bareLine, isTalkLine } from './talklines';
+import { respond, TalkMemory } from './talk';
+import { bareLine } from './talklines';
+import { laughLine } from './laughs';
 import { EXCHANGES, OPENERS, PASSING, WIN_REACTIONS, type Audience, type Ctx, type Exchange, type Node, type Reply } from './dialogueLines';
 import { CONVO_BYE, HUH_LINES, STAFF, sceneVoice, type VoiceId } from './speech';
 import { stance as stanceOf, understand, vocabulary, type Intent } from './understand';
@@ -187,6 +188,8 @@ export class Dialogue {
   whoop: ((at: THREE.Vector3, female: boolean, volume: number) => void) | null = null;
 
   constructor(private d: DialogueDeps) {
+    // The crowd's circles laugh only out loud (circleLaugh).
+    d.crowd.onLaugh = (ms) => this.circleLaugh(ms);
     this.chips = document.createElement('div');
     this.chips.id = 'replies';
     document.getElementById('hud')?.appendChild(this.chips);
@@ -303,11 +306,11 @@ export class Dialogue {
       const recorded = voices.has(voice, text);
       let dur = voices.duration(voice, text) ?? lineTime(text);
       if (recorded && d < 9) dur = voices.talk({ who: 'Guest', text, voice, at: mouthOf(who), volume: 0.85, captionFallback: false });
-      // (At the party, a line with no take yet is a bubble, never the robot voice.)
-      else if (!recorded && !s.party && nearest?.s === s && d < 6 && !this.convo && !voiceArbiter.busy()) this.voice(who, text, Math.max(0.2, Math.min(0.9, 1 - d / 7)), false);
+      // (A line with no take is a bubble, never the robot voice. Their mouth only moves with a sound: faces.ts.)
       this.d.crowd.speak(who, dur);
       if (d < 6.5 && (voices.captions || !recorded)) this.bubble(who, text, dur + 0.4);
-      if (laugh) setTimeout(() => s.cast.forEach((m) => (m.laughT = 1.2 + Math.random() * 0.4)), dur * 1000);
+      // A shared laugh: out loud (their laugh takes), within earshot; none recorded, none seen.
+      if (laugh && d < 9) setTimeout(() => s.cast.forEach((m) => this.laugh(m)), dur * 1000);
       s.turn++;
       s.nextAt = now + dur + 0.35 + Math.random() * 0.4;
     };
@@ -438,9 +441,8 @@ export class Dialogue {
       if (voices.captions && d < 7) this.bubble(p, spoken(text), dur + 0.6);
       return;
     }
-    // No take yet: never the robot voice. A bubble if you're close, the talking gestures, and for a shout, a whoop.
+    // No take yet: never the robot voice, and no talking without a sound. A bubble if you're close, and for a shout, a whoop.
     const dur = lineTime(spoken(text));
-    this.d.crowd.speak(p, dur);
     if (d < 7) this.bubble(p, spoken(text), dur + 0.6);
     if (phase === 'live' || /\[(shouting|cheering|screaming|squealing|hollering|whistles)/i.test(text)) this.whoop?.(head, female, 0.4);
   }
@@ -657,7 +659,8 @@ export class Dialogue {
     const sp = it && it.conf >= CONFIDENT ? this.speakerOf(c.npc) : null;
     if (it && sp) {
       const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
-      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem: this.talkMem.of(c.npc), now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)) || captionOk(l) });
+      // (Recorded lines only: one with no take falls through to the nearest that has one.)
+      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem: this.talkMem.of(c.npc), now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)) });
       if (out?.intent && out.line) {
         this.lastHeard = { heard, talk: out.intent };
         if (out.gesture) this.gesture(c.npc, out.gesture);
@@ -714,7 +717,8 @@ export class Dialogue {
         return this.aside(c, STAFF_WHERE[it.place ?? 'unknown']);
       }
       case 'laugh':
-        p.laughT = 1.2 + Math.random() * 0.4;
+        // (Laughing along, out loud: only with a laugh take. Their answer comes right after and cuts it short.)
+        this.laugh(p);
         return this.friendly(c, replies);
       case 'compliment':
         p.cheer = Math.max(p.cheer, 0.8);
@@ -850,11 +854,11 @@ export class Dialogue {
     if (recorded && o.voice) {
       dur = voices.talk({ who: this.title(p), text, voice, at: mouthOf(p), priority: o.priority, group: o.priority ? 'convo' : undefined, captionFallback: false });
       if (o.priority) voiceArbiter.claim(dur);
+      this.d.crowd.speak(p, dur);
     } else {
-      if (o.subtitle || (o.recordedOnly && !o.quiet)) this.d.hud.say(this.title(p), spoken(text), { at: p.pos, direct: p === this.convo?.npc });
-      if (o.voice && !o.recordedOnly && (o.priority || !voiceArbiter.busy())) this.voice(p, text, 1, !!o.priority);
+      // No take (or too far to be heard): a caption, never the browser's voice, and no talking without a sound.
+      if (o.subtitle || ((o.recordedOnly || o.voice) && !o.quiet)) this.d.hud.say(this.title(p), spoken(text), { at: p.pos, direct: p === this.convo?.npc });
     }
-    this.d.crowd.speak(p, dur);
     if (voices.captions || !recorded) this.bubble(p, spoken(text), dur + 0.8);
     return dur;
   }
@@ -1056,8 +1060,8 @@ export class Dialogue {
       mem: this.talkMem.of(p),
       now,
       has,
-      // Older near lines (nearlines.ts) only when recorded; talk.ts's new lines may be a caption until then.
-      usable: (l) => has(bareLine(l)) || captionOk(l),
+      // Recorded lines only: one with no take falls through to the nearest that has one (talk.ts tiers, then an acknowledgement).
+      usable: (l) => has(bareLine(l)),
     });
     if (!out) return false;
     // At the party: about the show (their concert lines for a hello, a toast, the music), nothing about the games.
@@ -1067,10 +1071,9 @@ export class Dialogue {
       const extra = show && (hit.kind === 'party' || hit.kind === 'greet') ? ('quips' in show ? show.quips : show.greet) : show && hit.kind === 'cheers' ? [show.cheers] : [];
       text = extra.filter((l) => partySafe(l)).find(has) ?? text;
     }
-    // A line counts when it's recorded, or a new one (a caption until it is); the older near lines need their take.
-    if (text && !has(text) && !isTalkLine(text, this.talkMem.of(p).name) && !captionOk(text)) text = null;
+    // A line counts only when it's recorded (their mouth never moves without the sound).
+    if (text && !has(text)) text = null;
     const gesture = out.gesture;
-    this.gesture(p, out.act === 'highfive' ? 'wave' : gesture);
     this.lastNear = { heard, kind: String(hit.kind), who, line: text, gesture, intent: out.intent };
     let acted = false;
     switch (out.act) {
@@ -1105,12 +1108,16 @@ export class Dialogue {
         break;
     }
     void acted;
+    if (text && !has(text)) text = null;
     this.lastNear.line = text;
-    if (text && !voices.priorityBusy) {
+    const saying = !!text && !voices.priorityBusy;
+    // Body language. A laugh with a line: the line is its sound (the bounce starts with the clip); alone, their laugh take.
+    if (!(saying && gesture === 'laugh')) this.gesture(p, out.act === 'highfive' ? 'wave' : gesture);
+    if (text && saying) {
       const voice = voices.has(sp.voice, text) ? sp.voice : sp.alt;
       this.onSpeak?.({ p, kind: 'line', text, voice, alt: sp.alt, who, volume: 1, gesture });
       // Recorded: their voice. Not yet: a caption (never the robot voice).
-      const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: 'near', captionFallback: true, recordedOnly: true });
+      const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: 'near', captionFallback: true, recordedOnly: true, onStart: gesture === 'laugh' ? () => this.laughing(p) : undefined });
       voiceArbiter.claim(dur);
       // Looking at you while they answer, and a few seconds after.
       attend(p, now, dur + 3);
@@ -1175,9 +1182,8 @@ export class Dialogue {
         p.nodT = NOD_T;
         break;
       case 'laugh':
-        p.laughT = Math.max(p.laughT, 1.2 + Math.random() * 0.4);
-        // (The laugh's body bounce is a standing pose: seated, a nod with it.)
-        if (p.seated) p.nodT = NOD_T;
+        // Out loud (their laugh take), or not at all: a nod instead.
+        if (!this.laugh(p)) p.nodT = NOD_T;
         break;
       case 'frown':
         p.angry = Math.max(p.angry, 0.6);
@@ -1216,7 +1222,9 @@ export class Dialogue {
     const anchor = p ?? speaker ?? { pos: at, seated: false, look: { height: 1.75 } };
     // Body language with it (a wave, a laugh, a frown): what your friend's guest did, done here too.
     const g = l.gesture && NEAR_GESTURES.includes(l.gesture) ? l.gesture : null;
-    if (p && g) this.gesture(p, g);
+    // (A laugh with a recorded line: the line is its sound, the bounce starts with the clip.)
+    const laughWithLine = g === 'laugh' && l.kind !== 'cue' && l.kind !== 'gasp' && (voices.has(l.voice, l.text) || (!!l.alt && voices.has(l.alt, l.text)));
+    if (p && g && !laughWithLine) this.gesture(p, g);
     if (l.kind === 'cue') return 0;
     if (l.kind === 'gasp') {
       this.d.sound.play('gasp', anchor.pos.clone().setY(anchor.pos.y + 1.5), { volume: l.volume, rate: l.volume >= 1 ? 0.9 : 1.1 });
@@ -1235,7 +1243,7 @@ export class Dialogue {
       // A line nobody has recorded yet: a caption for staff talking (what your friend saw), never the robot voice.
       captionFallback: l.kind === 'line',
       recordedOnly: true,
-      fallback: { rate: l.kind === 'punched' ? 1.15 : 1.05, pitch: l.kind === 'punched' ? 1.15 : 1 },
+      onStart: p && laughWithLine ? () => this.laughing(p) : undefined,
     });
     if (p) {
       this.d.crowd.speak(p, dur);
@@ -1306,19 +1314,33 @@ export class Dialogue {
     return this.character(p).name;
   }
 
-  /** Browser-speech fallback: each person keeps their own voice, pitch and pace. */
-  private voice(p: Person, text: string, volume: number, interrupt: boolean) {
-    const female = (p.look.kind ?? '').startsWith('female') || p.look.dress;
-    const s = p.seed;
-    voices.beginFallback(p, lineTime(text));
-    this.d.sound.say(text, {
-      voice: Math.floor(s * 7) % 9,
-      pitch: female ? 1.12 + ((s * 13) % 1) * 0.22 : 0.82 + ((s * 13) % 1) * 0.22,
-      rate: 0.95 + ((s * 29) % 1) * 0.14,
-      volume,
-      interrupt,
-    });
-    voiceArbiter.claim(lineTime(text));
+  /**
+   * They laugh out loud: their recorded laugh (laughs.ts) from where they
+   * stand, and the laugh's bounce and "ha ha" mouth start with the sound. No
+   * laugh take in their voice (or they're mid-line, or performing): no laugh
+   * at all, never a silent one. True if they laugh.
+   */
+  laugh(p: Person): boolean {
+    if (silent(p) || p.driven || voices.speaking(p)) return false;
+    const sp = this.speakerOf(p);
+    const [v0, v1] = sp ? [sp.voice, sp.alt] : this.voicesOf(p);
+    const text = laughLine((t) => voices.has(v0, t) || voices.has(v1, t));
+    if (!text) return false;
+    voices.talk({ who: this.title(p), text, voice: v0, alt: v1, at: mouthOf(p), group: 'laugh', volume: 0.8, recordedOnly: true, captionFallback: false, onStart: (sec) => this.laughing(p, sec) });
+    return true;
+  }
+
+  /** The laugh's body language, now that its sound is playing (a laugh take, or a line said laughing). */
+  private laughing(p: Person, seconds = 1.2 + Math.random() * 0.4) {
+    p.laughT = Math.max(p.laughT, Math.min(1.8, seconds));
+    // (The laugh's body bounce is a standing pose: seated, a nod with it.)
+    if (p.seated) p.nodT = NOD_T;
+  }
+
+  /** A circle's shared laugh (people.ts): out loud within earshot, else none. */
+  private circleLaugh(members: Person[]) {
+    const feet = this.d.feet();
+    for (const m of members) if (m.pos.distanceTo(feet) < 9) this.laugh(m);
   }
 
   private bubble(p: Person, text: string, seconds: number) {

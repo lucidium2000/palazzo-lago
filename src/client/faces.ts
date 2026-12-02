@@ -258,6 +258,20 @@ export function blinkCurve(t: number): number {
   return u < 0.33 ? u / 0.33 : u < 0.47 ? 1 : 1 - (u - 0.47) / 0.53;
 }
 
+/**
+ * How open the mouth wants to be from speech and laughter: the clip's
+ * analysis when there is one (`heard`), a flap while a clip of theirs plays
+ * with no analyser (`voiced`), the "ha ha" of a laugh only with a sound. No
+ * sound: closed (0). `t` is time plus their seed.
+ */
+export function mouthWant(heard: { level: number; vowel: number } | null, voiced: boolean, laugh: number, t: number): number {
+  let want = 0;
+  if (heard) want = speechOpen(heard.level, heard.vowel);
+  else if (voiced) want = Math.max(0, 0.32 + 0.4 * Math.sin(t * 17) * Math.sin(t * 7.3));
+  if (voiced && laugh > 0.2) want = Math.max(want, (0.2 + 0.4 * Math.abs(Math.sin(t * 14))) * laugh);
+  return want;
+}
+
 /** Seconds to the next blink: every 2–6 s, quicker while laughing; sometimes a double blink. */
 export function nextBlinkGap(laughing: boolean, rnd: () => number = Math.random): number {
   if (rnd() < 0.15) return 0.24 + rnd() * 0.08;
@@ -293,6 +307,12 @@ export interface FacesOpts {
   max?: number;
   /** A person's recorded line, analysed (voices.mouthLevel), or a song they're singing (the headliner). */
   level?: (p: Person) => { level: number; vowel: number } | null;
+  /**
+   * Is a sound of theirs playing (voices.ts voiced)? The mouth moves only
+   * with one: talking (following the clip's analysis, or a flap if there's no
+   * analyser) and the "ha ha" of a laugh. Unset: no sound, no mouth.
+   */
+  voiced?: (p: Person) => boolean;
   /** How closed someone's eyes are beyond blinking, 0..1 (the headliner on a long note). */
   eyes?: (p: Person) => number;
   /** Someone who always gets a face out to `starRadius` (the headliner on her stage: the crowd watches her from further off). */
@@ -545,20 +565,13 @@ export class Faces {
     st.wide += (gasp - st.wide) * Math.min(1, dt * (gasp > st.wide ? 22 : 5));
 
     // --- Mouth -----------------------------------------------------------------
+    // The mouth moves only with a sound of theirs (never for a caption, a circle's
+    // wordless turn-taking, a clip still loading or one that never played).
     const heard = p.ownMouth ? null : (this.opts.level?.(p) ?? null);
-    const speaking = time < p.speakUntil || (p.talk && p.talk.members[p.talk.speaker] === p && p.talking > 0.5) || (!!p.chatWith && p.talking > 0.6);
-    let want = 0;
-    if (heard) {
-      want = speechOpen(heard.level, heard.vowel);
-      st.vowel += (heard.vowel - st.vowel) * Math.min(1, dt * 12);
-    }
-    else if (speaking) {
-      // No recording to follow (muted, or ambient chatter): a natural-looking flap.
-      const t = time + p.seed;
-      want = Math.max(0, (0.32 + 0.4 * Math.sin(t * 17) * Math.sin(t * 7.3)) * Math.min(1, p.talking + 0.3));
-    }
-    // "Ha ha" with the laugh's bounce (people.ts), "oh!" when startled.
-    if (laugh > 0.2) want = Math.max(want, (0.2 + 0.4 * Math.abs(Math.sin((time + p.seed) * 14))) * laugh);
+    const voiced = !!heard || (!p.ownMouth && !!this.opts.voiced?.(p));
+    let want = mouthWant(heard, voiced, laugh, time + p.seed);
+    if (heard) st.vowel += (heard.vowel - st.vowel) * Math.min(1, dt * 12);
+    // "Oh!" when startled.
     if (cheer > 0.2) want = Math.max(want, 0.35 * cheer);
     want = Math.max(want, 0.5 * gasp);
     st.open += (want - st.open) * Math.min(1, dt * (want > st.open ? 28 : 16));
