@@ -97,7 +97,17 @@ export interface ArcadeDeps {
   loose: import('../loose').LooseObjects;
 }
 
-export type MountArcade = (scene: THREE.Scene, slots: readonly ArcadeSlot[], deps: ArcadeDeps) => { update(dt: number): void };
+export type MountArcade = (
+  scene: THREE.Scene,
+  slots: readonly ArcadeSlot[],
+  deps: ArcadeDeps,
+) => {
+  update(dt: number): void;
+  /** You put your initials on a high-score table (the Last Night listens). */
+  onScore?: ((game: string, score: number) => void) | null;
+  /** You won a plush at the Lucky Claw. */
+  onClawWin?: (() => void) | null;
+};
 
 // The arcade module, if this build has it (src/client/arcade/index.ts exporting `mountArcade`).
 const arcadeModules = import.meta.glob<{ mountArcade?: MountArcade }>('../arcade/index.ts', { eager: true });

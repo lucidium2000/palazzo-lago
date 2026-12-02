@@ -68,6 +68,8 @@ export interface VrMenuDeps {
   toggleStageMonitor(): void;
   resetChips(): void;
   exitVR(): void;
+  /** The Last Night: start / pause / resume it, and end it out front (lastnight/). */
+  lastNight?: { menuLabel(): string; toggle(): void; canFinale(): boolean; finale(): void };
   helpText(): string[];
   /** The chip you bet with (touch a table to put one down). */
   betChip(): ChipDenom;
@@ -183,7 +185,14 @@ export class VrMenu {
           w.add({ id: `go-${item.id}`, x: col(i), y: 218 + Math.floor(i / 2) * 84, w: cw(), h: 72, label: item.label, active: () => d.hud.station === item.id, onPress: () => d.navigate(item) });
         });
     } else if (this.tab === 'menu') {
+      const ln = d.lastNight;
       const items: [string, () => string, () => void][] = [
+        ...(ln
+          ? ([
+              ['lastnight', () => ln.menuLabel(), () => ln.toggle()],
+              ...(ln.canFinale() ? ([['implode', () => 'Watch it come down', () => ln.finale()]] as [string, () => string, () => void][]) : []),
+            ] as [string, () => string, () => void][])
+          : []),
         ['music', () => (d.musicOn() ? 'Music on' : 'Music off'), () => d.toggleMusic()],
         ['sound', () => (d.soundOn() ? 'Sound on' : 'Sound off'), () => d.toggleSound()],
         ['captions', () => (d.captionsOn() ? 'Captions on' : 'Captions off'), () => d.toggleCaptions()],

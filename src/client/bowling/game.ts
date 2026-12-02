@@ -605,9 +605,13 @@ export class Bowling {
     this.sound.shot('whoosh', new THREE.Vector3(FOUL_X - HEAD_Z, 0.6, laneZ(lane.i)), 0.35, 0.6, 3);
   }
 
+  /** Every roll's result on every lane; `mine` when it was your ball (the story listens: lastnight/). */
+  onRoll: ((res: RollResult, mine: boolean) => void) | null = null;
+
   private celebrate(lane: Lane, res: RollResult, gutter: boolean) {
     const kind: RollKind | 'gutter' = res.kind === 'open' && gutter ? 'gutter' : res.kind;
     const mine = res.player.id === this.selfId;
+    this.onRoll?.(res, mine);
     const players = !lane.npc;
     const at = new THREE.Vector3(MONITOR.x, MONITOR.y, laneZ(lane.i));
     if (kind in BANNERS && (players || kind === 'strike' || kind === 'double' || kind === 'turkey')) this.showBanner(lane.i, BANNERS[kind]);

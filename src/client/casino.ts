@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { registerSky } from './lastnight/sky';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { Quality } from './quality';
@@ -71,6 +72,8 @@ export interface Casino {
   fountainLevel(): number;
   fountainAnchor: THREE.Object3D;
   update(t: number, player?: THREE.Vector3): void;
+  /** First light for the Last Night: 0 = deep night, 1 = dawn (outdoors and the suite). */
+  setDawn(k: number): void;
   /**
    * Captures each area's own reflections (a cube render from inside it, prefiltered for PBR)
    * and uses them as the environment map there instead of the generic HDRI. One-time cost,
@@ -703,11 +706,28 @@ export function buildCasino(scene: THREE.Scene, renderer: THREE.WebGLRenderer, q
     // Its arcade: dim, the neon and the screens doing the lighting.
     arcade: { exp: 0.95, hemi: 0.16, sky: new THREE.Color(0xb8a0ff), ground: new THREE.Color(0x200a2a), key: 0.05, keyC: new THREE.Color(0xc0a0ff), env: 0.4 },
   };
+  // First light (the Last Night): outdoors and in the suite's windows the light warms toward dawn.
+  const DAWN = { exp: 1.0, hemi: 0.5, sky: new THREE.Color(0xffc8a0), ground: new THREE.Color(0x3a2418), key: 0.7, keyC: new THREE.Color(0xffb27a), env: 0.6 };
+  const DAWN_ZONES: ReadonlySet<keyof typeof MOODS> = new Set(['outside', 'entrance', 'suite']);
+  let dawnK = 0;
+  const blended = { exp: 0, hemi: 0, sky: new THREE.Color(), ground: new THREE.Color(), key: 0, keyC: new THREE.Color(), env: 0 };
   let lastT = -1;
   const MOOD_OF: Record<EnvZone, keyof typeof MOODS> = { casino: 'casino', hotel: 'hotel', terrace: 'outside', pool: 'outside', suite: 'suite', promenade: 'promenade', entrance: 'entrance', bowling: 'bowling' };
   const mood = (f: THREE.Vector3, t: number, now = false) => {
     const ez = envZoneAt(f);
-    const m = MOODS[ez === 'promenade' && inArcade(f.x, f.z) ? 'arcade' : ez === 'entrance' && f.z < 0 ? 'entranceLobby' : MOOD_OF[ez]];
+    const mk = ez === 'promenade' && inArcade(f.x, f.z) ? 'arcade' : ez === 'entrance' && f.z < 0 ? 'entranceLobby' : MOOD_OF[ez];
+    let m = MOODS[mk];
+    if (dawnK > 0 && DAWN_ZONES.has(mk)) {
+      const d = Math.pow(dawnK, 1.6);
+      blended.exp = m.exp + (DAWN.exp - m.exp) * d;
+      blended.hemi = m.hemi + (DAWN.hemi - m.hemi) * d;
+      blended.sky.copy(m.sky).lerp(DAWN.sky, d);
+      blended.ground.copy(m.ground).lerp(DAWN.ground, d);
+      blended.key = m.key + (DAWN.key - m.key) * d;
+      blended.keyC.copy(m.keyC).lerp(DAWN.keyC, d);
+      blended.env = m.env + (DAWN.env - m.env) * d;
+      m = blended;
+    }
     // Each area reflects itself (swapping between captures of one size doesn't recompile shaders).
     const env = envs[ez] ?? baseEnv;
     if (env && scene.environment !== env) scene.environment = env;
@@ -792,6 +812,9 @@ export function buildCasino(scene: THREE.Scene, renderer: THREE.WebGLRenderer, q
       key.color.copy(kc);
       lastT = -1;
       return performance.now() - t0;
+    },
+    setDawn(k: number) {
+      dawnK = Math.max(0, Math.min(1, k));
     },
     update(t: number, player?: THREE.Vector3) {
       (fountains.userData.update as (t: number) => void)(t);
@@ -1442,6 +1465,9 @@ function buildTerrace(
   const dome = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 16), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false, toneMapped: false }));
   dome.position.set(0, 0, -40);
   dome.renderOrder = -1;
+  // Kept out of the static bake: the Last Night puts dawn on it (lastnight/sky.ts).
+  dome.userData.dynamic = true;
+  registerSky(dome);
   root.add(dome);
   return { floor, facade };
 }

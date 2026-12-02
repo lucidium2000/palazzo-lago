@@ -162,6 +162,23 @@ wins and razz your losses; there's a casino-floor groove, hot streaks, big-win c
 and six goals for the night (win at roulette, hit a slot bonus, buy the boys a round, tip the piano man,
 catch the fountain finale, finish up $1,000).
 
+**The Last Night** (`src/client/lastnight/`, the storyboard in `docs/storyboard.html`): Palazzo Lago is
+being imploded at first light, and tonight is its farewell. It's open world first: nothing changes until you
+start it (the **Last Night** button, or the top of the VR wrist menu; checking in at the front desk mentions
+the notice once). Once started, every room gives its goodbye when you take part in it, in any order and with
+no clock, and you leave with a keepsake: check in (the last key card), wear shades and a fedora (the window
+fedora), play out a poker hand (the dealer button), eat from all four food counters (the last order ticket),
+be in the front row for Nixie Vale or spin the decks (her setlist), get on a high-score table or win at the claw
+(the final high scores), roll a strike or finish a game (a pin), tip or play the grand piano (his sheet music),
+throw the dice (the cancelled dice), win a straight-up number or hit a slot bonus (the last ball), buy the
+round (the last-call bell), stand at the suite's glass (the door number). Three secrets: win a fight, jump in
+the pool, and be out front once the sky has started to turn. The sky over the terrace, the pool, the
+entrance and the suite lightens toward dawn with each room (`lastnight/sky.ts`, a veil inside each sky dome;
+`casino.setDawn` warms the outdoor light), the crew suggest a room after a long wander, and the goals list shows
+the twelve rooms. Put it on hold from the menu any time. To end it, walk out the front doors and choose "Watch
+it come down": the countdown, the blast and the dust, and an ending by how many rooms you saw (Passing
+Through, Last Call, Closed the Place Down). It saves with you (`palazzo-lago.lastnight.v1`), per player.
+
 Runs on desktop, phones (portrait or landscape) and Meta Quest.
 
 ## Run it

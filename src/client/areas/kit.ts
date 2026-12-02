@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { registerSky } from '../lastnight/sky';
 import { bakeStatic } from '../merge';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assets } from '../assets';
@@ -217,5 +218,8 @@ export function nightSky(radius: number): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, depthWrite: false, fog: false }));
   mesh.raycast = () => {};
   mesh.renderOrder = -10;
+  // Its own mesh (never merged into a bake): the Last Night puts dawn on it.
+  mesh.userData.dynamic = true;
+  registerSky(mesh);
   return mesh;
 }

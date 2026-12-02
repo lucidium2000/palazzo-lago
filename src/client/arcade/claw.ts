@@ -310,6 +310,9 @@ export class Claw implements FloorGame {
   /** Won prizes handed to the room's loose objects (tests). */
   won = 0;
 
+  /** You won a plush (the story listens: lastnight/). */
+  onWin: (() => void) | null = null;
+
   constructor(
     private env: FloorEnv,
     slot: ArcadeSlot,
@@ -942,6 +945,7 @@ export class Claw implements FloorGame {
           if (won) {
             this.sound.sfx('fanfare', 1);
             this.env.toast(`You won ${PRIZE_NAMES[p.design]}! Take it from the prize door`, 'win');
+            if (p.mine || !this.session) this.onWin?.();
             floorEmit(this.session, this.id, { k: 'w', i });
           }
         } else if (hit > 0 && Math.abs(p.vy) < 0.01 && !chute) {

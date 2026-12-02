@@ -21,7 +21,7 @@ import { Dialogue, voiceArbiter } from './dialogue';
 import { AREA_NODES, buildAreas, PROMENADE_NODES, registerAreas } from './areas';
 import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
-import { arrivalSpot, onEntrance } from './areas/entranceplan';
+import { arrivalSpot, onEntrance, REVOLVING } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
 import { NpcLifts } from './npclifts';
 import { ArrivalGuide, VALET_SPEAKER } from './arrival';
@@ -78,6 +78,8 @@ import { Crew } from './crew';
 import { LiftSync } from './net/liftsync';
 import { PoolSync } from './net/poolsync';
 import { Night } from './night';
+import { LastNight } from './lastnight';
+import { gameOver } from './bowling/score';
 import { TouchControls } from './touch';
 import type { Control } from './hud';
 import { CHIP_COLORS, CHIP_DENOMS, chipLabel, type ChipDenom } from './textures';
@@ -562,6 +564,9 @@ async function main() {
       velocity: (h) => hands.velocity(h),
       onResult: (staked, returned) => {
         if (session && returned >= Math.max(staked * 3, 500)) session.bigWin('poker', returned);
+        // The Last Night: a pot won, or a hand played out to the showdown.
+        const seat = poker.mySeat !== null ? poker.view.seats.get(poker.mySeat) : undefined;
+        lastNight.event({ kind: 'pokerHand', won: returned > 0, showdown: !!seat?.shown && !seat.folded });
       },
       leave: () => {
         player.stand();
@@ -644,7 +649,17 @@ async function main() {
     if (near(roulette.group.position, 5) && performance.now() / 1000 - rouletteCalledAt > 6) croupierSays(CROUPIER_LINES.noMore);
     if (near(roulette.group.position, 4)) crew.react('spin', { chance: 0.35 });
   };
+  // Your bets as the ball went in (settling clears them): a straight-up win is the Last Night's roulette moment.
+  let spinBets = new Map<string, number>();
+  {
+    const onSpin = roulette.onSpin;
+    roulette.onSpin = () => {
+      spinBets = new Map(roulette.game.bets as Map<string, number>);
+      onSpin?.();
+    };
+  }
   roulette.onResult = (pocket, staked, returned) => {
+    if (staked > 0 && returned > 0 && spinBets.has(`straight:${pocketLabel(pocket)}`)) lastNight.event({ kind: 'rouletteWin' });
     const call = rouletteCall(pocketLabel(pocket), pocketColor(pocket));
     if (near(roulette.group.position, 6)) croupierSays(call);
     night.result('roulette', staked, returned, roulette.group.position);
@@ -796,6 +811,33 @@ async function main() {
     react: (p, kind) => reactTo(p, kind),
   });
   const night = new Night(scene, hud, sound, crew, crowd, bankroll);
+  // The Last Night (lastnight/): the resort's farewell, open world until you start it.
+  const lastNight = new LastNight({
+    hud,
+    sound,
+    crew,
+    scene,
+    feet: () => player.feet(),
+    inXR: () => player.inXR,
+    where: (f) => areas.where(f),
+    lightDawn: (k) => casino.setDawn(k),
+    hasKey: () => theKeyCard().has,
+    // Bought and on (trying them on in the shop doesn't count).
+    wearing: () => ({ shades: wardrobe.worn.eyes?.key === 'sunglasses' && !!wardrobe.worn.eyes.paid, hat: wardrobe.worn.head?.key === 'hat' && !!wardrobe.worn.head.paid }),
+    pianoNotes: () => piano?.stats.local ?? 0,
+    atPiano: () => !!piano?.mine,
+    swimming: () => player.swimming,
+    concertLive: () => party.onAir === 'live',
+    atDecks: () => party.decks.atDecks,
+    busy: () => fights.active,
+    // Across the drive on the boulevard's sidewalk, looking up past the canopy at the tower. A cut, not a glide: a glide stops at the first nudge from the crowd.
+    viewFinale: () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 24.5), yaw: 0, pitch: 0.62, eye: 1.65 }),
+    refreshGoals: () => night.refresh(),
+  });
+  (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
+  night.goalsOverride = () => lastNight.goals();
+  night.refresh();
+  craps.onThrow = () => lastNight.event({ kind: 'shot' });
   // Guests talk among themselves, and to you when you stop and look at them.
   const startChips = bankroll.balance;
   // Answer people out loud (voice replies): browser speech recognition, or offline Vosk on Quest.
@@ -872,6 +914,7 @@ async function main() {
       night.result('slots', staked, won, m.group.position);
       if (feature) {
         night.complete('bonus');
+        lastNight.event({ kind: 'slotBonus' });
         crew.react('bonus', { force: true, cheer: true });
       }
     };
@@ -883,6 +926,7 @@ async function main() {
     night.result('slots', staked, won, piggy.group.position);
     if (feature) {
       night.complete('bonus');
+      lastNight.event({ kind: 'slotBonus' });
       crew.react('bonus', { force: true, cheer: true });
     }
   };
@@ -896,10 +940,12 @@ async function main() {
   lounge.onOrder = () => crew.react('order', { chance: 0.7 });
   lounge.onTip = () => {
     night.complete('tip');
+    lastNight.event({ kind: 'pianoTip' });
     crew.react('tip', { force: true });
   };
   lounge.onRound = () => {
     night.complete('round');
+    lastNight.event({ kind: 'round' });
     crew.react('round', { force: true });
   };
   setTimeout(() => crew.react('arrive', { force: true }), 2500);
@@ -995,6 +1041,14 @@ async function main() {
     },
     myName: () => me.name,
   });
+  // The Last Night's secret: win a fight (wrapped: Fights owns onCall).
+  {
+    const onCall = fights.mode.onCall;
+    fights.mode.onCall = (k, snap, fighter) => {
+      onCall?.(k, snap, fighter);
+      if (k === 'result' && fighter && snap.win === (snap.a.id === fights.mode.me() ? 0 : 1)) lastNight.event({ kind: 'fightWon' });
+    };
+  }
   // Insulting a hot-head (Sal, Vinnie) out loud winds them up, a little at a time.
   dialogue.onProvoke = (p, power = 0.6) => fights.provoke(p, 'pushed', power);
   // Beach balls at the pool party: one floating in the shallow end, one on the deck.
@@ -1432,6 +1486,7 @@ async function main() {
   const promenade = areas.promenade;
   const foodCourt = new FoodCourt({ scene, interaction, sound, hud, bankroll, crowd, loose, player, area: promenade, cast: () => areas.promenadeCast, listener });
   const wardrobe = new Wardrobe({ scene, camera, loose, hands, hud, player, sound });
+  loose.onAte = (it) => lastNight.ate(it.kind.key);
   const boutique = new Boutique({ scene, interaction, sound, hud, bankroll, crowd, loose, player, area: promenade, cast: () => areas.promenadeCast, wardrobe });
   const wearView = new WearView(scene, loose);
   const promSound = new PromenadeSound(sound, promenade.root);
@@ -1478,6 +1533,15 @@ async function main() {
         loose,
       })
     : null;
+  if (arcade) {
+    arcade.onScore = () => lastNight.event({ kind: 'highScore' });
+    arcade.onClawWin = () => lastNight.event({ kind: 'claw' });
+  }
+  areas.bowling.game.onRoll = (res, mine) => {
+    if (!mine) return;
+    if (res.kind === 'strike' || res.kind === 'double' || res.kind === 'turkey') lastNight.event({ kind: 'strike' });
+    if (gameOver(res.player.rolls)) lastNight.event({ kind: 'bowlGame' });
+  };
   let drinkSync: DrinkSync | null = null;
   let looseSync: LooseSync | null = null;
   let liftSync: LiftSync | null = null;
@@ -2014,6 +2078,7 @@ async function main() {
   });
   const vrMenu = new VrMenu(hud.wrist, {
     hud,
+    lastNight,
     interaction,
     scene,
     camera,
@@ -2846,6 +2911,7 @@ async function main() {
     nearMic.update(dt, nearListen.indicator, camera, player.inXR);
     voices.update();
     night.update(dt);
+    lastNight.update(dt);
     adapt();
 
     // No floating panels over the tables: in VR the wallet on your watch has the controls.

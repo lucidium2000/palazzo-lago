@@ -90,6 +90,10 @@ export interface ArcadeHandle {
   update(dt: number): void;
   readonly cabinets: Cabinet[];
   readonly floors: FloorGame[];
+  /** You put your initials on a high-score table (any cabinet or floor game). */
+  onScore: ((game: string, score: number) => void) | null;
+  /** You won a plush at the Lucky Claw. */
+  onClawWin: (() => void) | null;
   /** For tests and the dev harness. */
   readonly debug: Arcade;
 }
@@ -375,7 +379,11 @@ export class Arcade {
     return this.book.table(game, top);
   }
 
+  /** You put your initials on a table (the story listens: lastnight/). */
+  onScore: ((game: string, score: number) => void) | null = null;
+
   private submit(game: string, initials: string, score: number, top: number) {
+    this.onScore?.(game, score);
     const n = cleanInitials(initials);
     this.lastInitials = n;
     const s = this.session;
@@ -849,10 +857,23 @@ export class Arcade {
 
 export function mountArcade(scene: THREE.Scene, slots: readonly ArcadeSlot[], deps: ArcadeDeps): ArcadeHandle {
   const a = new Arcade(scene, slots, deps);
+  const claw = a.floors.find((f) => f.id === 'claw') as { onWin: (() => void) | null } | undefined;
   return {
     update: (dt) => a.update(dt),
     cabinets: a.cabinets,
     floors: a.floors,
+    get onScore() {
+      return a.onScore;
+    },
+    set onScore(fn) {
+      a.onScore = fn;
+    },
+    get onClawWin() {
+      return claw?.onWin ?? null;
+    },
+    set onClawWin(fn) {
+      if (claw) claw.onWin = fn;
+    },
     debug: a,
   };
 }

@@ -831,6 +831,9 @@ export class CrapsTable {
    */
   shooterGate: (() => string | null) | null = null;
 
+  /** You threw the dice (screen button or your VR throw; the story listens: lastnight/). */
+  onThrow: (() => void) | null = null;
+
   throwDice(from?: THREE.Vector3, velocity?: THREE.Vector3) {
     if (this.phase === 'betting' && this.shooterGate) {
       const no = this.shooterGate();
@@ -842,6 +845,7 @@ export class CrapsTable {
       }
     }
     if (!this.canRoll && !(from && this.phase === 'betting')) return;
+    this.onThrow?.();
     const g = this.game;
     if (g.comeOut && !g.bets.has('pass') && !g.bets.has('dontPass')) {
       this.ctx.hud.toast("The shooter bets the line: put a chip on the Pass Line (or Don't Pass)", 'warn');
