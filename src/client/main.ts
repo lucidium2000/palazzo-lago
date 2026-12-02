@@ -52,7 +52,7 @@ import { buildPokerRoom, registerPokerRoom } from './pokerroom';
 import { PokerPlay } from './pokerplay';
 import { SlotRows } from './decor';
 import { money, type GameContext } from './game';
-import { Hands, type Hand } from './hands';
+import { Hands, type Grabbable, type Hand } from './hands';
 import { Hud, type NavItem } from './hud';
 import { Interaction } from './interaction';
 import { Drink, Lounge } from './lounge';
@@ -256,6 +256,48 @@ async function main() {
   });
   // Beyond the casino floor: hotel corridor, elevator lobby, pool deck, Suite 3201.
   const areas = buildAreas({ scene, quality, interaction, sound, player, world, hands, dom: renderer.domElement, toast: (t) => hud.toast(t, 'info') });
+  // The front desk hands you your key card (lobbydesk.ts): into your nearest free hand in VR (close it to hold
+  // the card; open it again and it's pocketed), else it goes into your pocket (the key on screen).
+  {
+    const freeHands = () => hands.hands.filter((h) => !h.held && h.ctrl.userData.connected !== false);
+    const fwd = new THREE.Vector3(),
+      camQ = new THREE.Quaternion();
+    areas.entrance.cardReceiver = {
+      target(from, out) {
+        if (player.inXR) {
+          let bd = Infinity;
+          for (const h of freeHands()) {
+            const at = hands.reach(h);
+            if (at.distanceTo(from) < bd) {
+              bd = at.distanceTo(from);
+              out.copy(at);
+            }
+          }
+          if (bd < Infinity) return;
+        }
+        // (Desktop and phone: just in front of you, low and to the right, on its way into your pocket.)
+        camera.getWorldPosition(out);
+        out.add(fwd.set(0.08, -0.2, -0.4).applyQuaternion(camera.getWorldQuaternion(camQ)));
+      },
+      take(card) {
+        if (!player.inXR) return false;
+        const at = card.getWorldPosition(new THREE.Vector3());
+        const near = freeHands().sort((a, b) => hands.reach(a).distanceTo(at) - hands.reach(b).distanceTo(at))[0];
+        if (!near) return false;
+        const grab: Grabbable = {
+          at: () => card.getWorldPosition(new THREE.Vector3()),
+          radius: 0.1,
+          pinch: true,
+          grab: () => card,
+          // Let go of: into your pocket (it's already your key card).
+          release: () => card.removeFromParent(),
+        };
+        if (!hands.give(card, grab, near.ctrl.userData.handedness as 'left' | 'right' | undefined)) return false;
+        card.rotation.set(0, 0.3, 0);
+        return true;
+      },
+    };
+  }
 
   // --- Games -------------------------------------------------------------------
   const roulette = new RouletteTable(ctx, POSITIONS.roulette);

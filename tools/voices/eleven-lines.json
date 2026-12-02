@@ -7002,6 +7002,12 @@
   "p": 1
  },
  {
+  "id": "242229a0",
+  "voice": "el_desk_elena",
+  "text": "Next guest, please. Come on up, I can take you right here.",
+  "p": 1
+ },
+ {
   "id": "2cc45c7b",
   "voice": "el_desk_elena",
   "text": "I'm Elena. Welcome to Palazzo Lago.",
@@ -7116,6 +7122,12 @@
   "p": 1
  },
  {
+  "id": "d070310a",
+  "voice": "el_desk_elena",
+  "text": "Welcome to Palazzo Lago. Here's your key card, you're all set. Thirty-two oh-one, the suite at the very top.",
+  "p": 1
+ },
+ {
   "id": "d797e1e1",
   "voice": "el_desk_elena",
   "text": "Of course. If you'd join the line just there, we'll call you right up.",
@@ -7149,6 +7161,12 @@
   "id": "0e04545c",
   "voice": "el_desk_marco",
   "text": "[laughs] Thanks! The vest does a lot of the work.",
+  "p": 1
+ },
+ {
+  "id": "0e41e0cf",
+  "voice": "el_desk_marco",
+  "text": "Welcome to Palazzo Lago! Here's your key card, you're all set. Thirty-two oh-one, top floor.",
   "p": 1
  },
  {
@@ -7299,6 +7317,12 @@
   "id": "e7cbc4cb",
   "voice": "el_desk_marco",
   "text": "Oh no, sorry to hear that!",
+  "p": 1
+ },
+ {
+  "id": "edf04d9d",
+  "voice": "el_desk_marco",
+  "text": "Next guest! Come on up, right here.",
   "p": 1
  },
  {

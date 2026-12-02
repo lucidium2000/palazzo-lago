@@ -8,6 +8,7 @@ import { DESK_LINES, pickRecorded, STATION_SPEAKER } from '../frontdesklines';
 import { theKeyCard, wantsCheckIn } from '../keycard';
 import { classify } from '../intents';
 import { mouthOf, voices } from '../voices';
+import { handTo } from '../gestures';
 import { SERIF } from '../panel';
 import type { World } from '../world';
 import { Batch, M, type Mats } from './kit';
@@ -33,7 +34,7 @@ import {
   type LineId,
   type LineSpec,
 } from './lobbyplan';
-import { alongPath, CLEAR, IN_LANE, keepClear, playerAtFront, playersInLine, pointAlong, queueYield, stepRound, turnGoing, walkRound } from './lobbyqueue';
+import { alongPath, chase, CLEAR, IN_LANE, keepClear, playerAtFront, playersInLine, pointAlong, queueYield, stepRound, turnGoing, walkRound } from './lobbyqueue';
 
 /**
  * A player's turn at the desk: they were at the front of the line when its
@@ -52,6 +53,56 @@ interface Turn {
   /** They've been up to the desk since. */
   reached: boolean;
 }
+
+/**
+ * A key card going across the counter: the clerk steps up facing the guest,
+ * takes it off the desk top, holds it out over the counter, and it goes to
+ * them (your VR hand, or your pocket: CardReceiver). Yours gives you the key
+ * when it lands; a friend's is only what you see (they get theirs on their
+ * own machine, where it's their handover).
+ */
+interface Handover {
+  /** The station (its clerk). */
+  i: number;
+  /** When it began (desk time, s). */
+  t0: number;
+  /** It's yours (on this machine). */
+  local: boolean;
+  /** Where they stand (followed: you, or the friend nearest where they were). */
+  x: number;
+  z: number;
+  /** The card itself. */
+  card: THREE.Mesh;
+  /** Where it left the clerk's hand (null: still in it). */
+  from: THREE.Vector3 | null;
+  /** Where it's going (your hand, in front of you; followed each frame). */
+  to: THREE.Vector3;
+  landed: boolean;
+}
+
+/** Where your key card goes when the clerk hands it over (main.ts): your nearest free VR hand, else into your pocket. */
+export interface CardReceiver {
+  /** Where to send it now (world), coming from `from`: writes `out`. */
+  target(from: THREE.Vector3, out: THREE.Vector3): void;
+  /** It's arrived: true if a hand has it now (the card's the hand's to keep), false to pocket it (the desk puts it away). */
+  take(card: THREE.Object3D): boolean;
+}
+
+/**
+ * Handing over a key card, s from the clerk noticing you: their hand reaches the card on the desk top
+ * (`pick`), holds it out over the counter (`out`: it leaves their hand), it's in your hand (`land`), and
+ * they're done (`done`).
+ */
+export const HANDOVER = { pick: 0.3, out: 0.85, land: 1.4, done: 2.4 };
+/** Standing at the counter this long (s), the clerk notices you (and, on your turn, hands you your key card). */
+export const NOTICE_SECS = 0.25;
+/** The clerk steps along the counter up to this far from their station (m), to stand facing you. */
+export const SIDESTEP = 1.1;
+/** Where a clerk stands serving at the counter (just behind it), and how fast they step there (m/s). */
+const COUNTER_STAND = DESK.z0 - 0.3;
+const CLERK_STEP = 1.3;
+/** Walking further than this from the counter (m) while the card's still in the clerk's hand calls it off. */
+const HANDOVER_LEAVE = 2.5;
 
 /** Guests keep this far in front of the desk's counter when stepping round a player (m). */
 const COUNTER_Z = DESK.z1 + 0.3;
@@ -267,6 +318,10 @@ export interface DeskDeps {
   keyCard?: { readonly has: boolean; readonly room: string; give(): void };
   /** Where friends' feet are (people in line too: the guests make room for them). */
   others?: () => { x: number; z: number }[];
+  /** Where the friends who already have a key card are (no card across the counter for them). */
+  keyHolders?: () => { x: number; z: number }[];
+  /** Where your key card goes when it's handed over (your VR hand; none: in front of you, into your pocket). */
+  receiver?: () => CardReceiver | null;
 }
 
 export class FrontDesk {
@@ -284,8 +339,17 @@ export class FrontDesk {
   private greeted = STATIONS.map(() => -1e9);
   private greetAny = -1e9;
   private greetN = 0;
-  /** Your own check-in at the desk: its clerk and how far the card's got. */
-  private mine: { i: number; t0: number } | null = null;
+  /** Key cards crossing the counter now (yours, and friends' as you see them). */
+  private handovers: Handover[] = [];
+  /** Where each clerk stands now (stepping up to the counter to serve you, and back). */
+  private standAt = STATIONS.map((s) => ({ x: s.x, z: CLERK_Z }));
+  /** Each clerk's right hand on a point (IK; w 0: not). */
+  private reachTo = STATIONS.map(() => ({ at: new THREE.Vector3(), w: 0 }));
+  /** How long a friend without a key has stood at each station's counter, and the friends handed one lately. */
+  private friendDwell = STATIONS.map(() => 0);
+  private friendServed: { x: number; z: number; t: number }[] = [];
+  /** When each clerk last handed you your card (they stay at the counter with you a moment). */
+  private servedYou = STATIONS.map(() => -1e9);
   /** When a clerk last called you up from the front of the line (checking in needs that: your turn). */
   private calledFor = -1e9;
   private time = 0;
@@ -312,7 +376,7 @@ export class FrontDesk {
 
   constructor(
     private d: DeskDeps,
-    root: THREE.Object3D,
+    private root: THREE.Object3D,
   ) {
     this.cards = new THREE.InstancedMesh(new THREE.BoxGeometry(0.085, 0.004, 0.054), new THREE.MeshStandardMaterial({ color: 0xf2e6c4, metalness: 0.4, roughness: 0.35, emissive: 0x3a2c10, emissiveIntensity: 0.4 }), STATIONS.length + 1);
     this.cards.count = 0;
@@ -357,7 +421,11 @@ export class FrontDesk {
       if (!p) return;
       p.speaker = STATION_SPEAKER[i];
       p.homeYaw = 0;
-      p.onPose = (q) => this.poseArm(q, this.handing[i]);
+      p.onPose = (q) => {
+        this.poseArm(q, this.handing[i]);
+        const r = this.reachTo[i];
+        if (r.w > 0.001 && q.rig && !q.culled) handTo(q, 'R', r.at, r.w);
+      };
       this.clerks.push(p);
     });
     for (const l of [LINES.main, LINES.vip]) {
@@ -528,18 +596,20 @@ export class FrontDesk {
    * Clerk i says one of `lines`: a recorded take in their own voice; otherwise (a greeting) the gesture is
    * the whole of it, or (`caption`: what matters, your check-in) the line as a caption until it's recorded.
    */
-  private say(i: number, lines: readonly string[], caption = false): number {
+  private say(i: number, lines: readonly string[], caption = false, ordered = false): number {
     const p = this.clerks[i];
     if (!p || !lines.length) return 0;
     const id = STATION_SPEAKER[i];
     const voice = elVoice(id);
-    const n = this.greetN++;
+    // (`ordered`: the first recorded one, in the order given: a new line once it's recorded, a recorded stand-in till then.)
+    const n = ordered ? 0 : this.greetN++;
     const text = pickRecorded(lines, (t) => voices.has(voice, t), n) ?? (caption ? lines[n % lines.length] : null);
     if (!text) return 0;
     const who = SPEAKERS.find((s) => s.id === id)?.name ?? 'Front desk';
     this.lastSaid = { i, text };
     const dur = voices.talk({ who, text, voice, at: mouthOf(p), priority: true, group: id, recordedOnly: true, captionFallback: caption });
-    this.d.crowd.speak(p, dur);
+    // (Lips only with a voice: a line that's still only a caption is read, not mouthed.)
+    if (voices.has(voice, text)) this.d.crowd.speak(p, dur);
     return dur;
   }
 
@@ -555,10 +625,17 @@ export class FrontDesk {
     return this.time - this.calledFor < TURN_SECS;
   }
 
+  /** Your key card on its way across the counter (null: none). */
+  get mine(): Handover | null {
+    return this.handovers.find((h) => h.local) ?? null;
+  }
+
   /**
-   * You check in: the nearest clerk looks up, slides your key card across, and
-   * (once it's recorded) tells you your room. Only when it's your turn: you
-   * waited in the check-in line and the clerk called you up from its front.
+   * You check in: the nearest clerk looks up, steps up to the counter facing
+   * you, welcomes you and hands your key card across (handOver). Only when
+   * it's your turn (you waited in the check-in line and the clerk called you
+   * up from its front), or nobody's waiting. Walking up does it (update); a
+   * press or "check in" at the counter only does it sooner.
    */
   checkIn(feet: THREE.Vector3 = this.d.player.feet()): DeskAnswer | null {
     const i = this.atDesk(feet);
@@ -574,6 +651,8 @@ export class FrontDesk {
       this.againAt = this.time;
       return 'again';
     }
+    // (Already coming across the counter: the one card, no second.)
+    if (this.mine) return 'checkin';
     if (!this.mayCheckIn(i)) {
       // Not your turn: a smile and a gesture to the line (once in a while, not every time you lean on the counter).
       p.waveT = Math.max(p.waveT, 1.0);
@@ -584,16 +663,139 @@ export class FrontDesk {
       }
       return 'wait';
     }
-    // Your turn (or nobody's waiting): the clerk looks up with a smile, slides your key card across, tells you your room.
-    p.waveT = Math.max(p.waveT, 0.8);
-    this.say(i, lines.checkin, true);
-    this.mine = { i, t0: this.time };
+    // Your turn (or nobody's waiting): the clerk welcomes you and hands your key card across.
+    this.handOver(i, feet.x, feet.z, true);
+    return 'checkin';
+  }
+
+  /**
+   * Clerk i hands a key card across the counter to whoever stands at (x, z):
+   * steps up facing them, welcomes them with the card in one breath (no asking),
+   * holds it out, and it goes to them (stepHandovers). `local`: it's you (your key).
+   */
+  private handOver(i: number, x: number, z: number, local: boolean): Handover {
+    const card = new THREE.Mesh(this.cards.geometry, this.cards.material);
+    card.name = local ? 'your-key-card' : 'key-card';
+    card.raycast = () => {};
+    card.visible = false;
+    card.frustumCulled = false;
+    this.root.add(card);
+    const h: Handover = { i, t0: this.time, local, x, z, card, from: null, to: new THREE.Vector3(), landed: false };
+    this.handovers.push(h);
+    const p = this.clerks[i];
+    if (p) {
+      p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + HANDOVER.done + 2);
+      p.snapX = -0.16;
+    }
+    const lines = DESK_LINES[STATION_SPEAKER[i]];
+    // (A friend's is theirs to read: their own machine captions it.)
+    this.say(i, lines.handover, local, true);
+    if (local) {
+      // You've been up to the desk: your turn's over once you walk off with it.
+      for (const t of Object.values(this.turns)) if (t?.local) t.reached = true;
+    }
+    return h;
+  }
+
+  /** The key cards crossing the counter: picked up, held out, flown to the guest's hand; yours is your key as it lands. */
+  private stepHandovers(feet: THREE.Vector3, here: boolean) {
+    const others = this.d.others?.() ?? [];
+    for (const h of [...this.handovers]) {
+      const k = this.time - h.t0;
+      // Follow them: you are you; a friend is whoever's nearest where they were.
+      if (h.local) {
+        if (here) {
+          h.x = feet.x;
+          h.z = feet.z;
+        }
+      } else {
+        let bd = 1.5;
+        for (const q of others) {
+          const dd = Math.hypot(q.x - h.x, q.z - h.z);
+          if (dd < bd) {
+            bd = dd;
+            h.x = q.x;
+            h.z = q.z;
+          }
+        }
+      }
+      const c = this.standAt[h.i];
+      const away = Math.hypot(h.x - c.x, Math.max(0, h.z - DESK.z1));
+      // Walked off (or out of the lobby) while it's still in the clerk's hand: called off, the card back on the desk.
+      if (!h.from && (away > HANDOVER_LEAVE || (h.local && !here))) {
+        this.endHandover(h);
+        if (h.local) this.dwellDone = false;
+        continue;
+      }
+      // The card on the desk top at the clerk's right hand, then out over the counter toward you.
+      const p0 = _p0.set(c.x - 0.2, DESK.h + 0.006, DESK.z0 + 0.22);
+      const p1 = _p1.set(c.x + THREE.MathUtils.clamp((h.x - c.x) * 0.5, -0.3, 0.3), DESK.h + 0.2, DESK.z0 + 0.5);
+      // Where it's going: your hand (VR), just in front of you (into your pocket), or a friend's hand.
+      const rec = h.local ? (this.d.receiver?.() ?? null) : null;
+      if (rec) rec.target(h.from ?? p1, h.to);
+      else h.to.set(h.x, 1.05, Math.max(DESK.z1 - 0.1, h.z - 0.3));
+      const r = this.reachTo[h.i];
+      const card = h.card;
+      card.visible = k >= HANDOVER.pick * 0.5 && !h.landed;
+      card.rotation.set(0, 0.2, 0);
+      if (k < HANDOVER.pick) {
+        card.position.copy(p0);
+        r.at.copy(p0);
+        r.w = THREE.MathUtils.smoothstep(k, 0.05, HANDOVER.pick);
+      } else if (k < HANDOVER.out) {
+        // Picked up and held out over the counter.
+        const e = THREE.MathUtils.smoothstep(k, HANDOVER.pick, HANDOVER.out);
+        card.position.lerpVectors(p0, p1, e);
+        card.position.y += Math.sin(e * Math.PI) * 0.05;
+        card.rotation.set(-0.9 * e, 0.2 * (1 - e), 0);
+        r.at.copy(card.position);
+        r.w = 1;
+      } else if (!h.landed) {
+        if (!h.from) {
+          // It leaves the clerk's hand: the bell.
+          h.from = p1.clone();
+          this.d.ding(new THREE.Vector3(STATIONS[h.i].x + 0.55, DESK.h + 0.05, DESK.z1 - 0.12));
+        }
+        const e = THREE.MathUtils.smoothstep(k, HANDOVER.out, HANDOVER.land);
+        card.position.lerpVectors(h.from, h.to, e);
+        card.position.y += Math.sin(e * Math.PI) * 0.06;
+        card.rotation.set(-0.9 * (1 - e), 0, 0);
+        // The clerk's hand follows it a little way, open, then comes back.
+        r.at.lerpVectors(h.from, h.to, Math.min(0.25, e));
+        r.w = 1 - THREE.MathUtils.smoothstep(k, HANDOVER.out + 0.15, HANDOVER.out + 0.7);
+        // (Gone further than an arm's length away while it flew: it's theirs now.)
+        if (k >= HANDOVER.land || h.from.distanceTo(h.to) > 4) this.land(h, rec);
+      } else r.w = Math.max(0, r.w - 0.05);
+      if (k >= HANDOVER.done && h.landed) {
+        r.w = 0;
+        this.handovers.splice(this.handovers.indexOf(h), 1);
+      }
+    }
+  }
+
+  /** The card's arrived: yours is your key card now (in your hand, or pocketed); a friend's goes out of sight with them. */
+  private land(h: Handover, rec: CardReceiver | null) {
+    h.landed = true;
+    h.card.position.copy(h.to);
+    h.card.visible = true;
+    if (!h.local) {
+      h.card.removeFromParent();
+      return;
+    }
+    this.servedYou[h.i] = this.time;
     this.calledFor = -1e9;
     const room = this.key.room;
-    this.key.give();
-    this.d.ding(new THREE.Vector3(STATIONS[i].x + 0.55, DESK.h + 0.05, DESK.z1 - 0.12));
+    // (Only ever the one: never a second card.)
+    if (!this.key.has) this.key.give();
+    if (!rec || !rec.take(h.card)) h.card.removeFromParent();
     this.d.toast?.(`Key card for room ${room} · the suite on the top floor · the elevators are to your right`);
-    return 'checkin';
+  }
+
+  /** A handover called off: the card's put away, the clerk's hand comes back. */
+  private endHandover(h: Handover) {
+    h.card.removeFromParent();
+    this.reachTo[h.i].w = 0;
+    this.handovers.splice(this.handovers.indexOf(h), 1);
   }
 
   /** May station i check you in now: it's your turn, or nobody's waiting in its line. */
@@ -725,27 +927,25 @@ export class FrontDesk {
         this.cardAt(cards++, s.x + 0.1, THREE.MathUtils.lerp(CLERK_Z + 0.5, SERVE_Z - 0.38, THREE.MathUtils.smoothstep(a.k, 0.15, 0.85)));
       }
       if (a.act === 'nod' && prev !== 'nod') p.snapX = -0.2;
-      // Your own key card.
-      if (this.mine && this.mine.i === i) {
-        const k = (this.time - this.mine.t0) / 2.6;
-        if (k >= 1) this.mine = null;
-        else {
-          hand = Math.max(hand, Math.sin(k * Math.PI));
-          this.cardAt(cards++, s.x - 0.25, THREE.MathUtils.lerp(CLERK_Z + 0.5, DESK.z1 - 0.06, THREE.MathUtils.smoothstep(k, 0.1, 0.8)));
-        }
-      }
-      this.handing[i] = hand;
-      p.pos.set(s.x, 0, CLERK_Z);
-      if (p.attendUntil < this.d.crowd.now) p.yaw += angleTo(p.yaw, 0) * Math.min(1, dt * 3);
+      // Handing a key card across (IK on the card, stepHandovers): no other arm pose meanwhile.
+      const ho = this.handovers.find((h) => h.i === i);
+      this.handing[i] = ho ? 0 : hand;
+      this.stepClerk(i, ho ?? null, local, dt);
     });
+    this.stepHandovers(feet, here);
     this.cards.count = cards;
     this.cards.visible = cards > 0;
     if (cards) this.cards.instanceMatrix.needsUpdate = true;
 
+    // Friends walking up for their key: you see the clerk hand theirs across too (their key's given on their machine).
+    this.friendsAtDesk(dt);
+
     // Walk up to the desk and the clerk nearest you looks up and greets you (a nod and a wave, words once recorded).
+    // (On your turn the welcome comes with your key card: handOver says it, not a greeting first.)
     if (here) {
       const i = this.near(feet);
-      if (i !== null && this.time - this.greeted[i] > 50 && this.time - this.greetAny > 8) {
+      const handing = !this.hasKey && (!!this.mine || (i !== null && this.mayCheckIn(i)));
+      if (i !== null && !handing && this.time - this.greeted[i] > 50 && this.time - this.greetAny > 8) {
         this.greeted[i] = this.greetAny = this.time;
         const p = this.clerks[i];
         if (p) {
@@ -756,16 +956,73 @@ export class FrontDesk {
           this.say(i, STATIONS[i].vip ? lines.diamond : lines.greet);
         }
       }
-      // Standing at the counter a moment (DWELL_SECS) is checking in: no button to find (VR hands have none).
-      // (Up at the counter, not passing along the aisle in front of it.)
+      // Up at the counter a moment (NOTICE_SECS) and the clerk's seen you: on your turn they hand you your key
+      // card, no asking, no button to find (VR hands have none). (Up at the counter, not passing along the aisle.)
       const at = feet.z <= DESK.z1 + AT_DESK.stand ? this.atDesk(feet) : null;
       if (at === null) {
         this.dwell = 0;
         this.dwellDone = false;
-      } else if ((this.dwell += dt) >= DWELL_SECS && (!this.dwellDone || (!this.hasKey && this.mayCheckIn(at)))) {
+      } else if ((this.dwell += dt) >= NOTICE_SECS && (!this.dwellDone || (!this.hasKey && !this.mine && this.mayCheckIn(at)))) {
         this.checkIn(feet);
       }
     }
+  }
+
+  /**
+   * Where clerk i stands: at their station, or stepped up to the counter facing whoever they're serving (a
+   * key card going across, or you on your turn, walking up), along it a little to be right in front of them.
+   */
+  private stepClerk(i: number, ho: Handover | null, local: { x: number; z: number } | null, dt: number) {
+    const p = this.clerks[i];
+    if (!p) return;
+    const s = STATIONS[i];
+    const turn = this.turns[s.vip ? 'vip' : 'main'];
+    let face: { x: number; z: number } | null = null;
+    if (ho) face = ho;
+    else if (local && !this.hasKey && this.heldStations.has(i) && turn?.local) face = local;
+    else if (local && this.time - this.servedYou[i] < 6 && Math.hypot(local.x - this.standAt[i].x, local.z - DESK.z1) < HANDOVER_LEAVE) face = local;
+    const want = face ? { x: THREE.MathUtils.clamp(face.x, s.x - SIDESTEP, s.x + SIDESTEP), z: COUNTER_STAND } : { x: s.x, z: CLERK_Z };
+    const c = this.standAt[i];
+    const [nx, nz] = chase(c.x, c.z, want.x, want.z, CLERK_STEP, dt);
+    const v = dt > 0 ? Math.hypot(nx - c.x, nz - c.z) / dt : 0;
+    c.x = nx;
+    c.z = nz;
+    p.pos.set(c.x, 0, c.z);
+    p.moving = v > 0.15 ? Math.min(0.8, v) : 0;
+    if (face) {
+      p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + 0.5);
+      p.yaw += angleTo(p.yaw, Math.atan2(face.x - c.x, face.z - c.z)) * Math.min(1, dt * 6);
+    } else if (p.moving > 0) p.yaw += angleTo(p.yaw, Math.atan2(want.x - c.x, want.z - c.z)) * Math.min(1, dt * 6);
+    else if (p.attendUntil < this.d.crowd.now) p.yaw += angleTo(p.yaw, 0) * Math.min(1, dt * 3);
+    p.homeYaw = p.yaw;
+  }
+
+  /**
+   * A friend (without a key card yet) up at the counter on their turn, or with nobody waiting: what you see is
+   * the clerk handing their card across, as they see it on their own machine (where their key is given).
+   */
+  private friendsAtDesk(dt: number) {
+    const others = this.d.others?.() ?? [];
+    const holders = this.d.keyHolders?.() ?? [];
+    this.friendServed = this.friendServed.filter((f) => this.time - f.t < 90);
+    const seen = STATIONS.map(() => false);
+    for (const q of others) {
+      if (q.z > DESK.z1 + AT_DESK.stand || holders.some((k) => Math.hypot(k.x - q.x, k.z - q.z) < 0.3)) continue;
+      const i = this.atDesk(_f.set(q.x, 0, q.z));
+      if (i === null || this.handovers.some((h) => h.i === i) || this.friendServed.some((f) => Math.hypot(f.x - q.x, f.z - q.z) < 2)) continue;
+      const id: LineId = STATIONS[i].vip ? 'vip' : 'main';
+      const t = this.turns[id];
+      const theirTurn = this.waiting[id] === 0 || (!!t && !t.local && Math.hypot(t.x - q.x, t.z - q.z) < 0.5);
+      if (!theirTurn) continue;
+      seen[i] = true;
+      if ((this.friendDwell[i] += dt) < NOTICE_SECS) continue;
+      this.friendDwell[i] = 0;
+      this.friendServed.push({ x: q.x, z: q.z, t: this.time });
+      this.handOver(i, q.x, q.z, false);
+    }
+    seen.forEach((v, i) => {
+      if (!v) this.friendDwell[i] = 0;
+    });
   }
 
   /** A player's at the front of the line when station i calls the next one: the clerk looks up and waves them over. */
@@ -776,11 +1033,11 @@ export class FrontDesk {
     p.snapX = -0.16;
     if (!local || !this.turns[STATIONS[i].vip ? 'vip' : 'main']?.local) return;
     this.calledFor = this.time;
-    // It's you: they call you up (a greeting once it's recorded), and say so on screen.
+    // It's you: they look up, step up to the counter facing you (stepClerk) and call you up, and say so on screen.
     p.attendUntil = this.d.crowd.now + 4;
     if (this.time - this.calledAt < 25) return;
     const lines = DESK_LINES[STATION_SPEAKER[i]];
-    if (!this.hasKey) this.say(i, STATIONS[i].vip ? lines.diamond : lines.greet);
+    if (!this.hasKey) this.say(i, lines.callup, true, true);
     this.calledAt = this.time;
     this.d.toast?.(this.hasKey ? 'The front desk waves you over' : "You're next · the front desk waves you up to check in");
   }
@@ -879,16 +1136,18 @@ export class FrontDesk {
   }
 }
 
+const _p0 = new THREE.Vector3();
+const _p1 = new THREE.Vector3();
+const _f = new THREE.Vector3();
+
 /** How long after the clerk calls you up it's still your turn at the desk (s): time to walk up. */
 const TURN_SECS = 40;
-/** Standing at the counter this long (s) checks you in (on your turn). */
-export const DWELL_SECS = 1;
 /**
  * "At the desk": from `over` m over the counter's front edge (a VR head leaning in, about 0.3 m ahead
  * of the feet, the rig against the counter) to `back` m out in front of it. Standing still there checks
  * you in from `stand` m in (up at the counter, not walking along the aisle in front of it).
  */
-export const AT_DESK = { over: 0.7, back: 1.3, stand: 0.75 };
+export const AT_DESK = { over: 0.7, back: 1.3, stand: 0.9 };
 /** Asking to check in from further than this from the desk (m) isn't for the clerks. */
 const ASK_RANGE = 9;
 const PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });

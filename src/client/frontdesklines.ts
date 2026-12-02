@@ -24,6 +24,14 @@ export interface DeskLines {
   diamond: string[];
   /** You check in (the desk's "Check in"): your room's 3201, the suite at the top. */
   checkin: string[];
+  /**
+   * You walk up to the desk on your turn: the clerk greets you and hands over your key card in one breath (no
+   * asking). In order of preference (the first recorded one is said): the line written for it, then the
+   * recorded check-in lines that say the same (a welcome and your key), so it's never silent while it's new.
+   */
+  handover: string[];
+  /** You're next in line: the clerk calls you up (in order of preference, like `handover`). */
+  callup: string[];
   /** You come back to the desk already checked in. */
   again: string[];
   /** You ask to check in from across the lobby (it's your turn, or nobody's waiting): come on up. */
@@ -41,6 +49,12 @@ export const DESK_LINES: Record<DeskSpeaker, DeskLines> = {
       "Welcome to Palazzo Lago. You're all set in thirty-two oh-one, the suite at the very top. Enjoy your stay.",
       "Here's your key. Thirty-two oh-one, top floor. The elevators are just behind you.",
     ],
+    handover: [
+      "Welcome to Palazzo Lago. Here's your key card, you're all set. Thirty-two oh-one, the suite at the very top.",
+      "Welcome to Palazzo Lago. You're all set in thirty-two oh-one, the suite at the very top. Enjoy your stay.",
+      "Here's your key. Thirty-two oh-one, top floor. The elevators are just behind you.",
+    ],
+    callup: ["Next guest, please. Come on up, I can take you right here.", "Of course. Step up to the desk and I'll take care of you."],
     again: ['Everything all right with the suite? Just let us know.', 'Thirty-two oh-one, top floor. The elevators are to your right.'],
     come: ["Of course. Step up to the desk and I'll take care of you."],
     queue: ["Of course. If you'd join the line just there, we'll call you right up.", 'Just a moment, please. Join the line and I will be right with you.'],
@@ -53,6 +67,12 @@ export const DESK_LINES: Record<DeskSpeaker, DeskLines> = {
       "You're all set! Thirty-two oh-one, top floor. Welcome to Palazzo Lago.",
       'Here you go, your key card. Suite thirty-two oh-one. Have a wonderful stay!',
     ],
+    handover: [
+      "Welcome to Palazzo Lago! Here's your key card, you're all set. Thirty-two oh-one, top floor.",
+      'Here you go, your key card. Suite thirty-two oh-one. Have a wonderful stay!',
+      "You're all set! Thirty-two oh-one, top floor. Welcome to Palazzo Lago.",
+    ],
+    callup: ['Next guest! Come on up, right here.', 'Sure thing! Come on up to the desk.'],
     again: ["Need anything else? We're here all night.", 'Elevators are right over there. Top floor, thirty-two oh-one.'],
     come: ['Sure thing! Come on up to the desk.'],
     queue: ["Sure! Hop in the line right there, we'll call you up in a sec.", 'One sec! Grab a spot in the line and we will call you up.'],

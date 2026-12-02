@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import lobbyDeskSrc from '../src/client/areas/lobbydesk.ts?raw';
 import elevenJson from '../tools/voices/eleven-lines.json?raw';
+import voiceIndex from '../public/voices/index.json?raw';
 import { World } from '../src/client/world';
 import { registerHall } from '../src/client/casino';
 import { registerAreas } from '../src/client/areas';
@@ -296,6 +297,17 @@ describe('the front desk clerks', () => {
       }
     expect(n).toBeGreaterThanOrEqual(16);
     expect(DESK_LINES.desk_elena.checkin.some((t) => t.includes('thirty-two oh-one'))).toBe(true);
+  });
+
+  it('the call-up and the key-card handover always have a recorded take (a new line falls back to a recorded one till it is recorded)', () => {
+    const idx = (JSON.parse(voiceIndex) as { voices: Record<string, Record<string, number>> }).voices;
+    for (const id of DESK_SPEAKERS) {
+      const v = elVoice(id);
+      const has = (t: string) => !!idx[v]?.[lineId(v, t)];
+      for (const list of [DESK_LINES[id].handover, DESK_LINES[id].callup]) expect(pickRecorded(list, has), `${id}: ${list[0]}`).toBeTruthy();
+      // The handover's a welcome with your key card.
+      expect(DESK_LINES[id].handover[0]).toMatch(/Welcome.*key card/);
+    }
   });
 
   it('greet you with a recorded take or a gesture alone, never a synthesized voice', () => {
