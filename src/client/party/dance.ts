@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { reach } from '../net/embody';
+import { footToShin } from '../sitpose';
 import type { Beat } from './beat';
 import type { DjPose } from './djcrowd';
 
@@ -225,6 +226,8 @@ export class Dancer {
         t.y += 0.05 * e * speed * speed;
       } else t.addScaledVector(right0, lateral * 0.25);
       t.y += hop;
+      // (From the end of its shin: the IK measures the shin by where the foot is.)
+      footToShin(lower, foot);
       const hip = upper.getWorldPosition(this.tmp[3]);
       const pole = this.tmp[4]
         .copy(hip)

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clipFor } from './retarget';
 import type { Act } from './fight/brawl';
 
 /**
@@ -114,7 +115,7 @@ export function fightMix(p: Fighter, rig: Rig, clips: ReadonlyMap<string, THREE.
     for (const n of FIGHT_CLIPS) {
       const c = clips.get(n);
       if (!c) continue;
-      const a = rig.mixer.clipAction(c);
+      const a = rig.mixer.clipAction(clipFor(rig.root, c));
       a.play();
       a.setEffectiveWeight(0);
       rig.actions[n] = a;
