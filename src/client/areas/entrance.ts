@@ -38,7 +38,7 @@ import {
   VALET_SPOT,
 } from './entranceplan';
 import { EntranceSound } from '../entranceaudio';
-import { buildLobbyDesk, FrontDesk, registerLobbyDesk } from './lobbydesk';
+import { buildLobbyDesk, FrontDesk, registerLobbyDesk, type CardReceiver } from './lobbydesk';
 import { DESK_CARTS, doorWant, LOBBY_WALK_Z0 } from './lobbyplan';
 import { RevolvingDoor } from './revolvedoor';
 import { CLEAR, keepClear } from './lobbyqueue';
@@ -469,6 +469,8 @@ export interface EntranceArea {
   door: RevolvingDoor;
   /** The front desk in the lobby (its clerks and the check-in line), once populated. */
   desk: FrontDesk | null;
+  /** Where your key card goes when the clerk hands it over (main.ts: your VR hand, else your pocket). */
+  cardReceiver: CardReceiver | null;
 }
 
 export function buildEntrance(deps: {
@@ -483,6 +485,8 @@ export function buildEntrance(deps: {
   others: () => { x: number; z: number }[];
   /** A short message on screen (checking in at the front desk). */
   toast?: (text: string) => void;
+  /** Where the friends who have a room key card are (the front desk hands one only to those without). */
+  keyHolders?: () => { x: number; z: number }[];
 }): EntranceArea {
   const { scene, m, interaction, player, world } = deps;
   const root = new THREE.Group();
@@ -1123,6 +1127,7 @@ export function buildEntrance(deps: {
     slideOpen,
     door: null as unknown as RevolvingDoor,
     desk: null,
+    cardReceiver: null,
   };
   area.traffic = new Traffic(area.now());
   const traffic = area.traffic;
@@ -1271,7 +1276,10 @@ export function buildEntrance(deps: {
     // Smokers by the urn, friends chatting while they wait for their ride.
     if (left() >= 2) for (const p of crowd.addGroup(URN.x - 0.4, URN.z + 1.3, 2)) keep(p);
     if (left() >= 2) for (const p of crowd.addGroup(285.4, 1.6, Math.min(3, left()), { drinks: 0.3 })) keep(p);
-    desk = new FrontDesk({ crowd, player, interaction, now: area.now, ding: (at) => area.sound.ding(at), toast: deps.toast, others: deps.others }, root);
+    desk = new FrontDesk(
+      { crowd, player, interaction, now: area.now, ding: (at) => area.sound.ding(at), toast: deps.toast, others: deps.others, keyHolders: deps.keyHolders, receiver: () => area.cardReceiver },
+      root,
+    );
     area.desk = desk;
     for (const p of desk.populate()) people.push(p);
     area.cast = { doorman, valets, guests, people };
