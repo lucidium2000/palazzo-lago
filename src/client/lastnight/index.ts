@@ -5,6 +5,7 @@ import type { Goal, Hud } from '../hud';
 import { FACADE_Z, onEntrance, REVOLVING } from '../areas/entranceplan';
 import { STAGE } from '../areas/pool';
 import { SUITE } from '../areas/suite';
+import { goalsView } from '../goals';
 import { setDawn, syncSky } from './sky';
 import {
   apply,
@@ -16,7 +17,6 @@ import {
   KEEPSAKES,
   keepsake,
   nextHint,
-  readState,
   ROOMS,
   roomsKept,
   secretsKept,
@@ -35,7 +35,12 @@ import {
  * front. Until you start it, it does nothing but mention the notice once.
  */
 
-const KEY = 'palazzo-lago.lastnight.v1';
+/**
+ * Where an earlier build kept the night (localStorage). Every load is a fresh
+ * night now, like the key card, the buzz and the arrival objectives: nothing
+ * carries over, so it's never read back, only cleared.
+ */
+export const KEY = 'palazzo-lago.lastnight.v1';
 /** Seconds without a new keepsake before the crew suggests a room, and between suggestions. */
 const HINT_FIRST = 300;
 const HINT_EVERY = 420;
@@ -89,15 +94,21 @@ export class LastNight {
   private panel: HTMLDivElement | null = null;
   /** Shown/hidden with the state (the desktop menu button). */
   onChange: (() => void) | null = null;
+  /** The crew just suggested a room (goalscard.ts: the watch buzzes, the list highlights it). */
+  onHint: ((room: RoomId) => void) | null = null;
+
+  /** The room the crew last suggested (the goals list's current item while it's still to do). */
+  get hinted(): RoomId | null {
+    return this.lastHint;
+  }
 
   constructor(private d: LastNightDeps) {
-    let raw: string | null = null;
     try {
-      raw = localStorage.getItem(KEY);
+      localStorage.removeItem(KEY);
     } catch {
       /* private mode */
     }
-    this.state = readState(raw);
+    this.state = freshState();
     this.hadKey = d.hasKey();
     this.applyDawn(true);
     this.buildPanel();
@@ -107,12 +118,8 @@ export class LastNight {
     return this.state.started && !this.state.ended;
   }
 
+  /** The state changed: redraw what shows it (nothing is saved: every load is a fresh night). */
   private save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.state));
-    } catch {
-      /* private mode */
-    }
     this.d.refreshGoals();
     this.renderPanel();
     this.onChange?.();
@@ -306,6 +313,7 @@ export class LastNight {
         const b = this.buddy(h.crew) ?? this.d.crew.buddies[0];
         if (b) this.d.crew.say(b, h.hint, true);
         else this.d.hud.say(h.crew, h.hint);
+        this.onHint?.(h.id as RoomId);
       }
     }
     this.applyDawn(false);
@@ -328,7 +336,12 @@ export class LastNight {
     if (!k.secret) {
       setTimeout(() => {
         if (n === ROOMS.length) this.d.hud.banner('FIRST LIGHT', 'Every room said goodbye. Walk out front when you\'re ready.');
-        else this.d.hud.toast(`Keepsakes ${n}/${ROOMS.length} · ${skyLabel(this.state)}`, 'win');
+        else {
+          // Ticked off the list (goals.ts): a check, and what's next.
+          const v = goalsView({ arrival: new Set(), story: this.state, hinted: this.lastHint });
+          this.d.sound.play('winSmall', undefined, { volume: 0.4 });
+          this.d.hud.toast(`✓ ${k.place} · ${n}/${ROOMS.length} · ${skyLabel(this.state)}${v.current ? ` · Next: ${v.current.label}` : ''}`, 'win');
+        }
       }, 8000);
     }
   }

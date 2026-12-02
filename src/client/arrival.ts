@@ -134,6 +134,8 @@ export interface ArrivalDeps {
   setObjective(label: string | null, watch: string | null): void;
   toast(text: string, kind: 'info' | 'win'): void;
   vrInfo(text: string): void;
+  /** What comes after the last objective (goals.ts: start the Last Night), for its toast; null: the night's yours. */
+  finalNext?(): string | null;
   /** Where the check-in line's sign is (the marker hangs over it). */
   marker: { x: number; z: number };
   scene: THREE.Scene;
@@ -242,7 +244,8 @@ export class ArrivalGuide {
     this.d.setObjective(this.cur ? this.cur.label : null, this.cur ? `→ ${this.cur.watch}` : null);
     if (!announce || !finished || !this.d.started()) return;
     // Done (and what's next): a toast on a screen, the same in the VR strip (so the next one needn't show again).
-    this.d.toast(this.cur ? `✓ ${finished.done} · Next: ${this.cur.label}` : `✓ ${finished.done} · The night is yours`, 'win');
+    const after = this.cur ? null : this.d.finalNext?.() ?? null;
+    this.d.toast(this.cur ? `✓ ${finished.done} · Next: ${this.cur.label}` : after ? `✓ ${finished.done} · Next: ${after}` : `✓ ${finished.done} · The night is yours`, 'win');
     if (this.cur) this.vrShown = this.cur.id;
   }
 

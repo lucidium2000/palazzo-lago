@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { meterGlasses } from './buzz';
+import type { GoalsView } from './goals';
+import { drawGoalsCard } from './goalscard';
 import type { Hands } from './hands';
 import type { Interaction } from './interaction';
 import { VERSION } from './version';
@@ -7,8 +9,9 @@ import { VERSION } from './version';
 /**
  * A gold wristwatch on your left wrist (VR). Turn your wrist to look at it:
  * the face wakes up and shows the time, your chips and where your friends are
- * (an arrow, distance and area for each). Tap the face with your other index
- * finger to open the full menu. Hands first: no floating panels to summon.
+ * (an arrow, distance and area for each), and beside the dial a card with
+ * your goals checklist (goals.ts). Tap the face with your other index finger
+ * to open the full menu. Hands first: no floating panels to summon.
  */
 
 export interface WatchFriend {
@@ -36,8 +39,22 @@ export interface WatchDeps {
    * in your view leaves out. Persistent status lives on the body, not in your view.
    */
   note?(): string | null;
+  /**
+   * Your goals (goals.ts): a card beside the dial while you look at the watch
+   * (raise your wrist), across the wrist from 12 o'clock so it floats off your
+   * arm. Hidden while the wrist menu's open (it sits there).
+   */
+  goals?(): GoalsView | null;
+  menuOpen?(): boolean;
   onTap(): void;
 }
+
+/** The goals card: size (m), canvas (px), and where it sits in the dial's frame (beyond 12 o'clock, toward the elbow). */
+const CARD_W = 0.12,
+  CARD_H = 0.09,
+  CARD_PX_W = 512,
+  CARD_PX_H = 384;
+export const CARD_AT = new THREE.Vector3(-0.022, 0.021 + 0.008 + CARD_H / 2, 0.0045);
 
 const FACE = 256;
 
@@ -103,6 +120,15 @@ export class Watch {
   private faceMat: THREE.MeshBasicMaterial;
   private redrawIn = 0;
   private awake = 0;
+  /** The goals card beside the dial (see WatchDeps.goals). */
+  readonly card: THREE.Mesh;
+  private cardCanvas = document.createElement('canvas');
+  private cardCtx: CanvasRenderingContext2D | null;
+  private cardTex: THREE.CanvasTexture;
+  private cardMat: THREE.MeshBasicMaterial;
+  private cardSig = '';
+  /** A nudge: the dial's ring glows and the card's edge with it (s left). */
+  private pulseT = 0;
 
   constructor(private d: WatchDeps) {
     this.canvas.width = this.canvas.height = FACE;
@@ -126,16 +152,46 @@ export class Watch {
     this.face = new THREE.Mesh(new THREE.CircleGeometry(0.019, 32), this.faceMat);
     this.face.position.z = 0.0042;
     this.dial.rotation.z = DIAL_TURN;
-    this.dial.add(crown, this.face);
+    this.cardCanvas.width = CARD_PX_W;
+    this.cardCanvas.height = CARD_PX_H;
+    this.cardCtx = this.cardCanvas.getContext('2d');
+    this.cardTex = new THREE.CanvasTexture(this.cardCanvas);
+    this.cardTex.colorSpace = THREE.SRGBColorSpace;
+    this.cardTex.anisotropy = 4;
+    this.cardMat = new THREE.MeshBasicMaterial({ map: this.cardTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    this.card = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), this.cardMat);
+    this.card.name = 'watch-goals';
+    this.card.position.copy(CARD_AT);
+    this.card.renderOrder = 2;
+    this.card.visible = false;
+    this.dial.add(crown, this.face, this.card);
     this.group.add(caseM, bezel, band, this.dial);
     this.group.traverse((o) => {
       o.userData.noLand = true;
       if (o !== this.face) o.raycast = () => {};
     });
+    // Named, so the zone culler's sweep of unnamed scene-root groups (main.ts casinoThings) never takes it for casino furniture.
+    this.group.name = 'watch';
     this.group.visible = false;
     d.scene.add(this.group);
     // Tap the face (touch with your other index finger) for the menu.
     d.interaction.register({ object: this.face, kind: 'button', onSelect: () => d.onTap(), enabled: () => this.group.visible });
+  }
+
+  /** A gentle nudge (goalscard.ts): the ring and the goals card glow a few seconds, and a light buzz on a controller. */
+  pulse() {
+    this.pulseT = 3;
+    this.redrawIn = 0;
+    this.cardSig = '';
+    for (const g of this.d.interaction.gamepads?.() ?? []) {
+      if (g.handedness !== 'left') continue;
+      (g.gamepad as Gamepad & { hapticActuators?: { pulse(v: number, ms: number): void }[] }).hapticActuators?.[0]?.pulse(0.25, 60);
+    }
+  }
+
+  /** The goals card is showing (you're looking at the watch). */
+  get goalsShown() {
+    return this.card.visible;
   }
 
   /** You're looking at it (raised to your eyes). */
@@ -159,13 +215,31 @@ export class Watch {
     const looking = toEye.length() < 0.7 && toEye.normalize().dot(back) > 0.55;
     this.awake += ((looking ? 1 : 0) - this.awake) * Math.min(1, dt * 8);
     this.faceMat.opacity = 0.45 + 0.55 * this.awake;
+    this.pulseT = Math.max(0, this.pulseT - dt);
+    this.updateCard();
     this.redrawIn -= dt;
     if (this.redrawIn <= 0) {
-      this.redrawIn = looking ? 0.25 : 2;
+      this.redrawIn = looking || this.pulseT > 0 ? 0.25 : 2;
       const ahead = this.d.camera.getWorldDirection(new THREE.Vector3());
       this.yaw = dialYaw(dialTwelve(this.group.quaternion), ahead);
       this.draw(looking);
     }
+  }
+
+  /** The goals card: fades in as you look at the watch, redrawn when the list (or the glow) changes. */
+  private updateCard() {
+    const v = this.d.goals?.() ?? null;
+    const k = THREE.MathUtils.smoothstep(this.awake, 0.45, 0.85);
+    const show = !!v && !!this.cardCtx && k > 0.01 && !this.d.menuOpen?.();
+    this.card.visible = show;
+    if (!show) return;
+    this.cardMat.opacity = k;
+    const glow = this.pulseT > 0 ? 0.5 + 0.5 * Math.sin(this.pulseT * 6) : 0;
+    const sig = JSON.stringify(v) + (this.pulseT > 0 ? Math.round(glow * 4) : '');
+    if (sig === this.cardSig) return;
+    this.cardSig = sig;
+    drawGoalsCard(this.cardCtx!, v!, CARD_PX_W, CARD_PX_H, glow);
+    this.cardTex.needsUpdate = true;
   }
 
   private draw(bright: boolean) {
@@ -179,6 +253,14 @@ export class Watch {
     g.beginPath();
     g.arc(c, c, c, 0, Math.PI * 2);
     g.fill();
+    // A nudge: the rim glows.
+    if (this.pulseT > 0) {
+      g.strokeStyle = `rgba(255, 215, 122, ${0.45 + 0.45 * Math.sin(this.pulseT * 6)})`;
+      g.lineWidth = 10;
+      g.beginPath();
+      g.arc(c, c, c - 5, 0, Math.PI * 2);
+      g.stroke();
+    }
     // Hour ticks.
     g.strokeStyle = '#d4a94e';
     for (let i = 0; i < 12; i++) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, COUNTERS, dawn, ending, freshState, KEEPSAKES, nextHint, readState, ROOMS, SECRETS, SIGN_AFTER, type StoryEvent, type StoryState } from '../src/client/lastnight/story';
+import { apply, COUNTERS, dawn, ending, freshState, KEEPSAKES, nextHint, ROOMS, SECRETS, SIGN_AFTER, type StoryEvent, type StoryState } from '../src/client/lastnight/story';
 
 /**
  * The Last Night is open world first: nothing happens until the player starts
@@ -99,15 +99,7 @@ describe('the sky and the ending follow the keepsakes, not a clock', () => {
   });
 });
 
-describe('saves', () => {
-  it('round-trips, and drops anything unknown', () => {
-    const s = run(started(), { kind: 'checkin' }, { kind: 'ate', counter: 'pizza' });
-    expect(readState(JSON.stringify(s))).toEqual(s);
-    expect(readState(JSON.stringify({ started: true, kept: ['lobby', 'casino-roof', 'lobby'], ate: ['tacos'] }))).toEqual({ ...freshState(), started: true, kept: ['lobby'] });
-    expect(readState('not json')).toEqual(freshState());
-    expect(readState(null)).toEqual(freshState());
-  });
-
+describe('the rooms', () => {
   it('twelve rooms and three secrets, each with its lines', () => {
     expect(ROOMS).toHaveLength(12);
     expect(SECRETS).toHaveLength(3);

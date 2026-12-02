@@ -25,6 +25,7 @@ import { arrivalSpot, onEntrance, REVOLVING } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
 import { NpcLifts } from './npclifts';
 import { ArrivalGuide, VALET_SPEAKER } from './arrival';
+import { GoalsBoard } from './goalscard';
 import { SIGNS } from './areas/lobbyplan';
 import { onBowling } from './bowling/plan';
 import { Boutique, FoodCourt, Wardrobe, WearView } from './promenadelife';
@@ -816,6 +817,8 @@ async function main() {
     react: (p, kind) => reactTo(p, kind),
   });
   const night = new Night(scene, hud, sound, crew, crowd, bankroll);
+  // Your goals checklist (goals.ts, goalscard.ts): made further down, once the watch and the hints are.
+  let goalsBoard: GoalsBoard | null = null;
   // The Last Night (lastnight/): the resort's farewell, open world until you start it.
   const lastNight = new LastNight({
     hud,
@@ -837,7 +840,10 @@ async function main() {
     busy: () => fights.active,
     // Across the drive on the boulevard's sidewalk, looking up past the canopy at the tower. A cut, not a glide: a glide stops at the first nudge from the crowd.
     viewFinale: () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 24.5), yaw: 0, pitch: 0.62, eye: 1.65 }),
-    refreshGoals: () => night.refresh(),
+    refreshGoals: () => {
+      night.refresh();
+      goalsBoard?.refresh();
+    },
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
   night.goalsOverride = () => lastNight.goals();
@@ -1851,6 +1857,9 @@ async function main() {
     // Bearings from the session: 0 ahead, positive to your right (clockwise, like a watch hand).
     friends: () => (session ? session.friendDirections().map((f) => ({ name: f.name, color: typeof f.color === 'number' ? '#' + f.color.toString(16).padStart(6, '0') : String(f.color), bearing: -f.bearing, distance: f.distance, area: f.area, talking: f.talking })) : []),
     note: () => (player.inXR ? hud.watchLine() : null),
+    // Your goals, on a card beside the dial while you look at it (not while the wrist menu's open: it sits there).
+    goals: () => goalsBoard?.current ?? null,
+    menuOpen: () => hud.wristMenuOpen,
     onTap: () => hud.toggleWrist(),
   });
   // Arriving and the night's objectives (arrival.ts): the valet welcomes you at the curb; check in, your room,
@@ -1868,9 +1877,11 @@ async function main() {
     speak: (p, sec) => crowd.speak(p as never, sec),
     say: (p, text) => voices.talk({ who: 'Valet', text, voice: valetVoice, at: mouthOf(p), speaker: p, priority: true, group: 'valet', recordedOnly: true, captionFallback: true }),
     recorded: (text) => voices.has(valetVoice, text),
-    setObjective: (label, w) => hud.setObjective(label, w),
+    // (The objective line and the watch's follow the goals list: goalsBoard, below.)
+    setObjective: () => goalsBoard?.refresh(),
     toast: (text, kind) => hud.toast(text, kind),
     vrInfo: (text) => hud.vrInfo(text),
+    finalNext: () => (lastNight.started ? null : 'Start The Last Night (the notice at the front desk, or the menu)'),
     marker: SIGNS.checkin,
     scene,
   });
@@ -2080,6 +2091,25 @@ async function main() {
     toast: (text) => hud.toast(text, 'info'),
     padOnly: () => player.padOnly,
     locoHint: () => player.locoHint(),
+  });
+  // Your goals checklist (goals.ts): arrival's objectives, then the Last Night's rooms. On the watch in VR (raise
+  // your wrist: a card beside the dial), N or the objective line (top left) on a screen. Ticks, and a gentle nudge.
+  goalsBoard = new GoalsBoard({
+    input: () => ({ arrival: arrivalGuide.done, story: lastNight.state, hinted: lastNight.hinted }),
+    setObjective: (label, w) => hud.setObjective(label, w),
+    checkSound: () => sound.play('winSmall', undefined, { volume: 0.4 }),
+    vrInfo: (text) => hud.vrInfo(text),
+    pulseWatch: () => watch.pulse(),
+    started: () => enter.classList.contains('done') || player.inXR,
+    presenting: () => renderer.xr.isPresenting,
+    quiet: () => !hints.queue.current && !hints.queue.waiting && !fights.active && !(lastNight.started && lastNight.state.paused),
+  });
+  lastNight.onHint = () => watch.pulse();
+  (window as unknown as { casino: Record<string, unknown> }).casino.goals = goalsBoard;
+  (window as unknown as { casino: Record<string, unknown> }).casino.watch = watch;
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyN' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || player.inXR || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    goalsBoard?.toggle();
   });
   const vrMenu = new VrMenu(hud.wrist, {
     hud,
@@ -2759,6 +2789,7 @@ async function main() {
     photoSync?.update(dt);
     watch.update(dt, player.inXR);
     arrivalGuide.update(dt);
+    goalsBoard?.update(dt);
     looseSync?.update();
     crewSync?.update(dt);
     suiteSync?.update();
