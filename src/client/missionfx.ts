@@ -269,7 +269,7 @@ function injectStyle() {
   const st = document.createElement('style');
   st.id = 'mission-fx-style';
   st.textContent = `
-#mission-fx { position: fixed; left: 50%; bottom: 17%; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 2px; max-width: min(440px, calc(100vw - 32px)); padding: 10px 20px 11px; border-radius: 14px; background: rgba(14, 10, 6, 0.9); border: 1.5px solid #e6bc5c; box-shadow: 0 0 28px rgba(255, 200, 90, 0.35); color: #f6ecd2; text-align: center; pointer-events: none; z-index: 40; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+#mission-fx { position: fixed; left: 50%; bottom: 27%; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 2px; max-width: min(440px, calc(100vw - 32px)); padding: 10px 20px 11px; border-radius: 14px; background: rgba(14, 10, 6, 0.9); border: 1.5px solid #e6bc5c; box-shadow: 0 0 28px rgba(255, 200, 90, 0.35); color: #f6ecd2; text-align: center; pointer-events: none; z-index: 40; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
 #mission-fx.on { display: flex; animation: mfx-pop 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 #mission-fx.out { animation: mfx-out 0.5s ease-in both; }
 #mission-fx .tag { font-size: 11px; letter-spacing: 0.22em; color: #ffd76a; text-transform: uppercase; }

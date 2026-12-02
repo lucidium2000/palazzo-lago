@@ -7,7 +7,7 @@ import type { Interaction } from '../interaction';
  * lines, shown when the night's missions are done (with "Start it" / "Later")
  * and when the night starts from the menu or the notice (once per start).
  *
- *  - VR: a card floating ahead of you, a little below eye level, about 1.3 m
+ *  - VR: a card floating ahead of you, a little below eye level, about 1.25 m
  *    out, set once where you are (world-space, not head-locked: you can step
  *    away from it). Trigger or pinch (or poke) its buttons; it goes by itself
  *    after BRIEF_AUTO s, or if you walk off.
@@ -96,7 +96,7 @@ export class Briefing {
 
   private showVR(mode: BriefMode) {
     if (!this.vr) {
-      const p = new CanvasPanel(0.62, 1024, 760);
+      const p = new CanvasPanel(0.8, 1024, 760);
       p.mesh.name = 'lastnight-briefing';
       p.mesh.renderOrder = 10;
       (p.mesh.material as THREE.MeshBasicMaterial).depthTest = false;
@@ -124,7 +124,7 @@ export class Briefing {
     fwd.y = 0;
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
-    p.mesh.position.copy(eye).addScaledVector(fwd, 1.3);
+    p.mesh.position.copy(eye).addScaledVector(fwd, 1.25);
     p.mesh.position.y = eye.y - 0.22;
     p.mesh.lookAt(eye.x, p.mesh.position.y + 0.12, eye.z);
     this.vrAt.set(eye.x, 0, eye.z);
