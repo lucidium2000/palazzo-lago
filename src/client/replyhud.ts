@@ -3,6 +3,7 @@ import { corner, degToM, PPD, SANS } from './hudcorner';
 import { canvas } from './textures';
 import { GOLD, GOLD_LIGHT, roundRect } from './panel';
 import { INFO } from './vrinfo';
+import { SPEAK_CUE, type SpeakCueState } from './speakcue';
 
 /**
  * VR replies as a subtitle strip: a small 2D overlay at the bottom of the
@@ -44,16 +45,17 @@ export const replyPrompt = {
 export const REPLY_TIMING = { show: 3, fade: 0.25, extend: 1.2, maxExtra: 3, accept: 5.5, grace: 1.5 };
 
 /**
- * Answering out loud (the mic works): no suggestions, only "speak into your microphone", so it stays
- * up for the whole answer window (a little longer than the suggestions' few seconds: you're talking).
+ * Answering out loud (the mic works): no suggestions. The answer window is a little longer than the
+ * suggestions' few seconds (you're talking); what shows meanwhile is only the brief "Speak now" cue,
+ * then a tiny mic dot (speakcue.ts).
  */
 export const VOICE_TIMING = { ...REPLY_TIMING, show: 6, accept: 7.5 };
 
 /** What the strip (and the chips on screen) show while you answer: the suggestions, or the speak prompt. */
 export type ReplyMode = 'suggest' | 'voice';
 
-/** The prompt shown instead of suggestions while the mic works. */
-export const SPEAK_PROMPT = { title: 'Speak into your microphone', sub: 'Say your answer out loud' };
+/** The cue shown instead of suggestions while the mic works: a mic and two words (speakcue.ts). */
+export const SPEAK_PROMPT = { title: 'Speak now' };
 
 /**
  * Does the mic work for answering right now? Voice replies on, the mic allowed
@@ -209,12 +211,17 @@ const S = (2 * INFO.halfWidth * PPD) / W;
 const ROW_H = 104;
 const GAP = 10;
 const H = 3 * ROW_H + 2 * GAP + 8;
-/** The speak-into-your-microphone prompt's height (logical px). */
-const VOICE_H = 150;
 /** Degrees per logical px. */
 const DEG = (2 * INFO.halfWidth) / W;
 /** Label size: a cap height of about 1.1° (INFO.capDeg), like the info strip. */
 const LABEL_PX = Math.round(INFO.capDeg / 0.71 / DEG);
+/**
+ * The "Speak now" cue (speakcue.ts): a compact pill, about 2.1° tall and under 11° wide, centred
+ * low in the column (the info strip's text size), shrinking into a dot about 0.7° across.
+ */
+export const VOICE_CUE = { h: 88, w: 440, dot: 30, maxW: 600 };
+/** The cue's size in degrees (normal "Info text"), for tests and the layout notes. */
+export const VOICE_CUE_DEG = { h: VOICE_CUE.h * DEG, w: VOICE_CUE.w * DEG, dot: VOICE_CUE.dot * DEG, cap: INFO.capDeg };
 const BACKING = 'rgba(10,10,14,0.72)';
 const EDGE = 'rgba(255,255,255,0.16)';
 const TEXT = '#f5f5f7';
@@ -224,6 +231,10 @@ export interface ReplyHudState {
   mic: MicState;
   /** Pinch-hold progress (0..1) per reply. */
   progress: readonly number[];
+  /** Voice mode: "Speak now" or just the dot (speakcue.ts). */
+  cue?: SpeakCueState;
+  /** Voice mode: it hears you talking (the dot pulses; the label goes at once). */
+  hearing?: boolean;
 }
 
 export class ReplyHud {
@@ -239,6 +250,10 @@ export class ReplyHud {
   private opacity = 0;
   private sig = '';
   private time = 0;
+  /** Voice mode: the cue's width in use (logical px). */
+  private voiceW = VOICE_CUE.w;
+  /** Voice mode: 1 the full "Speak now" pill, 0 shrunk to the dot. */
+  private cueK = 1;
 
   constructor(scene: THREE.Scene) {
     // Drawn at PPD texels a degree (over twice the headset's pixels per degree), mipmapped: sharp, no shimmer.
@@ -280,6 +295,13 @@ export class ReplyHud {
     this.shown = true;
     this.picked = -1;
     this.sig = '';
+    this.cueK = 1;
+    if (mode === 'voice') {
+      // As wide as its words need (fonts differ between browsers), never wider than VOICE_CUE.maxW.
+      this.ctx.font = `600 ${LABEL_PX}px ${SANS}`;
+      const need = Math.ceil(26 + 40 + 14 + this.ctx.measureText(SPEAK_PROMPT.title).width + 30) + 8;
+      this.voiceW = Math.min(VOICE_CUE.maxW, Math.max(VOICE_CUE.w, need));
+    }
   }
 
   /** Fades out; `picked` (0-based) stays lit while it goes. */
@@ -301,13 +323,29 @@ export class ReplyHud {
     }
     this.mat.opacity = this.opacity;
     this.mesh.visible = true;
+    if (this.mode === 'voice') {
+      // "Speak now" shrinks into the dot (at once when it hears you).
+      const want = state.cue === 'dot' || state.cue === 'hidden' ? 0 : 1;
+      if (state.hearing) this.cueK = 0;
+      else this.cueK += Math.sign(want - this.cueK) * Math.min(Math.abs(want - this.cueK), dt / SPEAK_CUE.shrink);
+    }
     this.place(dt, camera);
     this.draw(state);
   }
 
-  /** The part of the canvas in use (logical px): the rows, or the speak prompt. */
+  /** The part of the canvas in use (logical px): the rows, or the speak cue. */
   private get usedH() {
-    return this.mode === 'voice' ? VOICE_H + 8 : 8 + Math.max(1, this.labels.length) * ROW_H + (Math.max(1, this.labels.length) - 1) * GAP;
+    return this.mode === 'voice' ? VOICE_CUE.h + 8 : 8 + Math.max(1, this.labels.length) * ROW_H + (Math.max(1, this.labels.length) - 1) * GAP;
+  }
+
+  /** Its width in use (logical px): the whole strip for the rows, the compact cue's own width centred. */
+  private get usedW() {
+    return this.mode === 'voice' ? this.voiceW : W;
+  }
+
+  /** Its width now (degrees, with the "Info text" size). */
+  get widthDeg() {
+    return this.usedW * DEG * corner.scale;
   }
 
   /** Its height now (degrees, with the "Info text" size). */
@@ -324,16 +362,16 @@ export class ReplyHud {
     camera.layers.enable(OVERLAY_LAYER);
     if (!corner.fresh) corner.update(0, camera);
     const h = this.heightDeg;
-    this.mesh.scale.set(degToM(2 * INFO.halfWidth * corner.scale), degToM(h), 1);
-    this.tex.repeat.set(1, this.usedH / H);
-    this.tex.offset.set(0, 1 - this.usedH / H);
+    this.mesh.scale.set(degToM(this.widthDeg), degToM(h), 1);
+    this.tex.repeat.set(this.usedW / W, this.usedH / H);
+    this.tex.offset.set((W - this.usedW) / 2 / W, 1 - this.usedH / H);
     corner.replyDeg = h;
     corner.place(this.mesh, 0, INFO.bottom + h / 2);
   }
 
   private draw(s: ReplyHudState) {
-    const pulse = s.mic === 'listening' ? Math.round(((Math.sin(this.time * 5) + 1) / 2) * 4) : 0;
-    const sig = [this.mode, this.labels.join('|'), this.picked, this.shown, s.input, s.mic, pulse, s.progress.map((p) => Math.round(p * 24)).join(',')].join('/');
+    const pulse = s.mic === 'listening' && (this.mode !== 'voice' || s.hearing) ? Math.round(((Math.sin(this.time * 6) + 1) / 2) * 4) : 0;
+    const sig = [this.mode, Math.round(this.cueK * 24), s.hearing, this.labels.join('|'), this.picked, this.shown, s.input, s.mic, pulse, s.progress.map((p) => Math.round(p * 24)).join(',')].join('/');
     if (sig === this.sig) return;
     this.sig = sig;
     const g = this.ctx;
@@ -378,53 +416,56 @@ export class ReplyHud {
     this.tex.needsUpdate = true;
   }
 
-  /** The mic works: no suggestions, one clear prompt to say it out loud (the mic pulsing while it listens). */
+  /**
+   * The mic works: no suggestions, a compact "Speak now" pill (a small mic and two words, the info
+   * strip's text size) centred low in the column, which shrinks (cueK 1 → 0) into a small gold dot
+   * that pulses while it hears you.
+   */
   private drawVoice(g: CanvasRenderingContext2D, s: ReplyHudState, pulse: number) {
-    const h = VOICE_H,
-      y = 4;
-    roundRect(g, 6, y, W - 12, h, 36);
-    g.fillStyle = BACKING;
-    g.fill();
-    g.strokeStyle = s.mic === 'listening' ? 'rgba(243,220,154,0.75)' : EDGE;
-    g.lineWidth = 3;
-    g.stroke();
-    const cx = 6 + h / 2,
-      cy = y + h / 2;
-    g.beginPath();
-    g.arc(cx, cy, 52, 0, Math.PI * 2);
-    g.fillStyle = '#2a2018';
-    g.fill();
-    g.strokeStyle = GOLD;
-    g.lineWidth = 3;
-    g.stroke();
-    if (s.mic === 'listening') {
-      // Rings going out from the mic while it listens.
-      g.beginPath();
-      g.arc(cx, cy, 54 + pulse * 3, 0, Math.PI * 2);
-      g.strokeStyle = `rgba(243,220,154,${0.25 + pulse * 0.12})`;
-      g.lineWidth = 5;
+    const k = this.cueK;
+    const cx = W / 2,
+      cy = 4 + VOICE_CUE.h / 2;
+    g.font = `600 ${LABEL_PX}px ${SANS}`;
+    const textW = Math.min(g.measureText(SPEAK_PROMPT.title).width, this.voiceW - 118);
+    const micSlot = 40;
+    const fullW = 26 + micSlot + 14 + textW + 30;
+    const dot = VOICE_CUE.dot + (s.hearing ? pulse * 2 : 0);
+    const w = dot + (fullW - dot) * k,
+      h = dot + (VOICE_CUE.h - 4 - dot) * k;
+    roundRect(g, cx - w / 2, cy - h / 2, w, h, h / 2);
+    if (k > 0.02) {
+      g.fillStyle = BACKING;
+      g.fill();
+      g.strokeStyle = EDGE;
+      g.lineWidth = 2;
+      g.stroke();
+    } else {
+      // The dot: gold, a dark rim for contrast on a bright room, brighter while it hears you.
+      g.fillStyle = GOLD_LIGHT;
+      g.globalAlpha = s.hearing ? 0.75 + pulse * 0.0625 : 0.6;
+      g.fill();
+      g.globalAlpha = 1;
+      g.strokeStyle = 'rgba(10,10,14,0.7)';
+      g.lineWidth = 3;
       g.stroke();
     }
+    if (k <= 0.02) return;
     g.save();
-    g.translate(cx, cy + 2);
-    g.scale(1.45, 1.45);
-    micGlyph(g, 0, 0, s.mic === 'listening' ? 0.75 + pulse * 0.0625 : 0.55);
+    g.globalAlpha = Math.min(1, k * 1.4);
+    const x0 = cx - w / 2;
+    g.save();
+    g.translate(x0 + 26 + micSlot / 2, cy + 2);
+    g.scale(1.1, 1.1);
+    micGlyph(g, 0, 0, 1);
     g.restore();
-    const x = 6 + h - 6,
-      max = W - 6 - x - 24;
     g.fillStyle = TEXT;
     g.textAlign = 'left';
     g.textBaseline = 'middle';
-    // (A little smaller rather than cut, if a wide system font doesn't fit: never under ~0.95° caps.)
-    let px = LABEL_PX;
-    for (; px > LABEL_PX * 0.86; px--) {
-      g.font = `700 ${px}px ${SANS}`;
-      if (g.measureText(SPEAK_PROMPT.title).width <= max) break;
-    }
-    g.fillText(fit(g, SPEAK_PROMPT.title, max), x, cy - 26);
-    g.fillStyle = '#c9c9d2';
-    g.font = `500 ${Math.round(LABEL_PX * 0.78)}px ${SANS}`;
-    g.fillText(fit(g, SPEAK_PROMPT.sub, max), x, cy + 34);
+    g.beginPath();
+    g.rect(x0, cy - h / 2, w, h);
+    g.clip();
+    g.fillText(fit(g, SPEAK_PROMPT.title, this.voiceW - 118), x0 + 26 + micSlot + 14, cy + 3);
+    g.restore();
   }
 }
 

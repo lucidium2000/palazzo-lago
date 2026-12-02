@@ -1028,31 +1028,65 @@ body.listening #replies::before {
   margin-bottom: 4px;
   text-align: center;
 }
-/* The mic works: no suggestions, one obvious prompt to say it out loud (dialogue.ts showReplies), its mic pulsing while it listens. */
+/* The mic works: no suggestions, a small "🎤 Speak now" pill for a moment (dialogue.ts showCue,
+   speakcue.ts), then just a tiny mic dot that pulses while it hears you. Minimal, like the VR info strip. */
+#replies.voice {
+  min-height: 30px;
+  justify-content: center;
+}
 #replies .speak {
   pointer-events: none;
-  font: 600 17px Georgia, serif;
-  color: #fbf1d6;
-  text-align: center;
-  padding: 12px 20px;
-  border-radius: 16px;
-  border: 2px solid #f3d58a;
-  background: rgba(14, 10, 8, 0.86);
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: 160px;
+  height: 30px;
+  font: 600 15px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #f5f5f7;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 0 12px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 10, 14, 0.66);
+  transition: max-width 0.25s ease, height 0.25s ease, padding 0.25s ease, background-color 0.25s ease, opacity 0.2s ease;
 }
 #replies .speak b {
-  color: #fff3d0;
+  color: #f5f5f7;
+  font-weight: 600;
+  transition: opacity 0.15s ease;
 }
 #replies .speak .mic {
-  display: inline-block;
-  font-size: 22px;
-  opacity: 0.6;
+  font-size: 14px;
+  transition: opacity 0.15s ease;
 }
 body.listening #replies.voice::before {
   content: none;
 }
-body.listening #replies .speak .mic {
-  opacity: 1;
-  animation: mic-pulse 0.9s ease-in-out infinite alternate;
+/* Shrunk to the dot: a 10 px gold dot, brighter and pulsing while it hears you. */
+#replies.cue-dot .speak {
+  max-width: 10px;
+  height: 10px;
+  padding: 0;
+  border-color: rgba(10, 10, 14, 0.6);
+  background: rgba(243, 213, 138, 0.6);
+}
+#replies.cue-dot .speak b,
+#replies.cue-dot .speak .mic {
+  opacity: 0;
+}
+/* Hearing you: the label goes at once. */
+#replies.hearing .speak {
+  transition: none;
+}
+#replies.cue-dot.hearing .speak {
+  background: #f3d58a;
+  animation: mic-pulse 0.5s ease-in-out infinite alternate;
+}
+#replies.cue-off .speak {
+  opacity: 0;
 }
 @keyframes mic-pulse {
   from { transform: scale(0.9); }

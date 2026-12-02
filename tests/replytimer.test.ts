@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { anything, installFakeDom } from './helpers/fakedom';
 import { micWorking, REPLY_TIMING, ReplyTimer } from '../src/client/replyhud';
+import { SPEAK_CUE, SpeakCue } from '../src/client/speakcue';
 
 /**
  * Reply suggestions go away by themselves within three seconds (a quick fade),
@@ -214,5 +215,152 @@ describe('the conversation with the mic working (dialogue.ts)', () => {
   it('shows the suggestions with no mic (none, or not allowed and not listening)', async () => {
     expect((await open(undefined)).dlg.replyMode).toBe('suggest');
     expect((await open(fakeListener({ allowed: false, result: '' }))).dlg.replyMode).toBe('suggest');
+  });
+});
+
+describe('the "Speak now" cue (speakcue.ts)', () => {
+  const run = (c: SpeakCue, s: number, hearing = false, dt = 1 / 60) => {
+    let st = c.state;
+    for (let i = 0; i < Math.round(s / dt); i++) st = c.step(dt, hearing);
+    return st;
+  };
+
+  it('shows briefly (1.5–2 s) when they first wait for you, then shrinks to the dot', () => {
+    expect(SPEAK_CUE.full).toBeGreaterThanOrEqual(1.5);
+    expect(SPEAK_CUE.full).toBeLessThanOrEqual(2);
+    const c = new SpeakCue();
+    c.start();
+    expect(run(c, 0.5)).toBe('hidden');
+    c.wait(true);
+    expect(run(c, 0.5)).toBe('full');
+    expect(run(c, 1.0)).toBe('full');
+    expect(run(c, 0.5)).toBe('dot');
+    expect(run(c, 4)).toBe('dot');
+    expect(c.shows).toBe(1);
+  });
+
+  it('shows the label at most once a conversation: later waits are only the dot', () => {
+    const c = new SpeakCue();
+    c.start();
+    c.wait(true);
+    run(c, 3);
+    // They answer and ask something else.
+    c.wait(false);
+    expect(run(c, 1)).toBe('hidden');
+    c.wait(true);
+    expect(run(c, 0.1)).toBe('dot');
+    c.wait(false);
+    c.wait(true);
+    expect(run(c, 0.1)).toBe('dot');
+    expect(c.shows).toBe(1);
+    // A new conversation: once again.
+    c.end();
+    c.start();
+    c.wait(true);
+    expect(run(c, 0.1)).toBe('full');
+  });
+
+  it('hides the label at once when it hears you, and when the conversation ends', () => {
+    const c = new SpeakCue();
+    c.start();
+    c.wait(true);
+    expect(run(c, 0.3)).toBe('full');
+    expect(run(c, 1 / 60, true)).toBe('dot');
+    expect(c.heard).toBe(true);
+    // Stopped talking: still the dot, not the label again.
+    expect(run(c, 1)).toBe('dot');
+    c.end();
+    expect(c.state).toBe('hidden');
+    expect(run(c, 0.1)).toBe('hidden');
+  });
+
+  it('reminds you once more only after ~10 s of silence while they wait', () => {
+    const c = new SpeakCue();
+    c.start();
+    c.wait(true);
+    run(c, SPEAK_CUE.remind - 0.5);
+    expect(c.state).toBe('dot');
+    expect(c.shows).toBe(1);
+    expect(run(c, 1)).toBe('full');
+    expect(c.shows).toBe(2);
+    expect(run(c, SPEAK_CUE.full + 0.1)).toBe('dot');
+    // Talking resets the silence: no reminder.
+    const d = new SpeakCue();
+    d.start();
+    d.wait(true);
+    run(d, 6);
+    run(d, 0.5, true);
+    run(d, 6);
+    expect(d.shows).toBe(1);
+  });
+});
+
+describe('the "Speak now" cue in a conversation (dialogue.ts)', () => {
+  beforeAll(() => {
+    installFakeDom();
+    const body = (globalThis as unknown as { document: { body: { style: Record<string, unknown> } } }).document.body;
+    body.style.setProperty ??= () => {};
+  });
+
+  it('shows on the first wait, shrinks to the dot by 2 s, stays the dot on the next question, and hides when it ends', async () => {
+    const { Dialogue } = await import('../src/client/dialogue');
+    const { Person } = await import('../src/client/people');
+    const p = new Person('wander', { dress: false, main: 0, second: 0, hair: 0, height: 1.8, kind: 'male' } as never);
+    p.pos.set(0, 0, -1.2);
+    const listener = {
+      enabled: true,
+      state: 'idle' as string,
+      hearing: false,
+      micAllowed: () => true,
+      nextEngine: () => 'browser',
+      stop() {},
+      listen(this: { state: string }) {
+        this.state = 'listening';
+        return new Promise<string | null>(() => {});
+      },
+    };
+    const dlg = new Dialogue({
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(),
+      crowd: { people: [p], conversations: [], now: 0, speak() {} } as never,
+      sound: { play() {}, say() {} } as never,
+      hud: { say() {}, presenting: false } as never,
+      interaction: anything(),
+      feet: () => new THREE.Vector3(),
+      inXR: () => false,
+      ctx: () => ({ chips: 1000, up: 0, drink: false, name: 'You' }),
+      listener: listener as never,
+    });
+    (dlg as unknown as { startConvo(p: unknown): void }).startConvo(p);
+    const step = (s: number) => {
+      for (let i = 0; i < Math.round(s * 60); i++) dlg.update(1 / 60);
+    };
+    expect(dlg.speakCue.state).toBe('hidden');
+    for (let i = 0; i < 600 && dlg.replyMode !== 'voice'; i++) step(1 / 60);
+    expect(dlg.replyMode).toBe('voice');
+    step(0.5);
+    expect(dlg.speakCue.state).toBe('full');
+    step(1.5);
+    expect(dlg.speakCue.state).toBe('dot');
+    // You talk: the dot stays (pulsing), no label.
+    listener.hearing = true;
+    step(0.2);
+    expect(dlg.speakCue.state).toBe('dot');
+    listener.hearing = false;
+    // Answering moves the conversation on; the next question is only the dot.
+    const c = (dlg as unknown as { convo: { replies: { label: string; next?: unknown }[] } }).convo;
+    const r = c.replies.find((x) => x.next) ?? c.replies[0];
+    dlg.heard(r.label);
+    step(0.1);
+    expect(dlg.speakCue.state).toBe('hidden');
+    for (let i = 0; i < 600 && dlg.inConversation && dlg.replyMode !== 'voice'; i++) step(1 / 60);
+    if (dlg.replyMode === 'voice') {
+      step(0.1);
+      expect(dlg.speakCue.state).toBe('dot');
+      expect(dlg.speakCue.shows).toBe(1);
+    }
+    // The conversation ends: gone.
+    (dlg as unknown as { endConvo(l: null): void }).endConvo(null);
+    expect(dlg.speakCue.state).toBe('hidden');
   });
 });

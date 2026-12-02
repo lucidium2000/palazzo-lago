@@ -862,7 +862,8 @@ async function main() {
   let listenHint = 0;
   listener.onState = (st) => {
     document.body.classList.toggle('listening', st === 'listening');
-    if (st === 'listening' && performance.now() - listenHint > 20000) {
+    // (Not in a conversation where the mic works: its own brief "Speak now" cue says it, speakcue.ts.)
+    if (st === 'listening' && performance.now() - listenHint > 20000 && dialogue.replyMode !== 'voice') {
       listenHint = performance.now();
       hud.toast('🎤 Listening… say your answer out loud', 'info');
     }

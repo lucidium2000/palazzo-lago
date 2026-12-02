@@ -86,3 +86,14 @@ describe('reply prompt', () => {
     expect(replyPrompt.busy()).toBe(false);
   });
 });
+
+describe('the VR "Speak now" cue size (replyhud.ts VOICE_CUE)', () => {
+  it('is compact: the info strip text size, about 2° tall, under 11° wide, shrinking to a ~0.7° dot', async () => {
+    const { VOICE_CUE_DEG, SPEAK_PROMPT } = await import('../src/client/replyhud');
+    expect(SPEAK_PROMPT.title.split(' ').length).toBeLessThanOrEqual(4);
+    expect(VOICE_CUE_DEG.cap).toBeGreaterThanOrEqual(1);
+    expect(VOICE_CUE_DEG.h).toBeLessThanOrEqual(2.3);
+    expect(VOICE_CUE_DEG.w).toBeLessThanOrEqual(11);
+    expect(VOICE_CUE_DEG.dot).toBeLessThanOrEqual(0.8);
+  });
+});

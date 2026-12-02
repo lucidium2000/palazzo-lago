@@ -9,7 +9,7 @@ import { OVERLAY_LAYER } from './replyhud';
  * top-right corner, under the top bar's buttons and clear of the version label
  * (#near-mic, style.css); in VR, a small dot just right of the reply strip, at
  * the bottom of the lower-centre heads-up column (NEAR_DOT, hudcorner.ts), so
- * "it's listening" and "speak into your microphone" are read together. Dim while someone's near and it may listen, brighter
+ * "it's listening" and the "Speak now" cue are read together. Dim while someone's near and it may listen, brighter
  * while the mic is actually on for them, gone otherwise. No toast, no badge,
  * no sound.
  *
