@@ -12,6 +12,7 @@ import { bodyYaw as facing, neckPivot } from './bodyframe';
 import { DAB_SECONDS, dabWeight, poseDab } from './dab';
 import { leanChest } from './dap';
 import { tuckStride } from './stride';
+import { StandingHeight } from './xrheight';
 import { GAIT_SWING, KeepBehind, MOVE_MARGIN, makeHull, reachAlong, upright, type Hull } from './behind';
 
 /**
@@ -46,6 +47,8 @@ export class SelfBody {
   private sitBlend = 0;
   private sitOn: Seat | null = null;
   private standScale = 1;
+  /** Your standing eye height over your feet, steady through glances, bobs and crouches. */
+  private steady = new StandingHeight();
   /** Skin tone of the character you wear (your hands are tinted to match). */
   skin: THREE.Color | null = null;
   /** Called when you change character (to re-tint your hands). */
@@ -150,8 +153,8 @@ export class SelfBody {
     // Scale the character so its eyes sit at your real eye height.
     // (Dancing, your size follows your average head height, not each bob: the knees take the bob.)
     // (Crouching on the button: your size stays; the knees bend instead.)
-    const crouch = o.crouch ?? 0;
-    const eye = Math.max(0.9, (o.eyeY ?? o.head.y) + crouch - o.floorY);
+    const button = o.crouch ?? 0;
+    const raw = (o.eyeY ?? o.head.y) + button - o.floorY;
     // Sitting on a stool: your size stays what it was standing (your real head may be anywhere).
     if (o.seat) this.sitOn = o.seat;
     // Gone from the stool in a jump (a teleport, a viewpoint): no easing up from it over there.
@@ -161,7 +164,17 @@ export class SelfBody {
     const sit = this.sitOn ? this.sitBlend : 0;
     // (Lying down your head is at the pillow: your size stays what it was.)
     const lie = o.lie ?? null;
-    if (sit === 0 && !lie) this.standScale = THREE.MathUtils.clamp(eye / ((female ? 1.72 : 1.82) * 0.93), 0.75, 1.25);
+    // Your size comes from a steady standing height (xrheight.ts StandingHeight), not each frame's head:
+    // looking down at a table, leaning in or a real crouch used to shrink the whole body (and standing
+    // up grew it back), so your body was a different height from one moment to the next. Now the
+    // knees take the difference (the crouch below), as they do the button crouch.
+    let dip = 0;
+    if (sit === 0 && !lie) {
+      const steady = this.steady.update(dt, raw);
+      if ((o.swim ?? 0) < 0.5) dip = THREE.MathUtils.clamp(steady - raw, 0, 0.5);
+      this.standScale = THREE.MathUtils.clamp(Math.max(0.9, steady) / ((female ? 1.72 : 1.82) * 0.93), 0.75, 1.25);
+    }
+    const crouch = button + dip;
     const sc = this.standScale;
     rig.root.scale.setScalar(sc);
     // The body turns with you when you look far to one side or walk.

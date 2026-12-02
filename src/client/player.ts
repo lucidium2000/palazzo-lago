@@ -10,6 +10,7 @@ import type { XrLocoInput } from './xrlocoinput';
 import { IntentGate, StationLock, type Engaged, type StationEvent } from './station';
 import { deskLieView, GetUpIntent, vrLieDrop, vrLieYaw, type LieSpot } from './bed';
 import { Fader } from './net/fade';
+import { HeightCalibrator } from './xrheight';
 import { DRUNK_FX_MODES, pacedSpeed, type DrunkFxMode, type Pace } from './buzz';
 
 /**
@@ -405,7 +406,7 @@ export class Player {
 
   /** Eye height above your feet (desktop eye, or your real head in VR). */
   private eyeHeight() {
-    return this.inXR ? THREE.MathUtils.clamp(this.camera.position.y, 0.8, 2.1) : this.eye;
+    return this.inXR ? THREE.MathUtils.clamp(this.headUp, 0.8, 2.1) : this.eye;
   }
 
   /**
@@ -530,7 +531,7 @@ export class Player {
     // The eye height you float at. VR: your headset's real height (not clamped to
     // a standing one, or a crouching swimmer's head would sit under the water),
     // smoothed so a quick duck peeks under and a lasting one floats you back up.
-    const headNow = this.inXR ? THREE.MathUtils.clamp(this.camera.position.y, 0.05, 2.4) : this.eye;
+    const headNow = this.inXR ? THREE.MathUtils.clamp(this.headUp, 0.05, 2.4) : this.eye;
     if (water === null || !wasWet || !this.inXR) this.swimEye = headNow;
     else this.swimEye += (headNow - this.swimEye) * Math.min(1, dt / 0.8);
     this.diving = deep && this.crouchBtn;
@@ -666,7 +667,18 @@ export class Player {
   private applyY(bob = 0) {
     // VR: the button crouch lowers the whole rig (your real head still moves the view), and so
     // does sitting at the piano (the keys come up to where your hands are, standing or sitting).
-    this.rig.position.y = this.feetY + bob - (this.inXR ? this.crouch.drop + this.seatDrop : 0);
+    this.rig.position.y = this.feetY + bob - (this.inXR ? this.crouch.drop + this.seatDrop - this.height.offset : 0);
+  }
+
+  /**
+   * VR: your height, settled once per session (and after a recenter) when the headset's floor
+   * can't be trusted (xrheight.ts): an offset on the rig, never following your head.
+   */
+  readonly height = new HeightCalibrator();
+
+  /** VR: your eyes' height over your feet (the headset's, plus the settled offset); on a screen, the eye height. */
+  get headUp(): number {
+    return this.inXR ? this.camera.position.y + this.height.offset : this.eye;
   }
 
   /**
@@ -677,11 +689,11 @@ export class Player {
 
   /** The floor under you as the rig sees it (the rig is lowered while you crouch in VR). */
   get floorY() {
-    return this.rig.position.y + (this.inXR ? this.crouch.drop + this.seatDrop : 0);
+    return this.rig.position.y + (this.inXR ? this.crouch.drop + this.seatDrop - this.height.offset : 0);
   }
 
   private updateCrouch(dt: number, allowed: boolean) {
-    const eye = this.inXR ? THREE.MathUtils.clamp(this.camera.position.y, 0.3, 2.4) : this.eye;
+    const eye = this.inXR ? THREE.MathUtils.clamp(this.headUp, 0.3, 2.4) : this.eye;
     this.crouch.update(dt, allowed && this.crouchBtn, eye);
   }
 
@@ -716,7 +728,7 @@ export class Player {
     const ground = this.world.groundAt(v.position.x, v.position.z),
       water = this.world.waterAt(v.position.x, v.position.z);
     // Placed in deep water: floating at the surface, not standing on the bottom.
-    this.feetY = water !== null && isDeep(ground, water) ? floatFeet(water, this.inXR ? THREE.MathUtils.clamp(this.camera.position.y, 0.05, 2.4) : this.eye) : ground;
+    this.feetY = water !== null && isDeep(ground, water) ? floatFeet(water, this.inXR ? THREE.MathUtils.clamp(this.headUp, 0.05, 2.4) : this.eye) : ground;
     this.velY = 0;
     this.airborne = false;
     this.water = null;
@@ -786,7 +798,7 @@ export class Player {
       if (this.inXR) {
         this.tween = null;
         this.teleportHeadTo(new THREE.Vector3(spot.head.x, 0, spot.head.z), vrLieYaw(spot));
-        this.seatDrop = vrLieDrop(THREE.MathUtils.clamp(this.camera.position.y, 0.1, 2.4), spot);
+        this.seatDrop = vrLieDrop(THREE.MathUtils.clamp(this.headUp, 0.1, 2.4), spot);
         this.applyY();
       } else {
         const v = deskLieView(spot);
@@ -909,7 +921,17 @@ export class Player {
     }
   }
 
+  /** VR: the headset's position is really tracked this frame (main.ts: a viewer pose, not an emulated one). */
+  headTracked = true;
+
   update(dt: number, interaction: Interaction) {
+    if (this.inXR) {
+      // Your height settles (xrHeight.ts): sampled only while you stand on your own feet.
+      const standing = !this.stool && !this.lying && !this.seated && !this.swimming && this.water === null && !this.airborne && this.seatDrop === 0 && this.crouch.drop < 0.01;
+      const was = this.height.offset;
+      this.height.update(dt, this.camera.position.y, standing, this.headTracked);
+      this.rig.position.y += this.height.offset - was;
+    }
     if (this.tween) {
       const tw = this.tween;
       tw.t = Math.min(1, tw.t + dt / tw.dur);

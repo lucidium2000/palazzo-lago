@@ -15,6 +15,7 @@ import { bowlingShare } from './bowling/plan';
 import { MAX_PLAYERS } from './net/party';
 import { blendBag, defaultHand, gripOf, pulledBag, stoodBag, type BagPose } from './rollerbag';
 import { eyeY, GAZE, gazeAngles, gazeTarget, turnBone, type Gazer } from './gaze';
+import { limitTwist, MAX_POSE_STEP, restoreClipPose, saveClipPose } from './clipbase';
 
 /** Beyond this, people aren't drawn on any tier (the far parts of the resort: the Promenade, the suite). */
 const FAR_CULL = 120;
@@ -202,6 +203,9 @@ export class Person {
   poseRootDy = 0;
   poseRootDz = 0;
   poseRootRx = 0;
+  /** ... its turn off their heading (a dance's twist or spin) and its roll. */
+  poseRootRy = 0;
+  poseRootRz = 0;
   /** Posed at least once (until then every frame is a full pose), and seated at the last full pose. */
   posed = false;
   posedSeated = false;
@@ -1340,17 +1344,24 @@ export class Crowd {
     const skip = ++p.animSkip % every !== 0 && (!p.seated || p.posedSeated);
     const unseen = p.posed && !p.fight && !p.performer && !p.show && !p.flyOff && p.swimHead === null && sb.swimBlend < 0.01 && (!p.seated || p.posedSeated) && !this.seen(p, dist);
     if (skip || unseen) {
-      if (p.seated) {
+      // The bones keep the last pose: so does the root, where that pose put it (lowered onto a seat,
+      // stepped aside, bounced, twisted or mid-spin in a dance). Left where it stands, a dancer
+      // posed every other frame flickered between its dance and its plain heading (half a spin a frame).
+      // (Not one sat down by a pose that stood up since, or the other way round.)
+      if (p.posed && p.seated === p.posedSeated) {
         rig.root.position.x += p.poseRootDx;
         rig.root.position.y += p.poseRootDy;
         rig.root.position.z += p.poseRootDz;
         rig.root.rotation.x = p.poseRootRx;
+        rig.root.rotation.y = p.yaw + p.poseRootRy;
+        rig.root.rotation.z = p.poseRootRz;
       }
       this.shadowAt(p, i, sc);
       if (p.proxy) p.proxy.position.set(p.pos.x, 1.0, p.pos.z);
       return;
     }
-    const step = p.animDt;
+    // (Back in view after a while: the clips catch up, but not by more than MAX_POSE_STEP.)
+    const step = Math.min(p.animDt, MAX_POSE_STEP);
     p.animDt = 0;
     const rootX = rig.root.position.x,
       rootY = rig.root.position.y,
@@ -1375,7 +1386,11 @@ export class Crowd {
     if (a.Walk) a.Walk.timeScale = THREE.MathUtils.clamp(mv / (1.15 * sc), 0.5, 1.6);
     if (a.Run) a.Run.timeScale = THREE.MathUtils.clamp(mv / (3.2 * sc), 0.6, 1.4);
     if (a.Interact) a.Interact.timeScale = p.role === 'pianist' ? 1.6 : 1;
+    // From the clips' own pose, never on top of last frame's turns (clipbase.ts: the mixer leaves
+    // bones the clips hold still, the spine among them, as it last found them).
+    restoreClipPose(rig.root);
     rig.mixer.update(step);
+    saveClipPose(rig.root);
 
     const b = rig.bones;
     if (p.seated) {
@@ -1471,10 +1486,14 @@ export class Crowd {
       rig.root.updateMatrixWorld(true);
       p.onPose(p);
     }
+    // No layer may wring the spine or neck round (clipbase.ts TWIST_MAX: a natural reach from the clips' pose).
+    if (limitTwist(rig.root, p.fight ? 1.3 : 1) > 0) rig.root.updateMatrixWorld(true);
     p.poseRootDx = rig.root.position.x - rootX;
     p.poseRootDy = rig.root.position.y - rootY;
     p.poseRootDz = rig.root.position.z - rootZ;
     p.poseRootRx = rig.root.rotation.x;
+    p.poseRootRy = rig.root.rotation.y - p.yaw;
+    p.poseRootRz = rig.root.rotation.z;
     p.posed = true;
     p.posedSeated = p.seated;
     this.shadowAt(p, i, sc);

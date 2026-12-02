@@ -63,6 +63,7 @@ import { introProgress } from './intro';
 import { BAR as POOL_BAR } from './areas/pool';
 import { Crowd, POSE, randomLook, staffLook, type Person } from './people';
 import { saveComfort, Player, type Viewpoint } from './player';
+import type { FloorSpace } from './xrheight';
 import { chooseTier, saveQuality, savedQuality, TIER_NAMES, type TierName } from './quality';
 import { FrameGovernor } from './governor';
 import { namedLookup } from './named';
@@ -2204,7 +2205,19 @@ async function main() {
     xrSession.addEventListener('end', () => {
       xrSession = null;
       vrBtn.textContent = 'Enter VR';
+      player.height.end();
     });
+    // The floor: 'local-floor' when the headset has one; otherwise 'local' (the origin at your head as
+    // the session starts), and your height is settled for you (xrheight.ts). three.js asks for exactly
+    // the type it's set to, and a session without 'local-floor' would fail to start at all.
+    let space: FloorSpace = 'local-floor';
+    try {
+      await xrSession.requestReferenceSpace('local-floor');
+    } catch {
+      space = 'local';
+      console.info('[xr] no local-floor reference space: using local, height calibrated');
+    }
+    renderer.xr.setReferenceSpaceType(space);
     // In AR the casino still fills the view: clear to the room's own (opaque) background,
     // not to see-through (three.js clears to transparent for passthrough by default).
     if (xrMode === 'immersive-ar') (renderer.xr as unknown as { getEnvironmentBlendMode: () => string }).getEnvironmentBlendMode = () => 'opaque';
@@ -2212,6 +2225,9 @@ async function main() {
     const fit = await fitFramebufferScale(renderer, xrSession, quality);
     renderer.xr.setFramebufferScaleFactor(fit.scale);
     await renderer.xr.setSession(xrSession);
+    player.height.begin(space);
+    // Recentred (the headset's own reset): your height is looked at again.
+    renderer.xr.getReferenceSpace()?.addEventListener('reset', () => player.height.recalibrate());
     const fr = (xrSession as XRSession & { frameRate?: number }).frameRate;
     governor.reset(fr ? 1000 / fr : undefined);
     applyGov();
@@ -2567,7 +2583,14 @@ async function main() {
     const dt = Math.min(timer.getDelta(), 0.05);
     const t = timer.getElapsed();
     governXR(performance.now());
-    if (renderer.xr.isPresenting) renderer.xr.updateCamera(camera);
+    if (renderer.xr.isPresenting) {
+      renderer.xr.updateCamera(camera);
+      // (Your height is only measured from a real, positionally tracked head: xrheight.ts.)
+      const fr = renderer.xr.getFrame(),
+        ref = renderer.xr.getReferenceSpace();
+      const pose = fr && ref ? fr.getViewerPose(ref) : null;
+      player.headTracked = !!pose && !pose.emulatedPosition;
+    }
     interaction.update();
     player.update(dt, interaction);
     {
