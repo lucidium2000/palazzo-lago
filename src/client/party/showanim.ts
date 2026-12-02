@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clipFor } from '../retarget';
 import { SHOW_CLIPS, type ShowMove } from './routine';
 
 /**
@@ -55,7 +56,7 @@ export function showMix(p: { show: ShowPose | null }, rig: Rig, clips: ReadonlyM
     for (const n of SHOW_CLIPS) {
       const c = clips.get(n);
       if (!c) continue;
-      const a = rig.mixer.clipAction(c);
+      const a = rig.mixer.clipAction(clipFor(rig.root, c));
       a.play();
       a.timeScale = 0;
       a.setEffectiveWeight(0);

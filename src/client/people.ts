@@ -4,7 +4,8 @@ import type { World } from './world';
 import { spawnCharacter, type PeopleLib } from './assets';
 import type { Paint, Surface } from './peopleshade';
 import { FINGER, orientHand, reach, setFingers } from './net/embody';
-import { lieLegs, sitLegs, standLegs } from './sitpose';
+import { feetOnShins, lieLegs, sitLegs } from './sitpose';
+import { strideOf } from './retarget';
 import { DAB_HEAD, dabAngles, dabWeight } from './dab';
 import { fightAim, fightHandoff, fightMix, fightRecoil, type FightPose } from './fightanim';
 import { showMix, type ShowPose } from './party/showanim';
@@ -1396,13 +1397,17 @@ export class Crowd {
     const fw = Math.min(1, fightW + showW);
     const mix = clipMix({ walk, run, wave, gasp, busy, fw });
     for (const name of CLIP_MIX) a[name]?.setEffectiveWeight(mix[name]);
-    if (a.Walk) a.Walk.timeScale = THREE.MathUtils.clamp(mv / (1.15 * sc), 0.5, 1.6);
-    if (a.Run) a.Run.timeScale = THREE.MathUtils.clamp(mv / (3.2 * sc), 0.6, 1.4);
+    // (Longer legs take longer strides: retarget.ts strideOf; the feet stay put on the floor.)
+    const stride = sc * strideOf(rig.root);
+    if (a.Walk) a.Walk.timeScale = THREE.MathUtils.clamp(mv / (1.15 * stride), 0.5, 1.6);
+    if (a.Run) a.Run.timeScale = THREE.MathUtils.clamp(mv / (3.2 * stride), 0.6, 1.4);
     if (a.Interact) a.Interact.timeScale = p.role === 'pianist' ? 1.6 : 1;
     // From the clips' own pose, never on top of last frame's turns (clipbase.ts: the mixer leaves
     // bones the clips hold still, the spine among them, as it last found them).
     restoreClipPose(rig.root);
     rig.mixer.update(step);
+    // Feet on the ends of the shins (two clips blended out of step put them apart: sitpose.ts footToShin).
+    feetOnShins(rig.bones);
     saveClipPose(rig.root);
 
     const b = rig.bones;
@@ -1410,16 +1415,17 @@ export class Crowd {
       // Sit: lower the hips onto the seat, then place the legs with IK (thighs along
       // the seat, knees forward, feet on the floor or the stool's footrest). IK works
       // for every character model, whatever its leg bones' local axes.
-      rig.root.position.y = p.seatY - POSE.sitHips * sc;
+      // (Hips as high as the legs are long: retarget.ts.)
+      rig.root.position.y = p.seatY - POSE.sitHips * sc * strideOf(rig.root);
       if (p.lie > 0) this.recline(p);
       else {
         rig.root.updateMatrixWorld(true);
         sitLegs(b, p.yaw, p.pos.y);
       }
-    } else if (fw < 0.01) {
-      // A rig that sat before (pooled rigs) gets its feet back under it.
-      standLegs(b);
     }
+    // (A rig that sat, crouched or danced before gets its feet back from the clips: restoreClipPose
+    // puts back the clips' own foot places. Pinning them to the standing spot instead dragged a
+    // walker's feet along under the hips, stretched up to 80 cm from the shins.)
     // A cheer: hands up (not lying on a lounger, not swimming).
     if (cheer > 0.01 && fw < 0.5 && down === 0 && p.lie === 0 && p.swimHead === null) this.cheerArms(p, cheer);
     // Social overlays: talking hands, a drink or phone in hand, laughing.

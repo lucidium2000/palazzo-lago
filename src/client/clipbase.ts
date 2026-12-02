@@ -22,6 +22,7 @@ import * as THREE from 'three';
 interface ClipPose {
   bones: THREE.Object3D[];
   q: THREE.Quaternion[];
+  p: THREE.Vector3[];
   /** Bones limited by limitTwist, with their index in `bones` and the most they may turn (rad). */
   limits: { i: number; max: number }[];
 }
@@ -58,22 +59,32 @@ function poseOf(root: THREE.Object3D): ClipPose {
       const max = TWIST_MAX[b.name.replace(/\./g, '')];
       if (max !== undefined) limits.push({ i, max });
     });
-    c = { bones, q: [], limits };
+    c = { bones, q: [], p: [], limits };
     poses.set(root, c);
   }
   return c;
 }
 
-/** Before mixer.update: the bones back to the clips' pose from the last update (a no-op the first time). */
+/**
+ * Before mixer.update: the bones back to the clips' pose from the last update (a no-op the first time),
+ * their turns and their places: the feet hang off the root, placed by the clips, and a seat, a crouch or a
+ * dance moves them; left there, a walk the mixer only partly rewrites dragged them along pinned.
+ */
 export function restoreClipPose(root: THREE.Object3D) {
   const c = poseOf(root);
-  for (let i = 0; i < c.q.length; i++) c.bones[i].quaternion.copy(c.q[i]);
+  for (let i = 0; i < c.q.length; i++) {
+    c.bones[i].quaternion.copy(c.q[i]);
+    c.bones[i].position.copy(c.p[i]);
+  }
 }
 
 /** After mixer.update: remember the clips' pose (what every procedural turn this frame starts from). */
 export function saveClipPose(root: THREE.Object3D) {
   const c = poseOf(root);
-  for (let i = 0; i < c.bones.length; i++) (c.q[i] ??= new THREE.Quaternion()).copy(c.bones[i].quaternion);
+  for (let i = 0; i < c.bones.length; i++) {
+    (c.q[i] ??= new THREE.Quaternion()).copy(c.bones[i].quaternion);
+    (c.p[i] ??= new THREE.Vector3()).copy(c.bones[i].position);
+  }
 }
 
 const _q = new THREE.Quaternion();

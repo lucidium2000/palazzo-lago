@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { paintCharacter, peopleMaterial, type Paint } from './peopleshade';
+import { ankleOf, bindRig, clipFor, CLIP_SOURCE } from './retarget';
 
 /**
  * Downloaded art (all CC0, see art/LICENSES.md):
@@ -268,10 +269,20 @@ export function spawnCharacter(lib: PeopleLib, kind: string, paint?: Paint) {
   });
   const body = mesh as THREE.SkinnedMesh | null;
   if (paint && body) paintCharacter(body, paint);
+  // The root-parented feet: their standing spot, and the ankle in each shin's own frame (sitpose.ts footToShin).
+  for (const s of ['L', 'R'] as const) {
+    const foot = bones[`Foot${s}`],
+      lower = bones[`LowerLeg${s}`];
+    if (foot) foot.userData.restPos = foot.position.clone();
+    const ankle = lower && ankleOf(template, s);
+    if (ankle) lower.userData.shinEnd = ankle;
+  }
+  // The clips were made on one skeleton: fitted to this one's (retarget.ts; the women's legs are longer).
+  bindRig(root, lib.models.get(CLIP_SOURCE) ?? template, template);
   const mixer = new THREE.AnimationMixer(root);
   const actions: Record<string, THREE.AnimationAction> = {};
   // (The fight clips are added when someone squares up: see fightanim.ts.)
-  for (const [name, clip] of lib.clips) if (!name.startsWith('Box_') && !name.startsWith('Show_')) actions[name] = mixer.clipAction(clip);
+  for (const [name, clip] of lib.clips) if (!name.startsWith('Box_') && !name.startsWith('Show_')) actions[name] = mixer.clipAction(clipFor(root, clip));
   return { root, mesh: body, bones, mixer, actions };
 }
 

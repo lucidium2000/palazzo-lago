@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { assets, spawnCharacter } from './assets';
+import { strideOf } from './retarget';
 import { AVATARS, avatarLook } from './net/avatars';
 import { reach, setFingers } from './net/embody';
 import type { FingerPose } from './fingers';
 import { skinTone } from './posedhand';
 import { POSE, lookPaint } from './people';
-import { crouchLegs, hipOnSeat, leanToward, lieLegs, sitLegs, standLegs } from './sitpose';
+import { crouchLegs, feetOnShins, hipOnSeat, leanToward, lieLegs, sitLegs, standLegs } from './sitpose';
 import { LIE_FLAT } from './bed';
 import type { Seat } from './world';
 import { bodyYaw as facing, neckPivot } from './bodyframe';
@@ -195,7 +196,7 @@ export class SelfBody {
       const hx = rig.root.position.x - this.sitOn.x,
         hz = rig.root.position.z - this.sitOn.z;
       const k = Math.min(1, SEAT_SHIFT / Math.max(1e-6, Math.hypot(hx, hz)));
-      const seated = new THREE.Vector3(this.sitOn.x + hx * k, hipOnSeat(this.sitOn.y) - POSE.sitHips * sc, this.sitOn.z + hz * k).addScaledVector(fwd, -0.04);
+      const seated = new THREE.Vector3(this.sitOn.x + hx * k, hipOnSeat(this.sitOn.y) - POSE.sitHips * sc * strideOf(rig.root), this.sitOn.z + hz * k).addScaledVector(fwd, -0.04);
       rig.root.position.lerp(seated, sit);
     }
     rig.root.rotation.order = 'YXZ';
@@ -222,12 +223,14 @@ export class SelfBody {
     a.Idle_Neutral?.setEffectiveWeight(1 - walk - run);
     a.Walk?.setEffectiveWeight(walk);
     a.Run?.setEffectiveWeight(run * (1 - sit));
-    if (a.Walk) a.Walk.timeScale = THREE.MathUtils.clamp(o.speed / (1.15 * sc), 0.45, 1.6);
-    if (a.Run) a.Run.timeScale = THREE.MathUtils.clamp(o.speed / (3.2 * sc), 0.6, 1.5);
+    const stride = sc * strideOf(rig.root);
+    if (a.Walk) a.Walk.timeScale = THREE.MathUtils.clamp(o.speed / (1.15 * stride), 0.45, 1.6);
+    if (a.Run) a.Run.timeScale = THREE.MathUtils.clamp(o.speed / (3.2 * stride), 0.6, 1.5);
     // The mixer leaves a bone alone when its clip value hasn't changed since it last wrote it, so a
     // bend from last frame (the upright torso, the tucked stride) would stay on: start from the clips' pose.
     for (const c of this.clipPose) c.bone.quaternion.copy(c.q), c.bone.position.copy(c.p);
     rig.mixer.update(dt);
+    feetOnShins(rig.bones);
     for (const c of this.clipPose) c.q.copy(c.bone.quaternion), c.p.copy(c.bone.position);
     const b = rig.bones;
     // Hide the head from the inside (collapse it), keep the neck. The
