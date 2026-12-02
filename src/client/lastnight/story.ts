@@ -84,24 +84,8 @@ export interface StoryState {
   ate: Counter[];
 }
 
+/** A fresh, unstarted night: every load starts here (nothing is saved, lastnight/index.ts). */
 export const freshState = (): StoryState => ({ started: false, paused: false, ended: false, kept: [], ate: [] });
-
-const ALL_IDS = new Set<string>(KEEPSAKES.map((k) => k.id));
-const ALL_COUNTERS = new Set<string>(COUNTERS);
-
-/** Parse a save, keeping only what's valid. A bad or missing save is a fresh, unstarted night. */
-export function readState(raw: string | null): StoryState {
-  if (!raw) return freshState();
-  try {
-    const o = JSON.parse(raw) as Partial<StoryState>;
-    if (!o || typeof o !== 'object') return freshState();
-    const kept = Array.isArray(o.kept) ? [...new Set(o.kept.filter((k): k is KeepId => typeof k === 'string' && ALL_IDS.has(k)))] : [];
-    const ate = Array.isArray(o.ate) ? [...new Set(o.ate.filter((c): c is Counter => typeof c === 'string' && ALL_COUNTERS.has(c)))] : [];
-    return { started: o.started === true, paused: o.paused === true, ended: o.ended === true, kept, ate };
-  } catch {
-    return freshState();
-  }
-}
 
 /** The things that can happen in the resort that the story listens for. */
 export type StoryEvent =
