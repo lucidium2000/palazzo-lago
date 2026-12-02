@@ -1090,13 +1090,8 @@ export class Dialogue {
     }
     const intent = hit.intent !== undefined ? hit.intent : hit.kind === 'ack' ? null : asIntent(hit.kind, hit.text, hit.place);
     const mood = this.d.mood?.(p) ?? undefined;
-    // What you said counts toward how they feel about you: an insult -1, anything else they understood (or an
-    // answer to their question, or a question of yours) +1. (Before their answer: a nice word to a fed-up
-    // person still gets the cold answer, and slowly wins them back.)
     const asked = now - (this.askedAt.get(p) ?? -99) < 8;
     const iid = intent && intent.conf >= CONFIDENT ? intent.id : null;
-    if (iid === 'insult' || iid === 'fight_talk') this.d.onMood?.(p, 'insult');
-    else if (iid || asked) this.d.onMood?.(p, 'nice');
     const out = respond({
       mood: mood ?? undefined,
       id: sp.id,
@@ -1112,6 +1107,11 @@ export class Dialogue {
       usable: (l) => has(bareLine(l)),
     });
     if (!out) return false;
+    // What you said counts toward how they feel about you: an insult -1, anything else they understood (or an
+    // answer to their question, or a question of yours) +1. (After their answer, which was in the mood they were
+    // in: a nice word to someone fed up still gets the cold answer, and slowly wins them back.)
+    if (iid === 'insult' || iid === 'fight_talk') this.d.onMood?.(p, 'insult');
+    else if (iid || asked || out.question) this.d.onMood?.(p, 'nice');
     // At the party: about the show (their concert lines for a hello, a toast, the music), nothing about the games.
     let text = out.line;
     if (party && !out.take && (hit.kind === 'party' || hit.kind === 'greet' || hit.kind === 'cheers')) {
