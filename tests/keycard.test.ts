@@ -55,7 +55,7 @@ describe('the key card', () => {
     expect(NO_KEY).toBe('You need a room key card for that floor. Check in at the front desk.');
   });
 
-  it('is kept for the night, then forgotten', () => {
+  it('lasts the night in this game, but a reload starts without one', () => {
     const now = 1_800_000_000_000;
     expect(readKey(JSON.stringify({ room: '3201', at: now - 1000 }), now)).toEqual({ room: '3201', at: now - 1000 });
     expect(readKey(JSON.stringify({ room: '3201', at: now - STALE_MS - 1 }), now)).toBeNull();
@@ -66,7 +66,9 @@ describe('the key card', () => {
     const k = new KeyCard(() => t);
     expect(k.has).toBe(false);
     k.give();
-    expect(new KeyCard(() => t + 3600_000).has).toBe(true);
+    expect(new KeyCard(() => t + 3600_000).has).toBe(false);
+    t += 3600_000;
+    expect(k.has).toBe(true);
     t += STALE_MS + 1;
     expect(k.has).toBe(false);
     expect(new KeyCard(() => t).has).toBe(false);

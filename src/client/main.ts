@@ -23,6 +23,9 @@ import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
 import { arrivalSpot, onEntrance, REVOLVING } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
+import { NpcLifts } from './npclifts';
+import { ArrivalGuide, VALET_SPEAKER } from './arrival';
+import { SIGNS } from './areas/lobbyplan';
 import { onBowling } from './bowling/plan';
 import { Boutique, FoodCourt, Wardrobe, WearView } from './promenadelife';
 import { ShopMirror } from './shopmirror';
@@ -62,6 +65,7 @@ import { Crowd, POSE, randomLook, staffLook, type Person } from './people';
 import { saveComfort, Player, type Viewpoint } from './player';
 import { chooseTier, saveQuality, savedQuality, TIER_NAMES, type TierName } from './quality';
 import { FrameGovernor } from './governor';
+import { namedLookup } from './named';
 import { fitFramebufferScale, ViewportScaler } from './xrperf';
 import { WHEEL_CENTER } from './roulette/layout';
 import { RouletteTable } from './roulette/table';
@@ -81,6 +85,8 @@ import type { Control } from './hud';
 import { CHIP_COLORS, CHIP_DENOMS, chipLabel, type ChipDenom } from './textures';
 import { CREW_DAP_LINES, CROUPIER_LINES, STAFF, rouletteCall } from './speech';
 import { mouthOf, voices } from './voices';
+import { Attention, conversational, MicMeter } from './attention';
+import { attend } from './gaze';
 import { Faces } from './faces';
 import { Throwables } from './throwables';
 import { DrinkPhysics } from './drinkphysics';
@@ -174,7 +180,6 @@ async function main() {
   document.getElementById('app')!.appendChild(renderer.domElement);
 
   // Photo textures, the HDRI and the people (all CC0). Falls back to procedural art if anything fails.
-  const loadingSub = document.querySelector('#loading .sub');
   // Loading progress: three steps (assets, building the resort, lighting each area), a bar, time, tips.
   showVersion();
   const loadT0 = performance.now();
@@ -198,7 +203,8 @@ async function main() {
   /** Overall progress 0..1 with a step label: shows the bar and %, elapsed and (once it can tell) time left. */
   const loadStep = { name: '', t: 0, k: 0 };
   const loadProgress = (k: number, label: string) => {
-    if (loadingSub) loadingSub.textContent = label;
+    // (The headline is the trip's stage: intro.ts. What's loading goes small, with the time.)
+    const what = label.replace(/^Step \d of \d · /, '');
     // The bar, the % and the resort drawing itself in (intro.ts, which eases between updates).
     introProgress(k, label);
     const t = performance.now() / 1000;
@@ -208,7 +214,7 @@ async function main() {
     if (step !== loadStep.name) Object.assign(loadStep, { name: step, t, k });
     const dk = k - loadStep.k;
     const left = k >= 1 ? null : dk > 0.04 ? Math.max(1, Math.round(((t - loadStep.t) / dk) * (1 - k))) : null;
-    if (loadMeta) loadMeta.textContent = `${Math.round(el)} s${left !== null ? ` · about ${left} s to go` : k < 1 ? ' · estimating…' : ''}`;
+    if (loadMeta) loadMeta.textContent = `${what} · ${Math.round(el)} s${left !== null ? ` · about ${left} s to go` : k < 1 ? ' · estimating…' : ''}`;
   };
   await assets.load(renderer, (k) => loadProgress(k * 0.35, 'Step 1 of 3 · Opening the doors'));
   loadProgress(0.36, 'Step 2 of 3 · Building the resort');
@@ -652,14 +658,19 @@ async function main() {
   const waiterTrays = new WaiterTrays({ crowd, lounge, hands, inXR: () => player.inXR, feet: () => player.feet() }, waiters);
   // Your crew for the night, and the shape of the night.
   const crew = new Crew(crowd, world, player, hud, sound, randomLook);
+  let npcLifts: NpcLifts | null = null;
   // Elevators: NPCs standing in a cab ride along (never up to your room); your crew, if they're with
   // you when you step into a car, walk in after you and ride (crewlift.ts): only those in the cab come.
   {
     const lifts = areas.elevators;
     const toastRide = lifts.onRide;
     lifts.passengers = () => crowd.people.filter((p) => !p.driven && !crew.buddies.some((b) => b.person === p));
-    lifts.holders = () => crew.inTransit();
-    lifts.boarders = (car) => crew.boarding(car);
+    // Guests take the lifts too, like anyone: call, wait, in, their floor, out (npclifts.ts).
+    npcLifts = new NpcLifts({ crowd, lifts, world, players: () => [player.feet(), ...lifts.others()], keep: (p) => crew.buddies.some((b) => b.person === p), max: light ? 2 : undefined });
+    const riders = npcLifts;
+    (window as unknown as { casino: Record<string, unknown> }).casino.npcLifts = riders;
+    lifts.holders = () => [...crew.inTransit(), ...riders.inTransit()];
+    lifts.boarders = (car) => [...crew.boarding(car), ...riders.boarding(car)];
     crew.lift = () => lifts.carAt(player.feet());
     // Floors past the lobby and the casino / pool need your room key card (the front desk's, keycard.ts), or a friend with one in the car.
     const keyCard = theKeyCard();
@@ -800,8 +811,15 @@ async function main() {
     }
   };
   lounge.listener = listener;
+  // Asking to check in ("check in", "key card", "my room") near the front desk: the desk answers it, knowing
+  // whose turn it is and whether you're at the counter (lobbydesk.ts ask), not whoever happens to be nearest.
+  const deskAsk = (heard: string) => {
+    const f = player.feet();
+    return onEntrance(f.x) && !!areas.entrance.desk?.ask(heard, f);
+  };
   const dialogue = new Dialogue({
     listener,
+    intercept: deskAsk,
     // Your crew react in their own voices; "excuse me" makes someone step out of your way.
     crewOf: (p) => {
       const b = crew.buddies.find((x) => x.person === p);
@@ -814,6 +832,11 @@ async function main() {
     },
     // Naming a drink to the bartender orders it (she's behind the bar, so you're at it).
     orderDrink: (heard) => lounge.voiceOrder(heard),
+    // "Let's take a selfie": they pose, and a moment later a photo of what you see (photocam.ts; it lands on the photo board).
+    selfie: () => {
+      setTimeout(() => photoCams.shootView(), 700);
+      return true;
+    },
     hands,
     scene,
     camera,
@@ -1353,6 +1376,7 @@ async function main() {
       return party.talk.at(f.x, f.z) && party.talk.phase() === 'live';
     },
     recentLines: () => voices.recentLines(),
+    intercept: deskAsk,
     react: (p, hit, heard) => {
       const ok = dialogue.nearReact(p, hit, heard);
       const n = dialogue.lastNear;
@@ -1364,6 +1388,20 @@ async function main() {
     onHeard: (text, out, source) => source === 'voice' && nearMic.heard(text, out.did === 'react', player.inXR),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.nearListen = nearListen;
+  // Talking to someone (attention.ts): your voice, held, at the person you're close to and facing (or in a
+  // conversation with): they look at you, and stop mid-line to listen. One voice per person (voices.ts).
+  const micMeter = new MicMeter(() => sound.listener.context as AudioContext);
+  const attention = new Attention<Person>({
+    addressee: () => dialogue.talkingWith ?? nearListen.addressee(),
+    speaking: (p) => voices.speaking(p),
+    interruptible: (p) => conversational(p, voices.lineGroup(p)),
+    interrupt: (p, why) => dialogue.interrupt(p, why),
+    attend: (p, s) => attend(p, crowd.now, s),
+    now: () => performance.now() / 1000,
+  });
+  dialogue.onInterrupted = (p) => nearListen.engage(p);
+  voices.onHush = (p) => crowd.speak(p as Person, 0);
+  (window as unknown as { casino: Record<string, unknown> }).casino.attention = attention;
   (window as unknown as { casino: Record<string, unknown> }).casino.nearMic = nearMic;
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1768,6 +1806,28 @@ async function main() {
     note: () => (player.inXR ? hud.watchLine() : null),
     onTap: () => hud.toggleWrist(),
   });
+  // Arriving and the night's objectives (arrival.ts): the valet welcomes you at the curb; check in, your room,
+  // the casino, the pool party, each ticked off as you get there (the HUD, the watch, once in the VR strip).
+  const valetVoice = elVoice(VALET_SPEAKER);
+  const arrivalGuide = new ArrivalGuide({
+    keyCard: theKeyCard(),
+    feet: () => player.feet(),
+    zone: (f) => envZoneAt(f),
+    onEntrance,
+    started: () => document.getElementById('enter')?.classList.contains('done') ?? true,
+    presenting: () => renderer.xr.isPresenting,
+    valets: () => areas.entrance.cast?.valets ?? [],
+    crowdNow: () => crowd.now,
+    speak: (p, sec) => crowd.speak(p as never, sec),
+    say: (p, text) => voices.talk({ who: 'Valet', text, voice: valetVoice, at: mouthOf(p), speaker: p, priority: true, group: 'valet', recordedOnly: true, captionFallback: true }),
+    recorded: (text) => voices.has(valetVoice, text),
+    setObjective: (label, w) => hud.setObjective(label, w),
+    toast: (text, kind) => hud.toast(text, kind),
+    vrInfo: (text) => hud.vrInfo(text),
+    marker: SIGNS.checkin,
+    scene,
+  });
+  (window as unknown as { casino: Record<string, unknown> }).casino.arrival = arrivalGuide;
   // Cameras to pick up and take photos with (hands first); K on a screen. Photos go on a board by the bar.
   const boardAt = (() => {
     const f = world.settle(-10.6, 4.4, 0.9);
@@ -2424,10 +2484,14 @@ async function main() {
     since = performance.now();
   let first = true;
   const head = new THREE.Vector3();
+  const viewFrustum = new THREE.Frustum();
+  const viewMat = new THREE.Matrix4();
   let casinoThings: THREE.Object3D[] | null = null;
   const inSuiteX = (x: number) => x > 500;
   const inResortX = (x: number) => x < 500 && !onPromenade(x) && !onBowling(x);
   // Zone culling: only draw the parts of the resort you could possibly see from here.
+  // The areas by name, remembered (looking them up every frame walked the whole scene: named.ts).
+  const byName = namedLookup(scene);
   const zoneCulling = (feet: THREE.Vector3) => {
     if (!casinoThings) {
       casinoThings = scene.children.filter(
@@ -2437,7 +2501,7 @@ async function main() {
     {
       const fx = feet.x;
       const show = (name: string, v: boolean) => {
-        const g = scene.getObjectByName(name);
+        const g = byName(name);
         if (g && g.visible !== v) g.visible = v;
       };
       const inSuite = fx > 500;
@@ -2625,6 +2689,7 @@ async function main() {
     photoCams.update(dt);
     photoSync?.update(dt);
     watch.update(dt, player.inXR);
+    arrivalGuide.update(dt);
     looseSync?.update();
     crewSync?.update(dt);
     suiteSync?.update();
@@ -2773,6 +2838,15 @@ async function main() {
       player.danceBob = db.bob;
       player.danceRoll = db.roll;
     }
+    npcLifts?.update(dt);
+    // What the view takes in (people outside it wait to be posed until they're seen): not while a
+    // camera in your hand or the boutique's mirror draws the room from somewhere else as well.
+    if (photoCams.live || shopMirror.glass.visible) crowd.view = null;
+    else {
+      camera.updateMatrixWorld();
+      viewFrustum.setFromProjectionMatrix(viewMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      crowd.view = viewFrustum;
+    }
     crowd.update(peopleDt, t, feet, head);
     faces.update(dt, t, crowd.people, head);
     beachBalls.update(dt);
@@ -2784,6 +2858,13 @@ async function main() {
     hud.update(camera);
     crew.update(dt);
     dialogue.update(dt);
+    // (The mic's level meter opens only once the mic is allowed and someone's near: it never asks.)
+    {
+      const voiceOn = voicePref() !== 'off' && !(session?.voice.enabled && session.voice.muted);
+      if (voiceOn && (nearListen.target || dialogue.inConversation)) micMeter.ensure(() => (session?.voice.micStream ? Promise.resolve(session.voice.micStream) : listener.meterStream()));
+      const level = micMeter.level();
+      attention.update(dt, voiceOn ? level : 0);
+    }
     nearListen.update();
     nearMic.update(dt, nearListen.indicator, camera, player.inXR);
     voices.update();

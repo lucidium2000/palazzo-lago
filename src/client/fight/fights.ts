@@ -517,6 +517,8 @@ export class Fights {
     // A glance (longer the more it was).
     p.attendUntil = Math.max(p.attendUntil, this.d.crowd.now + 0.8 + 2 * k);
     if (hit.kind === 'brush') return;
+    // Poked mid-sentence: they stop talking (dialogue.ts interrupt; a fighter's lines carry on).
+    if (!this.fighting(p)) this.d.dialogue.interrupt(p, 'poke');
     // Lean away from the hand.
     const lean = touchLean(hit.v, p.yaw, k);
     p.snapY += lean.yaw;
@@ -897,7 +899,8 @@ export class Fights {
         b.hold = true;
         b.afterGetup = 'leave';
         const won = e.winner === 1;
-        if (e.winner !== 2) setTimeout(() => this.fighterLine(f, won ? 'win' : 'lose', 1), 1300);
+        // (Queued in their mouth: dropped if they say something else first.)
+        if (e.winner !== 2) voices.later(f.p, 1.3, () => this.fighterLine(f, won ? 'win' : 'lose', 1));
         if (e.winner === 0) {
           this.d.crew.react('bigwin', { force: true, cheer: true });
           this.d.crowd.react(f.p.pos, 8, 'cheer');
@@ -958,7 +961,7 @@ export class Fights {
     switch (ph) {
       case 'intro':
         this.d.crowd.react(at, 7, 'gasp');
-        if (foe) setTimeout(() => this.fighterLine(foe, 'taunt', 1), 900);
+        if (foe) voices.later(foe.p, 0.9, () => this.fighterLine(foe, 'taunt', 1));
         break;
       case 'fight':
         if (fighter) this.d.crowd.react(at, 7, 'cheer');

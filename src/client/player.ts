@@ -10,7 +10,7 @@ import type { XrLocoInput } from './xrlocoinput';
 import { IntentGate, StationLock, type Engaged, type StationEvent } from './station';
 import { deskLieView, GetUpIntent, vrLieDrop, vrLieYaw, type LieSpot } from './bed';
 import { Fader } from './net/fade';
-import { DRUNK_FX_MODES, pacedSpeed, type DrunkFxMode, type Pace } from './buzz';
+import { DRUNK_FX_MODES, pacedSpeed, stumbleStep, type DrunkFxMode, type Pace } from './buzz';
 
 /**
  * The player. Desktop: first-person walking (mouse-look with pointer lock, or
@@ -113,6 +113,8 @@ export class Player {
   private joltDir = new THREE.Vector2();
   private joltOff = 0;
   private speedNow = 0;
+  /** The stumble's clock: runs only while you walk (buzz.ts stumbleStep). */
+  private stumbleT = 0;
   private vignette: THREE.Mesh;
   private turnFlash = 0;
   /** The game the player is sitting at (desktop), if any. */
@@ -347,6 +349,20 @@ export class Player {
   /** A speed after your pace (drunk.ts): `target` m/s → what you get (sober: just `target`). */
   private paced(target: number): number {
     return pacedSpeed(target, this.pace);
+  }
+
+  /**
+   * A drunk step: (dx, dz) veered off and surged by the stumble (sober: as is).
+   * Only while you're walking, never your head's turn; gentler in VR (comfort).
+   */
+  private stumbled(dx: number, dz: number, dt: number): [number, number] {
+    const s = (this.pace.stumble ?? 0) * (this.inXR ? 0.5 : 1);
+    if (s <= 0) return [dx, dz];
+    this.stumbleT += dt;
+    const { turn, surge } = stumbleStep(s, this.stumbleT);
+    const c = Math.cos(turn) * surge,
+      n = Math.sin(turn) * surge;
+    return [dx * c - dz * n, dx * n + dz * c];
   }
 
   /**
@@ -982,8 +998,7 @@ export class Player {
         sx = s / len;
       // Keep moving in the last direction while easing out.
       if (push > 0.05) this.lastDir.set(-Math.sin(yaw) * fx + Math.cos(yaw) * sx, -Math.cos(yaw) * fx - Math.sin(yaw) * sx);
-      let dx = this.lastDir.x * this.speedNow * dt,
-        dz = this.lastDir.y * this.speedNow * dt;
+      let [dx, dz] = this.stumbled(this.lastDir.x * this.speedNow * dt, this.lastDir.y * this.speedNow * dt, dt);
       const p = this.rig.position;
       if (this.bodies) {
         this.bodies(p.x, p.z, dx, dz, this.bodyStep);
@@ -1177,8 +1192,7 @@ export class Player {
     if (this.speedNow > 0.03) {
       // From your body, not your head: leaning in over a table and then stepping isn't a push back.
       const head = this.bodyAt(this.headWorld());
-      let dx = this.xrDir.x * this.speedNow * dt,
-        dz = this.xrDir.y * this.speedNow * dt;
+      let [dx, dz] = this.stumbled(this.xrDir.x * this.speedNow * dt, this.xrDir.y * this.speedNow * dt, dt);
       if (this.bodies) {
         const wx = dx,
           wz = dz;

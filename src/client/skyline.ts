@@ -1,21 +1,24 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TierName } from './quality';
 import { buildHorizon, buildLandmarks, COMPRESS_GLSL, type Frame, KIND, LED_GLSL, lightsMesh, type Placed, stripSpots } from './vegas';
 
 /**
  * A cheap 3D Strip skyline for the views from the terrace, the pool deck, the
- * lake windows and the suite. Two draw calls per city:
+ * lake windows and the suite. Two draw calls per city (three by the lake):
  *
- *  1. one InstancedMesh of unit boxes: the towers (and their setbacks), the
- *     dark city ground with its street grid, and the glowing boulevards with
- *     moving traffic, all told apart by a per-instance `aInfo.x` kind;
- *  2. one merged mesh of the Strip's landmarks (vegas.ts: the lattice tower
- *     across the lake, the glass pyramid and its sphinx, the Manhattan
- *     cluster, the castle, the classical towers, the bell tower, the bronze
- *     curves, the wheel, the LED orb, the tower at the north end) and the
- *     mountain ridges, sharing the same shader through per-vertex attributes;
- *  3. one additive mesh: the pyramid's beam, beacons, glows, aircraft.
+ *  1. one merged mesh, in world space, of everything solid: the towers (and
+ *     their setbacks), the dark city ground with its street grid, the glowing
+ *     boulevards with moving traffic, the Strip's landmarks (vegas.ts: the
+ *     lattice tower across the lake, the glass pyramid and its sphinx, the
+ *     Manhattan cluster, the castle, the classical towers, the bell tower, the
+ *     bronze curves, the wheel, the LED orb, the tower at the north end) and the
+ *     mountain ridges, all told apart by a per-vertex `aInfo.x` kind. Only the
+ *     faces that can be seen (no tower floors; the ground as its top), ordered
+ *     front to back from the hotel so what's hidden is never shaded;
+ *  2. one additive mesh: the pyramid's beam, beacons, glows, aircraft;
+ *  3. by the lake, its reflection (mirrorMesh): what can show in the water,
+ *     with a light shader, nearest surface only.
  *
  * Landmarks stand at their real bearings from the hotel (the Bellagio's place
  * on the Strip), kilometres out where they really are far: the vertex shader
@@ -128,7 +131,9 @@ function windowAtlas(): THREE.Texture {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.anisotropy = 4;
+  // Sharper windows on walls seen edge-on. 4x on desktop only: on the headsets 2x looks all but the
+  // same, and the lookups were the biggest part of drawing the city (a third to a half of it).
+  t.anisotropy = defaultDetail === 'desktop' ? 4 : 2;
   atlasTex = t;
   return t;
 }
@@ -136,8 +141,6 @@ function windowAtlas(): THREE.Texture {
 const vertexShader = /* glsl */ `
   attribute vec4 aInfo;   // kind, atlas tile, seed, top height (towers) / centre (boulevard)
   attribute vec3 aColor;  // crown neon (towers), colour (neon/solid parts)
-  uniform float uTime;
-  uniform float uMirrorY;
   varying vec3 vWorld;
   varying vec3 vN;
   varying vec4 vInfo;
@@ -145,20 +148,11 @@ const vertexShader = /* glsl */ `
   ${COMPRESS_GLSL}
   void main() {
     mat4 m = modelMatrix;
-    #ifdef USE_INSTANCING
-      m = modelMatrix * instanceMatrix;
-    #endif
     vec4 w = m * vec4(position, 1.0);
     vWorld = w.xyz;
     vN = normalize(mat3(m) * normal);
     vInfo = aInfo;
     vColor = aColor;
-    #ifdef MIRROR
-      // Reflected in the lake: flip about the water line, with a ripple that grows with depth.
-      float below = max(w.y - uMirrorY, 0.0);
-      w.y = 2.0 * uMirrorY - w.y;
-      w.x += sin(w.y * 0.45 + uTime * 1.7) * (0.15 + below * 0.012);
-    #endif
     gl_Position = projectionMatrix * compressView(viewMatrix * w);
   }`;
 
@@ -214,9 +208,6 @@ const fragmentShader = /* glsl */ `
 
   void main() {
     float kind = vInfo.x;
-    #ifdef MIRROR
-      if (kind > 0.5 && kind < 2.5) discard; // the ground and roads hide their own reflections
-    #endif
     vec3 n = normalize(vN);
     vec3 col;
     if (kind < 0.5 || abs(kind - 4.0) < 0.5) {
@@ -299,18 +290,12 @@ const fragmentShader = /* glsl */ `
     } else if (light) col = col * (1.0 - 0.25 * haze) + uHaze * haze * 0.15;
     // The landmarks' own walls (facade, solid) keep more of their light than the generic towers.
     else col = mix(col, uHaze, haze * (kind > 3.5 ? 0.35 : mix(0.75, 0.6, smoothstep(uHazeFar, uHazeFar * 3.0, d))));
-    #ifdef MIRROR
-      // Dimmer, and fading the further down the reflection goes.
-      col *= 0.42 * exp(-max(vWorld.y - uGround, 0.0) / 160.0);
-    #endif
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }`;
 
-function cityMaterial(o: CityOptions, mirror = false): THREE.ShaderMaterial {
+function cityMaterial(o: CityOptions): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    defines: mirror ? { MIRROR: '' } : {},
-    ...(mirror ? { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide } : {}),
     uniforms: {
       uAtlas: { value: windowAtlas() },
       uTime: cityTime,
@@ -318,7 +303,6 @@ function cityMaterial(o: CityOptions, mirror = false): THREE.ShaderMaterial {
       uHaze: { value: new THREE.Color(0x2a2240) },
       uHazeNear: { value: o.hazeNear },
       uHazeFar: { value: o.hazeFar },
-      uMirrorY: { value: o.mirrorY ?? 0 },
     },
     vertexShader,
     fragmentShader,
@@ -426,7 +410,10 @@ export function buildCity(o: CityOptions): City {
       tiles(x0, x1, m, z1, out);
     }
   };
+  /** Every stretch of ground laid (before tiling): a tile's edge is seen only where none lies beyond it. */
+  const rects: [number, number, number, number][] = [];
   const flat = (x0: number, x1: number, z0: number, z1: number) => {
+    rects.push([x0, x1, z0, z1]);
     const seed = rnd() * 50;
     const out: [number, number, number, number][] = [];
     tiles(x0, x1, z0, z1, out);
@@ -596,57 +583,39 @@ export function buildCity(o: CityOptions): City {
     else tower(sp.x, sp.z, 22 + rnd() * 30, 22 + rnd() * 30, h, rnd() * Math.PI, tileFor(rnd() < 0.4 ? 2 : rnd() < 0.5 ? 3 : 0), rnd() < 0.55);
   }
 
+  // One draw for the whole city: the towers, the ground, the boulevards and the landmarks merged
+  // into one plain mesh in world space (it was an InstancedMesh of 12-triangle boxes and a separate
+  // landmark mesh). Only faces that can be seen: no tower floors, the ground and the roads as their
+  // top faces (plus the edges nothing lies beyond: the lake shore). Front to back from the hotel, so
+  // the depth test throws away what stands behind before it's shaded.
   const mat = cityMaterial(o);
-  const box = new THREE.BoxGeometry(1, 1, 1);
-  box.deleteAttribute('uv');
-  const mesh = new THREE.InstancedMesh(box, mat, insts.length);
-  const info = new Float32Array(insts.length * 4);
-  const color = new Float32Array(insts.length * 3);
-  const m4 = new THREE.Matrix4(),
-    q = new THREE.Quaternion(),
-    up = new THREE.Vector3(0, 1, 0);
-  insts.forEach((it, i) => {
-    q.setFromAxisAngle(up, it.yaw);
-    m4.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.sx, it.sy, it.sz));
-    mesh.setMatrixAt(i, m4);
-    info.set(it.info, i * 4);
-    color.set(it.color, i * 3);
-  });
-  box.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
-  box.setAttribute('aColor', new THREE.InstancedBufferAttribute(color, 3));
-  mesh.boundingSphere = nearSphere.clone();
+  const dist = (x: number, z: number) => Math.hypot(x - frame.origin.x, z - frame.origin.y);
+  const towers = insts.filter((it) => it.info[0] === KIND.tower);
+  const flats = insts.filter((it) => it.info[0] !== KIND.tower);
+  const items: { d: number; g: THREE.BufferGeometry }[] = towers.map((t) => ({ d: dist(t.x, t.z), g: boxesGeometry([t], rects) }));
+  for (const g of landmarks) {
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const c = g.boundingSphere!.center;
+    // The ridges behind everything, even the ground.
+    const far = (g.getAttribute('aInfo') as THREE.BufferAttribute).getX(0) === KIND.mountain;
+    items.push({ d: far ? 1e9 : dist(c.x, c.z), g: mergeVertices(g) });
+  }
+  items.sort((a, b) => a.d - b.d);
+  const ridges = items.length && items[items.length - 1].d === 1e9 ? items.pop()! : null;
+  const cityGeo = mergeGeometries([...items.map((i) => i.g), boxesGeometry(flats, rects), ...(ridges ? [ridges.g] : [])]);
+  const mesh = new THREE.Mesh(cityGeo, mat);
   mesh.name = 'city';
+  // Its bounds reach the ridges kilometres out, past the far plane: always drawn (portal culling
+  // goes by the city's own extent).
+  mesh.frustumCulled = false;
+  mesh.userData.cullSphere = nearSphere;
 
   const group = new THREE.Group();
   group.name = o.name ?? 'skyline';
   group.add(mesh);
-  const lmGeo = landmarks.length ? mergeGeometries(landmarks) : null;
-  if (lmGeo) {
-    const lm = new THREE.Mesh(lmGeo, mat);
-    lm.name = 'landmarks';
-    // Its bounds reach the ridges kilometres out, past the far plane: always drawn.
-    lm.frustumCulled = false;
-    lm.userData.cullSphere = nearSphere;
-    group.add(lm);
-  }
   if (o.mirrorY !== undefined) {
-    const mm = cityMaterial(o, true);
-    const refl = new THREE.InstancedMesh(box, mm, insts.length);
-    refl.instanceMatrix = mesh.instanceMatrix;
-    refl.count = mesh.count;
-    // Bounds cover the city and its reflection.
-    refl.boundingSphere = mesh.boundingSphere!.clone();
-    refl.boundingSphere.radius *= 1.5;
-    refl.renderOrder = 2;
-    refl.name = 'city-reflection';
-    group.add(refl);
-    if (lmGeo) {
-      const lr = new THREE.Mesh(lmGeo, mm);
-      lr.frustumCulled = false;
-      lr.renderOrder = 2;
-      lr.name = 'landmark-reflection';
-      group.add(lr);
-    }
+    const refl = mirrorMesh(o, towers, landmarks, rects);
+    if (refl) group.add(refl);
   }
   const glow = lightsMesh(lights, cityTime, { near: o.hazeNear, far: o.hazeFar }, frame);
   if (glow) {
@@ -668,6 +637,216 @@ export function buildCity(o: CityOptions): City {
     },
   };
 }
+
+/** The unit box's corners and normals: six faces (+x, -x, +y, -y, +z, -z) of 4 corners each. */
+const BOX = (() => {
+  const b = new THREE.BoxGeometry(1, 1, 1);
+  return { p: b.attributes.position.array as Float32Array, n: b.attributes.normal.array as Float32Array };
+})();
+const FACE = { px: 0, nx: 1, py: 2, ny: 3, pz: 4, nz: 5 } as const;
+
+/**
+ * The city's boxes as one plain indexed geometry in world space, only the faces that can be seen:
+ * a tower's walls and roof (never its floor), the ground's and the roads' top faces, and a ground
+ * tile's edge only where no ground lies beyond it (the lake shore).
+ */
+function boxesGeometry(list: Inst[], rects: [number, number, number, number][]): THREE.BufferGeometry {
+  const covered = (x: number, z: number) => rects.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+  const pos: number[] = [],
+    nrm: number[] = [],
+    info: number[] = [],
+    col: number[] = [],
+    idx: number[] = [];
+  const m4 = new THREE.Matrix4(),
+    q = new THREE.Quaternion(),
+    up = new THREE.Vector3(0, 1, 0),
+    v = new THREE.Vector3(),
+    nv = new THREE.Vector3();
+  for (const it of list) {
+    q.setFromAxisAngle(up, it.yaw);
+    m4.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.sx, it.sy, it.sz));
+    const kind = it.info[0];
+    let faces: number[];
+    if (kind === KIND.tower) faces = [FACE.px, FACE.nx, FACE.py, FACE.pz, FACE.nz];
+    else if (kind === KIND.ground) {
+      faces = [FACE.py];
+      const hx = it.sx / 2 + 0.5,
+        hz = it.sz / 2 + 0.5;
+      if (!covered(it.x + hx, it.z)) faces.push(FACE.px);
+      if (!covered(it.x - hx, it.z)) faces.push(FACE.nx);
+      if (!covered(it.x, it.z + hz)) faces.push(FACE.pz);
+      if (!covered(it.x, it.z - hz)) faces.push(FACE.nz);
+    } else faces = [FACE.py];
+    for (const f of faces) {
+      const base = pos.length / 3;
+      for (let k = 0; k < 4; k++) {
+        const i = (f * 4 + k) * 3;
+        v.set(BOX.p[i], BOX.p[i + 1], BOX.p[i + 2]).applyMatrix4(m4);
+        nv.set(BOX.n[i], BOX.n[i + 1], BOX.n[i + 2]).applyQuaternion(q);
+        pos.push(v.x, v.y, v.z);
+        nrm.push(nv.x, nv.y, nv.z);
+        info.push(...it.info);
+        col.push(...it.color);
+      }
+      idx.push(base, base + 2, base + 1, base + 2, base + 3, base + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('aInfo', new THREE.Float32BufferAttribute(info, 4));
+  g.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+const mirrorVertex = /* glsl */ `
+  attribute vec4 aInfo;
+  attribute vec3 aColor;
+  uniform float uTime;
+  uniform float uMirrorY;
+  uniform float uGround;
+  uniform vec3 uHaze;
+  uniform float uHazeNear;
+  uniform float uHazeFar;
+  varying vec2 vCell;
+  varying vec2 vTile;
+  varying float vH;
+  varying vec4 vCrown;   // crown neon (rgb), its top above the ground (a; 0 for none)
+  varying vec3 vMul;     // windows x vMul + vAdd
+  varying vec3 vAdd;
+  varying float vWin;
+  ${COMPRESS_GLSL}
+  ${LED_GLSL}
+  void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vec3 n = normalize(mat3(modelMatrix) * normal);
+    float kind = aInfo.x;
+    float d = distance(cameraPosition, w.xyz);
+    float haze = smoothstep(uHazeNear, uHazeFar, d);
+    vH = w.y - uGround;
+    vWin = 0.0;
+    vCell = vec2(0.0);
+    vTile = vec2(0.0);
+    vCrown = vec4(0.0);
+    vMul = vec3(0.0);
+    vAdd = vec3(0.0);
+    bool light = abs(kind - 5.0) < 0.5 || (kind > 6.5 && kind < 9.5) || kind > 12.5;
+    if (kind < 0.5 || abs(kind - 4.0) < 0.5) {
+      // Windows: the facade's cell, worked out here (it runs straight across a flat wall) and
+      // looked up per pixel; the roofs are black.
+      if (abs(n.y) < 0.6) {
+        vec2 t = normalize(vec2(-n.z, n.x));
+        vec2 cell = vec2(dot(w.xz, t) / 2.4, vH / 3.3) + floor(vec2(aInfo.z * 7.0, aInfo.z * 13.0) * 8.0);
+        vCell = cell / vec2(8.0, 16.0);
+        vTile = vec2(mod(aInfo.y, 4.0), floor(aInfo.y / 4.0)) * 0.25;
+        vWin = 1.0;
+        if (aInfo.w > 0.0 && dot(aColor, aColor) > 0.0) vCrown = vec4(aColor * 2.2, aInfo.w - uGround);
+        float k = haze * (kind > 3.5 ? 0.35 : mix(0.75, 0.6, smoothstep(uHazeFar, uHazeFar * 3.0, d)));
+        vMul = vec3(1.0 - k);
+        vAdd = uHaze * k;
+      }
+    } else {
+      vec3 c = aColor;
+      if (kind > 5.5 && kind < 6.5) c = aColor * (0.6 + 0.4 * smoothstep(-0.2, 0.8, n.y));
+      else if (kind > 6.5 && kind < 7.5) {
+        // The lattice and its sparkle show (on average, from here).
+        float cyc = fract(uTime / 50.0);
+        float show = smoothstep(0.0, 0.01, cyc) * (1.0 - smoothstep(0.2, 0.22, cyc));
+        c = aColor * (0.78 + 0.22 * abs(n.x)) + vec3(2.6, 2.5, 2.3) * 0.12 * show;
+      } else if (kind > 7.5 && kind < 8.5) c = ledColor(n, uTime);
+      else if (kind > 8.5 && kind < 9.5) c = aColor * (ledPal(atan(aInfo.w, aInfo.y) / 6.2831 * 2.0 - uTime * 0.08) * 1.5 + 0.12);
+      else if (kind > 12.5) c = mix(aColor * (0.6 + 0.4 * n.y), vec3(1.6, 1.05, 0.4), 0.2) + vec3(2.0, 1.5, 0.7) * 0.5 * smoothstep(0.12, 0.06, abs(n.y - 0.1));
+      vAdd = light ? c * (1.0 - 0.25 * haze) + uHaze * haze * 0.15 : mix(c, uHaze, haze * 0.35);
+    }
+    // Reflected in the lake: flip about the water line, with a ripple that grows with depth.
+    float below = max(w.y - uMirrorY, 0.0);
+    w.y = 2.0 * uMirrorY - w.y;
+    w.x += sin(w.y * 0.45 + uTime * 1.7) * (0.15 + below * 0.012);
+    gl_Position = projectionMatrix * compressView(viewMatrix * w);
+  }`;
+
+const mirrorFragment = /* glsl */ `
+  uniform sampler2D uAtlas;
+  uniform float uGain;
+  varying vec2 vCell;
+  varying vec2 vTile;
+  varying float vH;
+  varying vec4 vCrown;
+  varying vec3 vMul;
+  varying vec3 vAdd;
+  varying float vWin;
+  void main() {
+    vec3 col = vAdd;
+    if (vWin > 0.5) {
+      vec2 uv = vTile + (vec2(0.002) + fract(vCell) * 0.246);
+      vec3 win = texture2D(uAtlas, vec2(uv.x, 1.0 - uv.y)).rgb * 0.8 + vec3(0.16, 0.09, 0.04) * exp(-vH / 14.0);
+      if (vCrown.a > 0.0) win = mix(win, vCrown.rgb, smoothstep(2.6, 2.2, vCrown.a - vH) * step(vH, vCrown.a));
+      col += win * vMul;
+    }
+    // Dimmer, and fading the further down the reflection goes.
+    gl_FragColor = vec4(col * uGain * exp(-max(vH, 0.0) / 160.0), 1.0);
+    #include <colorspace_fragment>
+  }`;
+
+/**
+ * The lake's reflection of the city: one draw, of what stands up (never the ground, the roads,
+ * the ridges or the black glass, which give it nothing), with a light shader
+ * (the window pattern and the colours worked out per vertex, one texture lookup per pixel).
+ * It writes depth and is drawn nearest first, like a real reflection: only the nearest surface
+ * shows on each pixel (it used to add up every mirrored building behind it, double-sided, a
+ * dozen layers deep over the water).
+ */
+function mirrorMesh(o: CityOptions, towers: Inst[], landmarks: THREE.BufferGeometry[], rects: [number, number, number, number][]): THREE.Mesh | null {
+  const my = o.mirrorY!;
+  const ex = o.center.x,
+    ez = o.center.y;
+  const items: { d: number; g: THREE.BufferGeometry }[] = towers.map((t) => ({ d: Math.hypot(t.x - ex, t.z - ez), g: boxesGeometry([t], rects) }));
+  for (const g of landmarks) {
+    const kind = (g.getAttribute('aInfo') as THREE.BufferAttribute).getX(0);
+    if (kind === KIND.mountain || kind === KIND.glass) continue;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const c = g.boundingSphere!.center;
+    items.push({ d: Math.hypot(c.x - ex, c.z - ez), g: mergeVertices(g) });
+  }
+  if (!items.length) return null;
+  items.sort((a, b) => a.d - b.d);
+  const geo = mergeGeometries(items.map((i) => i.g));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uAtlas: { value: windowAtlas() },
+      uTime: cityTime,
+      uGround: { value: o.ground },
+      uHaze: { value: new THREE.Color(0x2a2240) },
+      uHazeNear: { value: o.hazeNear },
+      uHazeFar: { value: o.hazeFar },
+      uMirrorY: { value: my },
+      uGain: { value: MIRROR_GAIN },
+    },
+    vertexShader: mirrorVertex,
+    fragmentShader: mirrorFragment,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: true,
+    // Mirrored, the outward faces wind the other way.
+    side: THREE.BackSide,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  // Its bounds: the geometry's, mirrored (and the ripple).
+  geo.computeBoundingSphere();
+  const s = geo.boundingSphere!.clone();
+  s.center.y = 2 * my - s.center.y;
+  s.radius += 6;
+  geo.boundingSphere = s;
+  // After the city's glows (they'd be hidden where it writes depth over the water: theirs add up the same).
+  mesh.renderOrder = 4;
+  mesh.name = 'city-reflection';
+  return mesh;
+}
+
+/** The reflection's brightness: one surface deep now, where the front and back of every layer used to add up. */
+const MIRROR_GAIN = 0.8;
 
 /**
  * Would a generic tower at (x, z), h high, stand in front of a landmark and hide most of it

@@ -298,7 +298,7 @@ describe('VR message rules (vrinfo.ts)', () => {
     expect(classify('Place a bet first')).toBe('normal');
     expect(classify('Red 7 · You win $200')).toBe('normal');
     expect(classify("The DJ's fading out: Nixie Vale is on next")).toBe('ambient');
-    expect(classify('Luck +30% · but slower legs and weaker punches')).toBe('ambient');
+    expect(classify('Luck +30% · but wobbly legs and weaker punches')).toBe('ambient');
     expect(classify('A good buzz · luckier, a little slower')).toBe('ambient');
     expect(classify('Now playing: Lounge')).toBe('ambient');
     expect(classify('Sam left the casino')).toBe('ambient');

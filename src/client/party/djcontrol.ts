@@ -3,7 +3,7 @@ import type { Sound } from '../audio';
 import type { Hands } from '../hands';
 import type { Interaction } from '../interaction';
 import { cheersAlong, type Crowd, type Person } from '../people';
-import { hashKey, seededCheer } from './crowdseed';
+import { atParty, hashKey, seededCheer } from './crowdseed';
 import { DJ, STAGE } from '../areas/pool';
 import { replyPrompt } from '../replyhud';
 import type { Beat } from './beat';
@@ -225,7 +225,7 @@ export class DjControl {
    * they never cheer along: the performers, staff, swimmers, your friends).
    */
   poseFor(p: Person): DjPose | null {
-    if (!this.active || !cheersAlong(p)) return null;
+    if (!this.active || !cheersAlong(p) || !atParty(p.pos.x, p.pos.z)) return null;
     const dx = p.pos.x - DJ.x,
       dz = p.pos.z - DJ.z;
     if (dz < -0.5 || dx * dx + dz * dz > SEE * SEE) return null;

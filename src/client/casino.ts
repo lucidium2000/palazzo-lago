@@ -620,7 +620,7 @@ export function buildCasino(scene: THREE.Scene, renderer: THREE.WebGLRenderer, q
   }
 
   // --- Lake view and fountains beyond the windows -------------------------------------
-  // The Strip across the lake: real 3D towers, landmarks and boulevards (two draw calls),
+  // The Strip across the lake: real 3D towers, landmarks and boulevards (one draw, its reflection another),
   // so the view has parallax from the terrace, the windows and the pool deck.
   // It's its own top-level group: it stays drawn from the pool deck, where the casino is culled.
   const city = buildCity({ ground: LAKE_Y + 0.4, layout: 'lake', center: new THREE.Vector2(10, -20), seed: 7, hazeNear: 110, hazeFar: 400, mirrorY: LAKE_Y, detail: q.name });
@@ -949,9 +949,17 @@ function warmEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
  */
 function glassFlowers(q: Quality): THREE.Group {
   const g = new THREE.Group();
+  g.name = 'glass-flowers';
+  // Headsets get the same flowers in fewer triangles (they hang 6 m up: the profile's in-between
+  // rings don't show, the fluted rim does). Full detail they were 120k triangles on Mobile and
+  // 340k on Quest 3 (900 blossoms), the most of anything on the floor.
+  const lite = q.name !== 'desktop';
   // Ruffled blossom: a shallow bell with a strongly fluted, wavy rim.
+  const profile = lite
+    ? [[0.0, 0.02], [0.12, -0.03], [0.27, -0.17], [0.3, -0.28]]
+    : [[0.0, 0.02], [0.05, 0.0], [0.12, -0.03], [0.2, -0.09], [0.27, -0.17], [0.31, -0.24], [0.3, -0.28]];
   const bloom = new THREE.LatheGeometry(
-    [[0.0, 0.02], [0.05, 0.0], [0.12, -0.03], [0.2, -0.09], [0.27, -0.17], [0.31, -0.24], [0.3, -0.28]].map(([r, y]) => new THREE.Vector2(r, y)),
+    profile.map(([r, y]) => new THREE.Vector2(r, y)),
     28,
   );
   {
@@ -974,12 +982,14 @@ function glassFlowers(q: Quality): THREE.Group {
       return new THREE.Vector3(Math.cos(t * 5) * 0.08 * (1 - t), -t * 0.9, Math.sin(t * 5) * 0.08 * (1 - t));
     }),
   );
-  const horn = new THREE.TubeGeometry(hornCurve, 24, 0.05, 8, false);
+  const hornRings = lite ? 12 : 24,
+    hornSides = lite ? 6 : 8;
+  const horn = new THREE.TubeGeometry(hornCurve, hornRings, 0.05, hornSides, false);
   {
     const pos = horn.attributes.position as THREE.BufferAttribute;
-    const n = 25;
+    const n = hornRings + 1;
     for (let i = 0; i < pos.count; i++) {
-      const ring = Math.floor(i / 9);
+      const ring = Math.floor(i / (hornSides + 1));
       const t = ring / (n - 1);
       const p = hornCurve.getPoint(t);
       const taper = 1 - t * 0.85;
@@ -1128,6 +1138,7 @@ function chandeliers(spots: [number, number][], q: Quality, gold: THREE.Material
  */
 function rotundaFountain(marble: THREE.Material, dark: THREE.Material, gold: THREE.Material): THREE.Group {
   const g = new THREE.Group();
+  g.name = 'rotunda-fountain';
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.y = y;

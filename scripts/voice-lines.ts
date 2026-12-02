@@ -215,6 +215,11 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     const { deskLines } = await import('../src/client/frontdesklines');
     for (const [who, list] of Object.entries(deskLines())) for (const t of list) addEl(elVoice(who), t);
   }
+  // The valet's welcome at the curb as you arrive (arrival.ts), in the cocktail server's voice (the valets have none of their own).
+  {
+    const { VALET_SPEAKER, VALET_WELCOME } = await import('../src/client/arrival');
+    for (const t of VALET_WELCOME) addEl(elVoice(VALET_SPEAKER), t);
+  }
   for (const name of ['rocco', 'dev', 'mikey']) {
     const v = elVoice('crew_' + name);
     for (const list of Object.values(CREW_LINES)) for (const t of list) addEl(v, t);
@@ -267,6 +272,12 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
   {
     const { nearLines } = await import('../src/client/nearlines');
     for (const [id, list] of Object.entries(nearLines())) for (const t of list) addEl(elVoice(id), t);
+  }
+  // Talking with people (talk.ts, talklines.ts): an easy "right?", remembering you, jokes, happy birthday, high fives and
+  // photos, the dealers' how-to, the bartender's menu, the front desk, the crew's plans. Recorded without your name.
+  {
+    const { talkLines } = await import('../src/client/talklines');
+    for (const [id, list] of Object.entries(talkLines())) for (const t of list) addEl(elVoice(id), t);
   }
   const elLines = [...el.values()].sort((x, y) => (x.voice + x.id).localeCompare(y.voice + y.id));
   writeFileSync('tools/voices/eleven-lines.json', JSON.stringify(elLines, null, 1));

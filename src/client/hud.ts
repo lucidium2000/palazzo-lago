@@ -142,7 +142,33 @@ export class Hud {
    */
   watchLine(): string | null {
     if (this.note && performance.now() < this.note.until) return this.note.text;
-    return this.info.statusLine;
+    return this.info.statusLine ?? this.objectiveWatch;
+  }
+
+  private objectiveEl: HTMLElement | null = null;
+  /** The night's objective, short, for the watch (arrival.ts): under the status and the latest note. */
+  private objectiveWatch: string | null = null;
+
+  /**
+   * What to do next tonight (arrival.ts): on a screen a small line under "Tonight" (top left); in VR it's on
+   * your watch (`watch`, short) after showing once in the info strip. null: nothing (the night's yours).
+   */
+  setObjective(label: string | null, watch: string | null = label) {
+    this.objectiveWatch = watch;
+    if (!this.objectiveEl && label) {
+      this.objectiveEl = document.createElement('div');
+      this.objectiveEl.id = 'objective';
+      this.objectiveEl.setAttribute('aria-live', 'polite');
+      this.root.appendChild(this.objectiveEl);
+    }
+    if (!this.objectiveEl) return;
+    this.objectiveEl.innerHTML = label ? `<b>Objective</b><span>${label.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</span>` : '';
+    this.objectiveEl.classList.toggle('on', !!label);
+  }
+
+  /** VR: a quiet line in the info strip now (the objective, once: arrival.ts). */
+  vrInfo(text: string) {
+    this.vrPush(text, 'info', 'normal');
   }
 
   /** VR: one message into the info strip (ambient ones also go to the watch). */
@@ -237,6 +263,15 @@ export class Hud {
       pr = captionPriority(speaker, p ? Math.hypot(p.x - corner.head.x, p.z - corner.head.z) : null, opts.direct);
     }
     if (pr) this.vrPush(text, 'caption', pr, speaker, opts.at);
+  }
+
+  /** Someone stopped talking mid-line (cut off, or you started talking to them): their caption goes. */
+  unsay(speaker: string) {
+    if (this.subtitleEl.classList.contains('on') && this.subtitleEl.querySelector('b')?.textContent === speaker) {
+      clearTimeout(this.subtitleTimer);
+      this.subtitleEl.classList.remove('on');
+    }
+    this.info.queue.hush(speaker, performance.now());
   }
 
   /** The big moment: BIG WIN, ON FIRE, goal complete. */

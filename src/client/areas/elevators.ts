@@ -37,8 +37,33 @@ import {
   type LiftSnapshot,
   type PanelRow,
 } from './liftlogic';
+import {
+  addStop,
+  bitsHall,
+  defaultDir,
+  dirTo,
+  DWELL_SECS,
+  hallAfterOpen,
+  hallBits,
+  hallButtons,
+  headingFor,
+  litRows,
+  MAX_HOLD_SECS,
+  nextStop,
+  panelButtonAt,
+  PLATE,
+  PLATE_BTN,
+  plateButtonAt,
+  readDispatch,
+  SHUT_DWELL_SECS,
+  STOP_DWELL_SECS,
+  type Dir,
+  type DispatchSnapshot,
+  type Hall,
+} from './liftdispatch';
 
 export type { LandingId } from './liftlogic';
+export type { Dir } from './liftdispatch';
 
 /**
  * Hotel elevators that actually work. Every car is built the same way, with
@@ -57,15 +82,18 @@ export type { LandingId } from './liftlogic';
  * shut rides it, each keeping their spot in the cab. People outside stay put.
  */
 
+/** A player this close to an open car's doors (m), outside it, is on their way in: it waits up to APPROACH_HOLD s. */
+export const APPROACH_NEAR = 2.6;
+export const APPROACH_HOLD = 7;
 const DOOR_W = 0.78;
 const DOOR_H = 2.4;
 /** Landing side: how far in front of the door line the fixtures sit (clear of the walls, wainscot and rail). */
 const FACE = 0.17;
-/** Call plate: size, centre height, and how far along the wall from the car's centre. */
-const PLATE_W = 0.16;
-const PLATE_H = 0.22;
-const PLATE_Y = 1.26;
-const PLATE_Z = 1.12;
+/** Call plate: size, centre height, and how far along the wall from the car's centre (liftdispatch.ts). */
+const PLATE_W = PLATE.w;
+const PLATE_H = PLATE.h;
+const PLATE_Y = PLATE.y;
+const PLATE_Z = PLATE.z;
 
 interface Car {
   landing: LandingId;
@@ -80,8 +108,20 @@ interface Car {
   display: string;
   /** While on a ride: the arrow beside the floor number (▲ up, ▼ down), else ''. */
   arrow: string;
-  /** The call plate's material (lit while the car is on its way). */
+  /** The call plate's material (its up / down buttons lit while a call is waiting). */
   plateMat: THREE.MeshBasicMaterial | null;
+  /** The lit call buttons beside it (a call waiting to be answered, each way). */
+  hall: Hall;
+  /** The floors asked for in it (lit on its panel), served in travel order (liftdispatch.ts). */
+  stops: LandingId[];
+  /** The way it's going next (null: standing with nowhere to go). */
+  heading: Dir | null;
+  /** When the doors may shut and it leaves for its next stop (0: nothing to go to). */
+  departAt: number;
+  /** When it first meant to leave (it waits for someone in the doorway, but not for ever). */
+  departFirst: number;
+  /** A guest's own departure (no host answered): this machine sends it. */
+  own: boolean;
 }
 
 interface Ride {
@@ -103,9 +143,13 @@ export interface LiftNet {
   readonly host: boolean;
   /** Is there a host in the room to ask (heard from lately)? Without one, a guest decides its own rides. */
   hostAlive(): boolean;
-  /** Tell everyone something happened: a call, the open button, or a ride starting (the host's, or a guest's own when no host answered). */
-  send(k: 'call' | 'open' | 'ride', d: Record<string, unknown>): void;
-  /** Guest: ask the host to start a ride. */
+  /**
+   * Tell everyone something happened: a call (which way), the open button, a
+   * floor asked for in a car, a ride starting (the host's, or a guest's own
+   * when no host answered), or a guest taking (or done with) a lift.
+   */
+  send(k: 'call' | 'open' | 'stop' | 'ride' | 'npc', d: Record<string, unknown>): void;
+  /** Guest: ask the host for a floor. */
   request(d: { c: number; d: LandingId }): void;
 }
 
@@ -133,8 +177,12 @@ export class Elevators {
   private shake = 0;
   private mine: Ride | null = null;
   /** A guest's ride request waiting for the host's word. */
-  private pending: { car: Car; dest: LandingId; at: number } | null = null;
-  private plateTex: { idle: THREE.CanvasTexture; lit: THREE.CanvasTexture } | null = null;
+  private pending: { car: Car; dest: LandingId; at: number; acked?: boolean } | null = null;
+  /** The call plates' looks, one per set of buttons and lights (shared by every plate that shows it). */
+  private plateTex = new Map<string, THREE.CanvasTexture>();
+  /** The glow on the lit floor buttons in every cab (one instance per car and floor row; unlit ones are scaled to nothing). */
+  private panelGlow: THREE.InstancedMesh | null = null;
+  private glowDirty = true;
   /** The interactables (tests and tools can press them). */
   readonly plates: Interactable[] = [];
   readonly panels: Interactable[] = [];
@@ -154,6 +202,12 @@ export class Elevators {
   keyFriends: () => { x: number; z: number }[] = () => [];
   /** Your crew walking into `car` as it's about to leave with you: its doors wait for them (a few seconds at most). */
   boarders: (car: { x: number; z: number }) => { x: number; z: number }[] = () => [];
+  /**
+   * Guests riding the lifts (npclifts.ts): who (uid), the car they called and
+   * where they're going. The host decides who goes; everyone runs the same
+   * riders, and a friend who walks in late gets them in the snapshot.
+   */
+  readonly npcRides = new Map<number, { slot: number; dest: LandingId }>();
 
   constructor(
     scene: THREE.Scene,
@@ -165,7 +219,10 @@ export class Elevators {
     private toast: (t: string) => void,
     landings: { id: LandingId; doorX: number; zs: number[] }[],
   ) {
-    for (const l of landings) l.zs.forEach((z, i) => this.cars.push({ landing: l.id, index: i, x: l.doorX, z, open: 0, want: 0, holdUntil: 0, arriveAt: 0, slot: this.cars.length, display: LANDINGS[l.id].short, arrow: '', plateMat: null }));
+    for (const l of landings)
+      l.zs.forEach((z, i) =>
+        this.cars.push({ landing: l.id, index: i, x: l.doorX, z, open: 0, want: 0, holdUntil: 0, arriveAt: 0, slot: this.cars.length, display: LANDINGS[l.id].short, arrow: '', plateMat: null, hall: { up: false, down: false }, stops: [], heading: null, departAt: 0, departFirst: 0, own: false }),
+      );
     const [c] = canvas(256, 64 * this.cars.length);
     this.atlas = c;
     this.atlasTex = new THREE.CanvasTexture(c);
@@ -180,6 +237,7 @@ export class Elevators {
     this.build();
     this.drawAtlas();
     this.placeDoors();
+    this.placeGlow();
   }
 
   // ---------------------------------------------------------------------------
@@ -194,7 +252,6 @@ export class Elevators {
     const cabLight = m.glow(0xfff0d8, 1.4);
     // Indicator planes share the atlas: one merged mesh (per landing).
     const panelMat = new THREE.MeshBasicMaterial({ map: panelTexture(), toneMapped: false });
-    this.plateTex = plateTextures();
     for (const car of this.cars) {
       const { x, z } = car;
       let per = batches.get(car.landing);
@@ -256,26 +313,40 @@ export class Elevators {
         }),
       );
       // Call plate on the landing wall, right of the door, on a gilt mount standing proud of the
-      // wall, the wainscot and its rail (it used to sink into them and was cut in half).
+      // wall, the wainscot and its rail (it used to sink into them and was cut in half): an up and
+      // a down button (just one at the lobby and at the top), each lit while its call is waiting.
       b.box(m.gold, x - FACE + 0.02, PLATE_Y, z + PLATE_Z, 0.04, PLATE_H + 0.03, PLATE_W + 0.03);
-      const plateMat = new THREE.MeshBasicMaterial({ map: this.plateTex.idle, toneMapped: false });
+      const plateMat = new THREE.MeshBasicMaterial({ map: this.plateTexture(car.landing, car.hall), toneMapped: false });
       car.plateMat = plateMat;
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(PLATE_W, PLATE_H), plateMat);
       plate.position.set(x - FACE - 0.003, PLATE_Y, z + PLATE_Z);
       plate.rotation.y = -Math.PI / 2;
       plate.name = `lift-call-${car.slot}`;
       this.group.add(plate);
+      const btns = hallButtons(car.landing);
+      const dirAt = (hit: THREE.Intersection): Dir => plateButtonAt(car.landing, hit.uv ? (1 - hit.uv.y) * PLATE_H : 0);
       this.plates.push(
         this.interaction.register({
           object: plate,
-          label: 'Call the elevator',
+          label: (e) => (btns.up && btns.down ? (dirAt(e.hit) === 'up' ? 'Call the elevator: going up' : 'Call the elevator: going down') : 'Call the elevator'),
           onSelect: (e) => {
             this.sound.play('click', e.hit.point, { volume: 0.5 });
-            this.call(car);
+            this.call(car, false, dirAt(e.hit));
           },
         }),
       );
     }
+    // The lit floor buttons: a warm glow over each button on the panels (one instanced mesh for every cab).
+    const glow = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(PANEL.button * 1.9, PANEL.button * 1.9),
+      new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffd08a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+      this.cars.length * GLOW_ROWS.length,
+    );
+    glow.name = 'lift-panel-lights';
+    glow.raycast = () => {};
+    glow.frustumCulled = false;
+    this.panelGlow = glow;
+    this.group.add(glow);
     const indMat = new THREE.MeshBasicMaterial({ map: this.atlasTex, toneMapped: false });
     for (const [landing, { b, indicators }] of batches) {
       b.build(this.group, `elevators-${landing}`);
@@ -306,20 +377,45 @@ export class Elevators {
     return this.rides.find((r) => r.car === car || r.to === car) ?? null;
   }
 
-  /** Press a car's call button (you, or a friend: `remote`). */
-  call(car: Car, remote = false) {
-    if (!remote) this.net?.send('call', { c: car.slot });
-    // A car on a ride comes when it's done (one arriving opens anyway).
-    if (this.rideOf(car)) return;
-    if (car.want === 1 || car.arriveAt > this.time) {
+  /** The ride a car is part of (leaving or arriving), if any (public: the riders ask). */
+  busy(car: Car): boolean {
+    return !!this.rideOf(car);
+  }
+
+  /**
+   * Press a call button beside a car (you, a friend: `remote`, or a guest
+   * waiting for it): `dir` is the button, up or down (the only one there is
+   * at the lobby and at the top). It lights; the car comes and opens, and the
+   * light goes out when it does (going that way, or nowhere yet).
+   */
+  call(car: Car, remote = false, dir?: Dir) {
+    const btns = hallButtons(car.landing);
+    let d = dir ?? defaultDir(car.landing);
+    if (!btns[d]) d = d === 'up' ? 'down' : 'up';
+    if (!remote) this.net?.send('call', { c: car.slot, u: d === 'up' ? 1 : 0 });
+    // Already here with its doors open (or opening) going our way (or nowhere yet): they stay open.
+    const here = car.want === 1 && !this.rideOf(car);
+    const ourWay = !car.heading || car.heading === d || !car.stops.length;
+    if (here && ourWay) {
       car.holdUntil = this.time + HOLD_SECS;
+      if (car.departAt) car.departAt = Math.max(car.departAt, this.time + DWELL_SECS);
+      // (Nothing to light: the doors are open for you.)
+      this.setHall(car, { ...car.hall, [d]: false });
       return;
     }
+    this.setHall(car, { ...car.hall, [d]: true });
+    // A car on a ride, or about to leave the other way, comes back when it's done (one arriving opens anyway).
+    if (this.rideOf(car) || here) return;
+    if (car.arriveAt > this.time) return;
     // Still here with its doors closing: they open again.
     if (car.open > 0) return this.openCar(car);
+    this.summon(car);
+  }
+
+  /** The car is on its way to its landing (a call): it shows up in CALL_SECS. */
+  private summon(car: Car) {
     car.arriveAt = this.time + CALL_SECS;
-    car.display = '▲';
-    this.setLit(car, true);
+    car.display = car.hall.up || !car.hall.down ? '▲' : '▼';
     this.drawAtlas();
   }
 
@@ -328,36 +424,54 @@ export class Elevators {
     if (this.rideOf(car)) return;
     if (!remote) this.net?.send('open', { c: car.slot });
     this.openCar(car);
+    if (car.departAt) car.departAt = Math.max(car.departAt, this.time + DWELL_SECS);
   }
 
   private openCar(car: Car) {
     car.want = 1;
     car.holdUntil = this.time + HOLD_SECS;
     car.display = LANDINGS[car.landing].short;
-    this.setLit(car, false);
+    car.heading = headingFor(car.landing, car.heading, car.stops);
+    car.arrow = car.heading ? (car.heading === 'up' ? '▲' : '▼') : '';
+    // The call this way is answered (both, going nowhere yet).
+    this.setHall(car, hallAfterOpen(car.hall, car.heading));
     this.drawAtlas();
   }
 
   /** Press a floor on the panel of `car` (`dest`: where that button goes from this car, see panelDest). */
   go(car: Car, dest: LandingId) {
-    if (this.rideOf(car)) return;
+    const ride = this.rideOf(car);
+    // (A car arriving here is still on its way: nobody can be in it to press anything.)
+    if (ride && ride.to === car) return;
     if (dest === car.landing) return this.open(car);
     if (!canSend(car.landing, dest)) return;
     if (!insideCab(car, this.player.feet())) {
       this.toast('Step into the elevator first');
       return;
     }
+    // The key card is about your press: a guest who pressed their floor doesn't badge you in.
     if (!this.keyOk(car, dest)) return;
+    const dir = rideDirection(car.landing, dest);
+    this.toast(dir === 'none' ? `Going to ${LANDINGS[dest].label}` : `Going ${dir} to ${LANDINGS[dest].label}`);
+    if (car.stops.includes(dest)) return;
     if (this.net && !this.net.host) {
-      if (this.pending?.car === car && this.time - this.pending.at < ASK_SECS) return;
       // Nobody to ask (the host dropped out, the room is between hosts): this one's mine to decide.
-      if (!this.net.hostAlive()) return this.ownRide(car, dest);
-      // The host decides (two presses at once mustn't send the car two ways).
+      if (!this.net.hostAlive()) return void this.hostStop(car.slot, dest, true, true);
+      // The host decides (lit here at once; its word comes back as a 'stop').
       this.pending = { car, dest, at: this.time };
+      this.lightStop(car, dest);
+      this.pending.acked = false;
       this.net.request({ c: car.slot, d: dest });
       return;
     }
-    if (!this.hostRide(car.slot, dest)) this.toast('The elevator is busy');
+    // (Your own press: it goes as soon as the doors can shut, as it always did.)
+    this.hostStop(car.slot, dest, false, true);
+  }
+
+  /** A guest's floor (npclifts.ts, on the host or playing alone): lit and served like anyone's. */
+  npcStop(car: Car, dest: LandingId) {
+    if (this.rideOf(car)?.to === car) return;
+    this.hostStop(car.slot, dest);
   }
 
   /** Floors past the lobby and the casino / pool need a room key card (yours, or a friend's in the cab): without one, a buzz and why. */
@@ -368,31 +482,73 @@ export class Elevators {
     return false;
   }
 
-  /** A guest goes ahead on its own (no host answered): if the car is free here, it goes, and everyone hears. */
-  private ownRide(car: Car, dest: LandingId) {
+  /**
+   * Host (or playing alone, or a guest whose host is gone: `own`): a floor
+   * is asked for in `slot`. It lights, everyone hears, and the car leaves for
+   * its next stop once the doors have stood open a moment, or (`now`: a
+   * player's press) as soon as nobody's in the doorway. False when it isn't a
+   * floor that car can go to, or (`now`) the car at the other end is busy
+   * with a ride (it goes when that's done: the refusal tells a guest which).
+   */
+  hostStop(slot: number, dest: LandingId, own = false, now = false): boolean {
+    const car = this.cars[slot];
+    if (!car || !canSend(car.landing, dest)) return false;
+    if (own) car.own = true;
+    this.lightStop(car, dest);
+    this.net?.send('stop', { c: slot, d: dest });
+    if (!now) return true;
+    // (Mid-ride, it carries on to this floor in turn; the host says which ride is in the way.)
+    if (this.rideOf(car)) return false;
+    car.departAt = Math.min(car.departAt || this.time, this.time);
+    return this.tryDepart(car, this.people()) !== 'blocked';
+  }
+
+  /** A floor asked for in `car` (decided here, or the host's word): lit, and the car means to go. */
+  lightStop(car: Car, dest: LandingId) {
+    // The host heard (its 'stop'): the ride is its to send now (a refusal may still follow).
+    if (this.pending?.car === car && this.pending.dest === dest) this.pending.acked = true;
+    const next = addStop(car.stops, car.landing, dest);
+    if (!next) return;
+    car.stops = next;
+    const ride = this.rideOf(car);
+    if (!ride) {
+      if (!car.heading) car.heading = headingFor(car.landing, null, car.stops);
+      if (car.want === 1) car.arrow = car.heading ? (car.heading === 'up' ? '▲' : '▼') : '';
+      if (!car.departAt) {
+        // Shut in the car already: off it goes. Doors open: they stay a moment for whoever's following.
+        car.departAt = this.time + (car.open < 0.05 && car.want === 0 ? SHUT_DWELL_SECS : DWELL_SECS);
+        car.departFirst = car.departAt;
+      }
+      this.drawAtlas();
+    }
+    this.glowDirty = true;
+  }
+
+  /** A guest goes ahead on its own (no host answered): the floor is theirs to send. */
+  private ownStop(car: Car, dest: LandingId) {
     if (!insideCab(car, this.player.feet())) return;
-    if (!this.hostRide(car.slot, dest, true)) this.toast('The elevator is busy');
+    this.hostStop(car.slot, dest, true, true);
   }
 
   /**
-   * Guest: the host turned my ride down. `blocking`: the rides it says are in
-   * the way. If none of them is going on here, the host is behind (its game
-   * stalled: a headset asleep, a hidden tab) and I go ahead; otherwise it
-   * really is busy.
+   * Guest: the host turned my floor down. `blocking`: the rides it says are
+   * in the way. If none of them is going on here, the host is behind (its
+   * game stalled: a headset asleep, a hidden tab) and I go ahead; otherwise
+   * it really is busy.
    */
   refused(slot: number, blocking: readonly number[]) {
     const p = this.pending;
     if (!p || p.car.slot !== slot) return;
     this.pending = null;
     const here = new Set(this.rides.map((r) => r.id));
-    if (blocking.length && blocking.every((id) => !here.has(id))) return this.ownRide(p.car, p.dest);
-    this.toast('The elevator is busy, try again');
+    if (blocking.length && blocking.every((id) => !here.has(id))) return this.ownStop(p.car, p.dest);
+    // Really busy: the floor stays lit, and the car goes when the ride in the way is done.
   }
 
   /** Host: the rides in the way of `slot` going to `dest` (sent with a refusal). */
   blockers(slot: number, dest: LandingId): number[] {
     const car = this.cars[slot];
-    if (!car) return [];
+    if (!car || !canSend(car.landing, dest)) return [];
     const to = destSlot(this.cars, car, dest);
     return this.rides.filter((r) => [r.car.slot, r.to.slot].some((x) => x === slot || x === to)).map((r) => r.id);
   }
@@ -421,25 +577,87 @@ export class Elevators {
     const to = this.cars[destSlot(this.cars, car, dest)];
     if (this.rideOf(to)) return;
     if (this.pending?.car === car) this.pending = null;
+    // (A ride someone else sent: its floor is lit here too.)
+    if (!car.stops.includes(dest)) car.stops = [...car.stops, dest];
     // Both cars shut: this one leaves, its twin is the car arriving at the other end.
     const arrow = rideArrow(car.landing, dest);
     for (const c of [car, to]) {
       c.want = 0;
       c.arriveAt = 0;
       c.arrow = arrow;
-      this.setLit(c, false);
     }
+    car.heading = dirTo(car.landing, dest);
+    car.departAt = car.departFirst = 0;
+    car.own = false;
     const anchor = new THREE.Object3D();
     anchor.position.set(car.x + DEPTH / 2, 1.4, car.z);
     this.group.add(anchor);
     const clock = new RideClock();
     clock.t = travelled;
     this.rides.push({ id, car, to, dest, clock, floors: floorsBetween(LANDINGS[car.landing].floor, LANDINGS[dest].floor), hum: null, anchor, started: this.time - travelled });
-    if (insideCab(car, this.player.feet())) {
-      const dir = rideDirection(car.landing, dest);
-      this.toast(dir === 'none' ? `Going to ${LANDINGS[dest].label}` : `Going ${dir} to ${LANDINGS[dest].label}`);
-    }
+    this.glowDirty = true;
     this.drawAtlas();
+  }
+
+  /**
+   * Does this machine send `car` off to its next stop? The host does (and
+   * playing alone); a guest when there's no host to hear from, for a floor it
+   * decided itself, or when the host has let a car it's standing in wait
+   * well past its time (its game stalled).
+   */
+  private decides(car: Car): boolean {
+    if (!this.net || this.net.host || car.own || !this.net.hostAlive()) return true;
+    return this.time - car.departAt > ASK_SECS && insideCab(car, this.player.feet());
+  }
+
+  /** The players' recent positions (about half a second of them). */
+  private trail: { t: number; at: { x: number; z: number }[] }[] = [];
+
+  /** Everyone whose feet the doors watch for: you, friends, and whoever's walking in or out. */
+  private people(): { x: number; z: number }[] {
+    return [this.player.feet(), ...this.others(), ...this.holders()];
+  }
+
+  /** Cars with floors to go to whose doors have stood open long enough: off they go, in travel order. */
+  private depart(people: readonly { x: number; z: number }[]) {
+    for (const car of this.cars) if (car.departAt && this.time >= car.departAt && !this.rideOf(car) && car.stops.length) this.tryDepart(car, people);
+  }
+
+  /** Send `car` to its next stop if it can go: 'wait' (someone's in the doorway, or not ours to send), 'blocked' (the far car is busy), or 'gone'. */
+  private tryDepart(car: Car, people: readonly { x: number; z: number }[]): 'gone' | 'wait' | 'blocked' {
+    // Someone in the doorway, or walking in: the doors wait (a while, not for ever).
+    // A player (you or a friend) just outside, heading for the open doors: they wait for you too, like
+    // someone holding the door (a little while: APPROACH_HOLD of the MAX_HOLD_SECS).
+    const players = [this.player.feet(), ...this.others()];
+    const then = this.trail[0]?.at ?? [];
+    const coming =
+      car.open > 0.5 &&
+      this.time - (car.departFirst || this.time) < APPROACH_HOLD &&
+      players.some((p, i) => {
+        if (insideCab(car, p)) return false;
+        const d = Math.hypot(p.x - car.x, p.z - car.z);
+        const was = then[i] ? Math.hypot(then[i].x - car.x, then[i].z - car.z) : d;
+        return d < APPROACH_NEAR && was - d > 0.12;
+      });
+    const waiting = people.some((p) => inDoorway(car, p) && !insideCab(car, p)) || this.boarders(car).length > 0 || coming;
+    if (!car.departFirst) car.departFirst = this.time;
+    if (waiting && this.time - car.departFirst < MAX_HOLD_SECS) {
+      car.departAt = this.time + 0.5;
+      if (car.want === 0 && car.open < 1) car.want = 1;
+      return 'wait';
+    }
+    if (!this.decides(car)) return 'wait';
+    const next = nextStop(car.landing, car.heading, car.stops);
+    if (!next) {
+      car.stops = [];
+      car.departAt = 0;
+      this.glowDirty = true;
+      return 'wait';
+    }
+    if (this.hostRide(car.slot, next, car.own || !!(this.net && !this.net.host))) return 'gone';
+    // Its twin at the other end is busy: in a moment.
+    car.departAt = this.time + 0.5;
+    return 'blocked';
   }
 
   /** You're sealed in a moving car (no jumping out). */
@@ -460,11 +678,27 @@ export class Elevators {
   // --- Sharing ----------------------------------------------------------------
 
   /** Everything a friend who just walked in needs to see the same cars. */
-  snapshot(): LiftSnapshot {
+  snapshot(): LiftSnapshot & DispatchSnapshot {
     return {
       cars: this.cars.map((c) => [c.want, c.display, c.arriveAt > this.time ? Math.round((c.arriveAt - this.time) * 100) / 100 : 0]),
       rides: this.rides.map((r) => [r.id, r.car.slot, r.dest, Math.round(r.clock.t * 100) / 100]),
+      // The lit buttons, the floors asked for in each car, and who's riding.
+      hall: this.cars.map((c) => hallBits(c.hall)),
+      stops: this.cars.map((c) => [...c.stops]),
+      npcs: [...this.npcRides].map(([u, r]) => [u, r.slot, r.dest]),
     };
+  }
+
+  /** Guests riding (npclifts.ts): the host says who; everyone hears (and a late friend gets it in the snapshot). */
+  assignNpc(u: number, slot: number, dest: LandingId, remote = false) {
+    if (!this.cars[slot]) return;
+    this.npcRides.set(u, { slot, dest });
+    if (!remote) this.net?.send('npc', { n: u, c: slot, d: dest });
+  }
+
+  releaseNpc(u: number, remote = false) {
+    if (!this.npcRides.delete(u)) return;
+    if (!remote) this.net?.send('npc', { n: u, c: -1 });
   }
 
   /** Join the room's state (the host's snapshot). */
@@ -477,10 +711,24 @@ export class Elevators {
       c.open = want;
       // A car someone called that's still on its way comes here too.
       c.arriveAt = left > 0 ? this.time + left : 0;
-      this.setLit(c, left > 0);
+      if (left > 0 && !c.hall.up && !c.hall.down) this.setHall(c, { ...c.hall, [defaultDir(c.landing)]: true });
       c.holdUntil = this.time + HOLD_SECS;
       if (display) c.display = display;
     });
+    // The lit buttons and floors (from a build that sends them).
+    const x = readDispatch(d, this.cars.length);
+    if (x) {
+      this.cars.forEach((c, i) => {
+        this.setHall(c, bitsHall(x.hall[i]));
+        c.stops = x.stops[i].filter((l) => canSend(c.landing, l));
+        c.heading = headingFor(c.landing, null, c.stops);
+        c.departAt = c.stops.length ? this.time + DWELL_SECS : 0;
+        c.departFirst = c.departAt;
+      });
+      this.npcRides.clear();
+      for (const [u, slot, dest] of x.npcs) this.npcRides.set(u, { slot, dest });
+      this.glowDirty = true;
+    }
     for (const [id, slot, dest, t] of s.rides) this.startRide(id, slot, dest, t);
     // Ride doors are shut already.
     for (const r of this.rides) r.car.open = r.to.open = 0;
@@ -493,6 +741,11 @@ export class Elevators {
 
   update(dt: number) {
     this.time += dt;
+    // Where the players were a moment ago (who's walking toward an open car: see tryDepart).
+    if (this.time - (this.trail[this.trail.length - 1]?.t ?? -1) > 0.1) {
+      this.trail.push({ t: this.time, at: [this.player.feet(), ...this.others()].map((q) => ({ x: q.x, z: q.z })) });
+      while (this.trail.length > 2 && this.time - this.trail[1].t > 0.5) this.trail.shift();
+    }
     const feet = this.player.feet();
     const people = [feet, ...this.others(), ...this.holders()];
     let doorsMoved = false;
@@ -501,8 +754,12 @@ export class Elevators {
         car.arriveAt = 0;
         this.sound.play('ding', new THREE.Vector3(car.x, 2.5, car.z), { volume: 0.9 });
         this.openCar(car);
+        // Stops still to make: the doors stand open a moment, then on it goes.
+        if (car.stops.length && !car.departAt) car.departAt = car.departFirst = this.time + DOOR_SECS + STOP_DWELL_SECS;
       }
       const ride = this.rideOf(car);
+      // A call still waiting (the car went the other way, or was busy): it comes back once it's free and shut.
+      if (!ride && (car.hall.up || car.hall.down) && car.want === 0 && car.open === 0 && !car.arriveAt && !car.stops.length) this.summon(car);
       // Close after a while, unless someone (you or a friend) is standing in the doorway or inside.
       const occupied = people.some((p) => insideCab(car, p) || inDoorway(car, p));
       if (car.want === 1 && this.time > car.holdUntil && !occupied && !ride) car.want = 0;
@@ -525,11 +782,16 @@ export class Elevators {
     if (doorsMoved) this.placeDoors();
 
     // No word from the host in time (it's gone, or its game stalled): go ahead on our own.
-    if (this.pending && this.time - this.pending.at > ASK_SECS) {
+    if (this.pending?.acked && this.time - this.pending.at > 3 * ASK_SECS) this.pending = null;
+    if (this.pending && !this.pending.acked && this.time - this.pending.at > ASK_SECS) {
       const p = this.pending;
       this.pending = null;
-      this.ownRide(p.car, p.dest);
+      p.car.stops = p.car.stops.filter((s) => s !== p.dest);
+      this.ownStop(p.car, p.dest);
     }
+    // Cars whose doors have stood open long enough leave for their next floor.
+    this.depart(people);
+    if (this.glowDirty) this.placeGlow();
 
     // Rides: doors shut, then the trip. Everyone sees the indicators count;
     // whoever is in the cab feels it and arrives.
@@ -585,6 +847,15 @@ export class Elevators {
     to.display = LANDINGS[r.dest].short;
     car.display = LANDINGS[r.dest].short;
     to.arrow = car.arrow = '';
+    // Its floors go with it; this one's served (its light goes out). It keeps on the way it was going.
+    const heading = car.heading;
+    to.stops = [...new Set([...to.stops, ...car.stops])].filter((l) => l !== r.dest && canSend(to.landing, l));
+    to.heading = to.stops.length ? headingFor(to.landing, heading, to.stops) : null;
+    car.stops = [];
+    car.heading = null;
+    car.departAt = car.departFirst = 0;
+    to.departAt = to.departFirst = 0;
+    this.glowDirty = true;
     to.open = 0;
     to.arriveAt = this.time + ARRIVE_OPEN_SECS;
     r.hum?.stop();
@@ -595,13 +866,48 @@ export class Elevators {
     if (wasIn) this.onRide?.(r.dest, { from: new THREE.Vector3(car.x, 0, car.z), to: new THREE.Vector3(to.x, 0, to.z) });
   }
 
-  private setLit(car: Car, lit: boolean) {
-    if (!car.plateMat || !this.plateTex) return;
-    const map = lit ? this.plateTex.lit : this.plateTex.idle;
+  /** Light (or put out) the call buttons beside a car. */
+  private setHall(car: Car, hall: Hall) {
+    car.hall = hall;
+    if (!car.plateMat) return;
+    const map = this.plateTexture(car.landing, hall);
     if (car.plateMat.map !== map) {
       car.plateMat.map = map;
       car.plateMat.needsUpdate = true;
     }
+  }
+
+  /** The call plate's look for a landing's buttons with these lit (drawn once, shared). */
+  private plateTexture(l: LandingId, lit: Hall): THREE.CanvasTexture {
+    const b = hallButtons(l);
+    const key = `${+b.up}${+b.down}${+(b.up && lit.up)}${+(b.down && lit.down)}`;
+    let t = this.plateTex.get(key);
+    if (!t) this.plateTex.set(key, (t = plateTexture(b, { up: b.up && lit.up, down: b.down && lit.down })));
+    return t;
+  }
+
+  /** The glow over every lit floor button (the floors asked for in each car). */
+  private placeGlow() {
+    this.glowDirty = false;
+    const g = this.panelGlow;
+    if (!g) return;
+    const t = this.tmp;
+    // (Nothing lit anywhere: not drawn at all.)
+    g.visible = this.cars.some((c) => c.stops.length > 0);
+    this.cars.forEach((c, i) => {
+      const lit = litRows(c.stops);
+      GLOW_ROWS.forEach((row, k) => {
+        const at = panelButtonAt(c, row);
+        t.position.set(at.x, at.y, at.z - 0.002);
+        t.rotation.set(0, Math.PI, 0);
+        t.scale.setScalar(lit.includes(row) ? 1 : 0);
+        t.updateMatrix();
+        g.setMatrixAt(i * GLOW_ROWS.length + k, t.matrix);
+      });
+    });
+    t.rotation.set(0, 0, 0);
+    t.scale.setScalar(1);
+    g.instanceMatrix.needsUpdate = true;
   }
 
   private placeDoors() {
@@ -629,12 +935,13 @@ export class Elevators {
       g.fillStyle = '#ff9a3a';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      if (c.display === '▲') {
+      if (c.display === '▲' || c.display === '▼') {
         // Drawn, not a font glyph (not every font has it): an arrow centred in the window.
+        const up = c.display === '▲';
         g.beginPath();
-        g.moveTo(128, y + 14);
-        g.lineTo(110, y + 48);
-        g.lineTo(146, y + 48);
+        g.moveTo(128, y + (up ? 14 : 50));
+        g.lineTo(110, y + (up ? 48 : 16));
+        g.lineTo(146, y + (up ? 48 : 16));
         g.closePath();
         g.fill();
       } else {
@@ -760,44 +1067,96 @@ function panelTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** The call plate: one round button in the middle (idle, and lit while the car comes). */
-function plateTextures(): { idle: THREE.CanvasTexture; lit: THREE.CanvasTexture } {
-  const draw = (lit: boolean) => {
-    const W = 128,
-      H = 176;
-    const [c, g] = canvas(W, H);
-    g.fillStyle = '#c9a25a';
-    g.fillRect(0, 0, W, H);
-    g.strokeStyle = '#7a5a22';
-    g.lineWidth = 6;
-    g.strokeRect(3, 3, W - 6, H - 6);
-    const cx = W / 2,
-      cy = H / 2;
-    if (lit) {
-      const glow = g.createRadialGradient(cx, cy, 20, cx, cy, 56);
-      glow.addColorStop(0, 'rgba(255,190,80,0.9)');
-      glow.addColorStop(1, 'rgba(255,190,80,0)');
+/** The panel rows with a floor button (each can light up). */
+const GLOW_ROWS = PANEL_ROWS.filter((r): r is Exclude<PanelRow, 'open'> => r !== 'open');
+
+/** The glow of a lit floor button: a warm ring round the button and light spilling out of it. */
+function glowTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const [c, g] = canvas(S, S);
+  const m = S / 2;
+  // (The button is about half the quad across: its rim at r ≈ 0.26 S.)
+  const halo = g.createRadialGradient(m, m, S * 0.18, m, m, S * 0.5);
+  halo.addColorStop(0, 'rgba(255,214,140,0.9)');
+  halo.addColorStop(0.35, 'rgba(255,190,90,0.55)');
+  halo.addColorStop(1, 'rgba(255,170,60,0)');
+  g.fillStyle = halo;
+  g.fillRect(0, 0, S, S);
+  g.beginPath();
+  g.arc(m, m, S * 0.245, 0, Math.PI * 2);
+  g.lineWidth = S * 0.05;
+  g.strokeStyle = 'rgba(255,245,215,1)';
+  g.stroke();
+  const face = g.createRadialGradient(m, m, 0, m, m, S * 0.23);
+  face.addColorStop(0, 'rgba(255,236,190,0.75)');
+  face.addColorStop(1, 'rgba(255,200,110,0.35)');
+  g.fillStyle = face;
+  g.beginPath();
+  g.arc(m, m, S * 0.23, 0, Math.PI * 2);
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** The call plate: an up and a down button (or just the one there is), each lit (glowing amber) or not. */
+function plateTexture(btns: Hall, lit: Hall): THREE.CanvasTexture {
+  const W = 128,
+    H = 176;
+  const [c, g] = canvas(W, H);
+  g.fillStyle = '#c9a25a';
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#7a5a22';
+  g.lineWidth = 6;
+  g.strokeRect(3, 3, W - 6, H - 6);
+  const cx = W / 2;
+  const both = btns.up && btns.down;
+  const pxPerM = H / PLATE.h;
+  const r = (PLATE_BTN.d / 2) * pxPerM;
+  const list: [Dir, number][] = [];
+  if (btns.up) list.push(['up', both ? H / 2 - PLATE_BTN.dy * pxPerM : H / 2]);
+  if (btns.down) list.push(['down', both ? H / 2 + PLATE_BTN.dy * pxPerM : H / 2]);
+  for (const [dir, cy] of list) {
+    const on = lit[dir];
+    if (on) {
+      // Light spilling onto the brass round it.
+      const glow = g.createRadialGradient(cx, cy, r * 0.8, cx, cy, r * 2.1);
+      glow.addColorStop(0, 'rgba(255,200,90,1)');
+      glow.addColorStop(0.5, 'rgba(255,170,50,0.55)');
+      glow.addColorStop(1, 'rgba(255,160,40,0)');
       g.fillStyle = glow;
-      g.fillRect(0, 0, W, H);
+      g.fillRect(0, cy - r * 2.2, W, r * 4.4);
     }
     g.beginPath();
-    g.arc(cx, cy, 38, 0, Math.PI * 2);
-    g.fillStyle = '#7a5a22';
+    g.arc(cx, cy, r + 5, 0, Math.PI * 2);
+    g.fillStyle = on ? '#ffcf6a' : '#6a4c1c';
     g.fill();
     g.beginPath();
-    g.arc(cx, cy, 32, 0, Math.PI * 2);
-    g.fillStyle = lit ? '#ffd27a' : '#fff4d0';
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    if (on) {
+      const face = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      face.addColorStop(0, '#ffffff');
+      face.addColorStop(0.6, '#fff0c0');
+      face.addColorStop(1, '#ffc050');
+      g.fillStyle = face;
+    } else g.fillStyle = '#b8ab92';
     g.fill();
-    g.fillStyle = lit ? '#8a4a00' : '#c07a10';
+    g.fillStyle = on ? '#e06800' : '#5e4a2c';
+    const s = r * 0.5;
     g.beginPath();
-    g.moveTo(cx, cy - 15);
-    g.lineTo(cx - 14, cy + 10);
-    g.lineTo(cx + 14, cy + 10);
+    if (dir === 'up') {
+      g.moveTo(cx, cy - s);
+      g.lineTo(cx - s, cy + s * 0.7);
+      g.lineTo(cx + s, cy + s * 0.7);
+    } else {
+      g.moveTo(cx, cy + s);
+      g.lineTo(cx - s, cy - s * 0.7);
+      g.lineTo(cx + s, cy - s * 0.7);
+    }
     g.closePath();
     g.fill();
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  return { idle: draw(false), lit: draw(true) };
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

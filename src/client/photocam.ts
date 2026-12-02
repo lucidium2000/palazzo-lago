@@ -81,6 +81,10 @@ export class PhotoCams {
   get wantsSelf(): boolean {
     return this.cams.some((c) => !!c.held && c.selfie);
   }
+  /** A camera's in your hand: its live screen draws the room from where it points. */
+  get live(): boolean {
+    return this.cams.some((c) => !!c.held);
+  }
   private view: THREE.WebGLRenderTarget;
   private shotCam = new THREE.PerspectiveCamera(58, 4 / 3, 0.05, 200);
   private viewIn = 0;

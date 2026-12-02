@@ -41,6 +41,8 @@ import { EntranceSound } from '../entranceaudio';
 import { buildLobbyDesk, FrontDesk, registerLobbyDesk } from './lobbydesk';
 import { DESK_CARTS, doorWant, LOBBY_WALK_Z0 } from './lobbyplan';
 import { RevolvingDoor } from './revolvedoor';
+import { CLEAR, keepClear } from './lobbyqueue';
+import { bagParts, defaultHand, pulledBag, stoodBag, WHEEL_R } from '../rollerbag';
 
 export * from './entranceplan';
 
@@ -1182,14 +1184,22 @@ export function buildEntrance(deps: {
   };
 
   // --- People: who's where, their bags ---------------------------------------------------------
+  // (Its origin where the wheels touch the floor, its handle side +z: rollerbag.ts.)
+  const parts = bagParts();
   const bagGeo = mergeGeometries([
-    new THREE.BoxGeometry(0.4, 0.58, 0.24).translate(0, 0.36, 0),
-    new THREE.BoxGeometry(0.03, 0.36, 0.03).translate(-0.1, 0.83, 0),
-    new THREE.BoxGeometry(0.03, 0.36, 0.03).translate(0.1, 0.83, 0),
-    new THREE.BoxGeometry(0.24, 0.03, 0.04).translate(0, 1.01, 0),
-    new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8).rotateZ(Math.PI / 2).translate(-0.14, 0.04, 0.09),
-    new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8).rotateZ(Math.PI / 2).translate(0.14, 0.04, 0.09),
+    ...parts.boxes.map(([x, y, z, w, h, d]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)),
+    ...parts.wheels.map(([x, y, z]) => new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.03, 8).rotateZ(Math.PI / 2).translate(x, y, z)),
   ])!;
+  /** The driveway guests' people (by their schedule id), for their bags. */
+  const guestPeople = new Map<number, Person>();
+  const putBag = (n: number, p: Person) => {
+    // As posed with them (their hand on the handle), or (not posed: far off) worked out from where they are.
+    const b = p.bagAt && !p.culled ? p.bagAt : p.moving > 0 ? pulledBag(p.pos.x, p.pos.z, p.yaw, defaultHand(p.look.height)) : stoodBag(p.pos.x, p.pos.z, p.yaw);
+    tmp.position.set(b.x, 0, b.z);
+    tmp.rotation.set(b.tilt, b.yaw, 0, 'YXZ');
+    tmp.updateMatrix();
+    bags.setMatrixAt(n, tmp.matrix);
+  };
   // (The driveway's guests' bags, then the front desk's guests'.)
   const BAGS = 8 + 14;
   const bags = new THREE.InstancedMesh(bagGeo, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.2, envMapIntensity: 1.1 }), BAGS);
@@ -1228,7 +1238,8 @@ export function buildEntrance(deps: {
       if (p) valets.push(p);
     }
     // The guests the driveway's schedule moves (taxi queue, rideshare).
-    const guests = new Map<number, Person>();
+    const guests = guestPeople;
+    guests.clear();
     for (const g of traffic.guests) {
       if (left() <= 0) break;
       const look = randomLook();
@@ -1237,13 +1248,16 @@ export function buildEntrance(deps: {
       guests.set(g.id, p);
       p.onUpdate = (q) => {
         const pose = traffic.guestPose(g, area.now());
+        q.bag = g.luggage && !pose.hidden && !pose.seated;
         if (pose.hidden) {
           q.pos.set(300, 0, -4000);
           q.moving = 0;
           q.seated = false;
           return;
         }
-        q.pos.set(pose.x, 0, pose.z);
+        // (Never in anyone's personal space: a step aside for a player in the way.)
+        const c = pose.seated ? { x: pose.x, z: pose.z } : keepClear(pose.x, pose.z, [player.feet(), ...deps.others()], CLEAR);
+        q.pos.set(c.x, 0, c.z);
         q.moving = pose.moving;
         q.seated = pose.seated;
         q.seatY = 0.6;
@@ -1369,33 +1383,15 @@ export function buildEntrance(deps: {
       px.mesh.removeFromParent();
       proxies.delete(key);
     }
-    // Bags beside the guests who have them (not once they're in the car).
+    // Bags with the guests who have them (not once they're in the car): pulled along walking, beside them standing.
     let n = 0;
     for (const g of traffic.guests) {
-      if (!g.luggage || n >= 8) continue;
-      const pose = traffic.guestPose(g, t);
-      if (pose.hidden || pose.seated) continue;
-      const fx = Math.sin(pose.yaw),
-        fz = Math.cos(pose.yaw);
-      const walking = pose.moving > 0;
-      // Rolled behind them on its wheels while they walk; stood beside them while they wait.
-      const back = walking ? 0.55 : 0.05,
-        side = walking ? 0.22 : 0.42;
-      tmp.position.set(pose.x - fx * back - fz * side, 0, pose.z - fz * back + fx * side);
-      tmp.rotation.set(walking ? -0.45 : 0, pose.yaw, 0, 'YXZ');
-      tmp.updateMatrix();
-      bags.setMatrixAt(n++, tmp.matrix);
+      const p = guestPeople.get(g.id);
+      if (!p?.bag || n >= 8) continue;
+      putBag(n++, p);
     }
-    desk?.bags((x, z, yaw, walking) => {
-      if (n >= BAGS) return;
-      const fx = Math.sin(yaw),
-        fz = Math.cos(yaw);
-      const back = walking ? 0.55 : 0.05,
-        side = walking ? 0.22 : 0.42;
-      tmp.position.set(x - fx * back - fz * side, 0, z - fz * back + fx * side);
-      tmp.rotation.set(walking ? -0.45 : 0, yaw, 0, 'YXZ');
-      tmp.updateMatrix();
-      bags.setMatrixAt(n++, tmp.matrix);
+    desk?.bagOwners((p) => {
+      if (n < BAGS) putBag(n++, p);
     });
     bags.count = n;
     bags.instanceMatrix.needsUpdate = true;
@@ -1404,7 +1400,8 @@ export function buildEntrance(deps: {
       const pose = traffic.carPose(e.car, t);
       const valet = nearestValet(area.cast?.valets ?? [], pose);
       if (e.kind === 'whistle' || e.kind === 'depart') {
-        if (valet) valet.cheer = 1.8;
+        // (A wave of the arm to hail it: not the party's hands-up cheer, which is only for the pool deck.)
+        if (valet) valet.waveT = Math.max(valet.waveT, 1.4);
         if (e.kind === 'whistle' || e.car.home === 'taxi') area.sound.whistle(valet?.pos ?? new THREE.Vector3(pose.x, 1.6, pose.z));
       } else if (e.kind === 'door') {
         area.sound.door(e.car.door ? 'open' : 'close', pose);
@@ -1413,7 +1410,7 @@ export function buildEntrance(deps: {
           valet.actionKind = 'reach';
         }
       } else if (e.kind === 'shift' && valet) {
-        valet.cheer = 1.2;
+        valet.waveT = Math.max(valet.waveT, 1.1);
       }
       if (e.kind === 'arrive' || e.kind === 'depart') area.sound.passBy(e.car, e.kind);
     }

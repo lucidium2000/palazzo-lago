@@ -348,6 +348,12 @@ export class InfoQueue {
     }
   }
 
+  /** Someone stopped talking mid-line: their captions (up, or waiting) go. */
+  hush(speaker: string, now: number) {
+    for (const e of this.visible()) if (e.kind === 'caption' && e.speaker === speaker) e.leaving = now;
+    this.pending = this.pending.filter((e) => !(e.kind === 'caption' && e.speaker === speaker));
+  }
+
   /** 0..1: how faded in an entry is. */
   alpha(e: InfoEntry, now: number): number {
     const end = e.leaving !== null ? Math.min(e.until, e.leaving) : e.until;

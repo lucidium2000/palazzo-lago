@@ -159,40 +159,124 @@ export function chase(fromX: number, fromZ: number, toX: number, toZ: number, sp
 }
 
 /**
+ * Personal space: (x, z) pushed out to `r` from every player closer than that
+ * (straight out from them; right on top of one, toward (fromX, fromZ), else
+ * east). Never in front of the desk's counter (z below `zMin`): there it slides
+ * along it instead. Whatever a lobby guest is doing, this is where they end up
+ * each frame, so nobody ever stands in or walks through a player.
+ */
+export function keepClear(x: number, z: number, players: readonly { x: number; z: number }[], r = CLEAR, zMin = -Infinity, fromX = x + 1, fromZ = z): { x: number; z: number; moved: boolean } {
+  let moved = false;
+  // (Twice round: pushed off one player onto another, off them too.)
+  for (let pass = 0; pass < 3; pass++) {
+    let any = false;
+    for (const p of players) {
+      let dx = x - p.x,
+        dz = z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= r - 1e-9) continue;
+      if (d < 1e-4) {
+        dx = fromX - p.x;
+        dz = fromZ - p.z;
+        const f = Math.hypot(dx, dz);
+        if (f < 1e-4) {
+          dx = 1;
+          dz = 0;
+        } else {
+          dx /= f;
+          dz /= f;
+        }
+      } else {
+        dx /= d;
+        dz /= d;
+      }
+      x = p.x + dx * r;
+      z = p.z + dz * r;
+      if (z < zMin) {
+        // Against the counter: along it, to the side they're on.
+        z = zMin;
+        const h = Math.sqrt(Math.max(0, r * r - (zMin - p.z) ** 2));
+        x = p.x + (dx >= 0 ? h : -h) * 1.0001;
+      }
+      moved = any = true;
+    }
+    if (!any) break;
+  }
+  return { x, z, moved };
+}
+
+/**
  * One step (up to `step` m) from (x0, z0) toward (x1, z1) without walking
  * through a player: within CLEAR of one, the step goes round them instead (along
  * the circle CLEAR out, the way toward the target; to the right head-on). A
- * target that's itself that close to them is walked straight to.
+ * target that's itself that close to them (their spot at the desk, the head of
+ * the line they're standing at) is moved out to CLEAR from them: the walker
+ * stops a step short of them, never on them.
  */
-export function walkRound(x0: number, z0: number, x1: number, z1: number, players: readonly { x: number; z: number }[], step: number): { x: number; z: number; moved: boolean } {
+export function walkRound(x0: number, z0: number, x1: number, z1: number, players: readonly { x: number; z: number }[], step: number, zMin = -Infinity): { x: number; z: number; moved: boolean } {
+  const t = keepClear(x1, z1, players, CLEAR, zMin, x0, z0);
+  x1 = t.x;
+  z1 = t.z;
+  let out: { x: number; z: number; moved: boolean } | null = null;
+  if (Math.hypot(x1 - x0, z1 - z0) <= step) out = { x: x1, z: z1, moved: t.moved };
   const [nx, nz] = chase(x0, z0, x1, z1, step, 1);
-  for (const p of players) {
-    // (Going right up to them, e.g. to the desk beside them: no circling round.)
-    if (Math.hypot(nx - p.x, nz - p.z) >= CLEAR || Math.hypot(x1 - p.x, z1 - p.z) < CLEAR) continue;
-    let rx = x0 - p.x,
-      rz = z0 - p.z;
-    const r = Math.hypot(rx, rz);
-    if (r < 1e-6) {
-      rx = 1;
-      rz = 0;
-    } else {
-      rx /= r;
-      rz /= r;
+  if (!out)
+    for (const p of players) {
+      if (Math.hypot(nx - p.x, nz - p.z) >= CLEAR) continue;
+      let rx = x0 - p.x,
+        rz = z0 - p.z;
+      const r = Math.hypot(rx, rz);
+      if (r < 1e-6) {
+        rx = 1;
+        rz = 0;
+      } else {
+        rx /= r;
+        rz /= r;
+      }
+      // Round the side the target is on (head-on: to the walker's right).
+      let tx = -rz,
+        tz = rx;
+      const side = tx * (x1 - p.x) + tz * (z1 - p.z);
+      if (side < -1e-6) {
+        tx = -tx;
+        tz = -tz;
+      }
+      const a = step / CLEAR;
+      out = {
+        x: p.x + (rx * Math.cos(a) + tx * Math.sin(a)) * CLEAR,
+        z: p.z + (rz * Math.cos(a) + tz * Math.sin(a)) * CLEAR,
+        moved: true,
+      };
+      break;
     }
-    // Round the side the target is on (head-on: to the walker's right).
-    let tx = -rz,
-      tz = rx;
-    const side = tx * (x1 - p.x) + tz * (z1 - p.z);
-    if (side < -1e-6) {
-      tx = -tx;
-      tz = -tz;
-    }
-    const a = step / CLEAR;
-    return {
-      x: p.x + (rx * Math.cos(a) + tx * Math.sin(a)) * CLEAR,
-      z: p.z + (rz * Math.cos(a) + tz * Math.sin(a)) * CLEAR,
-      moved: true,
-    };
-  }
-  return { x: nx, z: nz, moved: false };
+  out ??= { x: nx, z: nz, moved: t.moved };
+  // (Whatever else: never ending up inside anyone's personal space.)
+  const c = keepClear(out.x, out.z, players, CLEAR, zMin, x0, z0);
+  return { x: c.x, z: c.z, moved: out.moved || c.moved };
+}
+
+/** How long a guest may be kept waiting for a player's turn at the desk while the player's off somewhere else (s). */
+export const TURN_WANDER_SECS = 45;
+/** The longest a player's turn holds the line up, even standing at the desk (s). */
+export const TURN_MAX_SECS = 90;
+/** A player further than this from the desk and out of the line has wandered off (m). */
+export const TURN_AWAY = 6;
+/** A player who's been up to the desk and is this far from it again has left it (m). */
+export const TURN_LEFT = 2;
+
+/**
+ * A player's turn at the desk (the next guest waits in line for them): is it
+ * still going? `inLine`: the player's in the check-in line; `deskDist`: how far
+ * they are from the nearest of the line's stations; `atDesk`: standing at its
+ * counter; `reached`: they've been up to it since their turn began; `secs`:
+ * since it began. Over once they've been to the desk and walked away, or
+ * wandered off (out of the line and more than TURN_AWAY from it, or away from
+ * the desk TURN_WANDER_SECS), or at the very most after TURN_MAX_SECS.
+ */
+export function turnGoing(o: { inLine: boolean; deskDist: number; atDesk: boolean; reached: boolean; secs: number }): boolean {
+  if (o.secs > TURN_MAX_SECS) return false;
+  if (o.atDesk) return true;
+  if (o.reached && o.deskDist > TURN_LEFT) return false;
+  if (!o.inLine && o.deskDist > TURN_AWAY) return false;
+  return o.secs <= TURN_WANDER_SECS;
 }

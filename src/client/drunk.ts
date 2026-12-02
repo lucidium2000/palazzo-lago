@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Buzz, meterGlasses, paceFor, stageLabel, viewFx, type BuzzEvent, type BuzzSave, type DrunkFxMode, type ViewFx } from './buzz';
+import { Buzz, meterGlasses, paceFor, stageLabel, viewFx, type BuzzEvent, type DrunkFxMode, type ViewFx } from './buzz';
 import { CREW_DRUNK, type DrunkMoment } from './drunklines';
 import { TIPSY_LINES } from './speech';
 import type { Person } from './people';
@@ -22,7 +22,7 @@ import { luckHub } from './luckhub';
  *
  * Every drink in you: +10% luck at every game (rules/luck.ts; luckHub tells the
  * games), shown beside the glasses ("Luck +30%") and toasted as it goes up;
- * but slower legs (buzz.ts paceFor) and weaker punches (buzz.ts fistsFor).
+ * but wobbly, stumbling legs (buzz.ts paceFor) and weaker punches (buzz.ts fistsFor).
  */
 
 /**
@@ -50,7 +50,7 @@ export interface DrunkDeps {
     stool: unknown;
     lying: unknown;
     comfort: { drunkFx: DrunkFxMode };
-    pace: { walk: number; run: number };
+    pace: { walk: number; run: number; stumble?: number };
     swayRoll: number;
     swayPitch: number;
     lookLag: number;
@@ -181,13 +181,14 @@ export class Drunk {
     const p = this.d.player;
     const sitting = !!(p.seated || p.stool || p.lying);
     for (const e of b.update(dt, { sitting })) this.event(e);
-    // Legs: slower the drunker you are (sober: as ever, no limit); sick or on a breather, the fully drunk pace.
+    // Legs: up to 10% slower and stumbling the drunker you are (sober: as ever, no limit); sick or on a breather, fully drunk.
     const pace = paceFor(b.level, b.phase);
     p.pace.walk = pace.walk;
     p.pace.run = pace.run;
+    p.pace.stumble = pace.stumble ?? 0;
     // Luck: a toast each time it goes up another 10%.
     const step = Math.floor(luckPct(this.luck) / 10);
-    if (step > this.luckStep) this.d.hud.toast(`Luck +${luckPct(this.luck)}% · but slower legs and weaker punches`, 'win');
+    if (step > this.luckStep) this.d.hud.toast(`Luck +${luckPct(this.luck)}% · but wobbly legs and weaker punches`, 'win');
     this.luckStep = step;
     // The view and your hands.
     const breather = b.phase === 'breather' ? b.phaseLeft / Math.max(1, b.breatherLen) : b.phase === 'sick' ? 1 : 0;
@@ -319,7 +320,7 @@ export class Drunk {
     this.meter.hidden = !show;
     if (!show) return;
     const label = stageLabel(b.stage, b.phase);
-    this.meter.title = `${label} · about ${b.level.toFixed(1)} drinks in you · luck +${pct}% at every game, but slower legs and weaker punches`;
+    this.meter.title = `${label} · about ${b.level.toFixed(1)} drinks in you · luck +${pct}% at every game, but wobbly legs and weaker punches`;
     this.meter.setAttribute('aria-label', this.meter.title);
     this.meter.className = `buzz-meter s${b.stage}${b.phase !== 'ok' ? ' sick' : ''}`;
     this.meter.innerHTML = glasses.map((g) => `<i style="--f:${Math.round(g * 100)}%"></i>`).join('') + `<em>${label}</em>` + (pct > 0 ? `<b class="luck">Luck +${pct}%</b>` : '');
@@ -348,7 +349,8 @@ export class Drunk {
 
   save() {
     try {
-      this.d.storage?.setItem(SAVE_KEY, JSON.stringify(this.d.buzz.save()));
+      // Nothing carries over to the next load (the buzz and its luck restart with the game).
+      this.d.storage?.setItem(SAVE_KEY, '');
     } catch {
       /* private mode */
     }
@@ -356,10 +358,10 @@ export class Drunk {
 
   private restore() {
     try {
-      const raw = this.d.storage?.getItem(SAVE_KEY);
-      if (raw) this.d.buzz.restore(JSON.parse(raw) as BuzzSave);
+      // Every load starts sober, with no drink luck: last game's buzz is wiped, never read back.
+      this.d.storage?.setItem(SAVE_KEY, '');
     } catch {
-      /* corrupt: sober */
+      /* private mode */
     }
   }
 

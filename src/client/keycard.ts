@@ -31,6 +31,22 @@ export const STALE_MS = 3 * 3600_000;
 export const NO_KEY = 'You need a room key card for that floor. Check in at the front desk.';
 const STORE = 'palazzo-lago.keycard';
 
+/**
+ * Is this (what you said, or typed) asking the front desk for your room: "check
+ * in", "I'd like to check in", "key card", "my room", "I have a reservation"?
+ * (Not "check out", "the bathroom" or "a nice room".) Recognizer alternatives
+ * joined by " | " each count.
+ */
+export function wantsCheckIn(heard: string): boolean {
+  return heard.split('|').some((alt) => {
+    const s = ` ${alt.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
+    if (/ check(ing|ed)? ?in /.test(s) || / checkin /.test(s)) return true;
+    if (/ (key ?card|room ?key|keycard|my key|a key|the key|reservation|booking|registration) /.test(s)) return true;
+    // "room" on its own, or my / a / the / our room (not "bathroom", "restroom", "nice room").
+    return / room /.test(s) && (s.trim() === 'room' || / (my|a|our|the|get|to) room /.test(s));
+  });
+}
+
 export interface KeySave {
   room: string;
   /** When it was issued or last used (ms since 1970). */
@@ -67,9 +83,8 @@ export class KeyCard {
 
   constructor(private now: () => number = () => Date.now()) {
     try {
-      this.save = readKey(localStorage.getItem(STORE), this.now());
-      // (Still good: it stays good while you play tonight.)
-      if (this.save) this.write();
+      // Every load is a new trip: no key card until the front desk hands you one.
+      localStorage.removeItem(STORE);
     } catch {
       /* private mode: just this visit */
     }

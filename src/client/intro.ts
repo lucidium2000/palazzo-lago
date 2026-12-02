@@ -20,24 +20,33 @@
 type Stroke = { xy: Float32Array; cum: Float32Array; t0: number; t1: number; col: number; detail: boolean };
 
 const COLS = ['#4f7dff', '#5fe1ff', '#ff4fb4', '#ffc95e', '#45ffc7'];
-const QUIPS = [
-  'Chilling the bottle service…',
-  'Shuffling six decks…',
-  'Telling the DJ your song…',
-  'Polishing the chandeliers…',
-  'Setting the out-of-office…',
-  'Hiding all the clocks…',
-  'Trading the lanyard for a wristband…',
-  'Inflating the pool flamingos…',
-  'Warming up the dice…',
-  'Muting the work chat…',
-  'Tuning the fountains to the bass…',
-  'Ironing the lucky shirt…',
-  'Racking the chips…',
-  'Booking the latest checkout…',
-  'Charging the neon…',
-  'Rehearsing the toast…',
+/**
+ * The trip, as the game loads: four stages of getting here, each with a line
+ * on what the night holds, moving on with the real loading progress (the bar's
+ * own number), then what to do first once you're in.
+ */
+export interface TripStage {
+  /** "Stage 1 · Flying to Vegas ✈" */
+  title: string;
+  /** What the night holds (one line). */
+  sub: string;
+  /** The stage's pip under the bar (short). */
+  pip: string;
+}
+export const TRIP: readonly TripStage[] = [
+  { title: 'Stage 1 · Flying to Vegas ✈', sub: 'Tonight: check in at the Palazzo Lago and get your key card.', pip: 'Flight' },
+  { title: 'Stage 2 · Landing at the airport', sub: 'Then drop your bags up in your room.', pip: 'Landing' },
+  { title: 'Stage 3 · Getting a ride to the Strip', sub: 'Then hit the casino floor and the pool party.', pip: 'Ride' },
+  { title: 'Stage 4 · Pulling up to the Palazzo Lago', sub: "And don't miss Nixie's show at the pool.", pip: 'Arrive' },
 ];
+/** Once it's loaded: what to do first. */
+export const TRIP_NEXT: TripStage = { title: 'Next: check in at the front desk', sub: "You've made it. Check in at the front desk to start the night.", pip: '' };
+
+/** The trip's stage at loading progress p (0..1): an index into TRIP, TRIP.length once it's all loaded. */
+export function tripStage(p: number): number {
+  if (p >= 0.999) return TRIP.length;
+  return Math.max(0, Math.min(TRIP.length - 1, Math.floor(p * TRIP.length)));
+}
 
 // "No Tomorrow" (deck_a.mp3, public/audio/index.json): 132.823 bpm, first downbeat at 0.292 s.
 // The title loop: the build (bar 24) into the drop (bar 32), round again after bar 40.
@@ -337,9 +346,10 @@ function start() {
     last = 0,
     lastT = 0,
     lastTgt = -1,
-    quipAt = 0,
-    quipIx = Math.floor(Math.random() * QUIPS.length),
+    stage = -1,
     slow = 0;
+  const sub = loading.querySelector('.sub') as HTMLElement | null;
+  const pips = [...loading.querySelectorAll('.trip li')] as HTMLElement[];
   const tips: number[] = [];
   const frame = (now: number) => {
     raf = 0;
@@ -367,12 +377,23 @@ function start() {
       pct.textContent = `${pc}%`;
       bar?.setAttribute('aria-valuenow', String(pc));
     }
-    if (quip && now - quipAt > 3000) {
-      quipAt = now;
-      quip.classList.remove('in');
-      void quip.offsetWidth;
-      quip.textContent = QUIPS[quipIx++ % QUIPS.length];
-      quip.classList.add('in');
+    // The trip's stage (and its line about the night), moving on with the bar.
+    const st = tripStage(state.target >= 1 ? 1 : p);
+    if (st !== stage) {
+      stage = st;
+      const T = st < TRIP.length ? TRIP[st] : TRIP_NEXT;
+      if (sub) sub.textContent = T.title;
+      if (quip) {
+        quip.classList.remove('in');
+        void quip.offsetWidth;
+        quip.textContent = T.sub;
+        quip.classList.add('in');
+      }
+      pips.forEach((el, i) => {
+        el.classList.toggle('done', i < st);
+        el.classList.toggle('on', i === st);
+      });
+      loading.classList.toggle('arrived', st >= TRIP.length);
     }
 
     const level = stats.level;

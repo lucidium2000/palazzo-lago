@@ -13,6 +13,8 @@ import { promenadeShare } from './areas/promenadeplan';
 import { entranceShare } from './areas/entranceplan';
 import { bowlingShare } from './bowling/plan';
 import { MAX_PLAYERS } from './net/party';
+import { blendBag, defaultHand, gripOf, pulledBag, stoodBag, type BagPose } from './rollerbag';
+import { eyeY, GAZE, gazeAngles, gazeTarget, turnBone, type Gazer } from './gaze';
 
 /** Beyond this, people aren't drawn on any tier (the far parts of the resort: the Promenade, the suite). */
 const FAR_CULL = 120;
@@ -104,6 +106,13 @@ export { fightPose, type FightPose } from './fightanim';
 
 /** How long a nod lasts (s): Person.nodT. */
 export const NOD_T = 0.9;
+/** Anyone this close to you (m) is posed every frame, in view or not (your hands and body meet them). */
+export const NEAR_POSE = 3;
+/** Out of sight, the walkers walk every this many frames (with the time since). */
+export const WALK_EVERY = 3;
+
+/** The wrist sits this far above a grip held in the palm (m). */
+const BAG_PALM = 0.07;
 
 export class Person {
   pos = new THREE.Vector3();
@@ -175,6 +184,8 @@ export class Person {
   onUpdate?: (p: Person, dt: number) => void;
   /** Driven by a real player over the network: no automatic head turning. */
   driven = false;
+  /** Walked by something else for now (taking a lift: npclifts.ts): the crowd's wandering leaves them be. */
+  steered = false;
   /** Has a mouth of its own (a friend's avatar, mouth driven by their voice): faces.ts leaves it alone. */
   ownMouth = false;
   /** Runs after the animation pose each frame (arms reaching for real hands, the mouth talking). */
@@ -184,6 +195,16 @@ export class Person {
   /** Animation clock skipping for far-away people. */
   animSkip = 0;
   animDt = 0;
+  /** Walking time held over while out of sight (Crowd.update walks them every few frames, with it all). */
+  walkDt = 0;
+  /** The rig's root as the last full pose left it, relative to where they stand (seated: lowered onto the seat, reclined). */
+  poseRootDx = 0;
+  poseRootDy = 0;
+  poseRootDz = 0;
+  poseRootRx = 0;
+  /** Posed at least once (until then every frame is a full pose), and seated at the last full pose. */
+  posed = false;
+  posedSeated = false;
   tray?: THREE.Object3D;
   // --- Social life ------------------------------------------------------------
   /** A conversation circle this person stands in. */
@@ -196,6 +217,14 @@ export class Person {
   chatCd = 0;
   /** Something in hand. */
   prop: 'none' | 'glass' | 'phone' = 'none';
+  /** Has a rolling suitcase with them (rollerbag.ts): pulled along behind them walking, stood beside them standing. */
+  bag = false;
+  /** Where their bag is, as posed with them this frame (their hand on its handle); null until posed. */
+  bagAt: BagPose | null = null;
+  /** How far between stood (0) and pulled along (1) the bag is. */
+  bagPull = 0;
+  /** Where their hand holds the handle pulling it (measured off their own arm once). */
+  bagHand: { back: number; side: number; h: number } | null = null;
   /** Taking photos: looks up with the phone raised. */
   photo = false;
   /** 0..1: how animated their gestures are right now (talking). */
@@ -221,6 +250,10 @@ export class Person {
   hush = false;
   /** Talking with you: looks at you until then. */
   attendUntil = 0;
+  /** Someone else they're attending to until attendUntil (a friend talking to them, in a shared game); null: you (gaze.ts). */
+  attendTo: Gazer | null = null;
+  /** The upper body's share of turning to look at someone well off to the side (rad: gaze.ts). */
+  torsoYaw = 0;
   /** A nod (seconds left): two dips of the head (proximity reactions: dialogue.ts gesture). */
   nodT = 0;
   /**
@@ -461,6 +494,8 @@ export class Crowd {
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   private v = new THREE.Vector3();
+  private gazeV = new THREE.Vector3();
+  private eyeV = new THREE.Vector3();
   private s = new THREE.Vector3();
   private nodes: THREE.Vector2[] = [];
   private edges: number[][] = [];
@@ -826,11 +861,32 @@ export class Crowd {
   /** Behind walls from where you are (set by the frame loop's portal culling): not drawn or posed. */
   occluded: ((pos: THREE.Vector3) => boolean) | null = null;
 
+  /**
+   * What the view takes in this frame (set by the frame loop; null: everything counts as seen, as
+   * when a hand-held camera or the boutique's mirror draws the room from somewhere else too). People
+   * outside it (and not near you) aren't posed until they come back into it: their bones keep the
+   * last pose, posed again with all the time they missed the frame they're seen.
+   */
+  view: THREE.Frustum | null = null;
+  private viewSphere = new THREE.Sphere();
+  /** Frames counted, for spreading the walking of people out of sight over a few frames. */
+  private frame = 0;
+
+  /** In (or near) the view: posed this frame. */
+  private seen(p: Person, dist: number): boolean {
+    if (!this.view || dist < NEAR_POSE) return true;
+    // (A body and its reflection in the marble: from 2.4 m under the floor to 2.4 m over it.)
+    this.viewSphere.center.set(p.pos.x, p.pos.y, p.pos.z);
+    this.viewSphere.radius = 2.4;
+    return this.view.intersectsSphere(this.viewSphere);
+  }
+
   /** Where your feet were at the last update (for guests who keep out of your way). */
   readonly playerAt = new THREE.Vector3();
 
   update(dt: number, time: number, player: THREE.Vector3, playerHead: THREE.Vector3) {
     this.time = time;
+    this.frame++;
     this.playerAt.copy(player);
     let trayN = 0;
     this.updateTalks(time);
@@ -850,8 +906,20 @@ export class Crowd {
       const fighting = p.fight !== null && !p.driven;
       if (!fighting) {
         p.onUpdate?.(p, dt);
-        if (p.role === 'wander' || p.role === 'waiter') this.walk(p, dt, player);
-        else if (p.role === 'pair') this.walkBeside(p, dt);
+        const walks = (p.role === 'wander' || p.role === 'waiter') && !p.steered;
+        if (walks || p.role === 'pair') {
+          // Out of sight (far off, or behind walls: last frame's culling) they walk every few frames,
+          // with the time since; in sight, every frame.
+          p.walkDt += dt;
+          if (!p.culled || (this.frame + i) % WALK_EVERY === 0) {
+            const wdt = p.walkDt;
+            p.walkDt = 0;
+            // (Arriving at a waypoint takes a frame to choose the next: the rest of the time is still to walk.)
+            if (walks) {
+              if (!this.walk(p, wdt, player) && wdt > dt) p.walkDt = wdt - dt;
+            } else this.walkBeside(p, wdt);
+          }
+        }
       }
       p.blush = Math.max(0, p.blush - dt);
       if (p.fight) p.fight.hitT += dt;
@@ -918,15 +986,28 @@ export class Crowd {
         p.glanceUntil = time + 0.9 + Math.random() * 1.3;
         p.glanceCd = staff ? 6 + Math.random() * 6 : 14 + Math.random() * 20;
       }
-      if (time < p.attendUntil) {
-        wantYaw = THREE.MathUtils.clamp(rel, -1.25, 1.25);
-        wantPitch = THREE.MathUtils.clamp(Math.atan2(playerHead.y - (p.pos.y + (p.seated ? 1.2 : 1.6)), Math.max(dist, 0.3)), -0.4, 0.4);
-      } else if (time < p.glanceUntil && dist < 3.5) {
-        wantYaw = THREE.MathUtils.clamp(rel, -1.0, 1.0);
-        wantPitch = THREE.MathUtils.clamp(Math.atan2(playerHead.y - (p.pos.y + (p.seated ? 1.2 : 1.6)), dist), -0.35, 0.35);
+      // Paying attention to you (or a friend talking to them): head to your head, eye height aware, the
+      // upper body too when you're well off to the side; a quick turn, a slow ease back (gaze.ts).
+      const target = gazeTarget(p, playerHead, time, this.gazeV);
+      let wantTorso = 0;
+      if (target) {
+        const head = p.rig?.bones.Head;
+        const eye = head ? this.eyeV.setFromMatrixPosition(head.matrixWorld) : null;
+        const g = gazeAngles(eye && eye.y > p.pos.y + 0.5 ? eye : this.eyeV.set(p.pos.x, eyeY(p), p.pos.z), target, p.yaw);
+        wantYaw = g.head;
+        wantPitch = g.pitch;
+        wantTorso = p.fight || p.lie > 0 || p.swimHead !== null ? 0 : g.torso;
+      } else {
+        if (p.attendTo) p.attendTo = null;
+        if (time < p.glanceUntil && dist < 3.5) {
+          wantYaw = THREE.MathUtils.clamp(rel, -1.0, 1.0);
+          wantPitch = THREE.MathUtils.clamp(Math.atan2(playerHead.y - (p.pos.y + (p.seated ? 1.2 : 1.6)), dist), -0.35, 0.35);
+        }
       }
-      p.headYaw += (wantYaw - p.headYaw) * Math.min(1, dt * 3);
-      p.headPitch += (wantPitch - p.headPitch) * Math.min(1, dt * 3);
+      const gk = Math.min(1, dt * (target ? GAZE.turnRate : GAZE.backRate));
+      p.torsoYaw += (wantTorso - p.torsoYaw) * gk;
+      p.headYaw += (wantYaw - p.headYaw) * gk;
+      p.headPitch += (wantPitch - p.headPitch) * gk;
       if (p.rig) this.poseRig(p, i, dt, dist);
       else this.pose(p, i, time);
       if (p.role === 'waiter' && !p.rig && trayN < this.trays.instanceMatrix.count) {
@@ -1013,11 +1094,12 @@ export class Crowd {
     }
   }
 
+  private besideV = new THREE.Vector3();
   /** Keeps a companion walking beside their friend (or waiting with them). */
   private walkBeside(p: Person, dt: number) {
     const lead = p.follow;
     if (!lead) return;
-    const side = new THREE.Vector3(Math.cos(lead.yaw), 0, -Math.sin(lead.yaw)).multiplyScalar(lead.moving > 0.1 ? 0.62 : 0.75);
+    const side = this.besideV.set(Math.cos(lead.yaw), 0, -Math.sin(lead.yaw)).multiplyScalar(lead.moving > 0.1 ? 0.62 : 0.75);
     const tx = lead.pos.x + side.x - Math.sin(lead.yaw) * (lead.moving > 0.1 ? 0.05 : -0.1),
       tz = lead.pos.z + side.z - Math.cos(lead.yaw) * (lead.moving > 0.1 ? 0.05 : -0.1);
     const dx = tx - p.pos.x,
@@ -1049,6 +1131,8 @@ export class Crowd {
   }
 
   private propV = new THREE.Vector3();
+  /** (Reused: copied into the instance buffer, or read at once.) */
+  private propM = new THREE.Matrix4();
   private propQ = new THREE.Quaternion();
   private propA = new THREE.Vector3();
   private propB = new THREE.Vector3();
@@ -1083,11 +1167,12 @@ export class Crowd {
       // Upright, tipped toward the mouth while sipping.
       const tip = p.sipT > 0 ? Math.sin(Math.min(1, (1.6 - p.sipT) / 1.6) * Math.PI) * 0.9 : 0;
       this.propQ.setFromEuler(this.e.set(-tip, p.yaw, 0, 'YXZ'));
-      return this.m.compose(pos.add(new THREE.Vector3(0, -0.02, 0)), this.propQ, this.s.set(1, 1, 1)).clone();
+      pos.y -= 0.02;
+      return this.propM.compose(pos, this.propQ, this.s.set(1, 1, 1));
     }
     // Phone held up, screen toward the person.
     this.propQ.setFromEuler(this.e.set(-0.25, p.yaw, 0, 'YXZ'));
-    return this.m.compose(pos, this.propQ, this.s.set(1, 1, 1)).clone();
+    return this.propM.compose(pos, this.propQ, this.s.set(1, 1, 1));
   }
 
   /** Somewhere to head for: anywhere, or mostly where they like to be. */
@@ -1098,8 +1183,9 @@ export class Crowd {
     return liked.length ? liked[Math.floor(Math.random() * liked.length)] : any;
   }
 
-  private walk(p: Person, dt: number, player: THREE.Vector3) {
-    if (this.nodes.length === 0) return;
+  /** Walks them on (false: this time went on choosing where next, not walking). */
+  private walk(p: Person, dt: number, player: THREE.Vector3): boolean {
+    if (this.nodes.length === 0) return true;
     if (p.target === null) p.target = this.nearestNode(p.pos.x, p.pos.z);
     p.chatCd -= dt;
     if (p.pause > 0) {
@@ -1115,13 +1201,13 @@ export class Crowd {
           p.talking = 0;
         }
       }
-      return;
+      return true;
     }
     // Passing someone you know? Stop for a quick chat now and then.
     if (p.role === 'wander' && p.chatCd <= 0) {
       p.chatCd = 2 + Math.random() * 2;
       for (const o of this.people) {
-        if (o === p || o.role !== 'wander' || o.pause > 0 || o.chatCd > 0 || o.follow) continue;
+        if (o === p || o.role !== 'wander' || o.pause > 0 || o.chatCd > 0 || o.follow || o.steered) continue;
         if (Math.abs(o.pos.x - p.pos.x) > 1.4 || Math.abs(o.pos.z - p.pos.z) > 1.4) continue;
         if (Math.random() < 0.25) {
           const t = 4 + Math.random() * 5;
@@ -1148,7 +1234,7 @@ export class Crowd {
       p.target = next !== undefined && this.edges[p.target].includes(next) ? next : list.length ? list[Math.floor(Math.random() * list.length)] : p.target;
       if (next !== undefined && p.target !== next) p.route = [];
       if (Math.random() < 0.18) p.pause = 1.5 + Math.random() * 3.5;
-      return;
+      return false;
     }
     // Make way for the player: stop if they are right in front.
     const px = player.x - p.pos.x,
@@ -1167,6 +1253,7 @@ export class Crowd {
       if (o === p) continue;
       const ox = nx - o.pos.x,
         oz = nz - o.pos.z;
+      if (ox >= 0.55 || ox <= -0.55 || oz >= 0.55 || oz <= -0.55) continue;
       const od = Math.hypot(ox, oz);
       if (od < 0.55 && od > 1e-3) {
         nx += (ox / od) * (0.55 - od) * 0.5;
@@ -1183,6 +1270,7 @@ export class Crowd {
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     p.yaw += dy * Math.min(1, dt * 5);
     p.walkPhase += p.moving * dt * 5.2;
+    return true;
   }
 
   private trayMatrix = new THREE.Matrix4();
@@ -1240,15 +1328,33 @@ export class Crowd {
       rig.root.position.y += (p.swimHead - 0.16 - Math.cos(1.32) * neck - rig.root.position.y) * k;
     }
     rig.root.scale.setScalar(sc);
-    // Far away people animate at a third of the rate (saves CPU on Quest and phones).
+    // Their bag goes with them every frame (the posed arm moves with the root between poses).
+    if (p.bag) this.placeBag(p, dt);
+    else p.bagAt = null;
+    // Far away people animate at a third of the rate (saves CPU on Quest and phones), and people
+    // out of view (not near you) not at all until they're seen again: then with all the time missed.
+    // (Seated too: their root goes back where the last pose lowered it onto the seat.)
     p.animDt += dt;
     const every = dist > 14 ? 3 : dist > 8 ? 2 : 1;
-    if (++p.animSkip % every !== 0 && !p.seated) {
+    // (Seated: only once the last full pose sat them down, so there's a seat height to keep.)
+    const skip = ++p.animSkip % every !== 0 && (!p.seated || p.posedSeated);
+    const unseen = p.posed && !p.fight && !p.performer && !p.show && !p.flyOff && p.swimHead === null && sb.swimBlend < 0.01 && (!p.seated || p.posedSeated) && !this.seen(p, dist);
+    if (skip || unseen) {
+      if (p.seated) {
+        rig.root.position.x += p.poseRootDx;
+        rig.root.position.y += p.poseRootDy;
+        rig.root.position.z += p.poseRootDz;
+        rig.root.rotation.x = p.poseRootRx;
+      }
       this.shadowAt(p, i, sc);
+      if (p.proxy) p.proxy.position.set(p.pos.x, 1.0, p.pos.z);
       return;
     }
     const step = p.animDt;
     p.animDt = 0;
+    const rootX = rig.root.position.x,
+      rootY = rig.root.position.y,
+      rootZ = rig.root.position.z;
     const a = rig.actions;
     const mv = p.seated ? 0 : p.swimHead !== null ? Math.max(p.moving, 0.9) : p.moving;
     const run = THREE.MathUtils.clamp((mv - 1.9) / 0.6, 0, 1);
@@ -1327,12 +1433,21 @@ export class Crowd {
       }
     }
     if (p.tray) this.carryTray(p);
+    if (p.bagAt) this.pullBag(p);
     if ((p.sway > 0.01 || p.hunch > 0.01) && p.lie === 0 && p.swimHead === null) this.drunkPose(p, b);
     // Look at the player / glance around.
     // (Not while out cold or getting up off the floor.)
     const look = p.fight && (p.fight.act === 'ko' || p.fight.act === 'getup') ? 0 : 1;
-    b.Head?.rotateY(p.headYaw * 0.8 * look);
-    b.Head?.rotateX(-p.headPitch * look);
+    // In the world's frame (gaze.ts turnBone): the upper body's share first, then the head on top of it.
+    // (Lying back or swimming the body isn't upright: the head's own turn, as before.)
+    if (p.lie > 0.05 || sb.swimBlend > 0.05) {
+      b.Head?.rotateY(p.headYaw * 0.8 * look);
+      b.Head?.rotateX(-p.headPitch * look);
+    } else {
+      const torso = p.torsoYaw * look;
+      if (Math.abs(torso) > 0.005) turnBone(b['Spine'] ?? b['Abdomen'], torso, 0, p.yaw);
+      turnBone(b.Head, p.headYaw * 0.85 * look, p.headPitch * look, p.yaw + torso);
+    }
     if (p.nodT > 0) {
       // A nod: two dips, 0.9 s.
       const k = 1 - p.nodT / NOD_T;
@@ -1356,6 +1471,12 @@ export class Crowd {
       rig.root.updateMatrixWorld(true);
       p.onPose(p);
     }
+    p.poseRootDx = rig.root.position.x - rootX;
+    p.poseRootDy = rig.root.position.y - rootY;
+    p.poseRootDz = rig.root.position.z - rootZ;
+    p.poseRootRx = rig.root.rotation.x;
+    p.posed = true;
+    p.posedSeated = p.seated;
     this.shadowAt(p, i, sc);
     if (p.proxy) p.proxy.position.set(p.pos.x, 1.0, p.pos.z);
   }
@@ -1453,6 +1574,65 @@ export class Crowd {
       P.copy(S).addScaledVector(left, 0.5 * dir).addScaledVector(fwd, -0.15).addScaledVector(U, -0.2);
       reach(upper, lower, end, T, P, k);
     }
+  }
+
+  private bagV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  /**
+   * A rolling suitcase: walking, pulled along behind on its wheels, tipped
+   * toward them with the right hand on the top of its handle (two-bone IK to
+   * the grip, in the world frame: it fits every character model, whatever its
+   * bones' local axes); standing, stood upright at their side. The bag's place
+   * (rollerbag.ts) is worked out from where they stand and kept in bagAt, so
+   * it's drawn exactly where the hand is.
+   */
+  private pullBag(p: Person) {
+    const rig = p.rig!,
+      b = rig.bones;
+    const k = p.bagPull * p.bagPull * (3 - 2 * p.bagPull);
+    const upper = b['UpperArmR'],
+      lower = b['LowerArmR'],
+      end = b['WristR'] ?? b['HandR'];
+    if (k < 0.01 || !upper || !lower || !end || !p.bagAt) return;
+    const [S, , , T, P] = this.bagV;
+    const fx = Math.sin(p.yaw),
+      fz = Math.cos(p.yaw);
+    rig.root.updateMatrixWorld(true);
+    const g = gripOf(p.bagAt);
+    T.set(g.x, g.y + BAG_PALM, g.z);
+    // The elbow: down, back and a little out from the shoulder (a straight-ish arm trailing behind).
+    upper.getWorldPosition(S);
+    P.set(S.x - fz * 0.25 - fx * 0.3, S.y - 0.5, S.z + fx * 0.25 - fz * 0.3);
+    reach(upper, lower, end, T, P, k);
+  }
+
+  /** Where their bag is this frame (stood beside them or pulled along, blended), into bagAt; measures their arm once. */
+  private placeBag(p: Person, dt: number) {
+    const rig = p.rig!,
+      b = rig.bones;
+    const want = p.moving > 0 && !p.seated ? 1 : 0;
+    p.bagPull += (want - p.bagPull) * Math.min(1, dt * 5);
+    const k = p.bagPull * p.bagPull * (3 - 2 * p.bagPull);
+    const upper = b['UpperArmR'],
+      lower = b['LowerArmR'],
+      end = b['WristR'] ?? b['HandR'];
+    const fx = Math.sin(p.yaw),
+      fz = Math.cos(p.yaw);
+    if (!p.bagHand && upper && lower && end) {
+      // Their own arm: the shoulder's height and how far out it is, the arm's length (rotations don't change those).
+      const [S, E, W] = this.bagV;
+      rig.root.updateMatrixWorld(true);
+      upper.getWorldPosition(S);
+      lower.getWorldPosition(E);
+      end.getWorldPosition(W);
+      const L = S.distanceTo(E) + E.distanceTo(W);
+      const side = (S.x - rig.root.position.x) * -fz + (S.z - rig.root.position.z) * fx + 0.03;
+      const back = 0.24;
+      // The wrist a touch short of the arm's full stretch, the grip in the palm just below it.
+      const drop = Math.sqrt(Math.max(0.04, (0.94 * L) ** 2 - back * back - 0.03 * 0.03));
+      p.bagHand = { back, side: Math.max(0.12, side), h: THREE.MathUtils.clamp(S.y - rig.root.position.y - drop - BAG_PALM, 0.6, 1.05) };
+    }
+    const hand = p.bagHand ?? defaultHand(p.look.height);
+    p.bagAt = blendBag(stoodBag(p.pos.x, p.pos.z, p.yaw), pulledBag(p.pos.x, p.pos.z, p.yaw, hand), k);
   }
 
   private tv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];

@@ -303,14 +303,17 @@ describe('the front desk clerks', () => {
     expect(pickRecorded(lines, () => false)).toBeNull();
     const rec = new Set([lines[1]]);
     for (let n = 0; n < 5; n++) expect(pickRecorded(lines, (t) => rec.has(t), n)).toBe(lines[1]);
-    // The desk only ever plays a take: recorded-only, no caption stand-in, its own voice (no Kokoro alt).
+    // The desk only ever plays a take: recorded-only, its own voice (no Kokoro alt). A greeting has no caption
+    // stand-in (a nod and a wave until it's recorded); only what you need to know (your check-in, "the line,
+    // please", "come up to the desk") is a caption until then.
     const talks = lobbyDeskSrc.match(/voices\.talk\(\{[^}]*\}\)/g) ?? [];
     expect(talks.length).toBeGreaterThan(0);
     for (const call of talks) {
       expect(call).toContain('recordedOnly: true');
-      expect(call).toContain('captionFallback: false');
+      expect(call).toContain('captionFallback: caption');
       expect(call).not.toContain('alt');
     }
+    for (const call of lobbyDeskSrc.match(/this\.say\([^;]*lines\.(greet|diamond)[^;]*;/g) ?? []) expect(call).not.toContain('true');
     expect(lobbyDeskSrc).toContain('pickRecorded(lines, (t) => voices.has(voice, t)');
   });
 });

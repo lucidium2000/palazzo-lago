@@ -38,6 +38,8 @@ const STRIP = 12;
 const STRIP_CELL = 96;
 /** Machines further than this (or off screen) don't animate their reels. */
 const LIVE_DIST = 12;
+/** With the whole bank out of reach, its machines are looked at every this many frames. */
+const FAR_EVERY = 4;
 /** Reel flashes and marquee bulbs (made once, not every frame). */
 const COLORS = {
   flashA: new THREE.Color(1.5, 1.25, 0.55),
@@ -517,7 +519,10 @@ export class SlotRows {
       colorsDirty = false;
     const room = this.roomTime?.() ?? time;
     const { flashA, flashB, idle } = COLORS;
-    this.cabinets.forEach((c, i) => {
+    // The whole bank out of reach (none of it live): its spins only need noticing, a few times a
+    // second (they land at once, out of reach; a spin stays fresh for 2 s).
+    this.farFrame = bankDist >= LIVE_DIST ? this.farFrame + 1 : 0;
+    if (this.farFrame % FAR_EVERY === 0) this.cabinets.forEach((c, i) => {
       // Only machines near you and in view animate their reels and make noise.
       this.sphere.center.set(c.pos.x, 1.4, c.pos.z);
       const near = c.pos.distanceTo(playerPos) < LIVE_DIST;
@@ -596,6 +601,7 @@ export class SlotRows {
     }
   }
   private bulbT = 0;
+  private farFrame = 0;
 
   private celebrate(c: Cabinet, time: number, live: boolean, playerPos: THREE.Vector3) {
     const big = c.outcome === 'big';
