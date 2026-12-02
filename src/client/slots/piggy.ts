@@ -190,6 +190,8 @@ export class PiggyMachineView {
   onResult: ((staked: number, won: number, feature?: 'bonus') => void) | null = null;
   /** Free games finished: total paid by them (lines and jackpots). */
   onBonusEnd: ((won: number, features: Feature[]) => void) | null = null;
+  /** One of your jackpots hit (0 Mini … 4 Mega), as its banner goes up: the floor celebrates (celebrate.ts). */
+  onJackpot: ((jackpot: number, amount: number, bet: number) => void) | null = null;
   /** Every spin you make here, paid or free (two-player games show it on your friend's screen). */
   onSpin: ((out: PiggySpin, bonus: (Modifiers & { spinsLeft: number; totalSpins: number }) | null) => void) | null = null;
 
@@ -742,7 +744,10 @@ export class PiggyMachineView {
         this.jpFlash[w.jackpot] = this.time + 1.5;
         this.ctx.sound.play('jackpot', this.screen.mesh);
         this.shower(40 + w.jackpot * 30, JACKPOT_NAMES[w.jackpot]);
-        if (w.jackpot >= 2) this.ctx.sound.play('cheer', this.screen.mesh, { volume: 0.8 });
+        if (!this.remote && this.onJackpot) {
+          // The floor's celebration brings the crowd (and the pigs party: jackpotParty).
+          this.onJackpot(w.jackpot, w.amount, out.bet);
+        } else if (w.jackpot >= 2) this.ctx.sound.play('cheer', this.screen.mesh, { volume: 0.8 });
         if (!this.remote) this.ctx.hud.toast(`${JACKPOT_NAMES[w.jackpot]} jackpot · ${money(w.amount)}`, 'win');
       });
     }
@@ -868,6 +873,16 @@ export class PiggyMachineView {
 
   private floater(text: string, x: number, y: number, color: string) {
     this.floaters.push({ text, x, y, at: this.time, color });
+  }
+
+  /** A jackpot: every pig parties, glows and cheers for `sec`, coins all over the screen. */
+  jackpotParty(sec = 3.5) {
+    for (const c of COLORS) {
+      this.pig3[c].party = Math.max(this.pig3[c].party, sec);
+      this.pig2[c].glow = Math.max(this.pig2[c].glow, sec);
+      this.pig2[c].cheer = Math.max(this.pig2[c].cheer, sec);
+    }
+    this.shower(60);
   }
 
   /** Coin shower particles over the screen. */

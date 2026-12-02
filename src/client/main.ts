@@ -126,6 +126,9 @@ import { Stock } from './stock';
 import { setOutDisplays } from './stockdisplays';
 import { concertSet, silent } from './party/partytalk';
 import { reloadForUpdate } from './updatereload';
+import { arcadeFacts, blackjackFacts, bowlFacts, Celebrations, crapsFacts, piggyFacts, piggyJackpotFacts, pokerFacts, rouletteFacts, slotFacts, tierRank } from './celebrate';
+import { TOP as BJ_TOP } from './pit';
+import { PK_TOP } from './pokerroom';
 
 // A page left open across an update asks for the old build's code chunks, which are gone after the
 // deploy: load the new build instead (once a minute at most, so a real outage can't loop).
@@ -479,6 +482,8 @@ async function main() {
   const crapsRegulars = (light ? cs.players.slice(0, 3) : cs.players).map((w) => crowd.add('watch', randomLook(), w.pos, w.yaw));
   // Blackjack tables in the pit, each with a dealer and a few players.
   const blackjacks: BlackjackPlay[] = [];
+  /** Their tables (where a win's celebration goes). */
+  const bjTables: THREE.Object3D[] = [];
   /** Free stools at the blackjack tables: sit down (or walk onto one) and play. */
   const bjSeats: { table: number; k: number; vp: Viewpoint }[] = [];
   let casinoNet: CasinoNet | null = null;
@@ -509,8 +514,10 @@ async function main() {
         haptic: (side, s, ms) => buzz(side, s, ms),
         interaction,
         name: () => me.name,
-        onResult: (staked, returned) => {
+        onResult: (staked, returned, natural) => {
           if (session && returned >= Math.max(staked * 2.5, 250)) session.bigWin('blackjack', returned);
+          // Your win at this table: the tiered celebration (a paid natural goes big).
+          celebrations.report(blackjackFacts(staked, returned, !!natural), t.group.localToWorld(new THREE.Vector3(0, BJ_TOP, 0.15)));
         },
       },
       t,
@@ -521,6 +528,7 @@ async function main() {
       index,
     );
     blackjacks.push(bj);
+    bjTables.push(t.group);
     for (const k of bj.freeSeats) {
       const st = t.seats[k];
       const tableAt = new THREE.Vector3(spec.x, 0, spec.z);
@@ -572,6 +580,7 @@ async function main() {
       velocity: (h) => hands.velocity(h),
       onResult: (staked, returned) => {
         if (session && returned >= Math.max(staked * 3, 500)) session.bigWin('poker', returned);
+        celebrations.report(pokerFacts(staked, returned), pokerRoom.table.getWorldPosition(new THREE.Vector3()).setY(PK_TOP));
         // The Last Night: a pot won, or a hand played out to the showdown.
         const seat = poker.mySeat !== null ? poker.view.seats.get(poker.mySeat) : undefined;
         lastNight.event({ kind: 'pokerHand', won: returned > 0, showdown: !!seat?.shown && !seat.folded });
@@ -620,10 +629,14 @@ async function main() {
         d.action = 1.6;
       }
     }
-    const staked = r.results.filter((x) => x.outcome !== 'move').reduce((s, x) => s + (x.outcome === 'lose' || !x.staysUp ? x.stake : 0), 0);
-    const returned = r.results.reduce((s, x) => s + x.returned, 0);
+    const facts = crapsFacts(r);
+    const { staked, returned } = facts;
     night.result('craps', staked, returned, craps.group.position);
-    if (r.pointMade || (r.comeOut && (r.total === 7 || r.total === 11))) {
+    // Your win: the tiered celebration (a point made pays medium, the hard way big). Its crowd replaces the table's.
+    const tier = celebrations.report(facts, craps.group.localToWorld(new THREE.Vector3(0, FELT_Y, 0)));
+    if (tierRank(tier) >= 2) {
+      /* the celebration has the crowd */
+    } else if (r.pointMade || (r.comeOut && (r.total === 7 || r.total === 11))) {
       crowd.react(craps.group.position, 4, 'cheer');
       sound.play('cheer', craps.group, { volume: r.pointMade ? 0.9 : 0.5 });
     } else if (r.sevenOut) {
@@ -671,10 +684,10 @@ async function main() {
     const call = rouletteCall(pocketLabel(pocket), pocketColor(pocket));
     if (near(roulette.group.position, 6)) croupierSays(call);
     night.result('roulette', staked, returned, roulette.group.position);
-    if (returned >= staked * 3 && returned > 0) {
-      crowd.react(roulette.group.position, 3.5, 'cheer');
-      sound.play('cheer', roulette.group, { volume: 0.8 });
-    } else if (returned === 0 && staked >= 100) {
+    // Your win: the tiered celebration (a straight-up number goes big). Less than even money back: just a quiet chime.
+    const tier = celebrations.report(rouletteFacts(staked, returned, spinBets, pocketLabel(pocket)), roulette.group.localToWorld(new THREE.Vector3(0.15, 0.8, -0.05)));
+    if (tier === 'none' && returned > 0) sound.play('winSmall', roulette.group, { volume: 0.3 });
+    if (returned === 0 && staked >= 100) {
       crowd.react(roulette.group.position, 3.5, 'gasp');
       sound.play('gasp', roulette.group, { volume: 0.6 });
     }
@@ -821,6 +834,34 @@ async function main() {
     react: (p, kind) => reactTo(p, kind),
   });
   const night = new Night(scene, hud, sound, crew, crowd, bankroll);
+  // Tiered win celebrations (celebrate.ts): they throw the confetti and bring the crowd now, not Night.
+  night.ownFx = false;
+  let tableLights: THREE.PointLight[] | null = null;
+  const celebrations = new Celebrations({
+    scene,
+    quality,
+    sound,
+    crowdReact: (at, r) => crowd.react(at, r, 'cheer'),
+    // The boys' lines are recorded (crew.ts); a forced line from Night's BIG WIN still wins the cooldown.
+    crewReact: () => crew.react('bigwin'),
+    haptic: (side, st, ms) => buzz(side, st, ms),
+    lights: () => (tableLights ??= scene.children.filter((o): o is THREE.PointLight => (o as THREE.PointLight).isPointLight)),
+    head: () => camera.getWorldPosition(new THREE.Vector3()),
+    // Friends nearby see it too (session 'cel'; main.ts startSession hands theirs over).
+    broadcast: (e) => session?.emit('cel', e),
+  });
+  /** Where a slot machine's celebration goes: on top of the cabinet, the glow ring on the floor round it. */
+  const slotAt = (g: THREE.Object3D, top: number) => ({ at: g.localToWorld(new THREE.Vector3(0, top, -0.05)), ring: { y: 0.02, r: 0.8 } });
+  /** In front of you, above your eye line (bowling, the arcade: no table to put it on). */
+  const aheadOfYou = () => {
+    const head = camera.getWorldPosition(new THREE.Vector3());
+    const fw = camera.getWorldDirection(new THREE.Vector3()).setY(0);
+    if (fw.lengthSq() < 1e-6) fw.set(0, 0, -1);
+    fw.normalize();
+    const at = head.addScaledVector(fw, 2.4);
+    at.y = Math.max(0.9, head.y - 0.6);
+    return at;
+  };
   // Your goals checklist (goals.ts, goalscard.ts): made further down, once the watch and the hints are.
   let goalsBoard: GoalsBoard | null = null;
   // The Last Night (lastnight/): the resort's farewell, open world until you start it.
@@ -943,6 +984,10 @@ async function main() {
   machines.forEach((m) => {
     m.onResult = (staked, won, feature) => {
       night.result('slots', staked, won, m.group.position);
+      {
+        const { at, ring } = slotAt(m.group, 2.18);
+        celebrations.report(slotFacts(staked, won, m.game.bet), at, { ownJingle: true, ring });
+      }
       if (feature) {
         night.complete('bonus');
         lastNight.event({ kind: 'slotBonus' });
@@ -950,11 +995,19 @@ async function main() {
       }
     };
     m.onPick = (_won, done, total) => {
-      if (done) night.result('slots', 0, total, m.group.position);
+      if (done) {
+        night.result('slots', 0, total, m.group.position);
+        const { at, ring } = slotAt(m.group, 2.18);
+        celebrations.report(slotFacts(0, total, m.game.bet), at, { ownJingle: true, ring });
+      }
     };
   });
   piggy.onResult = (staked, won, feature) => {
     night.result('slots', staked, won, piggy.group.position);
+    {
+      const { at, ring } = slotAt(piggy.group, 2.62);
+      celebrations.report(piggyFacts(staked, won, piggy.game.bet), at, { ownJingle: true, ring });
+    }
     if (feature) {
       night.complete('bonus');
       lastNight.event({ kind: 'slotBonus' });
@@ -963,10 +1016,15 @@ async function main() {
   };
   piggy.onBonusEnd = (won, features) => {
     night.result('slots', 0, won, piggy.group.position);
-    if (features.length > 1 || won >= piggy.bonusBet * 50) {
-      crowd.react(piggy.group.position, 4, 'cheer');
-      sound.play('cheer', piggy.group, { volume: 0.8 });
-    }
+    const { at, ring } = slotAt(piggy.group, 2.62);
+    const tier = celebrations.report(piggyFacts(0, won, piggy.bonusBet), at, { ownJingle: true, ring });
+    if (tierRank(tier) < 2 && features.length > 1) crowd.react(piggy.group.position, 4, 'cheer');
+  };
+  // A Pig jackpot: its own spectacle (the pigs party, the siren on top, the floor goes up).
+  piggy.onJackpot = (_jp, amount, bet) => {
+    piggy.jackpotParty(3.8);
+    const { at, ring } = slotAt(piggy.group, 2.62);
+    celebrations.report(piggyJackpotFacts(amount, bet), at, { ownJingle: true, ring });
   };
   lounge.onOrder = () => crew.react('order', { chance: 0.7 });
   lounge.onTip = () => {
@@ -1631,11 +1689,15 @@ async function main() {
       })
     : null;
   if (arcade) {
-    arcade.onScore = () => lastNight.event({ kind: 'highScore' });
+    arcade.onScore = () => {
+      lastNight.event({ kind: 'highScore' });
+      celebrations.report(arcadeFacts(), aheadOfYou());
+    };
     arcade.onClawWin = () => lastNight.event({ kind: 'claw' });
   }
   areas.bowling.game.onRoll = (res, mine) => {
     if (!mine) return;
+    celebrations.report(bowlFacts(res.kind), aheadOfYou());
     if (res.kind === 'strike' || res.kind === 'double' || res.kind === 'turkey') lastNight.event({ kind: 'strike' });
     if (gameOver(res.player.rolls)) lastNight.event({ kind: 'bowlGame' });
   };
@@ -1739,6 +1801,8 @@ async function main() {
     // How drunk you are: your avatar sways, hunches over when you're sick (drunk.ts).
     drinkSync.drunk = () => drunk.wire();
     drinkSync.onFriendSick = (at) => sound.play('retch', at, { volume: 0.5 });
+    // A friend's win celebration at a table near you (celebrate.ts).
+    session.on('cel', (f, d) => void celebrations.fromFriend(f.name, d));
     // A friend's camera flash.
     session.on('flash', (_f, d) => {
       const p = d.p as number[];
@@ -3065,6 +3129,7 @@ async function main() {
     nearMic.update(dt, nearListen.indicator, camera, player.inXR);
     voices.update();
     night.update(dt);
+    celebrations.update(dt);
     lastNight.update(dt);
     adapt();
 
@@ -3181,6 +3246,26 @@ async function main() {
   const colliders = new ColliderDebug(scene, world, renderer, [crowd.group, selfBody.root, player.rig]);
   Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, Drink, drunk, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco });
   (window as unknown as { casino: Record<string, unknown> }).casino.promSound = promSound;
+  // The celebrations, and where each game's goes (tests, the console: casino.celebrate.fire('big', 'craps')).
+  {
+    const spots: Record<string, () => { at: THREE.Vector3; ring?: { y: number; r: number } }> = {
+      roulette: () => ({ at: roulette.group.localToWorld(new THREE.Vector3(0.15, 0.8, -0.05)) }),
+      craps: () => ({ at: craps.group.localToWorld(new THREE.Vector3(0, FELT_Y, 0)) }),
+      blackjack: () => ({ at: bjTables[0].localToWorld(new THREE.Vector3(0, BJ_TOP, 0.15)) }),
+      poker: () => ({ at: pokerRoom.table.getWorldPosition(new THREE.Vector3()).setY(PK_TOP) }),
+      slots: () => slotAt(machines[0].group, 2.18),
+      piggy: () => slotAt(piggy.group, 2.62),
+    };
+    (window as unknown as { casino: Record<string, unknown> }).casino.celebrate = {
+      fx: celebrations,
+      spots,
+      fire: (tier: 'small' | 'medium' | 'big' | 'jackpot', where: keyof typeof spots, amount = 500) => {
+        const s = spots[where]();
+        if (where === 'piggy' && tier === 'jackpot') piggy.jackpotParty(3.8);
+        celebrations.celebrate({ tier, game: where === 'piggy' ? 'piggy' : where === 'slots' ? 'slots' : (where as 'roulette'), at: s.at, ring: s.ring, amount });
+      },
+    };
+  }
 }
 
 main().catch((e) => {
