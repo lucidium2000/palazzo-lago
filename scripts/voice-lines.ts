@@ -279,6 +279,13 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     const { talkLines } = await import('../src/client/talklines');
     for (const [id, list] of Object.entries(talkLines())) for (const t of list) addEl(elVoice(id), t);
   }
+  // Moods (moodlines.ts, mood.ts): fed up with you ("Get away from me."), "I don't know, maybe ask someone else",
+  // glad to see you, "let me buy you a drink!", your taking their drink, your hurting someone right next to them.
+  // Priority 1: until recorded, an unhappy person can only answer with a recorded unhappy line or body language.
+  {
+    const { moodLines } = await import('../src/client/moodlines');
+    for (const [id, list] of Object.entries(moodLines())) for (const t of list) addEl(elVoice(id), t);
+  }
   // Laughing out loud (laughs.ts): a short wordless laugh in everyone's voice. The laugh's body language only ever
   // comes with one of these (no take: no laugh), so it's priority 1.
   {

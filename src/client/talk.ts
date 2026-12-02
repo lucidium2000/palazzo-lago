@@ -512,8 +512,8 @@ export function respond(t: TalkIn): TalkOut | null {
   }
   // A question: one they understood is answered (above); one they didn't gets "I don't know, maybe ask someone else".
   const question = it ? QUESTION_INTENTS.has(it.id) || (it.def.weak === true && isQuestion(t.heard)) : isQuestion(t.heard);
-  if (!it && question) {
-    tiers = [moodOwn(t.id, 'dunno'), own(t.id, 'dunno'), ...tiers];
+  if ((!it && question) || it?.id === 'ask_unknown') {
+    tiers = [[...moodOwn(t.id, 'dunno'), ...own(t.id, 'dunno')], ...tiers];
     gesture = 'nod';
   } else if (question && it && SAY_INSTEAD[it.id] === 'dunno') tiers = [...tiers, moodOwn(t.id, 'dunno')];
   // Their mood (mood.ts): what they'll say, and whether they'll do you any favours.

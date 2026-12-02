@@ -12,10 +12,10 @@
 
 const WH = new Set(['what', 'whats', 'who', 'whos', 'whom', 'whose', 'where', 'wheres', 'when', 'whens', 'why', 'how', 'hows', 'which']);
 const AUX = new Set(['can', 'could', 'do', 'does', 'did', 'is', 'are', 'was', 'were', 'will', 'would', 'have', 'has', 'should', 'shall', 'may', 'might', 'got', 'any', 'anybody', 'anyone', 'know']);
-const SUBJ = new Set(['you', 'i', 'we', 'there', 'it', 'this', 'that', 'he', 'she', 'they', 'anyone', 'anybody', 'someone', 'somebody', 'ya', 'u', 'know']);
+const SUBJ = new Set(['you', 'i', 'we', 'there', 'he', 'she', 'they', 'anyone', 'anybody', 'someone', 'somebody', 'ya', 'u', 'know']);
 /** "Is the bar open?", "are any tables free?", "got any tips?" */
-const BE = new Set(['is', 'are', 'was', 'were', 'got', 'any']);
-const DET = new Set(['the', 'a', 'an', 'any', 'your', 'my', 'tips', 'ideas', 'advice', 'chance']);
+const BE = new Set(['is', 'are', 'was', 'were', 'got', 'any', 'does', 'did']);
+const DET = new Set(['it', 'this', 'that', 'the', 'a', 'an', 'any', 'your', 'my', 'tips', 'ideas', 'advice', 'chance']);
 const FILLER = new Set(['hey', 'hi', 'um', 'uh', 'er', 'so', 'okay', 'ok', 'excuse', 'me', 'sorry', 'and', 'but', 'well', 'yo', 'oh', 'quick', 'question', 'hello', 'listen', 'man', 'dude', 'bro', 'sir', 'maam', 'miss', 'buddy', 'please', 'like', 'just', 'then']);
 
 const words = (s: string) =>
