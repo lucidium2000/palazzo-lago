@@ -83,9 +83,8 @@ export class KeyCard {
 
   constructor(private now: () => number = () => Date.now()) {
     try {
-      this.save = readKey(localStorage.getItem(STORE), this.now());
-      // (Still good: it stays good while you play tonight.)
-      if (this.save) this.write();
+      // Every load is a new trip: no key card until the front desk hands you one.
+      localStorage.removeItem(STORE);
     } catch {
       /* private mode: just this visit */
     }

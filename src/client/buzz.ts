@@ -239,9 +239,9 @@ export const WALK_SPEED = 1.45;
 export const RUN_SPEED = 3.0;
 /** Fully drunk at this level (drinks) and over: as slow (and as weak) as it gets. */
 export const FULL_DRUNK = 4.5;
-/** Fully drunk, as a fraction of a sober walk: your walk, and even your run. */
-export const DRUNK_WALK = 0.6;
-export const DRUNK_RUN = 0.85;
+/** Fully drunk: your walk and your run, each as a fraction of the sober one (only 10% slower: the drink shows as stumbling instead). */
+export const DRUNK_WALK = 0.9;
+export const DRUNK_RUN = 0.9;
 
 /** How drunk you are, 0 (sober) .. 1 (fully drunk: FULL_DRUNK drinks and over). */
 export function drunkness(level: number): number {
@@ -252,6 +252,25 @@ export function drunkness(level: number): number {
 export interface Pace {
   walk: number;
   run: number;
+  /** How much you stumble as you go, 0 (sober: a straight line) .. 1 (fully drunk). */
+  stumble?: number;
+}
+
+/**
+ * A stumbling step at time `t` (s), for `s` (Pace.stumble): `turn`, radians to
+ * veer your step off the way you're going (a slow weave, and a sideways lurch
+ * every few seconds), and `surge`, your speed × (lurching ahead, catching
+ * yourself: about 1 on average). Sober: { turn: 0, surge: 1 }.
+ */
+export function stumbleStep(s: number, t: number): { turn: number; surge: number } {
+  if (!(s > 0)) return { turn: 0, surge: 1 };
+  const weave = 0.17 * Math.sin(t * 1.3) + 0.08 * Math.sin(t * 2.9 + 1.3);
+  // A lurch: one in every ~3.4 s, to a side that changes, lasting ~0.45 s.
+  const beat = t / 3.4;
+  const ph = beat - Math.floor(beat);
+  const side = Math.sin(Math.floor(beat) * 12.9898) > 0 ? 1 : -1;
+  const lurch = ph < 0.13 ? Math.sin((ph / 0.13) * Math.PI) * 0.38 * side : 0;
+  return { turn: s * (weave + lurch), surge: 1 + s * (0.14 * Math.sin(t * 2.3) + Math.abs(lurch) * 0.35) - s * 0.05 };
 }
 
 export const SOBER_PACE: Pace = { walk: 1, run: 1 };
@@ -266,7 +285,7 @@ export function paceFor(level: number, phase: BuzzPhase = 'ok'): Pace {
   const d = phase === 'ok' ? drunkness(level) : 1;
   if (d <= 0) return SOBER_PACE;
   const e = Math.pow(d, 1.5);
-  return { walk: 1 - (1 - DRUNK_WALK) * e, run: 1 - (1 - (DRUNK_RUN * WALK_SPEED) / RUN_SPEED) * e };
+  return { walk: 1 - (1 - DRUNK_WALK) * e, run: 1 - (1 - DRUNK_RUN) * e, stumble: Math.pow(d, 1.2) };
 }
 
 /**
@@ -276,6 +295,7 @@ export function paceFor(level: number, phase: BuzzPhase = 'ok'): Pace {
  */
 export function pacedSpeed(speed: number, pace: Pace): number {
   if (pace.walk === 1 && pace.run === 1) return speed;
+  if (pace.walk === pace.run) return speed * pace.walk;
   if (speed <= WALK_SPEED) return speed * pace.walk;
   const w = WALK_SPEED * pace.walk,
     r = RUN_SPEED * pace.run;

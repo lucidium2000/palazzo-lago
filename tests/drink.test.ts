@@ -4,7 +4,7 @@ import { installFakeDom } from './helpers/fakedom';
 import { room } from './helpers/sessionnet';
 import { tickWorld, worldMachine, type WorldMachine } from './helpers/worldnet';
 import { DRINKS, BAR_MENU, BARS, POOL_MENU, WATER } from '../src/client/bar';
-import { AFTER_SICK, BREATHER_S, Buzz, DRUNK_FX_MODES, DRUNK_RUN, DRUNK_WALK, ELIMINATE_PER_S, FULL_DRUNK, meterGlasses, nextDrunkFx, paceFor, pacedSpeed, RUN_SPEED, SOBER_PACE, STAGE_AT, STALE_MS, stageOf, viewFx, WALK_SPEED, type BuzzEvent } from '../src/client/buzz';
+import { AFTER_SICK, BREATHER_S, Buzz, DRUNK_FX_MODES, DRUNK_RUN, DRUNK_WALK, ELIMINATE_PER_S, FULL_DRUNK, meterGlasses, nextDrunkFx, paceFor, pacedSpeed, RUN_SPEED, SOBER_PACE, STAGE_AT, stumbleStep, STALE_MS, stageOf, viewFx, WALK_SPEED, type BuzzEvent } from '../src/client/buzz';
 import { AT_LIPS, drinkingRate, lipsAt, SHOT_RATE, swallow, tiltToDrink, TILT_EMPTY, TILT_FULL } from '../src/client/sipping';
 import { Drunk } from '../src/client/drunk';
 import { CREW_DRUNK, GUEST_DRUNK } from '../src/client/drunklines';
@@ -157,13 +157,14 @@ describe('the buzz (buzz.ts)', () => {
     expect(b.level).toBeLessThanOrEqual(AFTER_SICK);
     expect(b.level).toBeGreaterThan(3);
     expect(b.stomach).toBe(0);
-    // The breather: the fully drunk pace (even a run slower than a sober walk).
-    expect(pacedSpeed(RUN_SPEED, paceFor(b.level, b.phase))).toBeLessThan(WALK_SPEED);
+    // The breather: the fully drunk pace (10% slower, stumbling).
+    expect(pacedSpeed(RUN_SPEED, paceFor(b.level, b.phase))).toBeCloseTo(RUN_SPEED * DRUNK_RUN, 6);
+    expect(paceFor(b.level, b.phase).stumble).toBe(1);
     const left = b.phaseLeft;
     const ev2 = run(b, left + 1);
     expect(ev2.some((e) => e.k === 'recovered')).toBe(true);
     expect(b.phase).toBe('ok');
-    expect(pacedSpeed(RUN_SPEED, paceFor(b.level, b.phase))).toBeGreaterThan(WALK_SPEED);
+    expect(pacedSpeed(RUN_SPEED, paceFor(b.level, b.phase))).toBeGreaterThan(RUN_SPEED * DRUNK_RUN);
   });
 
   it('a breather goes faster sitting down, or drinking water', () => {
@@ -221,7 +222,7 @@ describe('the buzz (buzz.ts)', () => {
     expect(junk.level).toBe(0);
   });
 
-  it('legs: sober exactly as ever (no limit); slower with every drink, never faster; fully drunk a run is slower than a sober walk', () => {
+  it('legs: sober exactly as ever (no limit); a little slower with every drink, never faster; fully drunk only 10% slower, but stumbling', () => {
     // Sober: the very same speeds, any of them (a walk, a run, a sprint), no cap.
     expect(paceFor(0)).toEqual(SOBER_PACE);
     for (const v of [0, 0.5, WALK_SPEED, 2.2, RUN_SPEED, RUN_SPEED * 1.25, 50]) expect(pacedSpeed(v, paceFor(0))).toBe(v);
@@ -240,16 +241,30 @@ describe('the buzz (buzz.ts)', () => {
       lastW = w;
       lastR = r;
     }
-    // A drink or so: barely; drunk: noticeably slower.
-    expect(pacedSpeed(RUN_SPEED, paceFor(1))).toBeGreaterThan(RUN_SPEED * 0.9);
-    expect(pacedSpeed(RUN_SPEED, paceFor(STAGE_AT.drunk))).toBeLessThan(RUN_SPEED * 0.7);
-    expect(pacedSpeed(WALK_SPEED, paceFor(STAGE_AT.drunk))).toBeLessThan(WALK_SPEED * 0.8);
-    // Fully drunk: the run is 0.85 of a sober walk, the walk 0.6.
+    // Never more than 10% slower; fully drunk: exactly 10% off the walk and the run, and full stumbling.
+    for (let l = 0; l <= 8; l += 0.5) expect(pacedSpeed(RUN_SPEED, paceFor(l))).toBeGreaterThanOrEqual(RUN_SPEED * 0.9 - 1e-9);
+    expect(paceFor(0).stumble ?? 0).toBe(0);
+    expect(paceFor(STAGE_AT.drunk).stumble).toBeGreaterThan(0.3);
     for (const l of [FULL_DRUNK, 5, 8]) {
-      expect(pacedSpeed(RUN_SPEED, paceFor(l))).toBeCloseTo(WALK_SPEED * DRUNK_RUN, 6);
+      expect(pacedSpeed(RUN_SPEED, paceFor(l))).toBeCloseTo(RUN_SPEED * DRUNK_RUN, 6);
       expect(pacedSpeed(WALK_SPEED, paceFor(l))).toBeCloseTo(WALK_SPEED * DRUNK_WALK, 6);
-      expect(pacedSpeed(RUN_SPEED, paceFor(l))).toBeLessThan(WALK_SPEED);
+      expect(paceFor(l).stumble).toBe(1);
     }
+    // The stumble: sober a straight line; drunk a weave with lurches, about the same speed on average.
+    expect(stumbleStep(0, 3)).toEqual({ turn: 0, surge: 1 });
+    let maxTurn = 0,
+      surge = 0;
+    const N = 4000;
+    for (let i = 0; i < N; i++) {
+      const st = stumbleStep(1, i * 0.01);
+      maxTurn = Math.max(maxTurn, Math.abs(st.turn));
+      surge += st.surge / N;
+      expect(st.surge).toBeGreaterThan(0.7);
+    }
+    expect(maxTurn).toBeGreaterThan(0.4);
+    expect(maxTurn).toBeLessThan(0.75);
+    expect(surge).toBeGreaterThan(0.93);
+    expect(surge).toBeLessThan(1.05);
     // Speeds between a walk and a run stay in order (a half-pushed stick never outruns a full one).
     const p = paceFor(4);
     let prev = -1;
@@ -401,13 +416,14 @@ describe('the drunk controller (drunk.ts)', () => {
     expect(r.drunk.wire().sk).toBe(2);
   });
 
-  it('saves as it goes, so a reload is still drunk', () => {
+  it('a reload starts sober (nothing carries over)', () => {
     const r = drunkRig();
     r.buzz.drink(3);
     for (let t = 0; t < 120; t += 0.5) r.drunk.update(0.5);
     r.drunk.save();
     const again = new Drunk({ ...(r as never as { drunk: Drunk }), buzz: new Buzz(), camera: new THREE.PerspectiveCamera(), player: r.player, hands: { wobble: 0 }, hud: { toast() {} }, sound: { playLocal() {}, play() {} } as never, storage: r.storage });
-    expect(again.buzz.level).toBeCloseTo(r.buzz.level, 1);
+    expect(r.buzz.level).toBeGreaterThan(0.5);
+    expect(again.buzz.level).toBe(0);
   });
 });
 
