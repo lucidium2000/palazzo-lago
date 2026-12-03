@@ -736,7 +736,7 @@ export class Lounge {
     this.d.scene.add(card);
     this.d.interaction.register({
       object: card,
-      label: () => (this.roundPending > 0 ? 'A round is on its way…' : 'Buy the boys a round · $80 (four drinks, tip included)'),
+      label: () => (this.roundPending > 0 ? 'A round is on its way…' : 'Buy your crew (Rocco, Dev, Mikey) a round · $80'),
       onSelect: () => this.buyRound(),
     });
 

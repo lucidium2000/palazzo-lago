@@ -16,7 +16,7 @@ export type GoalId = 'roulette' | 'bonus' | 'round' | 'tip' | 'finale' | 'up1k';
 const GOALS: Record<GoalId, string> = {
   roulette: 'Win a spin at roulette',
   bonus: 'Hit a slot bonus',
-  round: 'Buy the boys a round',
+  round: 'Buy your crew a drink',
   tip: 'Tip the piano man',
   finale: 'Catch the fountain finale outside',
   up1k: 'Be up $1,000 on the night',

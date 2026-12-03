@@ -54,7 +54,7 @@ export const KEEPSAKES: readonly Keepsake[] = [
   { id: 'piano', place: 'Grand piano', floor: 'C', name: 'His sheet music', staff: 'Pianist', staffLine: 'I played this on my first night here. Seems right to play it on the last.', crew: 'Dev', crewLine: "...It's just a building. Shut up. I'm fine.", hint: "Has anyone said goodbye to the piano man?" },
   { id: 'craps', place: 'Craps', floor: 'C', name: 'The cancelled dice', staff: 'Stickman', staffLine: "Last dice this table will ever see. They're yours, drilled and done.", crew: 'Mikey', crewLine: 'He rolled the last dice in the Palazzo!', hint: 'Somebody has to shoot the last dice at craps. Might as well be you.' },
   { id: 'roulette', place: 'Roulette', floor: 'C', name: 'The last ball', staff: 'Croupier', staffLine: 'For the last time: winner. Keep the ball.', crew: 'Dev', crewLine: "Told you. It's always your number.", hint: "We haven't won a spin at roulette yet. Last chance, wheel's going." },
-  { id: 'bar', place: 'Bar Lago', floor: 'C', name: 'The last-call bell', staff: 'Bartender', staffLine: "Twenty-two years I've rung this. Here. It's yours.", crew: 'Rocco', crewLine: 'To the Palazzo. And to us.', hint: "Last call at Bar Lago. Buy the boys a round." },
+  { id: 'bar', place: 'Bar Lago', floor: 'C', name: 'The last-call bell', staff: 'Bartender', staffLine: "Twenty-two years I've rung this. Here. It's yours.", crew: 'Rocco', crewLine: 'To the Palazzo. And to us.', hint: "Last call at Bar Lago. Get a drink and hand it to one of us." },
   { id: 'suite', place: 'Suite 3201', floor: '32', name: 'The door number', staff: 'Housekeeper', staffLine: "Take your time, hon. Nobody's checking in after you.", crew: 'Mikey', crewLine: 'They said no fixtures. This is a souvenir.', hint: 'We should see the view from the suite one last time.' },
   { id: 'fight', place: 'Wherever it started', floor: '?', name: 'A torn glove', staff: 'Vinnie', staffLine: "Twenty years I've wanted to do that. No hard feelings. There's no tomorrow.", crew: 'Mikey', crewLine: 'Okay. We never speak of this.', hint: '', secret: true },
   { id: 'swim', place: 'Pool deck', floor: 'C', name: 'A life ring', staff: 'Nobody', staffLine: "There's no one left to tell you not to.", crew: 'Dev', crewLine: 'My phone was in that jacket.', hint: '', secret: true },
@@ -76,7 +76,7 @@ export const ROOM_GOALS: Record<RoomId, string> = {
   piano: 'Tip the pianist, or play a few bars yourself',
   craps: 'Win a bet at craps (the last dice)',
   roulette: 'Win a spin at roulette (or a slot bonus)',
-  bar: 'Buy the boys a round at Bar Lago',
+  bar: 'Hand Rocco, Dev or Mikey (your 3 friends) a drink from the bar',
   suite: 'Take in the view at the suite window',
 };
 

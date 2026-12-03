@@ -2470,6 +2470,12 @@ async function main() {
       const at = g.group.getWorldPosition(new THREE.Vector3());
       return stock.taker(at, 1.4) ? at : null;
     },
+    crewToGive: () => {
+      const g = lounge.glassInHand;
+      if (!g) return null;
+      const p = stock.taker(g.group.getWorldPosition(new THREE.Vector3()), 1.6);
+      return crew.buddies.find((b) => b.person === p)?.name ?? null;
+    },
   });
   // Your goals checklist (goals.ts): arrival's objectives, then the Last Night's rooms. On the watch in VR (raise
   // your wrist: a card beside the dial), N or the objective line (top left) on a screen. Ticks, and a gentle nudge.
