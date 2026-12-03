@@ -1808,3 +1808,27 @@ body.touch #keycard {
 #replies.voice.on-chest .speak {
   opacity: 0;
 }
+
+/* Game controller (gamepad.ts / padui.ts): the focus ring the D-pad moves, and a text box taking letters. */
+.pad-focus {
+  outline: 3px solid #ffd77a !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(255, 215, 122, 0.28), 0 0 18px rgba(255, 215, 122, 0.45) !important;
+  position: relative;
+  z-index: 1;
+}
+.pad-typing {
+  outline: 3px dashed #ffd77a !important;
+  outline-offset: 2px;
+}
+#help .padlist {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 14px;
+  margin: 10px 0;
+  font-size: 14px;
+}
+#help .padlist span:nth-child(odd) {
+  color: var(--gold-light);
+  white-space: nowrap;
+}

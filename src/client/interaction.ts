@@ -425,6 +425,59 @@ export class Interaction {
     } else this.hovering.delete(id);
   }
 
+  /**
+   * Screens: aim from the centre of the view (a game controller is in use, gamepad.ts):
+   * the crosshair, not the cursor, is what's hovered and what A uses.
+   */
+  aimCenter = false;
+
+  /** Is the crosshair / cursor on something you can use (not the floor)? */
+  aimTarget(): boolean {
+    const h = this.mouse.hovered;
+    return !!h && h.kind !== 'floor';
+  }
+
+  /** Screens: use what's at the centre of the view, as a click there would (a game controller's A). */
+  useAim(): boolean {
+    this.ndc.set(0, 0);
+    this.updateMouseRay();
+    const hit = this.cast(this.mouse);
+    if (!hit || hit.item.kind === 'floor') return false;
+    this.fire(hit, 'mouse');
+    return true;
+  }
+
+  /** VR: the gaze ray (from the middle of your eyes, straight ahead), for a game controller paired to the headset. */
+  private gaze: Pointer = { ray: new THREE.Ray(), hovered: null, lastHit: null };
+  private gazeOn = false;
+  private gazeQ = new THREE.Quaternion();
+
+  /** VR: aim the gaze ray (on) and hover what it's on; returns the hit (null: nothing you can press). */
+  updateGaze(on: boolean): THREE.Intersection | null {
+    if (!on || !this.renderer.xr.isPresenting) {
+      if (this.gazeOn) this.setHover(this.gaze, null, 'xr');
+      this.gazeOn = false;
+      return null;
+    }
+    this.gazeOn = true;
+    this.camera.updateWorldMatrix(true, false);
+    this.gaze.ray.origin.setFromMatrixPosition(this.camera.matrixWorld);
+    this.gaze.ray.direction.set(0, 0, -1).applyQuaternion(this.camera.getWorldQuaternion(this.gazeQ));
+    const r = this.cast(this.gaze);
+    const use = r && r.item.kind !== 'floor' ? r : null;
+    this.setHover(this.gaze, use, 'xr');
+    return use?.hit ?? null;
+  }
+
+  /** VR: press what the gaze ray is on (a game controller's A). */
+  gazeSelect(): boolean {
+    if (!this.gazeOn) return false;
+    const r = this.cast(this.gaze);
+    if (!r || r.item.kind === 'floor') return false;
+    this.fire(r, 'xr');
+    return true;
+  }
+
   /** Per-frame hover update for mouse and VR pointers. */
   update() {
     if (this.renderer.xr.isPresenting) {
@@ -456,6 +509,7 @@ export class Interaction {
         }
       }
     } else if (!this.pointerDown) {
+      if (this.aimCenter) this.ndc.set(0, 0);
       this.updateMouseRay();
       const r = this.cast(this.mouse);
       this.setHover(this.mouse, r);

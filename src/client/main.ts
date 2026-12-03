@@ -145,6 +145,8 @@ import { TOP as BJ_TOP } from './pit';
 import { PK_TOP } from './pokerroom';
 import { Luggage } from './luggage';
 import { BagSync } from './net/bagsync';
+import { padHint, padShared } from './gamepad';
+import { setupGamepad } from './padwire';
 
 // A page left open across an update asks for the old build's code chunks, which are gone after the
 // deploy: load the new build instead (once a minute at most, so a real outage can't loop).
@@ -1899,6 +1901,8 @@ async function main() {
       const g = gamepad as Gamepad & { hapticActuators?: { pulse(v: number, ms: number): void }[]; vibrationActuator?: { playEffect(t: string, o: object): void } };
       g.hapticActuators?.[0]?.pulse(strength, ms);
     }
+    // A game controller in use (gamepad.ts): its rumble motors, weighted to the side.
+    padShared.input?.rumble(strength, ms, side);
   };
   const startSession = (net: { transport: Transport; host: boolean }, name: string, avatar: number) => {
     mirror?.dispose();
@@ -3019,6 +3023,30 @@ async function main() {
   };
   let finaleSeen = false;
 
+  // --- Game controllers (Xbox / PlayStation / standard pads): gamepad.ts, padwire.ts ----
+  const pad = setupGamepad({
+    player,
+    interaction,
+    hud,
+    camera,
+    scene,
+    renderer,
+    started: () => enter.classList.contains('done'),
+    nearSeat: () => !!nearestSeat(1.8),
+    fight: () => fights.active,
+    holding: () => loose.holding || lounge.holdingDrink,
+    canSlap: () => !!fights.slapTarget() || !!boxing?.canSlap(),
+    bowling: () => !!areas.bowling.game.stance,
+    replies: () => dialogue.replyCount,
+    replyEngaged: (on) => (dialogue.replyHover = on),
+    goals: () => goalsBoard?.current ?? null,
+    goalsOpen: () => !!goalsBoard?.open,
+    toggleGoals: (open) => goalsBoard?.toggle(open),
+    closeChat: () => closeChat(),
+    toast: (t) => hud.toast(t, 'info'),
+  });
+  (window as unknown as { casino: Record<string, unknown> }).casino.pad = pad;
+
   // --- Frame loop --------------------------------------------------------------
   const timer = new THREE.Timer();
   const stats = new URLSearchParams(location.search).has('stats') ? document.getElementById('stats') : null;
@@ -3182,6 +3210,7 @@ async function main() {
       const pose = fr && ref ? fr.getViewerPose(ref) : null;
       player.headTracked = !!pose && !pose.emulatedPosition;
     }
+    pad.update(dt);
     interaction.update();
     player.update(dt, interaction);
     {
@@ -3223,7 +3252,7 @@ async function main() {
         const s = nearestSeat(1.8);
         if (s) label = `E · ${s.label}`;
       }
-      hud.setAim(player.pointerLocked, label);
+      hud.setAim(player.pointerLocked || pad.active, pad.active ? padHint(label) : label);
     }
 
     roulette.update(dt);

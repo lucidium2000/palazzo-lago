@@ -69,6 +69,8 @@ export class Hud {
   /** Draws the wrist menu (the VR menu takes this over). */
   wristBuilder: (() => void) | null = null;
   private wristAttached = false;
+  /** Where the wrist menu floats when there's no left hand to wear it (scene). */
+  private floatScene: THREE.Object3D | null = null;
   /** The wrist menu opens and closes with Y on the left Touch controller. */
   private wristOpen = false;
   private yWas = false;
@@ -92,6 +94,7 @@ export class Hud {
 
     this.wrist = new CanvasPanel(0.22, 600, 900);
     this.wrist.mesh.visible = false;
+    this.floatScene = scene;
     this.wrist.register(interaction);
     renderer.xr.addEventListener('sessionend', () => {
       this.wristOpen = false;
@@ -215,6 +218,7 @@ export class Hud {
         const wrap = document.createElement('label');
         wrap.className = 'ctl slider';
         const r = document.createElement('input');
+        r.dataset.id = c.id;
         r.type = 'range';
         r.min = String(c.min ?? 0);
         r.max = String(c.max ?? 100);
@@ -231,6 +235,7 @@ export class Hud {
       }
       const b = document.createElement('button');
       b.className = `ctl ${c.kind ?? 'plain'}${c.active ? ' active' : ''}`;
+      b.dataset.id = c.id;
       b.disabled = !!c.disabled;
       if (c.kind === 'chip' && c.color) {
         b.style.background = `radial-gradient(circle, ${c.color[0]} 52%, ${c.color[1]} 54%, ${c.color[1]} 62%, ${c.color[0]} 64%)`;
@@ -367,7 +372,11 @@ export class Hud {
     else this.wrist?.redraw();
   }
 
+  /** Every toast (gamepad.ts rumbles on a win). */
+  onToast: ((kind: ToastKind) => void) | null = null;
+
   toast(text: string, kind: ToastKind = 'info') {
+    this.onToast?.(kind);
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
     el.textContent = text;
@@ -441,6 +450,7 @@ export class Hud {
       const left = this.interaction.controller('left');
       if (left) {
         left.add(this.wrist.mesh);
+        this.wrist.mesh.scale.setScalar(1);
         this.wrist.mesh.position.set(0, 0.1, 0.05);
         this.wrist.mesh.rotation.set(-1.0, 0, 0);
         this.wristAttached = true;
@@ -459,6 +469,22 @@ export class Hud {
     this.yWas = y;
     // The menu shows when opened (Y, or a tap on your watch).
     if (this.wristAttached) this.wrist.mesh.visible = this.wristOpen;
+    else if (this.wristOpen && !this.wrist.mesh.parent) {
+      // No left controller or hand (a game controller opened it): it floats in front of you, a little low.
+      const p = camera.getWorldPosition(new THREE.Vector3());
+      const f = camera.getWorldDirection(new THREE.Vector3()).setY(0);
+      if (f.lengthSq() < 1e-6) f.set(0, 0, -1);
+      f.normalize();
+      this.wrist.mesh.position.copy(p).addScaledVector(f, 0.45).add(new THREE.Vector3(0, -0.12, 0));
+      this.wrist.mesh.lookAt(p);
+      this.wrist.mesh.scale.setScalar(1.6);
+      this.floatScene?.add(this.wrist.mesh);
+      this.wrist.mesh.visible = true;
+    } else if (!this.wristOpen && this.wrist.mesh.parent && this.wrist.mesh.parent === this.floatScene) {
+      this.wrist.mesh.removeFromParent();
+      this.wrist.mesh.scale.setScalar(1);
+      this.wrist.mesh.visible = false;
+    }
     // (Where the menu is: a first-time hint by the watch, see hints.ts.)
 
     // The heads-up column (lower centre of your view): it follows your gaze lazily, then the info strip takes its place.

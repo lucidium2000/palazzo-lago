@@ -208,6 +208,14 @@ export class Player {
   onStroke: ((at: THREE.Vector3) => void) | null = null;
   /** Analog walk input from a touch joystick: x right, y forward, each -1..1. */
   readonly stick = new THREE.Vector2();
+  /** A game controller's left stick (gamepad.ts), same convention; `padRun`: run (its stick clicked in). */
+  readonly padStick = new THREE.Vector2();
+  padRun = false;
+  /**
+   * VR: a game controller paired to the headset (gamepad.ts, not an XR input source): walking
+   * (stick convention, y down = back), turning, sprint and crouch, merged with the XR controllers'.
+   */
+  readonly padLoco = { moveX: 0, moveY: 0, turnX: 0, sprint: false, crouch: false };
   /**
    * People in the way: adjusts a walking step from (x, z) by (dx, dz) before
    * walls are checked, writing the step to take into `out` (see bodies.ts).
@@ -327,7 +335,11 @@ export class Player {
     };
     interaction.onDrag = (dx, dy) => look(-dx, -dy, 0.004);
     interaction.onLook = (dx, dy) => look(dx, dy, 0.0022);
+    this.lookBy = (dyaw, dpitch) => look(dyaw, dpitch, 1);
   }
+
+  /** Screens: turn (+ right) and look down (+) by radians (a game controller's right stick). Never in VR. */
+  lookBy: (dyaw: number, dpitch: number) => void = () => {};
 
   private applyDesktopCamera() {
     if (this.inXR) return;
@@ -872,10 +884,10 @@ export class Player {
     if (this.inXR) {
       const loco = this.pad.read(this.xrLoco?.sources() ?? interaction.gamepads());
       const fb = locoActive(loco) ? null : (this.xrLoco?.read(dt, this.pad.anyStick) ?? null);
-      pushing = Math.hypot(loco.moveX, loco.moveY) > 0.5 || !!loco.gait || !!fb?.gait || locoActive(keysLoco(this.keys));
+      pushing = Math.hypot(loco.moveX, loco.moveY) > 0.5 || Math.hypot(this.padLoco.moveX, this.padLoco.moveY) > 0.5 || !!loco.gait || !!fb?.gait || locoActive(keysLoco(this.keys));
     } else {
       const k = this.keys;
-      pushing = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((c) => k.has(c)) || this.stick.length() > 0.5;
+      pushing = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((c) => k.has(c)) || this.stick.length() > 0.5 || this.padStick.length() > 0.5;
     }
     if (this.getUpIntent.update(dt, pushing)) this.getUp();
     // (VR: the rig stays where lying put it; your real head moves the view.)
@@ -975,7 +987,7 @@ export class Player {
       if (!this.inXR && !this.tween) this.applyDesktopCamera();
       return;
     }
-    this.crouchBtn = this.inXR ? interaction.gamepads().some(({ handedness, gamepad }) => handedness === 'right' && !!gamepad.buttons[3]?.pressed) : this.keys.has('KeyC');
+    this.crouchBtn = this.inXR ? this.padLoco.crouch || interaction.gamepads().some(({ handedness, gamepad }) => handedness === 'right' && !!gamepad.buttons[3]?.pressed) : this.keys.has('KeyC');
     // Knocked out: you stay where you are (nothing moves you, nothing turns you) until you come round.
     if (this.stunned || (this.inXR && this.anchored) || (!this.inXR && this.held)) this.speedNow = 0;
     else if (!this.inXR) {
@@ -992,16 +1004,19 @@ export class Player {
 
   private updateDesktop(dt: number) {
     const k = this.keys;
-    const stickMag = this.stick.length();
+    // The touch joystick or a game controller's stick, whichever is pushed further.
+    const pad = this.padStick.lengthSq() > this.stick.lengthSq();
+    const stick = pad ? this.padStick : this.stick;
+    const stickMag = stick.length();
     let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     let s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
     if (stickMag > 0.15) {
-      f += this.stick.y;
-      s += this.stick.x;
+      f += stick.y;
+      s += stick.x;
       if (this.seated) this.stand();
     }
     const turn = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
-    const run = k.has('ShiftLeft') || k.has('ShiftRight') || stickMag > 0.92;
+    const run = k.has('ShiftLeft') || k.has('ShiftRight') || stickMag > 0.92 || (pad && this.padRun && stickMag > 0.15);
     const push = Math.min(1, Math.hypot(f, s));
     // Over a stool you shuffle (you're sitting down on it, or getting up).
     const target = this.paced((push > 0.05 ? (run ? RUN : WALK) * (stickMag > 0.15 ? Math.max(0.35, push) : 1) : 0) * this.waterDrag() * (this.stool ? 0.6 : 1) * this.crouch.speedFactor);
@@ -1159,9 +1174,12 @@ export class Player {
       if (fb) loco = { ...loco, ...fb };
       else if (locoActive(keys)) loco = { ...loco, ...keys };
     } else this.xrLoco?.read(dt, true);
-    const moveX = loco.moveX,
-      moveY = loco.moveY,
-      turnX = loco.turnX;
+    // A game controller paired to the headset (gamepad.ts): its sticks count where they're pushed further.
+    const pl = this.padLoco;
+    const padMove = Math.hypot(pl.moveX, pl.moveY) > Math.hypot(loco.moveX, loco.moveY) && !loco.gait;
+    const moveX = padMove ? pl.moveX : loco.moveX,
+      moveY = padMove ? pl.moveY : loco.moveY,
+      turnX = Math.abs(pl.turnX) > Math.abs(loco.turnX) ? pl.turnX : loco.turnX;
     // Jump: A on the right controller (not while A answers a reply, see replyhud.ts). Hand tracking:
     // a quick left squeeze (xrlocoinput.ts / FistWalk); the right hand never jumps.
     const a = controllerJump(interaction.gamepads());
@@ -1189,11 +1207,12 @@ export class Player {
     const dead = 0.15;
     let sprint = false;
     for (const { handedness, gamepad } of interaction.gamepads()) if (handedness === 'left' && gamepad.buttons[3]?.pressed) sprint = true;
+    if (padMove && pl.sprint) sprint = true;
     let target = 0;
-    if (loco.gait || mag > dead) {
+    if ((loco.gait && !padMove) || mag > dead) {
       const k = (mag - dead) / (1 - dead);
       // A touchpad: any slide walks (a short one a little slower), to the edge runs.
-      if (loco.gait) target = loco.gait === 'run' ? RUN : WALK * (0.55 + 0.45 * loco.walkK);
+      if (loco.gait && !padMove) target = loco.gait === 'run' ? RUN : WALK * (0.55 + 0.45 * loco.walkK);
       else target = k < 0.8 ? 0.35 + (WALK - 0.35) * (k / 0.8) : WALK + (RUN - WALK) * ((k - 0.8) / 0.2);
       if (sprint) target = RUN * 1.25;
       const yaw = this.headYaw();
