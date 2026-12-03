@@ -9,6 +9,7 @@ import { assignSlots, cssColor, freshEvents, landingSpot, MAX_PLAYERS, Outbox, P
 import { Voice } from './voice';
 import { AVATAR_DETAIL_M, coarseState, Glide, isShow, nearFriends, pickVoicePeers, sendPlan } from './scale';
 import { succession } from './star';
+import { ABOVE, stackBase, viewAxes } from '../abovehead';
 import { makeMouth, reach, setFingers, setOpen } from './embody';
 import { armsOf, type ArmBody } from '../armik';
 import { blendPose, OPEN, packPose, unpackPose, type FingerPose } from '../fingers';
@@ -1276,6 +1277,7 @@ export class Session {
       this.refreshLooks();
     }
     const cam = this.d.player.camera.getWorldPosition(new THREE.Vector3());
+    viewAxes(this.d.player.camera, _right, _up);
     // My hands' paths (how they come in when they meet a friend's), then the daps going on.
     const myHands = this.d.hands?.();
     this.tracks.l.push(this.time, myHands?.l ?? null);
@@ -1392,15 +1394,17 @@ export class Session {
       const top = p.pos.y + (seated ? 1.45 : 2.0) - r.crouch;
       this.voice.update(r.id, new THREE.Vector3(p.pos.x, top - 0.25, p.pos.z));
       // Name tags stay readable across the room: they grow with distance (keeping their
-      // size on screen past a few metres), and a faint copy shows through walls.
-      r.tag.position.set(p.pos.x, top + 0.12, p.pos.z);
+      // size on screen past a few metres), and a faint copy shows through walls. Just over
+      // their head as you see it (abovehead.ts), never on their face; a chat bubble above.
+      stackBase(p, cam, r.tag.position);
       const far = THREE.MathUtils.clamp(cam.distanceTo(r.tag.position) / 3.5, 1, 7);
-      r.tag.scale.set(r.tag.userData.w * far, r.tag.userData.h * far, 1);
-      r.tag.position.y += (far - 1) * 0.08;
+      const tagH = r.tag.userData.h * far;
+      r.tag.scale.set(r.tag.userData.w * far, tagH, 1);
+      r.tag.position.addScaledVector(_up, tagH / 2);
       r.ghost.position.copy(r.tag.position);
       r.ghost.scale.copy(r.tag.scale);
       if (r.bubble) {
-        r.bubble.position.set(p.pos.x, top + 0.42, p.pos.z);
+        r.bubble.position.copy(r.tag.position).addScaledVector(_up, tagH / 2 + ABOVE.between);
         if (this.time > r.bubbleUntil) {
           this.d.scene.remove(r.bubble);
           r.bubble = null;
@@ -1409,6 +1413,9 @@ export class Session {
     }
   }
 }
+
+const _right = new THREE.Vector3();
+const _up = new THREE.Vector3();
 
 function label(text: string, opts: { bg: string; fg: string; font: string; pad: number; height: number; tail?: boolean; edge?: string; dot?: string; ghost?: boolean }): THREE.Sprite {
   const c = document.createElement('canvas');
@@ -1468,5 +1475,8 @@ function nameTag(name: string, color: number, ghost = false) {
 }
 
 function bubble(text: string) {
-  return label(text, { bg: 'rgba(250,244,230,0.95)', fg: '#2a1a10', font: '32px Georgia, serif', pad: 24, height: 0.2, tail: true });
+  const s = label(text, { bg: 'rgba(250,244,230,0.95)', fg: '#2a1a10', font: '32px Georgia, serif', pad: 24, height: 0.2, tail: true });
+  // Placed by its bottom (the tail's tip), above their name tag.
+  s.center.set(0.5, 0);
+  return s;
 }

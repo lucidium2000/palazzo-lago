@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { moodBand, type MoodBand } from './mood';
 import { canvas } from './textures';
+import { ABOVE, crownY, headStack, stackBase, stackLayout, viewAxes, type HeadStack } from './abovehead';
 
 /**
  * "Show mood changes" (a comfort setting, on by default): when someone near
@@ -18,9 +19,8 @@ export const MARK = {
   in: 0.12,
   /** Across (m). */
   size: 0.13,
-  /** Above the top of the head (m). */
-  /** Above the listening ear (chestmic.ts), so the two never overlap. */
-  above: 0.42,
+  /** How far it rises as it goes (m). (Where: just over their hair, beside the listening ear, under their words: abovehead.ts.) */
+  rise: 0.04,
   /** Only for people this close to you (m). */
   range: 8,
   /** At most this many at once (the oldest goes). */
@@ -46,6 +46,7 @@ export function markAlpha(t: number): number {
 export interface MarkPerson {
   pos: THREE.Vector3;
   look: { height?: number };
+  seated?: boolean;
   rig?: { bones: Record<string, THREE.Object3D | undefined> } | null;
   culled?: boolean;
 }
@@ -124,6 +125,9 @@ function faceTexture(band: MoodBand, dir: MarkDir): THREE.Texture | null {
 }
 
 const _v = new THREE.Vector3();
+const _eye = new THREE.Vector3();
+const _r = new THREE.Vector3();
+const _u = new THREE.Vector3();
 
 export class MoodMarks<P extends MarkPerson> {
   /** The comfort setting ("Show mood changes"). */
@@ -133,7 +137,13 @@ export class MoodMarks<P extends MarkPerson> {
   shown = 0;
   last: { band: MoodBand; dir: MarkDir } | null = null;
 
-  constructor(private scene: THREE.Object3D) {}
+  /** Your view (set each update): the marks sit over heads as you see them. */
+  private camera: THREE.Camera | null = null;
+
+  constructor(
+    private scene: THREE.Object3D,
+    private stack: HeadStack = headStack,
+  ) {}
 
   /** `p`'s mood went from `from` to `to`; `dist`: how far they are from you (m). True if a mark shows. */
   changed(p: P, from: number, to: number, dist: number): boolean {
@@ -151,7 +161,8 @@ export class MoodMarks<P extends MarkPerson> {
     s.renderOrder = 9000;
     s.raycast = () => {};
     s.frustumCulled = false;
-    this.place(s, p);
+    this.stack.setMark(p, { w: MARK.size, h: MARK.size + MARK.rise });
+    this.place(s, p, 0);
     this.scene.add(s);
     this.live.push({ p, t: 0, sprite: s });
     this.shown++;
@@ -164,7 +175,9 @@ export class MoodMarks<P extends MarkPerson> {
     return this.live.length;
   }
 
-  update(dt: number) {
+  /** `camera`: your view (without one they sit straight over the head). */
+  update(dt: number, camera?: THREE.Camera) {
+    if (camera) this.camera = camera;
     for (let i = this.live.length - 1; i >= 0; i--) {
       const l = this.live[i];
       l.t += dt;
@@ -174,9 +187,8 @@ export class MoodMarks<P extends MarkPerson> {
         continue;
       }
       (l.sprite.material as THREE.SpriteMaterial).opacity = a;
-      this.place(l.sprite, l.p);
       // A small rise as it goes.
-      l.sprite.position.y += 0.04 * (l.t / MARK.show);
+      this.place(l.sprite, l.p, l.t / MARK.show);
     }
   }
 
@@ -184,16 +196,29 @@ export class MoodMarks<P extends MarkPerson> {
     while (this.live.length) this.drop(0);
   }
 
-  private place(s: THREE.Sprite, p: P) {
-    const head = p.rig?.bones['Head'];
-    if (head) {
-      head.getWorldPosition(_v);
-      s.position.set(p.pos.x, _v.y + 0.12 + MARK.above, p.pos.z);
-    } else s.position.set(p.pos.x, p.pos.y + (p.look.height ?? 1.75) + MARK.above, p.pos.z);
+  /** Just over their hair as you see it, beside the listening ear if it's on them, under their words; `k`: how far through its rise. */
+  private place(s: THREE.Sprite, p: P, k: number) {
+    const cam = this.camera;
+    if (cam) {
+      cam.getWorldPosition(_eye);
+      viewAxes(cam, _r, _u);
+      stackBase(p, _eye, _v);
+    } else {
+      _r.set(1, 0, 0);
+      _u.set(0, 1, 0);
+      _v.set(p.pos.x, crownY(p) + ABOVE.gap, p.pos.z);
+    }
+    const lay = stackLayout(this.stack.row(p));
+    const at = lay.mark ?? { x: 0, y: (MARK.size + MARK.rise) / 2 };
+    s.position
+      .copy(_v)
+      .addScaledVector(_r, at.x)
+      .addScaledVector(_u, MARK.size / 2 + MARK.rise * k);
   }
 
   private drop(i: number) {
     const l = this.live[i];
+    this.stack.setMark(l.p, null);
     l.sprite.removeFromParent();
     (l.sprite.material as THREE.SpriteMaterial).dispose();
     this.live.splice(i, 1);
