@@ -113,6 +113,9 @@ import { Boxing } from './net/boxing';
 import { NpcSync } from './net/npcsync';
 import { MoodSync } from './net/moodsync';
 import { bystanders, moodBand, speakers, type MoodEvent } from './mood';
+import { MoodBody } from './moodbody';
+import { MoodMarks } from './moodmark';
+import { ChestMic, micTarget } from './chestmic';
 import { Fights } from './fight/fights';
 import { Bodies, friendShove } from './bodies';
 import { VisitLatch } from './station';
@@ -964,12 +967,30 @@ async function main() {
   const moods = new MoodSync(() => crowd.now);
   /** Their mood, or null for anyone who doesn't keep one (your crew, friends, performers on stage). */
   const moodOf = (p: Person): number | null => (p.uid >= 0 && !p.driven && !p.performer && p.role !== 'buddy' ? moods.get(p.uid) : null);
+  /** A change that's this player's doing (their slap, their words): they're the one who hears about it. */
+  let moodMine = false;
   const moodEvent = (p: Person, ev: MoodEvent) => {
-    if (moodOf(p) !== null) moods.report(p.uid, ev);
+    if (moodOf(p) === null) return;
+    moodMine = true;
+    try {
+      moods.report(p.uid, ev);
+    } finally {
+      moodMine = false;
+    }
   };
-  moods.onValue = (uid, v) => {
+  // "Show mood changes" (comfort setting): a tiny face over someone's head for a moment when their mood changes (moodmark.ts).
+  const moodMarks = new MoodMarks<Person>(scene);
+  moodMarks.enabled = player.comfort.moodMarks;
+  moods.onValue = (uid, v, c) => {
     const p = crowd.people.find((q) => q.uid === uid);
-    if (p) p.mood = v;
+    if (!p) return;
+    p.mood = v;
+    if (c.ev === 'drift' || moodOf(p) === null) return;
+    const d = Math.hypot(p.pos.x - player.feet().x, p.pos.z - player.feet().z);
+    moodMarks.changed(p, c.from, c.to, d);
+    // Crossing into another band, near you: the moment shows (a glare and "Get away from me.", or a beaming
+    // smile and a warm word). Their line only on the machine whose player did it (friends hear it through npcsync).
+    if (d < 8) dialogue.moodShift(p, c.from, c.to, moodMine);
   };
   let moodSyncT = 0;
   const dialogue = new Dialogue({
@@ -1225,7 +1246,12 @@ async function main() {
       set: (q: number | string, v: number) => {
         const p = pick(q);
         if (!p) return null;
-        moods.set(p.uid, v);
+        moodMine = true;
+        try {
+          moods.set(p.uid, v);
+        } finally {
+          moodMine = false;
+        }
         p.mood = moods.get(p.uid);
         return info(p);
       },
@@ -1240,6 +1266,8 @@ async function main() {
           .map(info)
           .sort((a, b) => a.d - b.d),
       offers: dialogue.offers,
+      marks: moodMarks,
+      body: () => moodBody,
     };
   }
   // The Last Night's secret: win a fight (wrapped: Fights owns onCall).
@@ -1619,7 +1647,8 @@ async function main() {
       return party.talk.at(f.x, f.z) && party.talk.phase() === 'live';
     },
     recentLines: () => voices.recentLines(),
-    intercept: deskAsk,
+    // An answer to a happy person's offer of a drink goes to them (whoever's nearest); asking to check in, to the desk.
+    intercept: (heard) => dialogue.answerOffer(heard) || deskAsk(heard),
     react: (p, hit, heard) => {
       const ok = dialogue.nearReact(p, hit, heard);
       const n = dialogue.lastNear;
@@ -1646,10 +1675,29 @@ async function main() {
   voices.onHush = (p) => crowd.speak(p as Person, 0);
   (window as unknown as { casino: Record<string, unknown> }).casino.attention = attention;
   (window as unknown as { casino: Record<string, unknown> }).casino.nearMic = nearMic;
+  // The mic cue on the chest of whoever's hearing you now (chestmic.ts): your conversation's partner, or the one near you who'd answer.
+  const chestMic = new ChestMic<Person>(scene);
+  (window as unknown as { casino: Record<string, unknown> }).casino.chestMic = chestMic;
+  // Their mood in their body (moodbody.ts): crossed arms, a shoulder away and a step back when fed up; a wave, nods and laughs when happy.
+  const moodBody = new MoodBody({
+    people: () => crowd.people,
+    mood: moodOf,
+    feet: () => player.feet(),
+    forward: () => new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())),
+    now: () => crowd.now,
+    talkingWith: (p) => dialogue.talkingWith === p || dialogue.answeredLately(p),
+    speaking: (p) => voices.speaking(p) || voices.mouths.queued(p) > 0,
+    stepBack: (p, x, z, dist) => bodies.stepBack(p, x, z, dist),
+    laugh: (p) => dialogue.laugh(p),
+  });
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     // Typed near someone: the same keywords get the same reactions.
-    if (chatInput.value.trim()) nearListen.typed(chatInput.value);
+    // (In a conversation, it's your answer, as if you'd said it: the same path the recognizer's words take.)
+    if (chatInput.value.trim()) {
+      if (dialogue.replyState.answering) dialogue.heard(chatInput.value);
+      else nearListen.typed(chatInput.value);
+    }
     session?.say(chatInput.value);
     chatInput.value = '';
     closeChat();
@@ -2433,6 +2481,8 @@ async function main() {
     setComfort: (c) => {
       Object.assign(player.comfort, c);
       saveComfort(player.comfort);
+      moodMarks.enabled = player.comfort.moodMarks;
+      showMoodMarks();
     },
     captionsOn: () => voices.captions,
     toggleCaptions: () => document.getElementById('captions')!.click(),
@@ -2549,6 +2599,20 @@ async function main() {
       /* private mode */
     }
     showNearHeard();
+  });
+  // Show mood changes (a tiny face over someone's head when their mood with you changes: moodmark.ts).
+  const moodMarksBtn = document.getElementById('mood-marks-toggle');
+  function showMoodMarks() {
+    if (moodMarksBtn) moodMarksBtn.textContent = player.comfort.moodMarks ? 'Mood changes on' : 'Mood changes off';
+  }
+  showMoodMarks();
+  moodMarksBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    player.comfort.moodMarks = !player.comfort.moodMarks;
+    saveComfort(player.comfort);
+    moodMarks.enabled = player.comfort.moodMarks;
+    showMoodMarks();
+    vrMenu.redraw();
   });
   const help = document.getElementById('help')!;
   document.getElementById('help-btn')!.addEventListener('click', () => help.classList.toggle('open'));
@@ -3219,7 +3283,16 @@ async function main() {
       attention.update(dt, voiceOn ? level : 0);
     }
     nearListen.update();
-    nearMic.update(dt, nearListen.indicator, camera, player.inXR);
+    {
+      // The mic cue on the listener's chest; the HUD's own cue (bottom pill, VR strip, corner dot) only when they're out of view.
+      const cue = dialogue.micCue;
+      const pick = micTarget<Person>({ convo: dialogue.talkingWith, cue: cue.state, near: { target: nearListen.target, indicator: nearListen.indicator } });
+      const onChest = chestMic.update(dt, pick, cue.hearing || listener.hearing, camera);
+      dialogue.cueOnChest = onChest && !!dialogue.talkingWith;
+      nearMic.update(dt, onChest && !dialogue.talkingWith ? 'off' : nearListen.indicator, camera, player.inXR);
+    }
+    moodBody.update(dt);
+    moodMarks.update(dt);
     voices.update();
     night.update(dt);
     celebrations.update(dt);

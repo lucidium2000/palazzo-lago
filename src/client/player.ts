@@ -1282,13 +1282,16 @@ export interface Comfort {
   lasers: boolean;
   /** Drunk visual effects (haze, blur, sway): full, mild or off. The gameplay (luck, slower legs, the breather) stays either way. */
   drunkFx: DrunkFxMode;
+  /** Show mood changes: a tiny face over someone's head for a moment when their mood with you changes (moodmark.ts). */
+  moodMarks: boolean;
 }
 
 export function loadComfort(): Comfort {
-  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, drunkFx: 'full' };
+  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, drunkFx: 'full', moodMarks: true };
   try {
     const c = { ...d, ...JSON.parse(localStorage.getItem('palazzo-lago.comfort') || '{}') } as Comfort;
     if (!DRUNK_FX_MODES.includes(c.drunkFx)) c.drunkFx = 'full';
+    if (typeof c.moodMarks !== 'boolean') c.moodMarks = true;
     return c;
   } catch {
     return d;

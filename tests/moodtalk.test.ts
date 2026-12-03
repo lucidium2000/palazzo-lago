@@ -122,4 +122,66 @@ describe('moods in conversation (dialogue.ts)', () => {
     expect(d2.unhappy(p2)).toBe(false);
     void dlg;
   });
+
+  /** Time passes for the band-change lines (dialogue.ts shiftLines). */
+  const later = (dlg: unknown, secs: number) => {
+    const d = dlg as { time: number; shiftLines(): void };
+    d.time += secs;
+    d.shiftLines();
+  };
+
+  it('a drop into unhappy shows: a glare (turned to you, brows down, a head shake) and one of their recorded unhappy lines', async () => {
+    const { dlg, p, spoken } = await setup('bartender', 2);
+    expect(dlg.moodShift(p, 5, 4)).toBeNull(); // same band: nothing
+    expect(dlg.moodShift(p, 4, 2)).toBe('glare');
+    // (The line waits a moment: the slap's "ow!" goes first.)
+    expect(spoken.filter((s) => s.kind === 'line')).toEqual([]);
+    later(dlg, 1);
+    expect(p.angry).toBeGreaterThanOrEqual(0.8);
+    expect(p.shakeT).toBeGreaterThan(0);
+    expect(p.faceYou?.away).toBeFalsy();
+    const line = spoken.find((s) => s.kind === 'line');
+    expect(line, 'a recorded unhappy line').toBeTruthy();
+    expect(MOOD_LINES.bartender.unhappy).toContain(line!.text);
+    expect(dlg.lastShift?.line).toBe(line!.text);
+  });
+
+  it('a rise into happy shows: a beaming smile, a nod and a warm recorded line', async () => {
+    const { dlg, p, spoken } = await setup('bartender', 9);
+    expect(dlg.moodShift(p, 7, 8)).toBe('beam');
+    later(dlg, 1);
+    expect(p.beamT).toBeGreaterThan(1);
+    expect(p.nodT).toBeGreaterThan(0);
+    const line = spoken.find((s) => s.kind === 'line');
+    expect(MOOD_LINES.bartender.happy).toContain(line?.text);
+  });
+
+  it("someone else's doing (a friend's slap: speak false): the look, but the line is left to their machine", async () => {
+    const { dlg, p, spoken } = await setup('bartender', 2);
+    expect(dlg.moodShift(p, 4, 2, false)).toBe('glare');
+    later(dlg, 1);
+    expect(p.angry).toBeGreaterThanOrEqual(0.8);
+    expect(spoken.filter((s) => s.kind === 'line')).toEqual([]);
+  });
+
+  it('a happy person greets you warmly as a conversation starts (wave, beam, their recorded hello)', async () => {
+    const { dlg, p, spoken } = await setup('bartender', 9);
+    (dlg as unknown as { prefetchTree(): void }).prefetchTree = () => {};
+    (dlg as unknown as { startConvo(p: unknown): void }).startConvo(p);
+    expect(p.waveT).toBeGreaterThan(0);
+    expect(p.beamT).toBeGreaterThan(0);
+    expect(MOOD_LINES.bartender.happy).toContain(spoken.find((s) => s.kind === 'line')?.text);
+    expect(dlg.talkingWith).toBe(p);
+  });
+
+  it('an open drink offer is answered from anywhere you speak (answerOffer: before the conversation or the near listener)', async () => {
+    const { dlg, p, st, crowd } = await setup('bartender', 9);
+    expect(dlg.answerOffer('sure')).toBe(false); // nothing offered
+    dlg.offers.offered(p, 0);
+    crowd.now = 2;
+    expect(dlg.answerOffer('what time is it')).toBe(false);
+    expect(dlg.answerOffer('yes please')).toBe(true);
+    expect(st.gifts).toBe(1);
+    expect(dlg.lastOffer?.yes).toBe(true);
+  });
 });

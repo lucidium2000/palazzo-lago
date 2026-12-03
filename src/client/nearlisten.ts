@@ -291,9 +291,12 @@ export class NearListen<P extends NearPersonLike> {
     return !!l && l.enabled && this.d.voiceOn() && this.d.micOk();
   }
 
-  /** The nearest eligible person within range and in front of you (or null, e.g. a friend's closer). */
+  /**
+   * Who'd answer: the one you're plainly facing up close (the addressee), else the nearest eligible person
+   * within range and in front of you (or null, e.g. a friend's closer). The mic cue sits on them (chestmic.ts).
+   */
   pick(forVoice = true): P | null {
-    return this.nearest(forVoice, NEAR.range, NEAR.facing);
+    return this.nearest(forVoice, NEAR.addressRange, NEAR.addressFacing) ?? this.nearest(forVoice, NEAR.range, NEAR.facing);
   }
 
   /** Is `p` plainly who you're talking to: close, square on, with words aimed at someone or a back-and-forth going? */

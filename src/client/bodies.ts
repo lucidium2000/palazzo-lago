@@ -56,6 +56,8 @@ interface Shove {
   lastSound: number;
   /** The motion in progress is making way (a sidestep: walking legs, no stumble). */
   yield: boolean;
+  /** Stepping back (yield's walking legs, but still facing you). */
+  back?: boolean;
 }
 
 /** At most one spoken line (about being pushed) this often across the whole crowd (s), and a gasp this often. */
@@ -297,6 +299,7 @@ export class Bodies {
     s.t = 0;
     s.T = T;
     s.yield = yielding;
+    s.back = false;
     if (gen >= CHAIN_GEN) return;
     const tx = p.pos.x + ux * dist,
       tz = p.pos.z + uz * dist;
@@ -333,6 +336,32 @@ export class Bodies {
    * clear: walls and furniture first, then the fewest people), a full step,
    * at a walk. `squeeze` (0..1: the walker is wedged) makes it a bigger step.
    */
+  /**
+   * `p` steps back from someone at (fromX, fromZ), `dist` metres at a walk, still facing them (someone
+   * fed up with you keeping their distance: moodbody.ts). Not into a wall; quietly (no word, no stumble).
+   */
+  stepBack(p: Person, fromX: number, fromZ: number, dist = 0.4): boolean {
+    if (!movable(p)) return false;
+    const s = this.st(p);
+    if (s.t < s.T) return false;
+    let ux = p.pos.x - fromX,
+      uz = p.pos.z - fromZ;
+    const l = Math.hypot(ux, uz) || 1;
+    ux /= l;
+    uz /= l;
+    if (!(this.d.world.isFree?.(p.pos.x + ux * dist, p.pos.z + uz * dist, 0.22, true) ?? true)) return false;
+    this.chain = 0;
+    this.moveBy(p, ux, uz, dist, 0.45 + dist * 0.6, true, 0);
+    s.back = true;
+    // Their new spot (a guest in a circle doesn't walk straight back up to you).
+    if (s.home) {
+      s.homeX = p.pos.x + ux * dist;
+      s.homeZ = p.pos.z + uz * dist;
+    }
+    if (p.role === 'wander' || p.role === 'waiter') p.pause = Math.max(p.pause, 1.5);
+    return true;
+  }
+
   makeWay(p: Person, fx0: number, fz0: number, fx: number, fz: number, squeeze = 0, quiet = false) {
     if (!movable(p)) return;
     const d = yieldDirs(fx, fz, p.pos.x - fx0, p.pos.z - fz0, this.dirs);
@@ -453,8 +482,8 @@ export class Bodies {
           const v = Math.min(1.3, (s.dist / s.T) * 1.4);
           p.moving = Math.max(p.moving, v);
           p.walkPhase += v * dt * 5.2;
-          turn(p, Math.atan2(s.dx, s.dz), dt * 4);
-          if (s.t >= s.T) s.yield = false;
+          if (!s.back) turn(p, Math.atan2(s.dx, s.dz), dt * 4);
+          if (s.t >= s.T) s.yield = s.back = false;
         }
       } else if (!s.home && !p.placed && p.moving > 0 && p.role !== 'wander' && p.role !== 'waiter' && p.role !== 'pair') {
         // Done stepping aside: stand.
@@ -479,6 +508,9 @@ export class Bodies {
           p.moving = Math.max(0, p.moving - dt * 3);
           if (hd <= 0.03) turn(p, p.homeYaw, dt * 3);
         }
+      } else if (s.home && s.t >= s.T && p.moving > 0) {
+        // Held where they are (a pause): stand, don't keep walking on the spot.
+        p.moving = Math.max(0, p.moving - dt * 3);
       }
     }
 

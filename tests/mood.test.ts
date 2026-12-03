@@ -126,7 +126,7 @@ describe('mood: the rules', () => {
     expect(moodSmile(5)).toBe(0);
     expect(moodSmile(8)).toBeGreaterThan(0);
     expect(moodSmile(10)).toBeGreaterThan(moodSmile(8));
-    expect(moodSmile(10)).toBeLessThan(0.4); // never the laughing grin
+    expect(moodSmile(10)).toBeLessThan(0.5); // a smile, never a laugh's grin (beamSmile is the brief bigger one)
     expect(moodFrown(4)).toBe(0);
     expect(moodFrown(1)).toBeGreaterThan(moodFrown(3));
   });

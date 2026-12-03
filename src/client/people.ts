@@ -16,6 +16,7 @@ import { bowlingShare } from './bowling/plan';
 import { MAX_PLAYERS } from './net/party';
 import { blendBag, defaultHand, gripOf, pulledBag, stoodBag, type BagPose } from './rollerbag';
 import { eyeY, GAZE, gazeAngles, gazeTarget, turnBone, type Gazer } from './gaze';
+import { applyMoodPose } from './moodbody';
 import { limitTwist, MAX_POSE_STEP, restoreClipPose, saveClipPose } from './clipbase';
 
 /** Beyond this, people aren't drawn on any tier (the far parts of the resort: the Promenade, the suite). */
@@ -268,6 +269,15 @@ export class Person {
   faceYou: { yaw: number; until: number; away?: boolean } | null = null;
   /** How happy they are with you, 1..10 (mood.ts; mirrored here by main.ts for the face: a smile when happy, a frown when not). */
   mood = 5;
+  /** Their mood's posture (moodbody.ts): arms crossed / hands on hips (0..1), which, the chest's turn away from you (rad), an open chest (0..1). */
+  moodArms = 0;
+  moodArmsKind: 'cross' | 'hips' = 'cross';
+  moodTurn = 0;
+  moodOpen = 0;
+  /** An annoyed shake of the head (seconds left: moodbody.ts). */
+  shakeT = 0;
+  /** A beaming smile (seconds left): a wave from someone happy, or their mood rising to happy. */
+  beamT = 0;
   /** Saying a line (outside a circle): talking gestures until then. */
   speakUntil = 0;
   /** In a fight (fight/): the fight module moves them and poses their arms; their usual walking stops. */
@@ -960,6 +970,8 @@ export class Crowd {
       p.gaspT = Math.max(0, p.gaspT - dt);
       p.laughT = Math.max(0, p.laughT - dt);
       p.nodT = Math.max(0, p.nodT - dt);
+      p.shakeT = Math.max(0, p.shakeT - dt);
+      p.beamT = Math.max(0, p.beamT - dt);
       if (p.faceYou) this.faceYouStep(p, dt, playerHead, time);
       if (p.action > 0) p.action = Math.max(0, p.action - dt);
       else p.actionKind = 'none';
@@ -1468,6 +1480,11 @@ export class Crowd {
         b.Head?.rotateX(-0.22 * l);
         b['Spine']?.rotateX(-0.06 * l);
       }
+    }
+    // Their mood with you (moodbody.ts): arms crossed or on hips and a shoulder turned away, or an open chest; a head shake.
+    if ((p.moodArms > 0.01 || Math.abs(p.moodTurn) > 0.005 || p.moodOpen > 0.01 || p.shakeT > 0) && !p.seated && fw < 0.05 && down === 0 && p.lie === 0 && p.swimHead === null) {
+      const calm = 1 - Math.min(1, (walk + run) * 2);
+      applyMoodPose(p, calm * (1 - Math.min(1, Math.max(cheer, wave) * 2)));
     }
     if (p.tray) this.carryTray(p);
     if (p.bagAt) this.pullBag(p);
