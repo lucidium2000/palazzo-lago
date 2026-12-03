@@ -997,6 +997,9 @@ async function main() {
   const listener = new Listener();
   // In an immersive session Web Speech is unreliable (Quest Browser, Android XR): Vosk there (listen.ts).
   listener.setImmersive(() => renderer.xr.isPresenting);
+  // Voice is for VR only: in a browser (phone, desktop) nothing listens and the mic stays closed (reply buttons instead).
+  listener.vrOnly = true;
+  renderer.xr.addEventListener('sessionend', () => listener.releaseMic());
   let listenHint = 0;
   listener.onState = (st) => {
     document.body.classList.toggle('listening', st === 'listening');
@@ -2615,8 +2618,8 @@ async function main() {
     giveCamera: () => {
       if (!photoCams.giveCamera(camera.getWorldPosition(new THREE.Vector3()))) hud.toast('No free camera right now (one is on the bar, one at the pool bar)', 'info');
     },
-    voiceReplies: () => listener.enabled,
-    toggleVoiceReplies: () => listener.setEnabled(!listener.enabled),
+    voiceReplies: () => listener.pref,
+    toggleVoiceReplies: () => listener.setEnabled(!listener.pref),
     aiTalk: { label: () => brainMenuLabel(brain), toggle: () => brain.set({ enabled: !brain.settings.enabled }) },
     voiceUpgrade,
     comfort: () => player.comfort,
