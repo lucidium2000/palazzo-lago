@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CanvasPanel, GOLD, GOLD_LIGHT, roundRect, SERIF } from './panel';
+import { CanvasPanel, GOLD, GOLD_LIGHT, INK, roundRect, SERIF, type PanelButton } from './panel';
 
 /**
- * Bar Lago's menu, the menus you order from (an on-screen card, and a panel
- * on the bar top in VR), and the sportsbook TV above the bar.
+ * Bar Lago's menu, the menus you order from (an on-screen card at the side of
+ * the screen; in VR a board over the bartender's head and an order pad on the
+ * counter: barboard.ts), and the sportsbook TV above the bar.
  */
 
 /** `cup`: a food court soda cup (opaque paper, `cup` is its colour). */
@@ -99,12 +100,14 @@ export const BARS: Record<BarId, { title: string; menu: DrinkKind[] }> = {
 export const PREP_TIME: Record<DrinkKind['prep'], number> = { shake: 4.2, stir: 3.4, pour: 2.4, tap: 3.0 };
 
 // ---------------------------------------------------------------------------
-// On-screen menu card (desktop and phones)
+// On-screen menu card (desktop and phones): at the side, so you see her face
 // ---------------------------------------------------------------------------
 
 const CSS = `
-.bar-menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,560px);max-height:min(86vh,640px);overflow-y:auto;
- background:rgba(18,12,8,.96);border:1.5px solid #d8b25a;border-radius:18px;padding:18px 20px;color:#ecdfc2;z-index:30;font-family:Georgia,serif;display:none}
+/* Off to the side (never over the bartender's face, in the middle of your view); a sheet along the bottom on tall screens. */
+.bar-menu{position:fixed;right:16px;bottom:16px;width:min(40vw,400px);max-height:calc(100vh - 84px);overflow-y:auto;box-sizing:border-box;
+ background:rgba(18,12,8,.96);border:1.5px solid #d8b25a;border-radius:18px;padding:16px 18px;color:#ecdfc2;z-index:30;font-family:Georgia,serif;display:none}
+@media (max-aspect-ratio:1/1){.bar-menu{left:8px;right:8px;bottom:8px;width:auto;max-height:40vh;padding:12px 14px}}
 .bar-menu.on{display:block}
 .bar-menu h3{margin:0 0 2px;text-align:center;font-style:italic;font-size:30px;color:#f6d98a}
 .bar-menu .sub{text-align:center;font-size:13px;color:#b9a77e;margin-bottom:10px}
@@ -191,13 +194,62 @@ export class BarMenuCard {
 }
 
 // ---------------------------------------------------------------------------
-// VR menu: a panel standing on the bar top in front of you
+// VR menu: a board over the bartender's head, and an order pad on the counter
 // ---------------------------------------------------------------------------
 
-export function buildVrMenu(onPick: (k: DrinkKind) => void, onTip: () => void, status: () => string, menu: DrinkKind[] = BAR_MENU, title = 'Bar Lago'): CanvasPanel {
-  const p = new CanvasPanel(0.62, 900, 1040, { transparent: true, doubleSided: false });
+/** The VR menu board's canvas (px): drink names in 34px type (BOARD.capPx tall caps: barboard.ts sizes it). */
+export const VR_BOARD = { pxW: 940, top: 122, row: 62, rowH: 54, cols: 2, margin: 24, gap: 12 };
+
+/** How tall the board is for a menu (px). */
+export function vrBoardHeight(n: number): number {
+  const rows = Math.ceil(n / VR_BOARD.cols);
+  return VR_BOARD.top + rows * VR_BOARD.row + 8 + VR_BOARD.rowH + 18;
+}
+
+/** A row on the board: a drink's name left, its price right, on one line (or one centred label); lit gold when it's the one the pad is on. */
+function paintRow(left: string, right: string | null) {
+  return (ctx: CanvasRenderingContext2D, b: PanelButton, s: { hover: boolean; enabled: boolean; active: boolean }) => {
+    roundRect(ctx, b.x, b.y, b.w, b.h, 14);
+    ctx.fillStyle = s.active ? 'rgba(216,178,90,0.92)' : s.hover ? '#3a2d22' : '#221a14';
+    ctx.fill();
+    ctx.lineWidth = s.hover || s.active ? 4 : 2;
+    ctx.strokeStyle = s.hover ? GOLD_LIGHT : GOLD;
+    ctx.stroke();
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 34px ${SERIF}`;
+    ctx.fillStyle = s.active ? INK : GOLD_LIGHT;
+    if (right === null) {
+      ctx.textAlign = 'center';
+      ctx.fillText(left, b.x + b.w / 2, b.y + b.h * 0.54);
+      return;
+    }
+    ctx.textAlign = 'left';
+    ctx.fillText(left, b.x + 18, b.y + b.h * 0.54);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = s.active ? INK : '#e9d9b2';
+    ctx.fillText(right, b.x + b.w - 18, b.y + b.h * 0.54);
+  };
+}
+
+/**
+ * The VR menu board (barboard.ts hangs it over the bartender's head): the
+ * bar's name, a status line, every drink (name and price, two columns) and a
+ * tip. Point at a drink to order it; `selected` is the drink the order pad is
+ * on (lit). The mesh is 1 mm a pixel: barboard.ts scales it for its distance.
+ */
+export function buildVrMenu(
+  onPick: (k: DrinkKind) => void,
+  onTip: () => void,
+  status: () => string,
+  menu: DrinkKind[] = BAR_MENU,
+  title = 'Bar Lago',
+  selected: () => number = () => -1,
+): CanvasPanel {
+  const { pxW, top, row, rowH, cols, margin, gap } = VR_BOARD;
+  const pxH = vrBoardHeight(menu.length);
+  const p = new CanvasPanel(pxW / 1000, pxW, pxH, { transparent: true, doubleSided: false });
   p.background = (ctx) => {
-    roundRect(ctx, 4, 4, p.pxW - 8, p.pxH - 8, 30);
+    roundRect(ctx, 4, 4, p.pxW - 8, p.pxH - 8, 28);
     ctx.fillStyle = 'rgba(18,12,8,0.94)';
     ctx.fill();
     ctx.strokeStyle = GOLD;
@@ -205,27 +257,91 @@ export function buildVrMenu(onPick: (k: DrinkKind) => void, onTip: () => void, s
     ctx.stroke();
     ctx.fillStyle = GOLD_LIGHT;
     ctx.textAlign = 'center';
-    ctx.font = `italic 600 54px ${SERIF}`;
-    ctx.fillText(title, p.pxW / 2, 70);
-    ctx.font = `italic 26px ${SERIF}`;
-    ctx.fillStyle = '#cbb991';
-    ctx.fillText(status(), p.pxW / 2, 112);
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `italic 600 48px ${SERIF}`;
+    ctx.fillText(title, p.pxW / 2, 60);
+    ctx.font = `italic 30px ${SERIF}`;
+    ctx.fillStyle = '#d8c79f';
+    ctx.fillText(status(), p.pxW / 2, 102);
   };
-  const cols = 2;
-  const bw = (p.pxW - 60 - 12) / cols;
+  const bw = (pxW - 2 * margin - (cols - 1) * gap) / cols;
   menu.forEach((d, i) =>
     p.add({
       id: `d${i}`,
-      x: 30 + (i % cols) * (bw + 12),
-      y: 136 + Math.floor(i / cols) * 112,
+      x: margin + (i % cols) * (bw + gap),
+      y: top + Math.floor(i / cols) * row,
       w: bw,
-      h: 100,
+      h: rowH,
       label: d.name,
-      sub: d.water ? 'free · sobers you up' : `$${d.price} · ${d.section.toLowerCase()}`,
+      active: () => selected() === i,
+      paint: paintRow(d.name, priceTag(d)),
       onPress: () => onPick(d),
     }),
   );
-  p.add({ id: 'tip', x: 30, y: p.pxH - 106, w: p.pxW - 60, h: 80, label: 'Tip the bartender $5', onPress: () => onTip() });
+  // (In the drinks' type size: the default button's would be too small to read up there.)
+  p.add({
+    id: 'tip',
+    x: margin,
+    y: pxH - 18 - rowH,
+    w: pxW - 2 * margin,
+    h: rowH,
+    label: 'Tip the bartender $5',
+    paint: paintRow('Tip the bartender $5', null),
+    onPress: () => onTip(),
+  });
+  p.redraw();
+  return p;
+}
+
+/** The order pad's canvas (px). */
+export const VR_PAD = { pxW: 600, pxH: 300 };
+
+/**
+ * The order pad: a small strip on the counter top beside you, in a
+ * fingertip's reach (the board over her head isn't): ‹ › step through the
+ * menu (the board lights the one you're on), Order, and a tip.
+ */
+export function buildVrOrderPad(menu: DrinkKind[], at: { get: () => number; set: (i: number) => void }, onOrder: (k: DrinkKind) => void, onTip: () => void): CanvasPanel {
+  const { pxW, pxH } = VR_PAD;
+  const p = new CanvasPanel(pxW / 1000, pxW, pxH, { transparent: true, doubleSided: false });
+  const cur = () => menu[((at.get() % menu.length) + menu.length) % menu.length];
+  p.background = (ctx) => {
+    roundRect(ctx, 4, 4, pxW - 8, pxH - 8, 24);
+    ctx.fillStyle = 'rgba(18,12,8,0.94)';
+    ctx.fill();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#d8c79f';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `italic 34px ${SERIF}`;
+    ctx.fillText("Menu's over her head · or say it", pxW / 2, 44);
+    // The drink you're on.
+    roundRect(ctx, 122, 58, 356, 118, 16);
+    ctx.fillStyle = '#2a201a';
+    ctx.fill();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const d = cur();
+    ctx.fillStyle = GOLD_LIGHT;
+    let size = 40;
+    ctx.font = `600 ${size}px ${SERIF}`;
+    while (ctx.measureText(d.name).width > 336 && size > 34) ctx.font = `600 ${--size}px ${SERIF}`;
+    ctx.fillText(d.name, pxW / 2, 110);
+    ctx.font = `34px ${SERIF}`;
+    ctx.fillStyle = '#e9d9b2';
+    ctx.fillText(d.water ? 'free · sobers you up' : priceTag(d), pxW / 2, 154);
+  };
+  const step = (k: number) => () => {
+    at.set((((at.get() + k) % menu.length) + menu.length) % menu.length);
+    p.redraw();
+  };
+  p.add({ id: 'prev', x: 16, y: 58, w: 96, h: 118, label: '‹', onPress: step(-1) });
+  p.add({ id: 'next', x: pxW - 112, y: 58, w: 96, h: 118, label: '›', onPress: step(1) });
+  p.add({ id: 'order', x: 16, y: 188, w: 360, h: 96, label: 'Order', onPress: () => onOrder(cur()) });
+  p.add({ id: 'tip', x: 388, y: 188, w: pxW - 404, h: 96, label: 'Tip $5', onPress: () => onTip() });
   p.redraw();
   return p;
 }
