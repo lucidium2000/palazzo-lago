@@ -8,7 +8,9 @@ import { micWorking, PinchHold, pinchFinger, REPLY_TIMING, ReplyHud, ReplyTimer,
 import type { NearHit } from './nearlisten';
 import { NEAR_GESTURES, type NearGesture } from './nearlines';
 import { asIntent, classify, CONFIDENT } from './intents';
-import { respond, TalkMemory } from './talk';
+import { respond, TalkMemory, type TalkMem } from './talk';
+import { meaning } from './meaning';
+import { talkPool } from './talkpool';
 import { bareLine } from './talklines';
 import { laughLine } from './laughs';
 import { EXCHANGES, OPENERS, PASSING, WIN_REACTIONS, type Audience, type Ctx, type Exchange, type Node, type Reply } from './dialogueLines';
@@ -716,7 +718,9 @@ export class Dialogue {
       const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
       // (Recorded lines only: one with no take falls through to the nearest that has one.)
       this.d.onMood?.(c.npc, it.id === 'insult' || it.id === 'fight_talk' ? 'insult' : 'nice');
-      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem: this.talkMem.of(c.npc), now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)), mood: this.d.mood?.(c.npc) ?? undefined });
+      const mem = this.talkMem.of(c.npc);
+      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem, now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)), mood: this.d.mood?.(c.npc) ?? undefined, ...this.byMeaning(sp.id, heard, mem, c.party) });
+      meaning.remember(mem, heard, out?.line);
       if (out?.intent && out.line) {
         this.lastHeard = { heard, talk: out.intent };
         if (out.gesture) this.gesture(c.npc, out.gesture);
@@ -1168,7 +1172,25 @@ export class Dialogue {
     if (p.driven || p.culled || p.away || p.fight || p.photo || silent(p)) return false;
     if (p.role === 'pianist') return false;
     if (p === this.convo?.npc) return false;
-    return !!this.speakerOf(p);
+    const sp = this.speakerOf(p);
+    // Close enough to talk to: their lines' meanings get ready in the background (meaning.ts), once.
+    if (sp && meaning.ready && !this.warmed.has(p)) {
+      this.warmed.add(p);
+      meaning.warm(talkPool(sp.id, this.atParty(p)));
+    }
+    return !!sp;
+  }
+  private warmed = new WeakSet<Person>();
+
+  /**
+   * What meaning.ts adds to talk.ts's choice (once its model is ready): how well
+   * each line answers what was heard, and their lines that answer it when no
+   * intent fit. Nothing before then (the keyword pipeline as it was).
+   */
+  private byMeaning(id: string, heard: string, mem: TalkMem, party: boolean): { fit?: (l: string) => number | undefined; answers?: string[] } {
+    if (!meaning.ready) return {};
+    const fit = meaning.fitFor(heard, mem);
+    return fit ? { fit, answers: meaning.answersFor(id, heard, { party, mem, recent: mem.recent }) } : {};
   }
 
   /**
@@ -1210,6 +1232,7 @@ export class Dialogue {
     const mood = this.d.mood?.(p) ?? undefined;
     const asked = now - (this.askedAt.get(p) ?? -99) < 8;
     const iid = intent && intent.conf >= CONFIDENT ? intent.id : null;
+    const mem = this.talkMem.of(p);
     const out = respond({
       mood: mood ?? undefined,
       id: sp.id,
@@ -1218,13 +1241,16 @@ export class Dialogue {
       addressed: !!hit.addressed,
       party,
       phase: this.party?.phase(),
-      mem: this.talkMem.of(p),
+      mem,
       now,
       has,
       // Recorded lines only: one with no take falls through to the nearest that has one (talk.ts tiers, then an acknowledgement).
       usable: (l) => has(bareLine(l)),
+      // The line that best answers what you said (meaning.ts), once its model is ready.
+      ...this.byMeaning(sp.id, heard, mem, party),
     });
     if (!out) return false;
+    meaning.remember(mem, heard, out.line);
     // What you said counts toward how they feel about you: an insult -1, anything else they understood (or an
     // answer to their question, or a question of yours) +1. (After their answer, which was in the mood they were
     // in: a nice word to someone fed up still gets the cold answer, and slowly wins them back.)

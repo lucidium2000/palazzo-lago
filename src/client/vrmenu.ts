@@ -62,6 +62,8 @@ export interface VrMenuDeps {
   toggleVoiceReplies(): void;
   /** AI conversations (beta, brain/): its line and its switch (the URL is set in the 2D settings). */
   aiTalk?: { label(): string; toggle(): void };
+  /** The voice upgrade (beta, upgrade.ts): Whisper hearing and matching by meaning, off by default. */
+  voiceUpgrade?: { label(): string; toggle(): void };
   setComfort(c: Partial<Comfort>): void;
   captionsOn(): boolean;
   toggleCaptions(): void;
@@ -225,6 +227,7 @@ export class VrMenu {
         ['camera', () => 'Get a camera', () => d.giveCamera()],
         ['stagemon', () => (d.stageMonitor() ? 'Stage mic monitor: on' : 'Stage mic monitor: off'), () => d.toggleStageMonitor()],
         ['voicereply', () => (d.voiceReplies() ? 'Answer by voice: on' : 'Answer by voice: off'), () => d.toggleVoiceReplies()],
+        ...(d.voiceUpgrade ? ([['voiceupgrade', () => d.voiceUpgrade!.label(), () => d.voiceUpgrade!.toggle()]] as [string, () => string, () => void][]) : []),
         ...(d.aiTalk ? ([['aitalk', () => d.aiTalk!.label(), () => d.aiTalk!.toggle()]] as [string, () => string, () => void][]) : []),
         ['help', () => 'Help', () => this.toggleHelp()],
         ['reset', () => 'Reset chips', () => d.resetChips()],

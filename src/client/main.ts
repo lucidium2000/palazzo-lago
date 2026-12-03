@@ -137,6 +137,9 @@ import { Stock } from './stock';
 import { setOutDisplays } from './stockdisplays';
 import { concertSet, silent } from './party/partytalk';
 import { reloadForUpdate } from './updatereload';
+import { startVoiceUpgrade } from './upgrade';
+import { understand as understandMeaning } from './meaning';
+import { bareLine } from './talklines';
 import { arcadeFacts, blackjackFacts, bowlFacts, Celebrations, crapsFacts, piggyFacts, piggyJackpotFacts, pokerFacts, rouletteFacts, slotFacts, tierRank } from './celebrate';
 import { TOP as BJ_TOP } from './pit';
 import { PK_TOP } from './pokerroom';
@@ -995,6 +998,11 @@ async function main() {
   brain.context.story = () => (lastNight.started ? `the player is on their Last Night: ${roomsKept(lastNight.state)} of ${ROOMS.length} keepsakes found` : null);
   const PLACE_NAMES: Record<string, string> = { casino: 'the casino floor', hotel: 'the hotel', pool: 'the pool deck', suite: 'a hotel suite', promenade: 'the Promenade (food court, shops)', entrance: 'the hotel lobby', bowling: 'the bowling alley' };
   (window as unknown as { casino: Record<string, unknown> }).casino.brain = brain;
+  // Its shortlist leans on the local matcher (meaning.ts): the intent with the semantic vote, and their lines that best answer it.
+  brain.understand = (utterance, ctx) => {
+    const u = understandMeaning(utterance, { speaker: ctx.speakerId, n: 12 });
+    return { text: u.text, intent: u.intent?.id ?? null, candidates: u.candidates.map((c) => bareLine(c.line)) };
+  };
   /** Their mood, or null for anyone who doesn't keep one (your crew, friends, performers on stage). */
   const moodOf = (p: Person): number | null => (p.uid >= 0 && !p.driven && !p.performer && p.role !== 'buddy' ? moods.get(p.uid) : null);
   /** A change that's this player's doing (their slap, their words): they're the one who hears about it. */
@@ -1731,17 +1739,20 @@ async function main() {
     stepBack: (p, x, z, dist) => bodies.stepBack(p, x, z, dist),
     laugh: (p) => dialogue.laugh(p),
   });
-  chatForm.addEventListener('submit', (e) => {
+  chatForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    // Typed near someone: the same keywords get the same reactions.
-    // (In a conversation, it's your answer, as if you'd said it: the same path the recognizer's words take.)
-    if (chatInput.value.trim()) {
-      if (dialogue.replyState.answering) dialogue.heard(chatInput.value);
-      else nearListen.typed(chatInput.value);
-    }
-    session?.say(chatInput.value);
+    const text = chatInput.value;
     chatInput.value = '';
     closeChat();
+    session?.say(text);
+    // Typed near someone: the same keywords get the same reactions.
+    // (In a conversation, it's your answer, as if you'd said it: the same path the recognizer's words take.)
+    if (text.trim()) {
+      // (Its meaning first, as for the recognizer's words: meaning.ts, a few tens of ms once its model is ready.)
+      await listener.beforeResolve?.(text).catch(() => {});
+      if (dialogue.replyState.answering) dialogue.heard(text);
+      else nearListen.typed(text);
+    }
   });
   for (const b of chatForm.querySelectorAll('.quick button')) {
     b.addEventListener('click', () => {
@@ -2397,6 +2408,14 @@ async function main() {
     hud.toast(`Graphics quality: ${qualityPickLabel()}. Reload the page to apply it.`, 'info');
   };
   showQuality();
+  // Better hearing and matching by meaning (upgrade.ts): loaded in the background once you're in, never before.
+  const voiceUpgrade = startVoiceUpgrade({
+    listener,
+    tier: quality.name,
+    standalone: tier.standalone,
+    started: () => enter.classList.contains('done') || renderer.xr.isPresenting,
+    wantVoice: () => listener.enabled && voicePref() !== 'off',
+  });
   qualityBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     cycleQuality();
@@ -2534,6 +2553,7 @@ async function main() {
     voiceReplies: () => listener.enabled,
     toggleVoiceReplies: () => listener.setEnabled(!listener.enabled),
     aiTalk: { label: () => brainMenuLabel(brain), toggle: () => brain.set({ enabled: !brain.settings.enabled }) },
+    voiceUpgrade,
     comfort: () => player.comfort,
     setComfort: (c) => {
       Object.assign(player.comfort, c);
