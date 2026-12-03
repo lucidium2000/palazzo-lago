@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { installFakeDom } from './helpers/fakedom';
@@ -15,12 +16,16 @@ import { wantsCheckIn } from '../src/client/keycard';
  */
 
 let HANDOVER: { pick: number; out: number; land: number; done: number };
+let CHECKIN: { gap: number; type: number; lead: number; est: number };
 let NOTICE_SECS = 0;
 let AT_DESK: { over: number; back: number; stand: number };
 beforeAll(async () => {
   installFakeDom();
-  ({ HANDOVER, NOTICE_SECS, AT_DESK } = await import('../src/client/areas/lobbydesk'));
+  ({ HANDOVER, CHECKIN, NOTICE_SECS, AT_DESK } = await import('../src/client/areas/lobbydesk'));
 });
+
+/** The longest a check-in takes, from the clerk noticing you to the card in your hand (s), with every line a caption (the slowest: read time). */
+const CHECKIN_MAX = 16;
 
 interface Reg {
   object: THREE.Object3D;
@@ -65,6 +70,7 @@ async function desk(start: [number, number], opts: Opts = {}) {
     },
   };
   const regs: Reg[] = [];
+  const clicks: number[] = [];
   const d = new FrontDesk(
     {
       crowd: crowd as never,
@@ -77,10 +83,23 @@ async function desk(start: [number, number], opts: Opts = {}) {
       others: () => opts.friends ?? [],
       keyHolders: opts.holders,
       receiver: () => opts.receiver ?? null,
+      keys: () => clicks.push(crowd.now),
     },
     new THREE.Group(),
   );
   d.populate();
+  // Everything the clerks say, when (crowd time) and for how long (the desk's private say(), wrapped).
+  const log: { t: number; text: string; dur: number }[] = [];
+  {
+    const o = d as unknown as { say: (i: number, lines: readonly string[], ...rest: unknown[]) => number; lastSaid: { text: string } | null };
+    const say = o.say.bind(d);
+    o.say = (i, lines, ...rest) => {
+      const before = o.lastSaid;
+      const r = say(i, lines, ...rest);
+      if (o.lastSaid && o.lastSaid !== before) log.push({ t: crowd.now, text: o.lastSaid.text, dur: r });
+      return r;
+    };
+  }
   const step = (s: number) => {
     for (let i = 0; i < Math.round(s * 60); i++) {
       T += 1 / 60;
@@ -108,13 +127,22 @@ async function desk(start: [number, number], opts: Opts = {}) {
       }
     }
   };
+  /** Steps until your key card's yours (at most `max` s): how long it took. */
+  const untilKey = (max = CHECKIN_MAX) => {
+    let t = 0;
+    while (!key.has && t < max) {
+      step(1 / 60);
+      t += 1 / 60;
+    }
+    return t;
+  };
   /** Waits at the front of the line until the clerk calls you up. */
   const waitTurn = () => {
     step(1);
     for (let i = 0; i < 70 && !d.yourTurn; i++) step(1);
     expect(d.yourTurn).toBe(true);
   };
-  return { d, rig, lean, key, toasts, regs, step, walk, waitTurn, calledStation, root: (d as unknown as { root: THREE.Object3D }).root };
+  return { d, rig, lean, key, toasts, regs, step, walk, waitTurn, untilKey, calledStation, log, clicks, crowd, root: (d as unknown as { root: THREE.Object3D }).root };
 }
 
 const FRONT: [number, number] = [LINES.main.queue.xs[0] - 0.25, LINES.main.queue.zs[0]];
@@ -130,7 +158,7 @@ describe('checking in at the front desk (lobbydesk.ts)', () => {
     // (Leaning in over the counter as you get there.)
     env.lean.z = -0.3;
     env.walk(upTo(env.calledStation()).slice(3));
-    env.step(1.5);
+    env.untilKey();
     expect(env.key.has).toBe(true);
     expect(env.key.gave).toBe(1);
     expect(env.toasts.some((t) => /Key card for room 3201/.test(t))).toBe(true);
@@ -146,7 +174,7 @@ describe('checking in at the front desk (lobbydesk.ts)', () => {
     env.waitTurn();
     const other = env.calledStation() === 1 ? 3 : 1;
     env.walk(upTo(other));
-    env.step(1.5);
+    env.untilKey();
     expect(env.key.has).toBe(true);
   });
 
@@ -163,7 +191,7 @@ describe('checking in at the front desk (lobbydesk.ts)', () => {
     expect(env.d.ask("I'd like to check in")).toBe('checkin');
     // (The card's on its way across the counter: yours as it lands. Asking again meanwhile: still the one card.)
     expect(env.d.ask('check in')).toBe('checkin');
-    env.step(HANDOVER.land + 0.1);
+    env.untilKey();
     expect(env.key.has).toBe(true);
     // Asked again: they're already done (no second card, never "come to the desk").
     expect(env.d.ask('key card')).toBe('again');
@@ -182,7 +210,7 @@ describe('checking in at the front desk (lobbydesk.ts)', () => {
     env.rig.set(STATIONS[st].x, 0, DESK.z1 + 0.1);
     expect(env.d.atDesk(new THREE.Vector3(STATIONS[st].x, 0, DESK.z1 - 0.2))).not.toBeNull();
     expect(env.d.ask('room')).toBe('checkin');
-    env.step(HANDOVER.land + 0.1);
+    env.untilKey();
     expect(env.key.gave).toBe(1);
   });
 
@@ -207,7 +235,7 @@ describe('checking in at the front desk (lobbydesk.ts)', () => {
     expect(counter.pokeable).toBe(true);
     expect(counter.enabled!()).toBe(true);
     counter.onSelect!({});
-    env.step(HANDOVER.land + 0.1);
+    env.untilKey();
     expect(env.key.has).toBe(true);
     expect(env.key.gave).toBe(1);
     // The clerks can be pressed too (laser, mouse, tap).
@@ -221,19 +249,6 @@ describe('checking in at the front desk (lobbydesk.ts)', () => {
 });
 
 describe('the clerk hands you your key card across the counter (lobbydesk.ts handOver)', () => {
-  /** Everything the clerks say (the desk's private say(), wrapped). */
-  const said = (d: object) => {
-    const out: string[] = [];
-    const o = d as { say: (i: number, lines: readonly string[], ...rest: unknown[]) => number; lastSaid: { text: string } | null };
-    const say = o.say.bind(d);
-    o.say = (i, lines, ...rest) => {
-      const before = o.lastSaid;
-      const r = say(i, lines, ...rest);
-      if (o.lastSaid && o.lastSaid !== before) out.push(o.lastSaid.text);
-      return r;
-    };
-    return out;
-  };
   /** A VR hand: the card flies to it and it takes it. */
   const vrHand = () => {
     const hand = new THREE.Group();
@@ -248,56 +263,103 @@ describe('the clerk hands you your key card across the counter (lobbydesk.ts han
     return { hand, receiver };
   };
 
-  it('on your turn, walking up is all: the clerk steps up facing you, welcomes you with your key card (no asking), and it goes into your hand', async () => {
+  it('on your turn, walking up is all: hello and "let me check on your room", a pause at the terminal, "it\'s ready, here\'s your key card", THEN the card into your hand', async () => {
     const { hand, receiver } = vrHand();
     const env = await desk(FRONT, { receiver });
-    const lines = said(env.d);
     env.waitTurn();
     const st = env.calledStation();
-    const { DESK_LINES, STATION_SPEAKER } = await import('../src/client/frontdesklines');
-    const L = DESK_LINES[STATION_SPEAKER[st]];
+    const { DESK_LINES, DESK_BEATS, STATION_SPEAKER, beatLines } = await import('../src/client/frontdesklines');
+    const id = STATION_SPEAKER[st];
+    const L = DESK_LINES[id];
+    const B = DESK_BEATS[id];
     // Called up from the front of the line (not a question: "come on up"), and the clerk steps up to the counter.
-    expect(lines.some((t) => L.callup.includes(t))).toBe(true);
+    expect(env.log.some((l) => L.callup.includes(l.text))).toBe(true);
     env.walk(upTo(st).slice(0, 4));
     expect(env.key.has).toBe(false);
     const clerk = env.d.clerks[st];
     expect(clerk.pos.z).toBeGreaterThan(DESK.z0 - 0.5);
-    // Up to the counter at a stroll, leaning in (VR: the head over it), the hand held out over the desk: the
-    // seconds from reaching it (up at the counter: AT_DESK.stand) to the card in your hand.
+    // Up to the counter at a stroll, leaning in (VR: the head over it), the hand held out over the desk.
     env.lean.z = -0.3;
     hand.position.set(STATIONS[st].x + 0.1, 1.05, DESK.z1 + 0.1);
-    let secs = 0,
-      reached = false;
+    const from = env.log.length;
+    const internals = env.d as unknown as { reachL: { w: number }[]; handovers: { stage: string; from: unknown }[] };
+    let reachedAt = NaN,
+      typedFrom = NaN,
+      typedTo = NaN,
+      leftHandAt = NaN,
+      cardSeenAt = NaN;
     const zs: number[] = [];
-    for (let i = 0; i < 600 && !env.key.has; i++) {
+    for (let i = 0; i < 60 * 30 && !env.key.has; i++) {
       env.rig.z = Math.max(DESK.z1 + 0.1, env.rig.z - 0.8 / 60);
       env.step(1 / 60);
-      reached ||= env.rig.z + env.lean.z <= DESK.z1 + AT_DESK.stand;
-      if (reached) secs += 1 / 60;
+      const now = env.crowd.now;
+      if (Number.isNaN(reachedAt) && env.rig.z + env.lean.z <= DESK.z1 + AT_DESK.stand) reachedAt = now;
+      // At the terminal: both hands on the keyboard (IK), eyes on the screen.
+      if (internals.reachL[st].w > 0.5) {
+        if (Number.isNaN(typedFrom)) typedFrom = now;
+        typedTo = now;
+        expect(clerk.attendTo).not.toBeNull();
+      }
+      const ho = internals.handovers.find((h) => h.from);
+      if (ho && Number.isNaN(leftHandAt)) leftHandAt = now;
       const card = env.root.getObjectByName('your-key-card');
-      if (card?.visible && card.parent === env.root) zs.push(card.position.z);
+      if (card?.visible && card.parent === env.root) {
+        if (Number.isNaN(cardSeenAt)) cardSeenAt = now;
+        zs.push(card.position.z);
+      }
     }
     expect(env.key.has).toBe(true);
-    expect(secs).toBeLessThanOrEqual(NOTICE_SECS + HANDOVER.land + 0.1);
+    const doneAt = env.crowd.now;
+    // What they said at the counter, in order: hello + checking on your room; "it's ready, here's your key card".
+    const said = env.log.slice(from);
+    expect(said.length).toBe(2);
+    expect(said[0].text).toBe(B.checking.neutral[0]);
+    expect(said[0].text).toMatch(/check on your room/);
+    expect(said[1].text).toBe(B.ready.neutral[0]);
+    expect(said[1].text).toMatch(/it's ready.*key card/i);
+    expect(beatLines(id, 'ready', false)[0]).toBe(said[1].text);
+    for (const l of said) expect([...L.greet, ...L.come, ...L.queue]).not.toContain(l.text);
+    // Noticed you a moment after you got there.
+    expect(said[0].t - reachedAt).toBeLessThan(NOTICE_SECS + 0.2);
+    // Then a pause at the terminal (2–3 s after the first line's over), typing all through it, keys clicking.
+    const firstEnd = said[0].t + said[0].dur;
+    expect(said[1].t - firstEnd).toBeGreaterThanOrEqual(2);
+    expect(said[1].t - firstEnd).toBeLessThanOrEqual(3);
+    expect(typedFrom).toBeGreaterThanOrEqual(firstEnd);
+    expect(typedTo).toBeLessThanOrEqual(said[1].t + 0.05);
+    expect(typedTo - typedFrom).toBeGreaterThan(1.2);
+    expect(env.clicks.filter((t) => t >= firstEnd && t <= said[1].t).length).toBeGreaterThan(3);
+    // The card stays on the desk till "here's your key card"; it leaves their hand once the line's said, and lands a second later.
+    expect(cardSeenAt).toBeGreaterThan(said[1].t);
+    expect(leftHandAt).toBeGreaterThanOrEqual(said[1].t + said[1].dur);
+    expect(doneAt - leftHandAt).toBeGreaterThan(0.8);
+    expect(doneAt - leftHandAt).toBeLessThan(1.3);
+    // Not in one breath any more: several seconds from walking up to the card in your hand.
+    expect(doneAt - reachedAt).toBeGreaterThan(6);
+    expect(doneAt - reachedAt).toBeLessThan(CHECKIN_MAX);
     // It came from the clerk's side of the desk, across toward you, and it's in your hand now.
     expect(zs[0]).toBeLessThan(DESK.z0 + 0.4);
     expect(Math.max(...zs)).toBeGreaterThan(DESK.z1 - 0.2);
     expect(zs.at(-1)!).toBeGreaterThan(zs[0]);
-    const card = hand.getObjectByName('your-key-card');
-    expect(card).toBeTruthy();
-    // The clerk facing you at the counter.
+    expect(hand.getObjectByName('your-key-card')).toBeTruthy();
+    // The clerk facing you at the counter (back from their terminal), their eyes off the screen.
+    env.step(0.6);
+    expect(clerk.attendTo).toBeNull();
     expect(clerk.pos.z).toBeCloseTo(DESK.z0 - 0.3, 1);
     const toYou = Math.atan2(env.rig.x - clerk.pos.x, env.rig.z + env.lean.z - clerk.pos.z);
     expect(Math.abs(Math.atan2(Math.sin(clerk.yaw - toYou), Math.cos(clerk.yaw - toYou)))).toBeLessThan(0.3);
-    // A welcome and your key in one (the handover line), never a question or "come to the desk" at the counter.
-    const atCounter = lines.slice(lines.findIndex((t) => L.handover.includes(t)));
-    expect(atCounter.length).toBeGreaterThan(0);
-    for (const t of atCounter) expect([...L.greet, ...L.come, ...L.queue]).not.toContain(t);
-    expect(L.handover[0]).toMatch(/key card/);
     // Standing there on: no second card.
     env.step(4);
     expect(env.key.gave).toBe(1);
     expect(env.d.checkIn()).toBe('again');
+  });
+
+  it('the timeline with the recorded lengths: about 2–3 s at the terminal, the card leaving the clerk\'s hand after the line and a second to cross', () => {
+    // (CHECKIN.gap + CHECKIN.type: the pause after "let me check on your room"; the card's pickup leads the end of "it's ready" by CHECKIN.lead.)
+    expect(CHECKIN.gap + CHECKIN.type).toBeGreaterThanOrEqual(2);
+    expect(CHECKIN.gap + CHECKIN.type).toBeLessThanOrEqual(3);
+    expect(HANDOVER.out - CHECKIN.lead).toBeGreaterThan(0);
+    expect(HANDOVER.land - HANDOVER.out).toBeGreaterThanOrEqual(0.9);
   });
 
   it("a step off the ideal spot (between two stations, back from the counter): still served, the clerk steps along to face you", async () => {
@@ -310,40 +372,48 @@ describe('the clerk hands you your key card across the counter (lobbydesk.ts han
       [STATIONS[st].x, AISLE_Z],
       [x, DESK.z1 + 0.85],
     ]);
-    env.step(NOTICE_SECS + HANDOVER.land + 0.2);
+    env.untilKey();
     expect(env.key.has).toBe(true);
     expect(env.key.gave).toBe(1);
     const clerk = env.d.clerks[env.d.atDesk(new THREE.Vector3(x, 0, DESK.z1 + 0.85))!];
+    env.step(0.5);
     expect(clerk.pos.x - STATIONS[st].x).toBeGreaterThan(0.6);
   });
 
-  it('walking off before the card leaves the clerk\'s hand calls it off (no card); back at the counter, the one card', async () => {
-    const env = await desk(FRONT);
-    env.waitTurn();
-    const st = env.calledStation();
-    env.walk(upTo(st).slice(0, 4));
-    // Up to the counter until the clerk's noticed you, then a moment (the card still on its way into their hand).
-    for (let i = 0; i < 200 && !env.d.mine; i++) {
-      env.rig.z = Math.max(DESK.z1 + 0.1, env.rig.z - 0.8 / 60);
-      env.step(1 / 60);
-    }
-    env.step(HANDOVER.pick);
-    expect(env.d.mine).toBeTruthy();
-    expect(env.key.has).toBe(false);
-    // Off, 3 m back.
-    env.rig.set(STATIONS[st].x, 0, DESK.z1 + 3.2);
-    env.step(1);
-    expect(env.d.mine).toBeNull();
-    expect(env.key.has).toBe(false);
-    expect(env.root.getObjectByName('your-key-card')).toBeUndefined();
-    // Back again.
-    env.walk([
-      [STATIONS[st].x, DESK.z1 + 3.2],
-      [STATIONS[st].x, DESK.z1 + 0.1],
-    ]);
-    env.step(NOTICE_SECS + HANDOVER.land + 0.2);
-    expect(env.key.gave).toBe(1);
-  });
+  for (const stage of ['talk', 'type', 'ready'] as const)
+    it(`walking off before the card leaves the clerk's hand calls it off (no card), in the "${stage}" beat; back at the counter, the one card`, async () => {
+      const env = await desk(FRONT);
+      env.waitTurn();
+      const st = env.calledStation();
+      env.walk(upTo(st).slice(0, 4));
+      // Up to the counter until the clerk's noticed you, then on to the beat.
+      for (let i = 0; i < 200 && !env.d.mine; i++) {
+        env.rig.z = Math.max(DESK.z1 + 0.1, env.rig.z - 0.8 / 60);
+        env.step(1 / 60);
+      }
+      const mine = () => env.d.mine as unknown as { stage: string; from: unknown; t0: number } | null;
+      for (let i = 0; i < 60 * 20 && mine() && mine()!.stage !== stage; i++) env.step(1 / 60);
+      env.step(stage === 'ready' ? 0.5 : 0.3);
+      expect(mine()?.stage).toBe(stage);
+      expect(mine()?.from).toBeNull();
+      expect(env.key.has).toBe(false);
+      // Off, 3 m back.
+      env.rig.set(STATIONS[st].x, 0, DESK.z1 + 3.2);
+      env.step(1);
+      expect(env.d.mine).toBeNull();
+      expect(env.key.has).toBe(false);
+      expect(env.root.getObjectByName('your-key-card')).toBeUndefined();
+      // The clerk's off the keyboard, eyes off the screen.
+      expect((env.d as unknown as { reachL: { w: number }[] }).reachL[st].w).toBe(0);
+      // Back again: the whole check-in again, and the one card.
+      env.walk([
+        [STATIONS[st].x, DESK.z1 + 3.2],
+        [STATIONS[st].x, DESK.z1 + 0.1],
+      ]);
+      env.untilKey();
+      env.step(2);
+      expect(env.key.gave).toBe(1);
+    });
 
   it('desktop (no hand to take it): the card comes across and goes into your pocket (the key on screen)', async () => {
     const pocket = new THREE.Vector3();
@@ -353,7 +423,7 @@ describe('the clerk hands you your key card across the counter (lobbydesk.ts han
     const st = env.calledStation();
     pocket.set(STATIONS[st].x + 0.08, 1.4, DESK.z1 + 0.3);
     env.walk(upTo(st));
-    env.step(NOTICE_SECS + HANDOVER.land + 0.1);
+    env.untilKey();
     expect(env.key.has).toBe(true);
     expect(env.root.getObjectByName('your-key-card')).toBeUndefined();
     expect(env.toasts.some((t) => /Key card for room 3201/.test(t))).toBe(true);
@@ -371,12 +441,151 @@ describe('the clerk hands you your key card across the counter (lobbydesk.ts han
       friend.x = STATIONS[st].x;
       friend.z = DESK.z1 + 0.2;
       let seen = false;
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 30 * CHECKIN_MAX && !seen; i++) {
         env.step(1 / 30);
         seen ||= !!env.root.getObjectByName('key-card')?.visible;
       }
       expect(seen).toBe(!holds);
       expect(env.key.has).toBe(false);
+    }
+  });
+});
+
+describe('asking the front desk for your key card: the clerk acknowledges it (lobbydesk.ts ask)', () => {
+  const lines = async (st: number) => {
+    const { DESK_BEATS, STATION_SPEAKER } = await import('../src/client/frontdesklines');
+    return DESK_BEATS[STATION_SPEAKER[st]];
+  };
+
+  it('what counts as asking for your key', () => {
+    for (const s of ['key card', 'my key', 'can I get my key', 'do you have my room', 'room key', 'reservation', 'I have a booking', 'is my room ready', "I'd like to check in"]) expect(wantsCheckIn(s), s).toBe(true);
+  });
+
+  it('in line, before your turn: "I\'ll be right with you" (no card, no "join the line")', async () => {
+    const env = await desk(FRONT);
+    env.step(0.5);
+    expect(env.d.yourTurn).toBe(false);
+    const n = env.log.length;
+    expect(env.d.ask('can I get my key card')).toBe('wait');
+    const said = env.log.slice(n);
+    expect(said.length).toBe(1);
+    const { DESK_BEATS, DESK_LINES } = await import('../src/client/frontdesklines');
+    const all = Object.values(DESK_BEATS).flatMap((b) => b.ackLine.neutral);
+    expect(all).toContain(said[0].text);
+    expect(Object.values(DESK_LINES).flatMap((l) => l.queue)).not.toContain(said[0].text);
+    expect(env.toasts.at(-1)).toMatch(/in line/i);
+    expect(env.key.has).toBe(false);
+  });
+
+  it('at the counter on your turn: "let me pull up your reservation" instead of the hello, then the terminal, "it\'s ready", the card', async () => {
+    const env = await desk(FRONT);
+    env.waitTurn();
+    const st = env.calledStation();
+    const B = await lines(st);
+    env.walk(upTo(st).slice(0, 4));
+    env.rig.set(STATIONS[st].x, 0, DESK.z1 + 0.1);
+    env.step(0.1);
+    expect(env.d.mine).toBeNull();
+    const n = env.log.length;
+    expect(env.d.ask('do you have my room')).toBe('checkin');
+    expect(env.log[n].text).toBe(B.ackDesk.neutral[0]);
+    // Asking again while they look it up: one acknowledgement, one card.
+    expect(env.d.ask('key card')).toBe('checkin');
+    env.untilKey();
+    const said = env.log.slice(n).map((l) => l.text);
+    expect(said).toEqual([B.ackDesk.neutral[0], B.ready.neutral[0]]);
+    expect(said).not.toContain(B.checking.neutral[0]);
+    env.step(3);
+    expect(env.key.gave).toBe(1);
+  });
+
+  it('asked while they\'re at the terminal: "let me pull up your reservation", and "it\'s ready" only after it', async () => {
+    const env = await desk(FRONT);
+    env.waitTurn();
+    const st = env.calledStation();
+    const B = await lines(st);
+    env.walk(upTo(st));
+    const mine = () => env.d.mine as unknown as { stage: string } | null;
+    for (let i = 0; i < 60 * 10 && mine()?.stage !== 'type'; i++) env.step(1 / 60);
+    env.step(0.5);
+    expect(mine()?.stage).toBe('type');
+    const n = env.log.length;
+    expect(env.d.ask('can I get my key')).toBe('checkin');
+    expect(env.log[n].text).toBe(B.ackDesk.neutral[0]);
+    env.untilKey();
+    const ready = env.log.find((l) => l.text === B.ready.neutral[0])!;
+    expect(ready.t).toBeGreaterThanOrEqual(env.log[n].t + env.log[n].dur);
+    expect(env.key.gave).toBe(1);
+  });
+
+  it('already got your key: "you\'re all set already, that\'s your key card" (at the counter and from across the lobby), never a second card', async () => {
+    const env = await desk(FRONT);
+    env.waitTurn();
+    const st = env.calledStation();
+    const B = await lines(st);
+    env.walk(upTo(st));
+    env.untilKey();
+    env.step(4);
+    let n = env.log.length;
+    expect(env.d.ask('key card')).toBe('again');
+    expect(env.log[n].text).toBe(B.ackHave.neutral[0]);
+    env.rig.set(STATIONS[st].x, 0, DESK.z1 + 4);
+    env.step(0.2);
+    n = env.log.length;
+    expect(env.d.ask('where is my key')).toBe('again');
+    expect(Object.values(await import('../src/client/frontdesklines').then((m) => m.DESK_BEATS)).flatMap((b) => b.ackHave.neutral)).toContain(env.log[n].text);
+    env.step(3);
+    expect(env.key.gave).toBe(1);
+  });
+
+  it('a clerk who is fed up with you (mood 1–3) is cold but professional: the cold lines, and you still get your key', async () => {
+    const env = await desk(FRONT);
+    env.waitTurn();
+    const st = env.calledStation();
+    const B = await lines(st);
+    env.d.clerks[st].mood = 2;
+    env.walk(upTo(st).slice(0, 4));
+    env.rig.set(STATIONS[st].x, 0, DESK.z1 + 0.1);
+    env.step(0.1);
+    const n = env.log.length;
+    expect(env.d.ask('I would like to check in')).toBe('checkin');
+    env.untilKey();
+    expect(env.key.has).toBe(true);
+    expect(env.log.slice(n).map((l) => l.text)).toEqual([B.ackDesk.cold[0], B.ready.cold[0]]);
+    const { toneOf } = await import('../src/client/tones');
+    for (const l of [...B.ackDesk.cold, ...B.ready.cold, ...B.checking.cold, ...B.ackLine.cold, ...B.ackHave.cold]) expect(toneOf(l), l).toBe('unhappy');
+    for (const l of [...B.ackDesk.neutral, ...B.ready.neutral, ...B.checking.neutral]) expect(toneOf(l), l).toBe('neutral');
+  });
+});
+
+describe('the check-in lines (frontdesklines.ts DESK_BEATS)', () => {
+  it('every beat has a line written for it (neutral and cold) for each clerk, and recorded stand-ins said until they are recorded', async () => {
+    const { DESK_BEATS, DESK_BEATS_ORDER, beatLines, deskLines, pickRecorded } = await import('../src/client/frontdesklines');
+    const { lineId } = await import('../src/client/speech');
+    const { elVoice } = await import('../src/client/cast');
+    const index = JSON.parse(new TextDecoder().decode(readFileSync('public/voices/index.json'))).voices as Record<string, Record<string, number>>;
+    const eleven = JSON.parse(new TextDecoder().decode(readFileSync('tools/voices/eleven-lines.json'))) as { voice: string; text: string }[];
+    for (const [id, set] of Object.entries(DESK_BEATS)) {
+      const v = elVoice(id);
+      const recorded = (t: string) => index[v]?.[lineId(v as never, t)] !== undefined;
+      for (const beat of DESK_BEATS_ORDER) {
+        const b = set[beat];
+        expect(b.neutral.length, `${id}.${beat}`).toBeGreaterThan(0);
+        expect(b.cold.length, `${id}.${beat}`).toBeGreaterThan(0);
+        // Listed for recording.
+        for (const t of [...b.neutral, ...b.cold]) {
+          expect(deskLines()[id as 'desk_elena']).toContain(t);
+          expect(eleven.some((l) => l.voice === v && l.text === t), `${v}: ${t}`).toBe(true);
+        }
+        // Until then: a recorded line in their own voice (never silent, never the browser's voice).
+        expect(b.standin.every(recorded), `${id}.${beat} stand-ins recorded`).toBe(true);
+        for (const cold of [false, true]) {
+          const said = pickRecorded(beatLines(id as 'desk_elena', beat, cold), recorded);
+          expect(said, `${id}.${beat}`).toBeTruthy();
+          // Once recorded, the new line comes first (the cold one for an unhappy clerk).
+          expect(pickRecorded(beatLines(id as 'desk_elena', beat, cold), () => true)).toBe(cold ? b.cold[0] : b.neutral[0]);
+        }
+      }
     }
   });
 });

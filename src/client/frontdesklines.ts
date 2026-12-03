@@ -79,10 +79,100 @@ export const DESK_LINES: Record<DeskSpeaker, DeskLines> = {
   },
 };
 
+/**
+ * The check-in, beat by beat (lobbydesk.ts handOver), and the clerk answering you asking for your key:
+ *  - `checking`: you're up at the counter on your turn: a hello and "let me check on your room" (then they type);
+ *  - `ackDesk`: you asked for it at the counter ("can I get my key?"): instead of the hello;
+ *  - `ready`: after a moment at the terminal: "it's ready, here's your key card" (then the card comes across);
+ *  - `ackLine`: you asked from the line, before it's your turn: "I'll be right with you";
+ *  - `ackHave`: you asked, but you've got your key already.
+ */
+export type DeskBeat = 'checking' | 'ackDesk' | 'ready' | 'ackLine' | 'ackHave';
+export const DESK_BEATS_ORDER: readonly DeskBeat[] = ['checking', 'ackDesk', 'ready', 'ackLine', 'ackHave'];
+
+export interface BeatLines {
+  /** Written for it (to record): a clerk in a good or neutral mood. */
+  neutral: string[];
+  /** Written for it: an unhappy clerk (mood.ts), cold but professional. */
+  cold: string[];
+  /** Recorded lines that say near enough the same: said until the ones written for it are recorded. */
+  standin: string[];
+}
+
+/** The tone of each (tones.ts replyPools): what an unhappy clerk may say is the cold one. */
+export const BEAT_TONE = { neutral: 'neutral', cold: 'unhappy' } as const;
+
+export const DESK_BEATS: Record<DeskSpeaker, Record<DeskBeat, BeatLines>> = {
+  desk_elena: {
+    checking: {
+      neutral: ['Good evening! Let me just check on your room.'],
+      cold: ["One moment. I'll check your room."],
+      standin: ["Welcome! I'll be right with you."],
+    },
+    ackDesk: {
+      neutral: ['Absolutely, let me pull up your reservation.'],
+      cold: ['Fine. Let me pull up your reservation.'],
+      standin: ["Welcome! I'll be right with you."],
+    },
+    ready: {
+      neutral: ["All right, it's ready. Here's your key card, suite thirty-two oh-one. Enjoy your stay!"],
+      cold: ["It's ready. Your key card. Thirty-two oh-one."],
+      standin: ["Here's your key. Thirty-two oh-one, top floor. The elevators are just behind you.", "Welcome to Palazzo Lago. Here's your key card, you're all set. Thirty-two oh-one, the suite at the very top."],
+    },
+    ackLine: {
+      neutral: ["Of course, I'll be right with you.", "Just one moment, I'll have your key ready."],
+      cold: ["You'll have to wait your turn."],
+      standin: ["Welcome! I'll be right with you."],
+    },
+    ackHave: {
+      neutral: ["You're all set already. That's your key card, thirty-two oh-one."],
+      cold: ['You already have your key.'],
+      standin: ['Thirty-two oh-one, top floor. The elevators are to your right.'],
+    },
+  },
+  desk_marco: {
+    checking: {
+      neutral: ['Evening! Let me check on your room real quick.'],
+      cold: ['Hold on. Checking your room.'],
+      standin: ["Hi! I'll be right with you, one moment."],
+    },
+    ackDesk: {
+      neutral: ['Absolutely! Let me pull up your reservation.'],
+      cold: ['Fine. Pulling up your reservation.'],
+      standin: ["Hi! I'll be right with you, one moment."],
+    },
+    ready: {
+      neutral: ["All right, it's ready! Here's your key card, suite thirty-two oh-one. Enjoy your stay!"],
+      cold: ["It's ready. Here's your key. Thirty-two oh-one."],
+      standin: ['Here you go, your key card. Suite thirty-two oh-one. Have a wonderful stay!', "Welcome to Palazzo Lago! Here's your key card, you're all set. Thirty-two oh-one, top floor."],
+    },
+    ackLine: {
+      neutral: ["Of course! I'll be right with you.", "Just one moment, I'll have your key ready."],
+      cold: ['Wait your turn, please.'],
+      standin: ["Hi! I'll be right with you, one moment."],
+    },
+    ackHave: {
+      neutral: ["You're all set already! That's your key card. Top floor, thirty-two oh-one."],
+      cold: ["You've already got your key."],
+      standin: ['Elevators are right over there. Top floor, thirty-two oh-one.'],
+    },
+  },
+};
+
+/**
+ * What a clerk says for a beat, in order of preference (the first recorded one is said: lobbydesk.ts say):
+ * an unhappy clerk's cold line, then the line written for it, then the recorded stand-ins (never silent while
+ * the new ones aren't recorded, never the browser's voice).
+ */
+export function beatLines(id: DeskSpeaker, beat: DeskBeat, cold: boolean): string[] {
+  const b = DESK_BEATS[id][beat];
+  return cold ? [...b.cold, ...b.neutral, ...b.standin] : [...b.neutral, ...b.standin];
+}
+
 /** Every line each clerk can say (for recording, and for tests). */
 export function deskLines(): Record<DeskSpeaker, string[]> {
   const out = {} as Record<DeskSpeaker, string[]>;
-  for (const id of DESK_SPEAKERS) out[id] = [...new Set(Object.values(DESK_LINES[id]).flat())];
+  for (const id of DESK_SPEAKERS) out[id] = [...new Set([...Object.values(DESK_LINES[id]).flat(), ...Object.values(DESK_BEATS[id]).flatMap((b) => [...b.neutral, ...b.cold])])];
   return out;
 }
 
