@@ -1,0 +1,29 @@
+# No Tomorrow's optional AI reply brain (see README.md).
+name = "no-tomorrow-brain"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Who may call it: the GitHub Pages site and local dev servers.
+ALLOWED_ORIGINS = "https://lucidium2000.github.io,http://localhost:5173,https://localhost:5173,http://localhost:4173,http://127.0.0.1:5173"
+# Requests per day for the whole Worker, and per minute per IP.
+DAILY_CAP = "3000"
+PER_IP_PER_MIN = "20"
+MODEL = "claude-haiku-5-5"
+
+# Secrets (never in this file):
+#   npx wrangler secret put ANTHROPIC_API_KEY
+#   npx wrangler secret put ROOM_TOKEN        (optional: then set the same word in the game's settings)
+
+# Optional: Cloudflare's rate limiting binding (per IP, shared across machines). Uncomment to use.
+# [[ratelimits]]
+# name = "RATE_LIMITER"
+# namespace_id = "1001"
+# simple = { limit = 20, period = 60 }
+
+# Optional: a KV namespace so DAILY_CAP counts across all machines (create it with
+# `npx wrangler kv namespace create BRAIN_KV` and paste the id). Uncomment to use.
+# [[kv_namespaces]]
+# binding = "BRAIN_KV"
+# id = "paste-the-id-here"
