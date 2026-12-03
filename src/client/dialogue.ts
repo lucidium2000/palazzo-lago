@@ -1667,6 +1667,8 @@ export class Dialogue {
     if (p.role === 'bartender') return 'Bartender';
     if (p.role === 'waiter') return 'Waiter';
     if (p.role === 'pianist') return 'Pianist';
+    // Your crew: Rocco, Dev or Mikey (never the guest character their look happens to share).
+    if (p.role === 'buddy') return this.d.crewOf?.(p)?.name ?? 'Your crew';
     return this.character(p).name;
   }
 
