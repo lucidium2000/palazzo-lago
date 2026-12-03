@@ -1081,12 +1081,14 @@ async function main() {
     lastNight.event({ kind: 'pianoTip' });
     crew.react('tip', { force: true });
   };
-  lounge.onRound = () => {
+  // A round for the boys: bought at the bar (the tent card), or a drink you bought handed to one of them (stock.ts give).
+  const roundBought = () => {
     night.complete('round');
     arrivalGuide.event({ kind: 'round' });
     lastNight.event({ kind: 'round' });
     crew.react('round', { force: true });
   };
+  lounge.onRound = roundBought;
   setTimeout(() => crew.react('arrive', { force: true }), 2500);
 
   // The pool party has its own share of the crowd (see Crowd: it's out of sight of the floor and vice versa).
@@ -1711,7 +1713,15 @@ async function main() {
       if (b) reactTo(p, 'pushed');
       else dialogue.stolenFrom(p);
     },
+    // Handing someone a drink: they're glad of it (+2), thank you, and one for the boys is the round.
+    onGive: (p) => {
+      moodEvent(p, 'gift');
+      if (crew.buddies.some((x) => x.person === p)) roundBought();
+      else dialogue.thanked(p);
+    },
   });
+  // Let go of a glass held out to someone (VR), or Q facing them (desktop): it's theirs.
+  lounge.giveTo = (_drink, at, reach) => !!stock.give(at, reach);
   setOutDisplays({ stock, loose, lounge, promenade, cast: () => areas.promenadeCast, pool: areas.pool });
   {
     // The clerk wears the shop's gold-rimmed shades.
@@ -2323,6 +2333,12 @@ async function main() {
     toast: (text) => hud.toast(text, 'info'),
     padOnly: () => player.padOnly,
     locoHint: () => player.locoHint(),
+    drinkToGive: () => {
+      const g = lounge.glassInHand;
+      if (!g) return null;
+      const at = g.group.getWorldPosition(new THREE.Vector3());
+      return stock.taker(at, 1.4) ? at : null;
+    },
   });
   // Your goals checklist (goals.ts): arrival's objectives, then the Last Night's rooms. On the watch in VR (raise
   // your wrist: a card beside the dial), N or the objective line (top left) on a screen. Ticks, and a gentle nudge.

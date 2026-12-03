@@ -57,6 +57,8 @@ export interface HintDeps {
   toast(text: string): void;
   /** VR: the only controller is a touchpad without a stick (padmove.ts): how to walk with it. */
   padOnly?(): boolean;
+  /** You're holding a glass with someone close enough to hand it to: where the glass is (else null). */
+  drinkToGive?(): THREE.Vector3 | null;
   /** VR: how to walk on this device when there's no thumbstick (player.ts locoHint): a hint key and its text. */
   locoHint?(): { key: string; text: string } | null;
   /** VR: the info strip, lower centre of your view (hudcorner.ts). Tips show there instead of floating by the thing. */
@@ -232,6 +234,8 @@ export class Hints {
       else if (wear) this.ask('tryon', wear === 'eyes' ? 'Hold it to your face to try it on' : 'Hold it on your head to try it on', 'wear', this.handPos(h), 0.08);
       else if (it.kind.key === 'napkin') this.ask('napkin', 'Rub to wipe', 'wipe', this.handPos(h), 0.07);
     }
+    const glass = d.drinkToGive?.();
+    if (glass) this.ask('givedrink', 'Hold it out to someone and let go: it\'s theirs', 'palm', () => d.drinkToGive?.() ?? null, 0.1);
     if (d.fighting()) this.ask('fight', 'Fists up to block, swing to punch', 'fist', null);
   }
 
@@ -251,6 +255,7 @@ export class Hints {
     const use = d.loose.deskUse();
     if (use === 'Bite') this.ask('eat', 'Press F to take a bite', 'mouth');
     else if (use === 'Wear') this.ask('tryon', 'Press F to try it on (U takes it off)', 'wear');
+    if (d.drinkToGive?.()) this.ask('givedrink', 'Face someone and press Q to hand them your drink', 'palm');
     if (d.fighting()) this.ask('fight', 'Click or F to punch · G to hook · Y to slap · hold H or right-click to block', 'fist');
   }
 

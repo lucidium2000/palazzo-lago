@@ -1273,6 +1273,19 @@ export class Dialogue {
     return this.react(p, 'pushed');
   }
 
+  /** You handed them a drink (stock.ts give): they turn to you and thank you ("For me? Thank you!"). */
+  thanked(p: Person): number {
+    if (silent(p)) return 0;
+    const now = this.d.crowd.now;
+    attend(p, now, 3.5);
+    if (!p.seated && !p.driven && !p.fight) p.faceYou = { yaw: p.yaw, until: now + 3 };
+    p.angry = 0;
+    const dur = this.moodLine(p, 'thanks', { caption: true });
+    // No line of their own (a guest without a voice set): a happy laugh says it.
+    if (dur <= 0) this.laugh(p);
+    return dur;
+  }
+
   /**
    * Someone right next to a person you hurt: a startled, disapproving look (main.ts steps them back), and (`speak`:
    * one or two of them, not everyone at once) a "Whoa! Take it easy!" once it's recorded.

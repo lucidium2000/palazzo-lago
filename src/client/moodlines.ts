@@ -1,9 +1,9 @@
 /**
  * NEW lines for the mood system (mood.ts, talk.ts): what people say when
  * they're fed up with you, when you ask them something they don't know, when
- * they're glad to see you, when you take their drink, and when you hurt
- * someone right next to them. Pure data, tone-tagged by key (tones.ts
- * MOOD_KEY_TONE). Each is recorded in its speaker's own ElevenLabs voice
+ * they're glad to see you, when you take their drink, when you hurt someone
+ * right next to them, and when you hand them a drink you bought. Pure data,
+ * tone-tagged by key (tones.ts MOOD_KEY_TONE). Each is recorded in its speaker's own ElevenLabs voice
  * (scripts/voice-lines.ts lists them in tools/voices/eleven-lines.json); until
  * then the nearest recorded line of the same tone answers instead, or (none)
  * body language alone. Never the browser's voice.
@@ -13,8 +13,8 @@
  * the performers on stage don't keep a mood.
  */
 
-export type MoodKey = 'unhappy' | 'dunno' | 'dunno_cold' | 'happy' | 'steal' | 'witness' | 'offer' | 'offer_ok';
-export const MOOD_KEYS: readonly MoodKey[] = ['unhappy', 'dunno', 'dunno_cold', 'happy', 'steal', 'witness', 'offer', 'offer_ok'];
+export type MoodKey = 'unhappy' | 'dunno' | 'dunno_cold' | 'happy' | 'steal' | 'witness' | 'offer' | 'offer_ok' | 'thanks';
+export const MOOD_KEYS: readonly MoodKey[] = ['unhappy', 'dunno', 'dunno_cold', 'happy', 'steal', 'witness', 'offer', 'offer_ok', 'thanks'];
 
 export type MoodLines = Record<MoodKey, string[]>;
 
@@ -29,6 +29,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa, whoa! Take it easy!', 'Hey! What is wrong with you?'],
     offer: ['Hey, let me buy you a drink, my friend!', "Next round's on Vinnie! What're you havin'?"],
     offer_ok: ["Atta boy! Here, this one's on me."],
+    thanks: ["For me? Now that's class. Salute, my friend!", "You're buyin'? I like you more already."],
   },
   dale: {
     unhappy: ['Get away from me, son.', "I'd rather be alone right now.", 'Go on. Git.', "Not interested, partner."],
@@ -39,6 +40,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa there! Easy!', 'Now that ain\'t right.'],
     offer: ['Let me buy you a drink, partner.', "Next round's on me, son."],
     offer_ok: ['Good man. Here ya go.'],
+    thanks: ["Well, ain't that kind of you! Thank ya kindly.", "For me? Much obliged, partner."],
   },
   marcus: {
     unhappy: ['Bro, get away from me.', 'Nah. Not you. Not now.', "I'm good, man. Leave me alone.", 'Vibe killer. Seriously.'],
@@ -49,6 +51,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Yo, chill!', 'Bro! Take it easy!'],
     offer: ['Yo, let me buy you a drink!', "Next round's on me, my guy!"],
     offer_ok: ["Let's go! Here, that's yours."],
+    thanks: ["Ayy, for me? Respect, my guy!", "Yo, good lookin' out! Appreciate you."],
   },
   reggie: {
     unhappy: ['Kindly get away from me.', 'Leave me be, would you?', 'I have nothing further to say to you.', 'Not now. Not ever, frankly.'],
@@ -59,6 +62,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Good heavens! Steady on!', 'I say! That is quite enough!'],
     offer: ['Do let me buy you a drink.', 'The next round is on me, I insist.'],
     offer_ok: ['Splendid. Here you are. Cheers.'],
+    thanks: ["How very generous of you. Cheers!", "For me? Splendid. Thank you, truly."],
   },
   tommy: {
     unhappy: ['Um, can you just leave me alone?', "I don't really want to talk right now.", 'Please go away.', "You're kind of ruining my trip."],
@@ -69,6 +73,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Hey, take it easy!', 'Oh my gosh! Stop!'],
     offer: ["Can I buy you a drink? I mean, I'd like to!", "Next round's on me! Is that how you say it?"],
     offer_ok: ["Awesome! Here, this one's yours!"],
+    thanks: ["Oh, for me? Thank you so much!", "No way, really? You're the best!"],
   },
   sal: {
     unhappy: ['Scram, kid.', 'Get away from me.', "I've had enough of you tonight.", 'Not now. Leave an old man alone.'],
@@ -79,6 +84,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Easy, easy!', 'Hey! Knock it off!'],
     offer: ['Let me buy you a drink, kid.', "Next round's on me. Don't argue."],
     offer_ok: ['Atta kid. Here. Salute.'],
+    thanks: ["For me? Thanks, kid. You're all right.", "Now that's how you treat an old man. Salute."],
   },
   margo: {
     unhappy: ['Get away from me, sweetie.', 'Not now, honey. Not ever.', 'Shoo. Go on.', "I'm not speaking to you."],
@@ -89,6 +95,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Oh my! Take it easy!', 'Sweetie, stop that right now!'],
     offer: ['Honey, let me buy you a drink.', "Next round's on me, darling."],
     offer_ok: ['Wonderful. Here you go, sweetie.'],
+    thanks: ["For me, darling? Aren't you sweet!", "Oh, thank you, sweetie. You shouldn't have."],
   },
   priya: {
     unhappy: ['Can you not? Get away from me.', "I'm busy. Go away.", 'Leave me alone, please.', "Honestly? Not in the mood."],
@@ -99,6 +106,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Hey! Take it easy!', 'What is wrong with you?'],
     offer: ["Let me buy you a drink. I'm up, it's fine.", "Next round's on me!"],
     offer_ok: ["Nice. Here, that one's yours."],
+    thanks: ["Oh, for me? Thanks, that's really nice!", "Okay, you're my lucky charm. Thank you!"],
   },
   destiny: {
     unhappy: ['Get away from me. Seriously.', "You're ruining my night.", 'Leave me alone, okay?', "I don't want to talk to you."],
@@ -109,6 +117,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Stop it!', 'Oh my god! Take it easy!'],
     offer: ["Let me buy you a drink! It's my party!", "Next round's on me! Wedding money!"],
     offer_ok: ['Yay! Here, cheers!'],
+    thanks: ["Oh my god, for me? Thank you!", "Yay! Thank you! You're the best!"],
   },
   eleanor: {
     unhappy: ['Please, go away.', 'I would like to be left alone.', 'I have nothing to say to you.', 'Not now, young man.'],
@@ -119,6 +128,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Oh, goodness! Stop that!', 'Gracious! Take it easy!'],
     offer: ['May I buy you a drink, dear?', 'The next round is on me, dear.'],
     offer_ok: ['Lovely. Here you are, dear.'],
+    thanks: ["For me? How thoughtful of you, dear.", "Oh, thank you, dear. How kind."],
   },
   kayla: {
     unhappy: ['Get away from me.', "I'm off duty. From you especially.", 'Leave me alone, okay?', "Seriously, I'm done with you."],
@@ -129,6 +139,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Hey, take it easy!', "Stop! You'll hurt someone!"],
     offer: ['Let me buy you a drink!', "Next round's on me, okay?"],
     offer_ok: ["Yay! Here, this one's yours."],
+    thanks: ["Aw, for me? Thank you!", "Okay, you're officially my favorite. Thanks!"],
   },
   rosa: {
     unhappy: ['Get away from me.', 'Déjame en paz. Leave me alone.', 'Not now.', "I don't want to talk to you."],
@@ -139,6 +150,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Ay! Take it easy!', 'Oye! Stop that!'],
     offer: ['Let me buy you a drink, mijo!', "Next round's on me!"],
     offer_ok: ['Bueno! Here, salud!'],
+    thanks: ["Ay, for me? Gracias, cariño!", "Qué lindo! Thank you!"],
   },
   // --- Staff: professional, and cold when they're unhappy -------------------------------------
   bartender: {
@@ -150,6 +162,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Take it easy!', 'Hey! Not in my bar!'],
     offer: ["This one's on the house. Want it?", 'How about a drink, on me?'],
     offer_ok: ['Here you go. On the house.'],
+    thanks: ["Ha, a drink for the bartender? Thanks, hon.", "You're buying me one? Sweet. Thank you!"],
   },
   waiter: {
     unhappy: ['Excuse me. I have other guests.', "I'd prefer you kept your distance.", 'Not now, please.', "I'm afraid I'm busy."],
@@ -160,6 +173,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Goodness! Take it easy!', 'Please! Stop that!'],
     offer: ['May I bring you a drink, compliments of the house?', 'A drink on the house, perhaps?'],
     offer_ok: ['Very good. Here you are.'],
+    thanks: ["Most kind of you. Thank you.", "How generous. I'll save it for my break. Thank you."],
   },
   waitress: {
     unhappy: ['Please, just leave me alone.', "I'm working. Back off.", 'Not now.', "I'm not your waitress tonight."],
@@ -170,6 +184,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Take it easy!', 'Hey! Stop!'],
     offer: ["Want a drink? This one's on me!", 'Can I get you a drink, on the house?'],
     offer_ok: ['Here you go, sweetie! Enjoy!'],
+    thanks: ["Aw, for me? Thanks, sweetie!", "You're buying me a drink? You're a doll!"],
   },
   dealer: {
     unhappy: ['Please step away from my table.', "I'm working. Not now.", "I'd appreciate some space.", 'Play or move along.'],
@@ -180,6 +195,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Easy!', 'Hey! Take it easy!'],
     offer: ['Let me get you a drink, on the house.', "How about a drink? It's on me."],
     offer_ok: ['Here you go. Enjoy.'],
+    thanks: ["That's kind of you. Thank you.", "For me? Thanks. I'll have it after my shift."],
   },
   croupier: {
     unhappy: ['Step away from the wheel, monsieur.', 'Not now, please.', 'I have nothing more to say to you.', 'Kindly leave my table.'],
@@ -190,6 +206,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Mon dieu! Take it easy!', 'Monsieur! Stop!'],
     offer: ['A drink for you, monsieur? On the house.', 'Allow me to offer you a drink.'],
     offer_ok: ['Voilà. Santé.'],
+    thanks: ["Ah, merci! Very kind of you.", "For me? Merci, mon ami."],
   },
   stickman: {
     unhappy: ['Beat it, pal.', "Not now. You're bad luck.", 'Get away from my table.', "You're cold, buddy. Ice cold."],
@@ -200,6 +217,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa whoa! Easy!', 'Hey! Knock it off!'],
     offer: ['Let me get you a drink, champ!', "Next round's on Benny!"],
     offer_ok: ['There ya go, baby! Drink up!'],
+    thanks: ["For me? Thanks, baby! You're a class act!", "Hey, thanks, pal! Hot hands and good manners!"],
   },
   security: {
     unhappy: ['Keep walking.', 'Step back. Now.', "I've got my eye on you.", "Don't make me ask twice."],
@@ -210,6 +228,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Hey! Break it up!', 'Easy! Hands down!'],
     offer: ["You've been alright. Want a drink? On me.", 'Grab a drink, on me.'],
     offer_ok: ['Here. Enjoy your night.'],
+    thanks: ["Not on duty, but... thanks. Appreciate it.", "Thanks. That's decent of you."],
   },
   desk_elena: {
     unhappy: ["I'm with another guest.", 'Please step back from the desk.', 'Is there anything else? No? Then excuse me.', 'Not now, please.'],
@@ -220,6 +239,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Oh! Please, take it easy!', 'Sir! Stop that!'],
     offer: ['May I offer you a drink, on the house?', 'A welcome drink, on us?'],
     offer_ok: ['Here you are. Enjoy your stay.'],
+    thanks: ["Oh, how kind. Thank you so much.", "For me? That's very sweet. Thank you."],
   },
   desk_marco: {
     unhappy: ["I'm busy right now.", 'Please step aside.', "I think we're done here.", 'Not now, please.'],
@@ -230,6 +250,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Easy!', 'Hey! Take it easy!'],
     offer: ['Can I get you a drink, on the house?', 'How about a welcome drink?'],
     offer_ok: ['Here you go. Enjoy!'],
+    thanks: ["Oh, nice! Thanks, I appreciate it.", "For me? Thanks, that's really kind."],
   },
   nixie: {
     unhappy: ["Please, give me some space.", "Not now. I need a minute.", "I'm going back to the band.", 'Can you not?'],
@@ -240,6 +261,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     witness: ['Whoa! Hey! Stop!', 'Take it easy!'],
     offer: ['Let me buy you a drink after the set!', "Next round's on me!"],
     offer_ok: ['Yay! Here, cheers!'],
+    thanks: ["Aw, for me? Thank you! Cheers!", "You're the best! Thank you!"],
   },
 };
 

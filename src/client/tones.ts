@@ -115,6 +115,7 @@ export const MOOD_KEY_TONE: Record<MoodKey, Tone> = {
   witness: 'unhappy',
   offer: 'happy',
   offer_ok: 'happy',
+  thanks: 'happy',
 };
 
 const CREW_TONE: Record<CrewMoment, PoolTone> = {
