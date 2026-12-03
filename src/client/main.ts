@@ -2170,6 +2170,8 @@ async function main() {
     // Your goals, on a card beside the dial while you look at it (not while the wrist menu's open: it sits there).
     goals: () => goalsBoard?.current ?? null,
     menuOpen: () => hud.wristMenuOpen,
+    // Worn on your body's left forearm as drawn (selfbody.ts), so it stays on the arm as your wrist bends.
+    forearm: () => selfBody.forearm('l'),
     onTap: () => hud.toggleWrist(),
   });
   // Arriving and the night's objectives (arrival.ts): the valet welcomes you at the curb; check in, your room,
@@ -3174,7 +3176,6 @@ async function main() {
     drinkSync?.update();
     photoCams.update(dt);
     photoSync?.update(dt);
-    watch.update(dt, player.inXR);
     arrivalGuide.update(dt);
     missionFx.update(dt);
     briefing.update(dt, player.feet());
@@ -3209,6 +3210,8 @@ async function main() {
         selfBody.update(dt, { on: true, head, dir, up, floorY: player.floorY, hands: { l: null, r: null }, poses: { l: [...OPEN] as FingerPose, r: [...OPEN] as FingerPose }, speed: player.speed, seat: player.stool, crouch: player.crouch.drop, lie: lieFor() });
         selfBody.root.visible = false;
       } else selfBody.update(dt, { on: false, head: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), floorY: 0, hands: { l: null, r: null }, poses: { l: [...OPEN] as FingerPose, r: [...OPEN] as FingerPose }, speed: 0 });
+      // The watch after the body: it's worn on the forearm as posed this frame.
+      watch.update(dt, player.inXR);
       // Dabbing on a screen: your view tucks down into the elbow for the beat (never in VR: the headset is your head).
       const dab = selfBody.dabbing;
       if (!on && dab > 0) {

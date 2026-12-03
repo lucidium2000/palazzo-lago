@@ -16,6 +16,14 @@ import { leanChest } from './dap';
 import { tuckStride } from './stride';
 import { StandingHeight } from './xrheight';
 import { GAIT_SWING, KeepBehind, MOVE_MARGIN, makeHull, reachAlong, upright, type Hull } from './behind';
+import { ForearmSkin } from './forearm';
+
+/** Your forearm as your body draws it this frame (world): the elbow, where it ends (inside the hand), and its skin. */
+export interface Forearm {
+  elbow: THREE.Vector3;
+  end: THREE.Vector3;
+  skin: ForearmSkin | null;
+}
 
 /**
  * Your own body in VR: the character you picked, standing under your headset
@@ -64,6 +72,10 @@ export class SelfBody {
   /** The clips' own pose of the bones we bend (see update: the mixer only writes a value that changed). */
   private clipPose: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
   readonly root = new THREE.Group();
+  /** Each forearm reached its tracked hand this frame (armik.ts), and its skin (see forearm()). */
+  private reached = { l: false, r: false };
+  private skins: { l: ForearmSkin | null; r: ForearmSkin | null } = { l: null, r: null };
+  private frame = 0;
   /** Dancing (party/index.ts): bends the knees and sways the hips after the clip, before the arms reach your hands. */
   onDance: ((rig: { root: THREE.Object3D; bones: Record<string, THREE.Object3D | undefined> }, yaw: number, dt: number) => void) | null = null;
 
@@ -86,6 +98,24 @@ export class SelfBody {
     return this.rig;
   }
 
+  /**
+   * Your forearm as drawn this frame, when it reached a tracked hand (your
+   * watch sits on the left one: watch.ts); null when the body's hidden or the
+   * arm isn't following the hand (lying down, not loaded).
+   */
+  forearm(side: 'l' | 'r'): Forearm | null {
+    const rig = this.rig;
+    if (!rig || !this.root.visible || !this.reached[side]) return null;
+    const arm = armsOf(rig)[side === 'l' ? 'L' : 'R'];
+    if (!arm) return null;
+    let skin = this.skins[side];
+    if (!skin && rig.mesh) skin = this.skins[side] = new ForearmSkin(rig.mesh, arm.lower, arm.end);
+    // (The hand's bones were shrunk into the wrist after the arm was posed: their matrices, then the skin.)
+    arm.lower.updateWorldMatrix(true, true);
+    skin?.refresh(this.frame);
+    return { elbow: arm.lower.getWorldPosition(new THREE.Vector3()), end: arm.end.getWorldPosition(new THREE.Vector3()), skin };
+  }
+
   /** How far into a dab you are (0..1), for the screen players' camera nod (main.ts). */
   get dabbing() {
     return dabWeight(this.dabLeft);
@@ -97,6 +127,7 @@ export class SelfBody {
     this.avatar = i;
     const a = AVATARS[((i % AVATARS.length) + AVATARS.length) % AVATARS.length];
     if (this.rig) this.root.remove(this.rig.root);
+    this.skins = { l: null, r: null };
     this.kind = a.kind;
     const rig = spawnCharacter(assets.people, a.kind, lookPaint(avatarLook(i)));
     rig.root.traverse((o) => {
@@ -147,6 +178,8 @@ export class SelfBody {
    */
   update(dt: number, o: { on: boolean; head: THREE.Vector3; dir: THREE.Vector3; up?: THREE.Vector3; floorY: number; hands: { l: THREE.Vector3 | null; r: THREE.Vector3 | null }; poses: { l: FingerPose; r: FingerPose }; wrists?: { l: { p: THREE.Vector3; q: THREE.Quaternion } | null; r: { p: THREE.Vector3; q: THREE.Quaternion } | null }; speed: number; move?: THREE.Vector3 | null; swim?: number; seat?: Seat | null; eyeY?: number; crouch?: number; lean?: { dir: THREE.Vector3; angle: number } | null; lie?: { hips: THREE.Vector3; yaw: number; top: number } | null }) {
     this.root.visible = o.on && !!this.rig;
+    this.reached.l = this.reached.r = false;
+    this.frame++;
     this.posedAt = performance.now();
     this.dabLeft = Math.max(0, this.dabLeft - dt);
     const rig = this.rig;
@@ -326,8 +359,10 @@ export class SelfBody {
       // (Lying: your arms stay by your sides unless your hands come up off the mattress.)
       // Two-bone IK in the world's frame, elbow down and out, the arm lengthened to a person's and
       // stretched a little to meet the hand wherever it is (armik.ts).
-      if (target && arm && !(lie && target.y < lie.top + 0.08)) arm.solve(target, w0?.q ?? null, body, dt);
-      else arm?.reset();
+      if (target && arm && !(lie && target.y < lie.top + 0.08)) {
+        arm.solve(target, w0?.q ?? null, body, dt);
+        this.reached[side] = !!w0;
+      } else arm?.reset();
       // The character's own hand becomes a small fist tucked inside the real
       // hand model, turned the same way, so the forearm runs full width into it.
       const w = o.wrists?.[side];
