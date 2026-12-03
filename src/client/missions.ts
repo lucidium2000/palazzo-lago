@@ -4,7 +4,8 @@
  * own settle hooks (main.ts feeds them in as MissionEvents), at a difficulty an
  * average player clears in a few minutes with a little luck.
  *
- *   check in → your room (optional) → win at craps → a big win on Porkbelly
+ *   check in → your bag up to your room (optional: it counts once the bag you
+ *   arrived with is inside the suite, luggage.ts) → win at craps → a big win on Porkbelly
  *   Payday → win 2 hands of blackjack → win 2 spins at roulette → a pot at
  *   poker → $300 won at the games → Nixie's set at the pool → (goals.ts) start
  *   The Last Night.
@@ -58,11 +59,11 @@ export const MISSIONS: readonly Mission[] = [
   },
   {
     id: 'room',
-    title: 'Drop your bags in Suite 3201',
-    watch: 'Up to your room',
-    why: 'Mikey: Floor 32. You have to see the view before we lose all our money.',
-    where: 'Suite 3201 · Floor 32 (lifts)',
-    done: 'Made it to the suite',
+    title: 'Take your bag up to Suite 3201',
+    watch: 'Bag to your room',
+    why: 'Mikey: Floor 32. Roll your bag up there and see the view before we lose all our money.',
+    where: 'Suite 3201 · Floor 32 (lifts) · bring your bag',
+    done: "Your bag's in the suite",
     reward: 50,
     optional: true,
   },
@@ -184,6 +185,8 @@ export type Game = 'craps' | 'roulette' | 'blackjack' | 'poker' | 'piggy' | 'slo
 export type MissionEvent =
   | { kind: 'checkin' }
   | { kind: 'zone'; zone: string }
+  /** Your bag (luggage.ts) is in this area now: 'suite' once it's inside Suite 3201. */
+  | { kind: 'bag'; zone: string }
   /** A round of yours settled. `profit`: what you won over your stake (craps: its winning bets' pay); `bet`: a slot's bet. */
   | { kind: 'result'; game: Game; staked: number; returned: number; profit?: number; bet?: number; straight?: boolean; showdown?: boolean; bonus?: boolean }
   /** You threw the dice at craps. */
@@ -277,8 +280,11 @@ export function missionEvent(s: MissionState, e: MissionEvent): MissionOutcome {
     case 'checkin':
       hit.add('checkin');
       break;
-    case 'zone':
+    case 'bag':
+      // Only the bag in the room counts (walking up there without it doesn't).
       if (e.zone === 'suite') hit.add('room');
+      break;
+    case 'zone':
       if (e.zone === 'pool' && relaxed('pool')) hit.add('pool');
       break;
     case 'throw':

@@ -84,6 +84,8 @@ export interface PlayerState {
   lo?: number[] | null;
   /** Their crew (net/crewsync.ts): x, z, yaw (×100) per buddy. */
   cw?: number[] | null;
+  /** Your roller bag (luggage.ts, bagsim.ts packBag): [x, z, y, yaw, tilt] × 100 and 0 pulled / 1 standing / 2 up in your room. */
+  bg?: number[] | null;
   /** Chips carried off a table rail (VR): [amount, hand 0 left / 1 right]. */
   hc?: number[];
   /** The photo camera in your hand: [camera index, 0 = left / 1 = right hand, then its pose

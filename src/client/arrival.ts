@@ -54,6 +54,8 @@ export interface ArrivalDeps {
   feet(): THREE.Vector3;
   /** Which area you're in (casino.ts envZoneAt). */
   zone(f: THREE.Vector3): string;
+  /** Where your bag is (luggage.ts: 'suite' once it's inside Suite 3201); null: no bag. */
+  bagZone?(): string | null;
   /** On the front entrance (the curb, the lobby). */
   onEntrance(x: number): boolean;
   /** The game's started (the start screen's gone). */
@@ -194,6 +196,8 @@ export class ArrivalGuide {
     if (started && (this.zoneT -= dt) <= 0) {
       this.zoneT = 0.5;
       this.event({ kind: 'zone', zone: this.d.zone(f) });
+      const bz = this.d.bagZone?.();
+      if (bz) this.event({ kind: 'bag', zone: bz });
     }
     if (started) {
       // Nixie's set: a few seconds out on the pool deck while she's on.

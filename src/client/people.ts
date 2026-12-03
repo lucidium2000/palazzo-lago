@@ -227,6 +227,8 @@ export class Person {
   bag = false;
   /** Where their bag is, as posed with them this frame (their hand on its handle); null until posed. */
   bagAt: BagPose | null = null;
+  /** A friend's own bag (net/bagsync.ts) while they pull it: drawn there, their right hand on its grip (rather than `bag`'s). */
+  bagNet: BagPose | null = null;
   /** How far between stood (0) and pulled along (1) the bag is. */
   bagPull = 0;
   /** Where their hand holds the handle pulling it (measured off their own arm once). */
@@ -911,6 +913,8 @@ export class Crowd {
 
   /** Where your feet were at the last update (for guests who keep out of your way). */
   readonly playerAt = new THREE.Vector3();
+  /** Small things on the floor walkers keep clear of (the players' roller bags, luggage.ts): centre and radius. */
+  obstacles: readonly { x: number; z: number; r: number }[] = [];
 
   update(dt: number, time: number, player: THREE.Vector3, playerHead: THREE.Vector3) {
     this.time = time;
@@ -1292,6 +1296,18 @@ export class Crowd {
         nz += (oz / od) * (0.55 - od) * 0.5;
       }
     }
+    // And round anything standing on the floor (a player's bag), like another guest.
+    for (const o of this.obstacles) {
+      const ox = nx - o.x,
+        oz = nz - o.z,
+        rr = o.r + 0.3;
+      if (ox >= rr || ox <= -rr || oz >= rr || oz <= -rr) continue;
+      const od = Math.hypot(ox, oz);
+      if (od < rr && od > 1e-3) {
+        nx += (ox / od) * (rr - od);
+        nz += (oz / od) * (rr - od);
+      }
+    }
     // Stay out of furniture and the pool (anyone shoved off the path walks back out).
     if ((this.world.isFree(nx, nz, 0.22, true) && dry(this.world, nx, nz, 0.12)) || !this.world.isFree(p.pos.x, p.pos.z, 0.22, true) || !dry(this.world, p.pos.x, p.pos.z, 0)) {
       p.pos.x = nx;
@@ -1362,7 +1378,10 @@ export class Crowd {
     }
     rig.root.scale.setScalar(sc);
     // Their bag goes with them every frame (the posed arm moves with the root between poses).
-    if (p.bag) this.placeBag(p, dt);
+    if (p.bagNet) {
+      p.bagAt = p.bagNet;
+      p.bagPull = 1;
+    } else if (p.bag) this.placeBag(p, dt);
     else p.bagAt = null;
     // Far away people animate at a third of the rate (saves CPU on Quest and phones), and people
     // out of view (not near you) not at all until they're seen again: then with all the time missed.

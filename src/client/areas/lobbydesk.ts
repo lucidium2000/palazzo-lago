@@ -373,6 +373,8 @@ export interface DeskDeps {
   keyCard?: { readonly has: boolean; readonly room: string; give(): void };
   /** Where friends' feet are (people in line too: the guests make room for them). */
   others?: () => { x: number; z: number }[];
+  /** Where your and your friends' roller bags are (luggage.ts): a bag in the line holds a place in it like its owner (the guests behind keep back from it) and nobody walks into one. */
+  bags?: () => { x: number; z: number }[];
   /** Where the friends who already have a key card are (no card across the counter for them). */
   keyHolders?: () => { x: number; z: number }[];
   /** Where your key card goes when it's handed over (your VR hand; none: in front of you, into your pocket). */
@@ -538,6 +540,10 @@ export class FrontDesk {
    */
   private makeRoom(l: LineSpec, ps: { p: Person; g: Guest; pose: GuestPose; fresh: boolean }[], players: { x: number; z: number }[], local: { x: number; z: number } | null, t: number, dt: number) {
     const inLine = playersInLine(l.queue, players);
+    // The bags too: a guest behind you keeps back from the bag you pull behind you, and steps round one standing anywhere.
+    const bags = this.d.bags?.() ?? [];
+    const yieldTo = bags.length ? [...inLine, ...playersInLine(l.queue, bags)].sort((a, b) => a - b) : inLine;
+    const avoid = bags.length ? [...players, ...bags] : players;
     const prevOf = (e: { p: Person; fresh: boolean }) => (e.fresh ? NaN : (this.shown.get(e.p)?.s ?? NaN));
     // A player's at the front: at the head, or with nobody left waiting ahead of them.
     const front = playerAtFront(inLine) || (inLine.length > 0 && !ps.some((e) => e.pose.phase === 'queue' && prevOf(e) < inLine[0]));
@@ -567,19 +573,19 @@ export class FrontDesk {
     }
     // Front first (the one called to the desk ahead of the new head of the line).
     line.sort((a, b) => a.want - b.want || Number(b.held) - Number(a.held));
-    const at = queueYield(line, inLine);
+    const at = queueYield(line, yieldTo);
     line.forEach((e, i) => {
       const s = at[i];
       const room = e.held || s > e.want + 0.02;
       const q = room ? pointAlong(l.queue, s) : { x: e.pose.x, z: e.pose.z };
-      this.show(e.p, e.pose, q.x, q.z, s, room, room ? pointAlong(l.queue, s - 0.6) : null, e.fresh, players, local, dt);
+      this.show(e.p, e.pose, q.x, q.z, s, room, room ? pointAlong(l.queue, s - 0.6) : null, e.fresh, avoid, local, dt);
       if (e.held) this.heldStations.add(e.g.station);
     });
     for (const e of past) {
       // At the desk being served stays put; walking anywhere, round a player in the way.
       // (Standing at the desk with a player right there: a step aside for them, show() keeps everyone clear.)
-      const r = e.pose.phase === 'desk' && t >= e.g.atDesk ? { x: e.pose.x, z: e.pose.z, moved: false } : stepRound(e.pose.x, e.pose.z, e.pose.yaw, players);
-      this.show(e.p, e.pose, r.x, r.z, NaN, r.moved, null, e.fresh, players, local, dt);
+      const r = e.pose.phase === 'desk' && t >= e.g.atDesk ? { x: e.pose.x, z: e.pose.z, moved: false } : stepRound(e.pose.x, e.pose.z, e.pose.yaw, avoid);
+      this.show(e.p, e.pose, r.x, r.z, NaN, r.moved, null, e.fresh, avoid, local, dt);
     }
   }
 

@@ -124,6 +124,8 @@ export function buildAreas(deps: {
   hands: Hands;
   dom: HTMLElement;
   toast: (text: string) => void;
+  /** Where the players' roller bags are (luggage.ts): the lobby's guests keep clear of them. */
+  bags?: () => { x: number; z: number }[];
 }): Areas {
   const { scene, quality: q } = deps;
   const m = mats(q);
@@ -168,7 +170,7 @@ export function buildAreas(deps: {
   // Floor 3: the bowling lounge.
   const bowling = buildBowling({ scene, q, m, interaction: deps.interaction, sound: deps.sound, player: deps.player, hands: deps.hands, dom: deps.dom, toast: deps.toast });
   // The ground floor's lobby and the driveway out front (its cars run on everyone's shared clock).
-  const entrance = buildEntrance({ scene, q, m, interaction: deps.interaction, sound: deps.sound, player: deps.player, world: deps.world, others: () => lifts.others(), keyHolders: () => lifts.keyFriends(), toast: deps.toast });
+  const entrance = buildEntrance({ scene, q, m, interaction: deps.interaction, sound: deps.sound, player: deps.player, world: deps.world, others: () => lifts.others(), bags: () => deps.bags?.() ?? [], keyHolders: () => lifts.keyFriends(), toast: deps.toast });
   // The pool's water and the party.
   deps.sound.ambientAt('water', pool.anchor, { volume: 0.45, ref: 6, rolloff: 1.4 });
 
