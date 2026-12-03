@@ -19,6 +19,8 @@ const IDLE = 0.16;
 /** The lobby's soft chatter (round the front desk and its line), and the desk bell. */
 const CHATTER = 0.07;
 const BELL = 0.22;
+/** A key on a front desk clerk's keyboard (quiet: heard up at the counter). */
+const KEY = 0.1;
 
 type Pose = { x: number; z: number; yaw?: number };
 
@@ -29,7 +31,7 @@ export class EntranceSound {
   private bed: THREE.Audio | null = null;
   private idles: { a: THREE.PositionalAudio; o: THREE.Object3D }[] = [];
   private shots: THREE.PositionalAudio[] = [];
-  private buf: Partial<Record<'idle' | 'pass' | 'horn' | 'thunk' | 'latch' | 'whistle' | 'street' | 'bell', AudioBuffer>> = {};
+  private buf: Partial<Record<'idle' | 'pass' | 'horn' | 'thunk' | 'latch' | 'whistle' | 'street' | 'bell' | 'key', AudioBuffer>> = {};
   private chatter: { a: THREE.PositionalAudio; o: THREE.Object3D } | null = null;
   /** Where the lobby's chatter comes from (the front desk's line), set by entrance.ts. */
   readonly chatterAt = new THREE.Vector3(298.5, 1.4, -11.5);
@@ -130,6 +132,11 @@ export class EntranceSound {
     this.shot('bell', at, BELL, 0.98 + Math.random() * 0.04, 2, 1.4);
   }
 
+  /** A key clicking on a front desk keyboard (a clerk looking up your room). */
+  keys(at: THREE.Vector3) {
+    this.shot('key', at, KEY * (0.7 + Math.random() * 0.3), 0.85 + Math.random() * 0.35, 0.8, 2);
+  }
+
   /** The valet's whistle (two short blasts). */
   whistle(at: THREE.Vector3) {
     this.shot('whistle', at.clone().setY(1.6), 0.35, 0.96 + Math.random() * 0.08, 4, 1.2);
@@ -217,6 +224,7 @@ export class EntranceSound {
       this.buf.latch = mk(renderLatch(sr));
       this.buf.whistle = mk(renderWhistle(sr));
       this.buf.bell = mk(renderBell(sr));
+      this.buf.key = mk(renderKeyClick(sr));
     }, 80);
     setTimeout(() => {
       const o = new THREE.Object3D();
@@ -356,6 +364,30 @@ export function renderBell(sr: number): Float32Array<ArrayBuffer> {
     out[i] = s * Math.min(1, t * 2000);
   }
   return normalise(out, 0.6);
+}
+
+/** A keyboard key: a short plastic tick (a bright click and a dull bottoming-out thock, a few ms each). */
+export function renderKeyClick(sr: number): Float32Array<ArrayBuffer> {
+  const n = Math.floor(sr * 0.05);
+  const out = new Float32Array(n);
+  const r = noise(4242);
+  let hp = 0,
+    lp = 0,
+    prev = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const x = r();
+    // The click: high-passed noise, gone in ~4 ms.
+    hp = 0.6 * (hp + x - prev);
+    prev = x;
+    const click = hp * Math.exp(-t * 900);
+    // The thock: low-passed noise and a ~420 Hz knock, 8 ms later.
+    const t2 = t - 0.008;
+    lp = lp * 0.82 + x * 0.18;
+    const thock = t2 > 0 ? (lp * 0.8 + 0.5 * Math.sin(2 * Math.PI * 420 * t2)) * Math.exp(-t2 * 320) : 0;
+    out[i] = click + thock * 0.7;
+  }
+  return normalise(out, 0.5);
 }
 
 /** An engine idling: a low firing pulse (about 13 Hz at 800 rpm, four cylinders) with a little roughness. */

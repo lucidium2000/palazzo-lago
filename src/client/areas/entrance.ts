@@ -1277,7 +1277,7 @@ export function buildEntrance(deps: {
     if (left() >= 2) for (const p of crowd.addGroup(URN.x - 0.4, URN.z + 1.3, 2)) keep(p);
     if (left() >= 2) for (const p of crowd.addGroup(285.4, 1.6, Math.min(3, left()), { drinks: 0.3 })) keep(p);
     desk = new FrontDesk(
-      { crowd, player, interaction, now: area.now, ding: (at) => area.sound.ding(at), toast: deps.toast, others: deps.others, keyHolders: deps.keyHolders, receiver: () => area.cardReceiver },
+      { crowd, player, interaction, now: area.now, ding: (at) => area.sound.ding(at), keys: (at) => area.sound.keys(at), toast: deps.toast, others: deps.others, keyHolders: deps.keyHolders, receiver: () => area.cardReceiver },
       root,
     );
     area.desk = desk;

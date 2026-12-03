@@ -7962,6 +7962,12 @@
   "p": 1
  },
  {
+  "id": "03a340ec",
+  "voice": "el_desk_elena",
+  "text": "One moment. I'll check your room.",
+  "p": 1
+ },
+ {
   "id": "07d9a121",
   "voice": "el_desk_elena",
   "text": "Of course. How can I help?",
@@ -8040,6 +8046,12 @@
   "p": 1
  },
  {
+  "id": "2da656b2",
+  "voice": "el_desk_elena",
+  "text": "You'll have to wait your turn.",
+  "p": 1
+ },
+ {
   "id": "35dbfcee",
   "voice": "el_desk_elena",
   "text": "Wonderful.",
@@ -8055,6 +8067,18 @@
   "id": "3d937418",
   "voice": "el_desk_elena",
   "text": "Lovely to meet you.",
+  "p": 1
+ },
+ {
+  "id": "42ebcacb",
+  "voice": "el_desk_elena",
+  "text": "You already have your key.",
+  "p": 1
+ },
+ {
+  "id": "46603e81",
+  "voice": "el_desk_elena",
+  "text": "Just one moment, I'll have your key ready.",
   "p": 1
  },
  {
@@ -8076,6 +8100,12 @@
   "p": 1
  },
  {
+  "id": "73686294",
+  "voice": "el_desk_elena",
+  "text": "You're all set already. That's your key card, thirty-two oh-one.",
+  "p": 1
+ },
+ {
   "id": "7ac6367e",
   "voice": "el_desk_elena",
   "text": "The main entrance is right through the revolving door.",
@@ -8091,6 +8121,18 @@
   "id": "7bcbcc27",
   "voice": "el_desk_elena",
   "text": "Welcome back! It's always a pleasure to see you.",
+  "p": 1
+ },
+ {
+  "id": "81ca0604",
+  "voice": "el_desk_elena",
+  "text": "Of course, I'll be right with you.",
+  "p": 1
+ },
+ {
+  "id": "8aefc003",
+  "voice": "el_desk_elena",
+  "text": "It's ready. Your key card. Thirty-two oh-one.",
   "p": 1
  },
  {
@@ -8172,6 +8214,12 @@
   "p": 1
  },
  {
+  "id": "c007f518",
+  "voice": "el_desk_elena",
+  "text": "Good evening! Let me just check on your room.",
+  "p": 1
+ },
+ {
   "id": "c3d0adf2",
   "voice": "el_desk_elena",
   "text": "My pleasure. Enjoy your stay.",
@@ -8214,6 +8262,12 @@
   "p": 1
  },
  {
+  "id": "ecef1654",
+  "voice": "el_desk_elena",
+  "text": "Absolutely, let me pull up your reservation.",
+  "p": 1
+ },
+ {
   "id": "ed9dd31e",
   "voice": "el_desk_elena",
   "text": "That's not yours.",
@@ -8250,9 +8304,21 @@
   "p": 1
  },
  {
+  "id": "f81ef4f2",
+  "voice": "el_desk_elena",
+  "text": "All right, it's ready. Here's your key card, suite thirty-two oh-one. Enjoy your stay!",
+  "p": 1
+ },
+ {
   "id": "fb7531b1",
   "voice": "el_desk_elena",
   "text": "Very well, thank you. A lovely evening.",
+  "p": 1
+ },
+ {
+  "id": "fdd75ca0",
+  "voice": "el_desk_elena",
+  "text": "Fine. Let me pull up your reservation.",
   "p": 1
  },
  {
@@ -8265,6 +8331,12 @@
   "id": "07957f0c",
   "voice": "el_desk_marco",
   "text": "Not now, please.",
+  "p": 1
+ },
+ {
+  "id": "07a327fe",
+  "voice": "el_desk_marco",
+  "text": "You've already got your key.",
   "p": 1
  },
  {
@@ -8292,9 +8364,33 @@
   "p": 1
  },
  {
+  "id": "1347ba3a",
+  "voice": "el_desk_marco",
+  "text": "Of course! I'll be right with you.",
+  "p": 1
+ },
+ {
   "id": "1a98ab91",
   "voice": "el_desk_marco",
   "text": "Please step aside.",
+  "p": 1
+ },
+ {
+  "id": "1b45e6a8",
+  "voice": "el_desk_marco",
+  "text": "Wait your turn, please.",
+  "p": 1
+ },
+ {
+  "id": "1e4a9d92",
+  "voice": "el_desk_marco",
+  "text": "It's ready. Here's your key. Thirty-two oh-one.",
+  "p": 1
+ },
+ {
+  "id": "2094f732",
+  "voice": "el_desk_marco",
+  "text": "All right, it's ready! Here's your key card, suite thirty-two oh-one. Enjoy your stay!",
   "p": 1
  },
  {
@@ -8346,6 +8442,12 @@
   "p": 1
  },
  {
+  "id": "46779330",
+  "voice": "el_desk_marco",
+  "text": "Absolutely! Let me pull up your reservation.",
+  "p": 1
+ },
+ {
   "id": "47da850b",
   "voice": "el_desk_marco",
   "text": "One sec! Grab a spot in the line and we will call you up.",
@@ -8364,6 +8466,12 @@
   "p": 1
  },
  {
+  "id": "60c5790f",
+  "voice": "el_desk_marco",
+  "text": "Evening! Let me check on your room real quick.",
+  "p": 1
+ },
+ {
   "id": "69794b16",
   "voice": "el_desk_marco",
   "text": "Not my department.",
@@ -8379,6 +8487,12 @@
   "id": "6c83d992",
   "voice": "el_desk_marco",
   "text": "Here you go, your key card. Suite thirty-two oh-one. Have a wonderful stay!",
+  "p": 1
+ },
+ {
+  "id": "6cdb1ffc",
+  "voice": "el_desk_marco",
+  "text": "Just one moment, I'll have your key ready.",
   "p": 1
  },
  {
@@ -8466,6 +8580,12 @@
   "p": 1
  },
  {
+  "id": "bfa5e02f",
+  "voice": "el_desk_marco",
+  "text": "You're all set already! That's your key card. Top floor, thirty-two oh-one.",
+  "p": 1
+ },
+ {
   "id": "c0b79e14",
   "voice": "el_desk_marco",
   "text": "I'm Marco! Welcome in.",
@@ -8475,6 +8595,12 @@
   "id": "c1d3afb6",
   "voice": "el_desk_marco",
   "text": "Great to meet you!",
+  "p": 1
+ },
+ {
+  "id": "c32be7df",
+  "voice": "el_desk_marco",
+  "text": "Hold on. Checking your room.",
   "p": 1
  },
  {
@@ -8499,6 +8625,12 @@
   "id": "d7d1797e",
   "voice": "el_desk_marco",
   "text": "Good evening! Welcome to Palazzo Lago.",
+  "p": 1
+ },
+ {
+  "id": "e59e91a2",
+  "voice": "el_desk_marco",
+  "text": "Fine. Pulling up your reservation.",
   "p": 1
  },
  {
