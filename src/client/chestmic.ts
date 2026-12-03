@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { roundRect } from './panel';
 import { canvas } from './textures';
 import type { SpeakCueState } from './speakcue';
+import { headStack, stackBase, stackLayout, viewAxes, type HeadStack, type Slot } from './abovehead';
 
 /**
  * The listening cue over whoever is hearing you right now: an ear with sound
@@ -24,10 +25,7 @@ export const CHEST_MIC = {
   /** Grows past this distance (m). */
   growFrom: 1.3,
   maxGrow: 2.2,
-  /** Above the head bone (m); without bones, above their height. */
-  above: 0.3,
-  /** Toward you (m), so it never sits inside their hair. */
-  out: 0.05,
+  /** (Where: just over their hair, under their words, beside a mood mark: abovehead.ts.) */
   /** A slow bob (m). */
   bob: 0.012,
 };
@@ -56,6 +54,7 @@ export function micTarget<P>(o: { convo: P | null; cue: SpeakCueState; near: { t
 export interface ChestPerson {
   pos: THREE.Vector3;
   look: { height?: number };
+  seated?: boolean;
   rig?: { bones: Record<string, THREE.Object3D | undefined> } | null;
   culled?: boolean;
 }
@@ -145,19 +144,13 @@ function badgeTexture(waves: number): THREE.Texture | null {
 const _c = new THREE.Vector3();
 const _cam = new THREE.Vector3();
 const _ndc = new THREE.Vector3();
+const _r = new THREE.Vector3();
+const _u = new THREE.Vector3();
 
-/** Where on someone the cue sits: a little above their head (the bone if there is one), toward you. */
+/** Where the ear badge's centre sits, seen level from `cam`: just over their hair (the bone if there is one), a touch toward you. */
 export function chestPoint(p: ChestPerson, cam: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-  const head = p.rig?.bones?.['Head'];
-  if (head) {
-    head.getWorldPosition(out);
-    out.set(p.pos.x, out.y + CHEST_MIC.above, p.pos.z);
-  } else out.set(p.pos.x, p.pos.y + (p.look.height ?? 1.75) + CHEST_MIC.above - 0.12, p.pos.z);
-  const dx = cam.x - out.x,
-    dz = cam.z - out.z;
-  const l = Math.hypot(dx, dz);
-  if (l > 1e-3) out.x += (dx / l) * Math.min(CHEST_MIC.out, l * 0.5);
-  if (l > 1e-3) out.z += (dz / l) * Math.min(CHEST_MIC.out, l * 0.5);
+  stackBase(p, cam, out);
+  out.y += (CHEST_MIC.dot + 2 * CHEST_MIC.bob) / 2;
   return out;
 }
 
@@ -177,7 +170,10 @@ export class ChestMic<P extends ChestPerson> {
   private t = 0;
   private fade = 0;
 
-  constructor(scene: THREE.Object3D) {
+  constructor(
+    scene: THREE.Object3D,
+    private stack: HeadStack = headStack,
+  ) {
     const mk = (map: THREE.Texture | null, name: string) => {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: map ? 0xffffff : 0xf3d58a, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
       s.name = name;
@@ -209,23 +205,30 @@ export class ChestMic<P extends ChestPerson> {
     if (!p) {
       this.pill.visible = this.dot.visible = false;
       this.visible = false;
+      this.stack.setEar(null);
       return false;
     }
     camera.getWorldPosition(_cam);
-    chestPoint(p, _cam, _c);
+    viewAxes(camera, _r, _u);
+    // Just over their hair as you see it (abovehead.ts), its size on your view (with room for the bob and the pulse).
+    stackBase(p, _cam, _c);
+    const dist = _c.distanceTo(_cam);
+    const grow = Math.min(CHEST_MIC.maxGrow, Math.max(1, dist / CHEST_MIC.growFrom));
+    const speak = this.mode === 'speak';
+    const slot: Slot = speak ? { w: CHEST_MIC.pillW * grow, h: CHEST_MIC.pillH * grow + 2 * CHEST_MIC.bob } : { w: CHEST_MIC.dot * grow * 1.08, h: CHEST_MIC.dot * grow * 1.08 + 2 * CHEST_MIC.bob };
+    const lay = stackLayout({ ear: slot, mark: this.stack.row(p).mark });
+    _c.addScaledVector(_u, lay.ear!.y);
     // In view? (Out of view the HUD's own cue shows instead.)
     _ndc.copy(_c).project(camera);
     const inView = _ndc.z < 1 && _ndc.z > -1 && Math.abs(_ndc.x) < 0.95 && Math.abs(_ndc.y) < 0.95;
     this.visible = inView;
+    // Their words go above it (dialogue.ts).
+    this.stack.setEar(inView ? p : null, slot);
     this.fade = Math.min(1, this.fade + dt * 6);
-    const dist = _c.distanceTo(_cam);
-    const grow = Math.min(CHEST_MIC.maxGrow, Math.max(1, dist / CHEST_MIC.growFrom));
-    const speak = this.mode === 'speak';
     this.pill.visible = speak && inView;
     this.dot.visible = !speak && inView;
     const s = speak ? this.pill : this.dot;
-    s.position.copy(_c);
-    s.position.y += CHEST_MIC.bob * Math.sin(this.t * 2.4);
+    s.position.copy(_c).addScaledVector(_u, CHEST_MIC.bob * Math.sin(this.t * 2.4));
     let a = 1;
     let k = 1;
     if (speak) s.scale.set(CHEST_MIC.pillW * grow, CHEST_MIC.pillH * grow, 1);

@@ -3372,7 +3372,7 @@ async function main() {
       nearMic.update(dt, onChest && !dialogue.talkingWith ? 'off' : nearListen.indicator, camera, player.inXR);
     }
     moodBody.update(dt);
-    moodMarks.update(dt);
+    moodMarks.update(dt, camera);
     voices.update();
     night.update(dt);
     celebrations.update(dt);

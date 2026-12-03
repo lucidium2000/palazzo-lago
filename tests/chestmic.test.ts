@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { installFakeDom } from './helpers/fakedom';
 import { CHEST_MIC, ChestMic, chestPoint, micTarget } from '../src/client/chestmic';
 import { NearListen } from '../src/client/nearlisten';
+import { ABOVE } from '../src/client/abovehead';
 
 /** The mic cue on the chest of whoever's hearing you (chestmic.ts). */
 describe('mic cue on the listener (chestmic.ts)', () => {
@@ -95,7 +96,9 @@ describe('mic cue on the listener (chestmic.ts)', () => {
     head.position.set(0.1, 1.2, -2);
     head.updateMatrixWorld(true);
     const out = chestPoint({ pos: new THREE.Vector3(0, 0, -2), look: { height: 1.8 }, rig: { bones: { Head: head } } }, new THREE.Vector3(0, 1.6, 0), new THREE.Vector3());
-    expect(out.y).toBeCloseTo(1.2 + CHEST_MIC.above, 3);
+    // Just over their hair (the bone is at the base of the skull; abovehead.ts), wherever the head is.
+    expect(out.y).toBeGreaterThan(1.2 + ABOVE.crown + ABOVE.gap);
+    expect(out.y).toBeLessThan(1.2 + ABOVE.crown + ABOVE.gap + CHEST_MIC.dot);
     expect(out.z).toBeGreaterThan(-2);
   });
 });

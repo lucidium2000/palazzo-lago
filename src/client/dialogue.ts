@@ -31,6 +31,7 @@ import { moodBand } from './mood';
 import { moodOwn, type MoodKey } from './moodlines';
 import { DrinkOffers } from './drinkoffer';
 import type { BrainClient } from './brain/client';
+import { captionPoint } from './abovehead';
 
 /**
  * Who's speaking out loud right now. One voice at a time across the whole
@@ -256,10 +257,13 @@ export class Dialogue {
     this.updateVrReplies(dt);
     if (on) this.passBy(dt, feet);
     this.shiftLines();
-    // Bubbles ride above heads and fade out.
+    // Bubbles ride above heads (their bottom over the head as you see it, over the ear and a mood mark: abovehead.ts) and fade out.
+    if (this.bubbles.size) this.d.camera.getWorldPosition(_eye);
     for (const [p, b] of this.bubbles) {
-      const top = p.pos.y + (p.seated ? 1.42 : 1.95 * (p.look.height / 1.8));
-      b.sprite.position.set(p.pos.x, top + 0.18, p.pos.z);
+      captionPoint(p, this.d.camera, b.sprite.position);
+      // Its size in the room past 2 m (as before); nearer it shrinks a little, so close up it stays in view over their head.
+      const k = THREE.MathUtils.clamp(b.sprite.position.distanceTo(_eye) / BUBBLE_FULL, BUBBLE_MIN, 1);
+      b.sprite.scale.set(b.sprite.userData.w * k, b.sprite.userData.h * k, 1);
       const left = b.until - this.time;
       (b.sprite.material as THREE.SpriteMaterial).opacity = Math.min(1, left * 2.5);
       if (left <= 0 || p.culled) this.clearBubble(p);
@@ -1896,6 +1900,11 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 }
 
+/** A speech bubble keeps its size in the room from this far (m); nearer it shrinks, to at least BUBBLE_MIN of it. */
+const BUBBLE_FULL = 2;
+const BUBBLE_MIN = 0.5;
+const _eye = new THREE.Vector3();
+
 /** A speech bubble sprite (cream card with a tail), sized to its text. */
 function bubbleSprite(text: string): THREE.Sprite {
   const font = '30px Georgia, serif';
@@ -1942,6 +1951,8 @@ function bubbleSprite(text: string): THREE.Sprite {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true }));
   const scale = 0.0024;
   s.scale.set(c.width * scale, c.height * scale, 1);
+  s.userData.w = s.scale.x;
+  s.userData.h = s.scale.y;
   s.center.set(0.5, 0);
   s.raycast = () => {};
   s.renderOrder = 10;
