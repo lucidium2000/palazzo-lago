@@ -74,10 +74,12 @@ async function rig(opts: { role: 'bartender' | 'croupier'; npc: THREE.Vector3; v
   let lounge: InstanceType<typeof Lounge> | null = null;
   if (opts.vrBar) {
     lounge = Object.create(Lounge.prototype) as InstanceType<typeof Lounge>;
-    const st = { c: counter, bartender: p, pres: barPres, work: 9, vrMenu: { mesh: new THREE.Object3D(), redraw() {} }, pour: null, slide: null, yours: null };
+    // (The board over her head and the pad on the counter: just their planes, the size bar.ts builds them.)
+    const panel = (pxW: number, pxH: number) => ({ mesh: new THREE.Mesh(new THREE.PlaneGeometry(pxW / 1000, pxH / 1000)), pxW, pxH, redraw() {} });
+    const st = { c: counter, bartender: p, pres: barPres, work: 9, vrMenu: panel(940, 636), vrPad: panel(600, 300), sel: 0, padS: null, pour: null, slide: null, yours: null };
     st.vrMenu.mesh.visible = false;
     Object.assign(lounge, {
-      d: { player: { inXR: true, feet: () => head.clone() }, crowd },
+      d: { player: { inXR: true, feet: () => head.clone(), camera }, crowd },
       stations: new Map([['lago', st]]),
       menuAt: null,
       menuZ: 9,

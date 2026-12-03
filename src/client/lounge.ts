@@ -11,8 +11,10 @@ import { randomLook, staffLook } from './people';
 import type { Player } from './player';
 import { marble, onyx, radial, toTexture, wood } from './textures';
 import { SEAT_R, type World } from './world';
-import { BARS, BarMenuCard, buildVrMenu, DRINKS, PREP_TIME, SportsTicker, TIP, WATER, type BarId, type DrinkKind } from './bar';
+import { BARS, BarMenuCard, buildVrMenu, buildVrOrderPad, DRINKS, PREP_TIME, SportsTicker, TIP, WATER, type BarId, type DrinkKind } from './bar';
 import { lagoCounter, ROUND_TOP, roundCounter, type Counter } from './barcounter';
+import { BOARD, PAD, placeBoard, placePad } from './barboard';
+import { headStack } from './abovehead';
 import type { Listener } from './listen';
 import { matchMenu, menuVocabulary, yesNo } from './understand';
 import { DRINK_ALIASES } from './replylex';
@@ -28,6 +30,8 @@ import { beats, next as nextClaim, readGen, UNCLAIMED, type Claim } from './net/
 import { Buzz } from './buzz';
 import { atFace, drinkingRate, lipsAt, swallow } from './sipping';
 import { Presence, PresenceBook, type Greeting } from './presence';
+
+const _eye = new THREE.Vector3();
 
 /**
  * The lounge: Bar Lago along the west wall (order a drink, hold it, sip it),
@@ -99,7 +103,13 @@ interface Station {
   bottle: THREE.Group;
   stream: THREE.Mesh;
   card: BarMenuCard;
+  /** VR: the menu board over her head (barboard.ts), and the order pad on the counter beside you. */
   vrMenu: CanvasPanel;
+  vrPad: CanvasPanel;
+  /** The drink the order pad is on (the board lights it). */
+  sel: number;
+  /** Where the pad stands (the spot it was put down for: it moves only once you've moved along). */
+  padS: number | null;
   /** Regulars on her stools (their spots), who order now and then. */
   patrons: number[];
   npcOrderIn: number;
@@ -430,7 +440,7 @@ export class Lounge {
   // Bar Lago
   // ---------------------------------------------------------------------------
 
-  /** A bar's working parts: her bottle and pour stream, its menus (a card on screens, a panel on the top in VR). */
+  /** A bar's working parts: her bottle and pour stream, its menus (a card on screens, in VR a board over her head and an order pad on the top). */
   private makeStation(c: Counter, bartender: Person | null = null): Station {
     const { title, menu } = BARS[c.id];
     const bottle = new THREE.Group();
@@ -461,10 +471,33 @@ export class Lounge {
       vrMenu: buildVrMenu(
         (k) => this.order(this.menuZ, k, c.id),
         () => this.tipBartender(c.id),
-        () => (made?.pour && !made.pour.forNpc ? `Making your ${made.pour.kind.name}…` : this.waiting ? 'Your drink is on the bar' : 'Point at a drink and pull the trigger'),
+        () =>
+          made?.pour && !made.pour.forNpc
+            ? `Making your ${made.pour.kind.name}…`
+            : this.waiting
+              ? 'Your drink is on the bar'
+              : this.d.player.comfort?.lasers
+                ? 'Point at a drink · or pick one on the counter · or say it'
+                : 'Pick one on the counter beside you · or say it',
         menu,
         title,
+        () => made?.sel ?? -1,
       ),
+      vrPad: buildVrOrderPad(
+        menu,
+        {
+          get: () => made?.sel ?? 0,
+          set: (i) => {
+            if (!made) return;
+            made.sel = i;
+            made.vrMenu.redraw();
+          },
+        },
+        (k) => this.order(this.menuZ, k, c.id),
+        () => this.tipBartender(c.id),
+      ),
+      sel: 0,
+      padS: null,
       patrons: [],
       npcOrderIn: 18,
       npcDrinks: new Map(),
@@ -474,9 +507,12 @@ export class Lounge {
       pres: this.presence.add(barVenue(c)),
     };
     made = st;
-    st.vrMenu.mesh.visible = false;
-    st.vrMenu.register(this.d.interaction);
-    this.d.scene.add(st.vrMenu.mesh);
+    for (const panel of [st.vrMenu, st.vrPad]) {
+      panel.mesh.visible = false;
+      panel.register(this.d.interaction);
+      this.d.scene.add(panel.mesh);
+    }
+    st.vrPad.mesh.scale.setScalar((PAD.width * 1000) / st.vrPad.pxW);
     st.card.onPick = (k) => this.order(this.menuZ, k, c.id);
     st.card.onTip = () => this.tipBartender(c.id);
     return st;
@@ -788,7 +824,7 @@ export class Lounge {
     this.listenForOrder();
   }
 
-  /** Is a menu up (the card on screens, the panel on the bar in VR)? */
+  /** Is a menu up (the card on screens, in VR the board over her head and the pad)? */
   get menuOpen() {
     for (const st of this.stations.values()) if (st.card.open || st.vrMenu.mesh.visible) return true;
     return false;
@@ -2009,7 +2045,7 @@ export class Lounge {
       this.updatePour(st, dt);
       this.updateBarLife(st, dt);
     }
-    this.updateVrMenu();
+    this.updateVrMenu(dt);
     this.drinkHeld(dt);
     this.updateSipAnim(dt);
     // VR: bring your glass to a guest's glass to clink.
@@ -2094,39 +2130,79 @@ export class Lounge {
     }
   }
 
-  /** VR: the menu stands on the bar in front of you when you walk up (at Bar Lago, or round the pool bar). */
-  private updateVrMenu() {
+  /**
+   * VR: when you walk up to a counter (Bar Lago, or round the pool bar) the menu comes up: a board
+   * over the bartender's head, clear of her face and of what floats over her head, facing your eyes
+   * (barboard.ts), and an order pad on the counter top beside you, in a fingertip's reach.
+   */
+  private updateVrMenu(dt = 0) {
     const xr = this.d.player.inXR;
     const f = this.d.player.feet();
     const busy = !!this.makingMine() || !!this.waiting;
+    // (A stand-in player in tests may only know its feet.)
+    const cam = this.d.player.camera as THREE.Camera | undefined;
+    const eye = cam ? cam.getWorldPosition(_eye) : _eye.set(f.x, f.y + 1.6, f.z);
     for (const st of this.stations.values()) {
       const m = st.vrMenu.mesh;
+      const pad = st.vrPad.mesh;
       const near = xr && st.c.near(f.x, f.z);
       const show = near && !busy;
-      if (show && !m.visible) {
+      const fresh = show && !m.visible;
+      if (fresh) {
         this.menuAt = st;
         this.menuZ = st.c.spotAt(f.x, f.z);
         st.work = this.menuZ;
-        const at = st.c.menuAt(this.menuZ);
-        m.position.copy(at.pos);
-        m.rotation.set(0, at.yaw, 0);
-        m.rotateX(-0.25);
+        st.padS = null;
         st.vrMenu.redraw();
-        m.visible = show;
+        st.vrPad.redraw();
         this.listenForOrder();
       }
-      // Walking round the pool bar: the panel follows you along the counter.
+      // Walking round the pool bar (or along Bar Lago): she comes along to serve you there.
       if (show && st.c.gap(st.c.spotAt(f.x, f.z), this.menuZ) > 0.9 && this.menuAt === st) {
         this.menuZ = st.c.spotAt(f.x, f.z);
         st.work = this.menuZ;
-        const at = st.c.menuAt(this.menuZ);
-        m.position.copy(at.pos);
-        m.rotation.set(0, at.yaw, 0);
-        m.rotateX(-0.25);
       }
       m.visible = show;
-      // Her hello: once when you walk up (presence.ts), not each time the menu comes and goes.
-      if (show) this.welcome(st, st.pres.due(), BARTENDER_LINES.regularShort);
+      pad.visible = show;
+      if (show) {
+        this.placeVrMenu(st, eye, fresh ? 1 : 1 - Math.exp(-BOARD.follow * dt));
+        // Her hello: once when you walk up (presence.ts), not each time the menu comes and goes.
+        this.welcome(st, st.pres.due(), BARTENDER_LINES.regularShort);
+      }
+    }
+  }
+
+  /** Puts the board over her head as you see it from `eye`, and the pad beside you (`k`: how far to glide there, 1 at once). */
+  private placeVrMenu(st: Station, eye: THREE.Vector3, k: number) {
+    const m = st.vrMenu.mesh;
+    const w = st.c.workAt(this.menuZ);
+    // (No bartender: as if one stood where she'd work.)
+    const her = st.bartender ?? { pos: new THREE.Vector3(w.x, 0, w.z), look: { height: 1.7 } };
+    const row = headStack.row(her);
+    const live = Math.max(row.ear?.h ?? 0, row.mark?.h ?? 0);
+    const at = placeBoard(her, eye, st.vrMenu.pxW, st.vrMenu.pxH, live);
+    const scale = (at.mpp * st.vrMenu.pxW) / (m.geometry as THREE.PlaneGeometry).parameters.width;
+    if (k >= 1) {
+      m.position.copy(at.pos);
+      m.quaternion.copy(at.quat);
+      m.scale.setScalar(scale);
+    } else {
+      m.position.lerp(at.pos, k);
+      m.quaternion.slerp(at.quat, k);
+      m.scale.setScalar(THREE.MathUtils.lerp(m.scale.x, scale, k));
+    }
+    // The pad: put down beside you, moved only once you've moved along the counter.
+    const s = st.c.spotAt(eye.x, eye.z);
+    if (st.padS === null || st.c.gap(s, st.padS) > 0.3) st.padS = s;
+    const pad = st.vrPad.mesh;
+    const h = (PAD.width * st.vrPad.pxH) / st.vrPad.pxW;
+    const p = placePad(st.c.padAt(st.padS, PAD.side), eye, h);
+    if (k >= 1 || pad.position.distanceTo(p.pos) > 0.5) {
+      pad.position.copy(p.pos);
+      pad.quaternion.copy(p.quat);
+    } else {
+      pad.position.lerp(p.pos, k);
+      pad.quaternion.slerp(p.quat, k);
     }
   }
 
