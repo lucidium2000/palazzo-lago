@@ -15,6 +15,7 @@ import type { World } from '../world';
 import { Batch, M, type Mats } from './kit';
 import type { SignAtlas } from './promenade';
 import { ENT_LOBBY, onEntrance } from './entranceplan';
+import type { LandingId } from './liftlogic';
 import { boxGap, Presence } from '../presence';
 import {
   BACK_COUNTER,
@@ -342,8 +343,24 @@ function clerkLook(i: number): Look {
   return { ...base, dress: false, kind: female ? 'female_suit' : 'male_suit', main: 0x18213a, second: 0xf4f1ea, bottom: 0x10141f, accent: 0xc9a050, accentSurf: 'silk', height: female ? 1.68 : 1.8 + i * 0.01 };
 }
 
+/**
+ * The lifts, for the guests going up to their rooms (npclifts.ts on the real
+ * cars, wired in main.ts): `ride` hands a guest over at the bank (`car`:
+ * which of the Lobby's, ENT_CARS order) and calls `done` once they're gone
+ * up; until then they're the ride's, not the schedule's.
+ */
+export interface DeskLifts {
+  ride(p: Person, car: number, dest: LandingId, done: () => void): boolean;
+  riding(p: Person): boolean;
+  /** In a car (or its doorway): leave them be (they're going up). */
+  aboard(p: Person): boolean;
+  cancel(p: Person): void;
+}
+
 export interface DeskDeps {
   crowd: Crowd;
+  /** The lifts the check-in guests take up (none: they wait at the bank until the schedule's done with them). */
+  lifts?: () => DeskLifts | null;
   player: Player;
   interaction: Interaction;
   /** Room clock (s). */
@@ -402,6 +419,9 @@ export class FrontDesk {
   private time = 0;
   /** Where each guest's person is shown (making room for players in line, stepping round them). */
   private shown = new Map<Person, Shown>();
+  /** Check-in guests handed to the lifts (by guest key), and those already gone up. */
+  private lifting = new Map<string, Person>();
+  private wentUp = new Set<string>();
   /** Guests called to the desk but waiting behind a player at the front of the line (their station serves the player). */
   private held = new Set<string>();
   private heldStations = new Set<number>();
@@ -487,7 +507,7 @@ export class FrontDesk {
           idx = this.pools[l.id].length;
         p.onUpdate = (q, dt) => {
           const g = this.playing[id][idx];
-          if (g && !q.away) this.place(q, dt);
+          if (g && !q.away && !this.liftHas(q)) this.place(q, dt);
         };
         this.pools[l.id].push(p);
       }
@@ -1015,6 +1035,73 @@ export class FrontDesk {
   /** You've gone off to another area (the entrance stops updating the desk): that's leaving it. */
   away() {
     this.presence.update(this.d.now(), null);
+    // Nobody's in the lobby to see them: everyone's put away, but for anyone already in a car going up (you may be riding with them).
+    const lifts = this.d.lifts?.() ?? null;
+    for (const p of [...this.pools.main, ...this.pools.vip]) {
+      if (lifts?.riding(p)) {
+        if (lifts.aboard(p)) continue;
+        lifts.cancel(p);
+      }
+      this.hide(p);
+    }
+    for (const [key, p] of this.lifting) if (!lifts?.riding(p)) this.lifting.delete(key);
+  }
+
+  /** Put away (nowhere, not drawn) until they play their next guest. */
+  private hide(p: Person) {
+    p.bag = false;
+    if (!p.away) {
+      p.away = true;
+      p.pos.set(300, 0, -4000);
+    }
+    p.moving = 0;
+    this.shown.delete(p);
+  }
+
+  /** On a lift (the ride has them, not the schedule)? */
+  private liftHas(p: Person): boolean {
+    return !!this.d.lifts?.()?.riding(p);
+  }
+
+  /**
+   * A check-in guest at the bank (phase 'lift'): handed to the lifts once (they
+   * call a car, wait, ride up: npclifts.ts), gone when they've gone up. True
+   * while the ride has them (the schedule doesn't place them).
+   */
+  private atLifts(p: Person, l: LineSpec, g: Guest, t: number, pose: GuestPose): boolean {
+    const key = l.id + g.k;
+    if (this.wentUp.has(key)) {
+      this.hide(p);
+      return true;
+    }
+    const lifts = this.d.lifts?.() ?? null;
+    if (!lifts || !g.lift) return false;
+    if (this.lifting.get(key) === p) return lifts.riding(p);
+    if (lifts.riding(p)) return true;
+    if (p.away) {
+      // Not shown yet (you just came down to the lobby): long enough at the lifts and they've gone up; else they're at the bank now.
+      if (t - g.atLift > 3) {
+        this.wentUp.add(key);
+        this.hide(p);
+        return true;
+      }
+      p.away = false;
+      p.pos.set(pose.x, 0, pose.z);
+      p.yaw = p.homeYaw = pose.yaw;
+    }
+    // (Walked up to the bank: the ride starts from where they're shown, the bag with them.)
+    const done = () => {
+      // (Gone up: put away now, wherever the ride ended: you may have ridden up with them, out of the lobby.)
+      this.wentUp.add(key);
+      this.lifting.delete(key);
+      this.hide(p);
+    };
+    if (lifts.ride(p, g.lift.car, g.lift.dest, done)) {
+      this.lifting.set(key, p);
+      this.shown.delete(p);
+      return true;
+    }
+    return false;
   }
 
   update(dt: number, feet: THREE.Vector3, here: boolean) {
@@ -1043,19 +1130,15 @@ export class FrontDesk {
       const cur: { p: Person; g: Guest; pose: GuestPose; fresh: boolean }[] = [];
       pool.forEach((p, i) => {
         const g = now[i];
-        if (!g) {
-          p.bag = false;
-          if (!p.away) {
-            p.away = true;
-            p.pos.set(300, 0, -4000);
-          }
-          this.shown.delete(p);
-          return;
-        }
+        // Still on their way up from a guest before (a slow car, or you rode up with them): theirs till they're gone.
+        if (this.liftHas(p) && (!g || this.lifting.get(l.id + g.k) !== p)) return;
+        if (!g) return this.hide(p);
+        const pose = guestPose(g, t);
+        if (pose.phase === 'lift' && this.atLifts(p, l, g, t, pose)) return;
         const fresh = p.away;
         p.away = false;
         p.bag = g.bag;
-        cur.push({ p, g, pose: guestPose(g, t), fresh });
+        cur.push({ p, g, pose, fresh });
       });
       this.makeRoom(l, cur, players, local, t, dt);
       this.waiting[l.id] = cur.filter((e) => e.pose.phase === 'queue' || this.held.has(l.id + e.g.k)).length;
@@ -1070,6 +1153,8 @@ export class FrontDesk {
     }
     for (const k of this.cache.keys()) if (!live.has(k) && this.cache.size > 40) this.cache.delete(k);
     for (const k of this.held) if (!live.has(k)) this.held.delete(k);
+    for (const k of this.wentUp) if (!live.has(k)) this.wentUp.delete(k);
+    for (const [k, p] of this.lifting) if (!live.has(k) && !this.liftHas(p)) this.lifting.delete(k);
 
     // The clerks: what they're doing for the guest in front of them.
     let cards = 0;

@@ -772,9 +772,31 @@ async function main() {
     const toastRide = lifts.onRide;
     lifts.passengers = () => crowd.people.filter((p) => !p.driven && !crew.buddies.some((b) => b.person === p));
     // Guests take the lifts too, like anyone: call, wait, in, their floor, out (npclifts.ts).
-    npcLifts = new NpcLifts({ crowd, lifts, world, players: () => [player.feet(), ...lifts.others()], keep: (p) => crew.buddies.some((b) => b.person === p), max: light ? 2 : undefined });
+    // (Out of sight: behind you or well off, and well away from every friend.)
+    const eye = new THREE.Vector3(),
+      look = new THREE.Vector3();
+    const unseen = (at: { x: number; z: number }) => {
+      camera.getWorldPosition(eye);
+      camera.getWorldDirection(look);
+      const dx = at.x - eye.x,
+        dz = at.z - eye.z;
+      const d = Math.hypot(dx, dz);
+      const ahead = (dx * look.x + dz * look.z) / (Math.max(d, 1e-3) * Math.max(Math.hypot(look.x, look.z), 1e-3));
+      return (d > 16 || ahead < 0.2) && lifts.others().every((q) => Math.hypot(q.x - at.x, q.z - at.z) > 12);
+    };
+    npcLifts = new NpcLifts({ crowd, lifts, world, players: () => [player.feet(), ...lifts.others()], keep: (p) => crew.buddies.some((b) => b.person === p), max: light ? 2 : undefined, unseen });
     const riders = npcLifts;
     (window as unknown as { casino: Record<string, unknown> }).casino.npcLifts = riders;
+    // The guests who've checked in at the Lobby's front desk ride up too: to the call button, in when the doors open, up.
+    areas.entrance.deskLifts = {
+      ride: (p, i, dest, done) => {
+        const car = lifts.cars.find((c) => c.landing === 'entrance' && c.index === i);
+        return !!car && riders.ride(p, car.slot, dest, done);
+      },
+      riding: (p) => riders.riding(p),
+      aboard: (p) => riders.aboard(p),
+      cancel: (p) => riders.cancel(p),
+    };
     lifts.holders = () => [...crew.inTransit(), ...riders.inTransit()];
     lifts.boarders = (car) => [...crew.boarding(car), ...riders.boarding(car)];
     crew.lift = () => lifts.carAt(player.feet());

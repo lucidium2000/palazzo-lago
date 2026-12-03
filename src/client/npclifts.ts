@@ -21,6 +21,14 @@ import { clearLine, type RouteWorld } from './routes';
  * a bank someone is near), and everyone hears it (Elevators.assignNpc), so
  * the same guests ride for everyone; the buttons they press are the host's,
  * so the lights match too.
+ *
+ * Others go up on their own schedule: the Lobby's guests, checked in at the
+ * front desk (lobbyplan.ts), take a lift up to their room. Every machine in
+ * the lobby runs the same schedule, so each starts their ride itself (`ride`:
+ * no word from the host needed), pressing the buttons on the shared cars like
+ * a player would; once they're shut in a car going up (nobody watching from
+ * inside), they're gone; ride along with them and they get out with you and
+ * walk off, gone once you've looked away.
  */
 
 /** Riders at a time (all lifts), and in one car. */
@@ -42,6 +50,8 @@ const TRIPS: Partial<Record<LandingId, LandingId[]>> = {
 interface Run {
   r: NpcRide;
   p: Person;
+  /** Started here from a schedule (ride): not the host's to assign or call off; `done` when it's over (gone up, or walked off). */
+  local?: { done: () => void; leave: XZ | null; leaveT: number };
   /** The car they're standing in, or last stood in (slot). */
   at: number;
   /** The hand out to a button. */
@@ -60,10 +70,20 @@ export interface NpcLiftDeps {
   keep?(p: Person): boolean;
   /** Fewer riders (phones and Quest 2). */
   max?: number;
+  /** Out of everyone's sight (a scheduled rider walking off from the lift is gone then). Default: far from every player. */
+  unseen?(at: XZ): boolean;
 }
+
+/** A scheduled rider, out of the car at their floor, walks off this far (m) and is gone once out of sight (at the very most after LEAVE_SECS: someone stood watching them all along). */
+const LEAVE_M = 3.2;
+const LEAVE_SECS = 120;
+/** Out of sight by default: this far from every player (m). */
+const UNSEEN_M = 14;
 
 export class NpcLifts {
   private runs = new Map<number, Run>();
+  /** Scheduled riders (ride), by who. */
+  private mine = new Map<Person, Run>();
   /** Trips over here that the host hasn't called over yet (not started again meanwhile). */
   private over = new Set<number>();
   private nextAt: number;
@@ -75,9 +95,64 @@ export class NpcLifts {
     this.nextAt = 8 + Math.random() * 8;
   }
 
+  /** Every run under way: the host's picks and the scheduled riders. */
+  private all(): Run[] {
+    return [...this.runs.values(), ...this.mine.values()];
+  }
+
   /** The riders under way (tests and tools). */
-  get riders(): readonly { u: number; person: Person; phase: NpcRide['phase']; dest: LandingId }[] {
-    return [...this.runs.values()].map((x) => ({ u: x.r.u, person: x.p, phase: x.r.phase, dest: x.r.dest }));
+  get riders(): readonly { u: number; person: Person; phase: NpcRide['phase']; dest: LandingId; car: number; local: boolean }[] {
+    return this.all().map((x) => ({ u: x.r.u, person: x.p, phase: x.r.phase, dest: x.r.dest, car: x.at, local: !!x.local }));
+  }
+
+  /**
+   * A guest whose own schedule takes them up (the front desk's, every
+   * machine alike): from where they stand, to the car in `slot`'s call
+   * button, then the ride like anyone's, to `dest`. `done` once they're gone
+   * (shut in the car on its way up, or out at their floor and walked off out
+   * of sight): theirs to hide. False if they can't (no such car).
+   */
+  ride(p: Person, slot: number, dest: LandingId, done: () => void): boolean {
+    if (this.mine.has(p) || [...this.runs.values()].some((x) => x.p === p)) return false;
+    const car = this.d.lifts.cars[slot];
+    const dir = car && dirTo(car.landing, dest);
+    if (!car || !dir) return false;
+    const k = this.all().filter((x) => x.r.car === slot).length;
+    const run: Run = { r: newRide(p.uid, slot, car.landing, dest, dir, k), p, at: slot, reachAt: new THREE.Vector3(), reachW: 0, prevPose: p.onPose, local: { done, leave: null, leaveT: 0 } };
+    this.board(run);
+    this.mine.set(p, run);
+    return true;
+  }
+
+  /** On a scheduled ride (or walking off from one)? */
+  riding(p: Person): boolean {
+    return this.mine.has(p);
+  }
+
+  /** Inside a car (or its doorway) on a scheduled ride: not to be hidden in plain sight. */
+  aboard(p: Person): boolean {
+    return this.mine.has(p) && this.d.lifts.cars.some((c) => insideCab(c, p.pos) || inDoorway(c, p.pos));
+  }
+
+  /** Call off a scheduled ride (the schedule wants them back, or nobody's about to see it): they're the caller's again, where they stand. */
+  cancel(p: Person) {
+    const run = this.mine.get(p);
+    if (!run) return;
+    this.mine.delete(p);
+    this.end(run, false);
+  }
+
+  /** Puts the ride on their body: steered, their hand out to the buttons. */
+  private board(run: Run) {
+    const { p } = run;
+    p.steered = true;
+    p.route = [];
+    p.pause = 0;
+    p.chatWith = null;
+    p.onPose = (q) => {
+      run.prevPose?.(q);
+      if (run.reachW > 0.001) handTo(q, 'R', run.reachAt, run.reachW);
+    };
   }
 
   /** This machine decides (the host, or playing alone). */
@@ -87,13 +162,13 @@ export class NpcLifts {
 
   /** Riders walking in or out of a car (idle doors don't shut on them). */
   inTransit(): XZ[] {
-    return [...this.runs.values()].filter((x) => x.r.phase === 'board' || x.r.phase === 'select' || x.r.phase === 'settle' || x.r.phase === 'exit').map((x) => x.p.pos);
+    return this.all().filter((x) => x.r.phase === 'board' || x.r.phase === 'select' || x.r.phase === 'settle' || x.r.phase === 'exit').map((x) => x.p.pos);
   }
 
   /** Riders walking into `car` (its doors wait for them before it leaves). */
   boarding(car: XZ): XZ[] {
     const lifts = this.d.lifts;
-    return [...this.runs.values()]
+    return this.all()
       .filter((x) => {
         const c = lifts.cars[x.r.car];
         return x.r.phase === 'board' && c.x === car.x && c.z === car.z && !insideCab(c, x.p.pos);
@@ -108,13 +183,10 @@ export class NpcLifts {
     const car = lifts.cars[slot];
     const dir = car && dirTo(car.landing, dest);
     if (!p || !car || !dir) return null;
-    const k = [...this.runs.values()].filter((x) => x.r.car === slot).length;
+    const k = this.all().filter((x) => x.r.car === slot).length;
     const r = newRide(u, slot, car.landing, dest, dir, k);
     const run: Run = { r, p, at: slot, reachAt: new THREE.Vector3(), reachW: 0, prevPose: p.onPose };
-    p.steered = true;
-    p.route = [];
-    p.pause = 0;
-    p.chatWith = null;
+    this.board(run);
     // Not near enough to walk straight up (it's a friend's machine: their guests wander differently): they're just there, waiting.
     const spot = callSpot(car);
     if (!this.host && (Math.hypot(p.pos.x - spot.x, p.pos.z - spot.z) > NEAR_BANK + 3 || !clearLine(this.d.world, p.pos.x, p.pos.z, spot.x, spot.z, 0.2))) {
@@ -122,19 +194,15 @@ export class NpcLifts {
       p.pos.set(w.x, p.pos.y, w.z);
       r.phase = 'wait';
     }
-    p.onPose = (q) => {
-      run.prevPose?.(q);
-      if (run.reachW > 0.001) handTo(q, 'R', run.reachAt, run.reachW);
-    };
     this.runs.set(u, run);
     return run;
   }
 
-  /** The trip's over (done, given up, or the host says so): back to wandering, from wherever they are. */
-  private end(run: Run) {
+  /** The trip's over (done, given up, or the host says so): back to wandering, from wherever they are (`out`: put out of a car they're still in). */
+  private end(run: Run, out = true) {
     const { p } = run;
     // Still in a car (the host called it off): out on the landing.
-    const c = this.d.lifts.cars.find((x) => insideCab(x, p.pos) || inDoorway(x, p.pos));
+    const c = out ? this.d.lifts.cars.find((x) => insideCab(x, p.pos) || inDoorway(x, p.pos)) : undefined;
     if (c) {
       const e = exitSpot(c, run.r.k);
       p.pos.set(e.x, p.pos.y, e.z);
@@ -155,7 +223,7 @@ export class NpcLifts {
     const players = this.d.players();
     const banks = Object.keys(TRIPS) as LandingId[];
     const options: { p: Person; slot: number; dest: LandingId; d: number }[] = [];
-    const busy = new Set([...this.runs.values()].map((x) => x.p));
+    const busy = new Set(this.all().map((x) => x.p));
     for (const landing of banks) {
       const cars = lifts.cars.filter((c) => c.landing === landing);
       if (!cars.length) continue;
@@ -179,7 +247,7 @@ export class NpcLifts {
     // Someone already waiting at this bank going the same way: same car.
     const going = [...this.runs.values()].find((x) => lifts.cars[x.r.car].landing === lifts.cars[o.slot].landing && x.r.dest === o.dest && (x.r.phase === 'approach' || x.r.phase === 'press' || x.r.phase === 'wait'));
     const slot = going ? going.r.car : o.slot;
-    if ([...this.runs.values()].filter((x) => x.r.car === slot).length >= PER_CAR) return;
+    if (this.all().filter((x) => x.r.car === slot).length >= PER_CAR) return;
     this.take(o.p, slot, o.dest);
     // Sometimes with a friend: someone else close by comes along.
     if (Math.random() < 0.4 && this.runs.size < this.max) {
@@ -214,7 +282,7 @@ export class NpcLifts {
       car = r.phase === 'board' ? car : lifts.cars[run.at];
     }
     let exiting = 0;
-    for (const o of this.runs.values()) {
+    for (const o of this.all()) {
       if (o === run || o.at !== car.slot || !getsOutHere(o.r, car.landing)) continue;
       if (insideCab(car, o.p.pos) || inDoorway(car, o.p.pos)) exiting++;
     }
@@ -236,7 +304,7 @@ export class NpcLifts {
       this.nextAt = this.time + EVERY[0] + Math.random() * (EVERY[1] - EVERY[0]);
       this.pick();
     }
-    for (const run of [...this.runs.values()]) this.step(run, dt);
+    for (const run of this.all()) this.step(run, dt);
   }
 
   private step(run: Run, dt: number) {
@@ -244,7 +312,8 @@ export class NpcLifts {
     const { r, p } = run;
     // A friend's machine: the car left with them (on the host's machine they made it in) while ours was still outside: in they are (the doors are shut).
     const called = lifts.cars[r.car];
-    if (!this.host && (r.phase === 'approach' || r.phase === 'press' || r.phase === 'wait' || r.phase === 'board') && lifts.busy(called) && called.open < 0.05 && called.stops.includes(r.dest) && !insideCab(called, p.pos)) {
+    if (run.local?.leave) return this.leave(run, dt);
+    if (!this.host && !run.local && (r.phase === 'approach' || r.phase === 'press' || r.phase === 'wait' || r.phase === 'board') && lifts.busy(called) && called.open < 0.05 && called.stops.includes(r.dest) && !insideCab(called, p.pos)) {
       const s = riderSlot(called, r.k);
       p.pos.set(s.x, p.pos.y, s.z);
       run.at = called.slot;
@@ -252,9 +321,14 @@ export class NpcLifts {
       r.t = 0;
     }
     const view = this.view(run);
-    const act = npcStep(r, p.pos, view, dt, this.host);
+    // (A scheduled rider presses on every machine that runs them: a call already lit, or a floor, isn't pressed twice.)
+    const presses = run.local ? true : this.host;
+    const act = npcStep(r, p.pos, view, dt, presses);
     if (act.press === 'call') lifts.call(called, false, r.dir);
-    if (act.press === 'floor') lifts.npcStop(lifts.cars[run.at], r.dest);
+    if (act.press === 'floor') {
+      if (run.local) lifts.npcFloor(lifts.cars[run.at], r.dest);
+      else lifts.npcStop(lifts.cars[run.at], r.dest);
+    }
     if (act.reach) {
       run.reachAt.set(act.reach.at.x, act.reach.at.y, act.reach.at.z);
       run.reachW = act.reach.w;
@@ -269,12 +343,50 @@ export class NpcLifts {
       p.moving += (0 - p.moving) * Math.min(1, dt * 6);
       if (act.face !== null) turn(p, act.face, dt * 4);
     }
+    if (run.local) {
+      p.homeYaw = p.yaw;
+      // Shut in a car on its way (nobody in it to see): up and gone.
+      const c = lifts.cars[run.at];
+      if (r.phase === 'ride' && c.open < 0.01 && lifts.busy(c) && insideCab(c, p.pos) && !this.d.players().some((q) => insideCab(c, q))) return this.finish(run);
+      // Out at their floor: on a few steps, gone once out of sight.
+      if (r.phase === 'done') {
+        const car = lifts.cars[run.at];
+        run.local.leave = { x: car.x - 2.3 - LEAVE_M, z: car.z + (p.pos.z >= car.z ? 0.6 : -0.6) };
+        run.local.leaveT = 0;
+      } else if (r.age > GIVE_UP_SECS + 30) this.finish(run);
+      return;
+    }
     // Done (or stuck far too long: shut in a car nobody calls): back to wandering.
     if (r.phase === 'done' || r.age > GIVE_UP_SECS + 30) {
       if (this.host) lifts.releaseNpc(r.u);
       else this.over.add(r.u);
       this.end(run);
     }
+  }
+
+  /** A scheduled rider out at their floor: on a few steps, gone once out of sight (or after a while). */
+  private leave(run: Run, dt: number) {
+    const { p } = run;
+    const L = run.local!;
+    L.leaveT += dt;
+    const to = L.leave!;
+    const players = this.d.players();
+    const pace = Math.max(0.8, p.speed) * 0.95;
+    const left = stepAround(p.pos, to, pace, dt, players);
+    const go = left > 0.05;
+    p.moving += ((go ? pace : 0) - p.moving) * Math.min(1, dt * 6);
+    p.walkPhase += p.moving * dt * 5.2;
+    if (go) turn(p, Math.atan2(to.x - p.pos.x, to.z - p.pos.z), dt * 7);
+    p.homeYaw = p.yaw;
+    const unseen = this.d.unseen ? this.d.unseen(p.pos) : players.every((q) => Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > UNSEEN_M);
+    if ((L.leaveT > 1 && unseen) || L.leaveT > LEAVE_SECS) this.finish(run);
+  }
+
+  /** A scheduled ride is over: theirs (the schedule's) again, to hide. */
+  private finish(run: Run) {
+    this.mine.delete(run.p);
+    this.end(run, false);
+    run.local?.done();
   }
 }
 
