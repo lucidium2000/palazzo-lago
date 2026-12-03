@@ -245,6 +245,7 @@ export class Dialogue {
     this.updateConvo(dt, feet, on);
     this.updateVrReplies(dt);
     if (on) this.passBy(dt, feet);
+    this.shiftLines();
     // Bubbles ride above heads and fade out.
     for (const [p, b] of this.bubbles) {
       const top = p.pos.y + (p.seated ? 1.42 : 1.95 * (p.look.height / 1.8));
@@ -598,6 +599,20 @@ export class Dialogue {
     if (p.talk) this.scenes.delete(p.talk);
     this.convo = { npc: p, replies: null, readyAt: 0, waitingSince: 0, ending: false, side: 0, party, timer: null, stripUp: false, voice: false, micFailed: false };
     this.speakCue.start();
+    // Glad to see you (mood 8–10): a wave and a beaming smile, and (recorded) their warm hello first.
+    if (!party && !p.performer && (this.d.mood?.(p) ?? 0) >= 8) {
+      this.gesture(p, 'wave');
+      p.beamT = Math.max(p.beamT, 2.2);
+      const dur = this.moodLine(p, 'happy', { recorded: true });
+      if (dur > 0) {
+        const c = this.convo;
+        c.readyAt = this.time + dur + 30;
+        voices.later(p, dur + 0.35, () => {
+          if (this.convo === c) this.say(node);
+        });
+        return;
+      }
+    }
     this.say(node);
   }
 
@@ -651,6 +666,11 @@ export class Dialogue {
     const c = this.convo;
     const replies = c?.replies;
     if (!c || !replies) return;
+    // The answer to a drink offer that's still open (drinkoffer.ts): theirs, whoever you're talking with.
+    if (this.answerOffer(heard)) {
+      this.lastHeard = { heard, reply: 'offer' };
+      return;
+    }
     // Asking to check in, near the front desk: the desk answers it (and the conversation wraps up).
     if (this.d.intercept?.(heard)) {
       this.lastHeard = { heard, reply: 'check_in' };
@@ -864,7 +884,98 @@ export class Dialogue {
     this.speakCue.end();
     this.globalCd = 12 + Math.random() * 10;
     this.lookAt = null;
+    // Happy with you: now and then, "let me buy you a drink!" as it wraps up (drinkoffer.ts).
+    const p = c.npc;
+    const now = this.d.crowd.now;
+    if (!c.party && !p.performer && this.d.giftDrink && this.offers.may(p, (this.d.mood?.(p) ?? 0) >= 8, now)) {
+      const after = (last ? (voices.duration(this.voiceOf(p), last) ?? lineTime(last)) : 0) + 0.5;
+      voices.later(p, after, () => {
+        if (this.convo || (this.d.mood?.(p) ?? 0) < 8) return;
+        if (this.moodLine(p, 'offer', { caption: true, near: true }) > 0) this.offers.offered(p, this.d.crowd.now);
+      });
+    }
   }
+
+  /**
+   * Your answer to a drink offer ("sure!", "no thanks"), whoever it's to (main.ts: before anything else
+   * hears it, in or out of a conversation). True when it was the answer.
+   */
+  answerOffer(heard: string): boolean {
+    const ans = this.offers.answer(heard, this.d.crowd.now);
+    if (!ans) return false;
+    const q = ans.who;
+    if (ans.yes) {
+      const given = !!this.d.giftDrink?.(q);
+      this.d.onMood?.(q, 'nice');
+      this.gesture(q, 'cheer');
+      this.lastNear = { heard, kind: 'offer', who: this.title(q), line: null, gesture: 'cheer', intent: given ? 'offer_yes' : 'offer_failed' };
+      this.moodLine(q, 'offer_ok', { caption: true, near: true });
+    } else {
+      this.gesture(q, 'nod');
+      this.lastNear = { heard, kind: 'offer', who: this.title(q), line: null, gesture: 'nod', intent: 'offer_no' };
+    }
+    this.lastOffer = { who: q, yes: ans.yes };
+    return true;
+  }
+
+  /**
+   * Their mood with you crossed into another band (mood.ts; main.ts, for someone near you): the moment
+   * shows. Down to unhappy: a glare (they turn to you, brows down, a shake of the head) and one of their
+   * recorded unhappy lines ("Get away from me.") unless they're already saying something (the slap's
+   * "ow!"). Up to happy: a beaming smile, a nod, and a warm recorded line. Returns what showed.
+   */
+  moodShift(p: Person, from: number, to: number, speak = true): 'glare' | 'beam' | null {
+    const was = moodBand(from),
+      now = moodBand(to);
+    if (was === now || silent(p) || p.driven) return null;
+    const t = this.d.crowd.now;
+    if (now === 'unhappy') {
+      attend(p, t, 3.5);
+      p.angry = Math.max(p.angry, 0.85);
+      p.shakeT = Math.max(p.shakeT, 0.9);
+      if (!p.seated && !p.fight && p !== this.convo?.npc) p.faceYou = { yaw: p.faceYou?.yaw ?? p.yaw, until: t + 2.5 };
+      this.lastShift = { who: this.title(p), band: now, line: null };
+      // (Their "ow!" to the slap that did it comes first: the line waits for it.)
+      if (speak && !p.fight) this.queueShift(p, 'unhappy', 0.5);
+      return 'glare';
+    }
+    if (now === 'happy') {
+      attend(p, t, 3);
+      p.beamT = Math.max(p.beamT, 2.5);
+      p.angry = 0;
+      p.nodT = NOD_T;
+      this.lastShift = { who: this.title(p), band: now, line: null };
+      if (speak && p !== this.convo?.npc) this.queueShift(p, 'happy', 0.3);
+      return 'beam';
+    }
+    return null;
+  }
+
+  /** Band-change lines waiting for their moment (moodShift): said once they're not talking, or dropped. */
+  private shifts: { p: Person; key: 'unhappy' | 'happy'; at: number; until: number }[] = [];
+  private queueShift(p: Person, key: 'unhappy' | 'happy', delay: number) {
+    this.shifts = this.shifts.filter((x) => x.p !== p);
+    this.shifts.push({ p, key, at: this.time + delay, until: this.time + delay + 5 });
+  }
+  private shiftLines() {
+    if (!this.shifts.length) return;
+    this.shifts = this.shifts.filter((x) => {
+      if (this.time < x.at) return true;
+      const p = x.p;
+      // Gone off it again (a nice word right after), out of it, or never got a quiet moment: dropped.
+      const band = moodBand(this.d.mood?.(p) ?? 5);
+      if (this.time > x.until || band !== x.key || silent(p) || p.fight || p.culled) return false;
+      if (voices.speaking(p) || voices.mouths.queued(p) > 0) return true;
+      const dur = this.moodLine(p, x.key, { recorded: true });
+      if (dur > 0) {
+        if (x.key === 'unhappy') this.reactCool.set(p, this.time + dur + 1);
+        if (this.lastShift) this.lastShift.line = this.lastMoodLine?.text ?? null;
+      }
+      return false;
+    });
+  }
+  /** The last band change shown (tests, debugging). */
+  lastShift: { who: string; band: string; line: string | null } | null = null;
 
   /** Someone says a line: their own recorded voice from where they stand (bubble and caption if wanted). */
   /** `recordedOnly`: a line nobody has recorded yet is a caption, never the browser's voice. */
@@ -1082,22 +1193,8 @@ export class Dialogue {
     const party = this.atParty(p);
     const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
     // Their offer of a drink, answered: yes, a real glass (and they're glad); no, that's fine.
-    const ans = this.offers.answer(heard, now);
-    if (ans) {
-      const q = ans.who;
-      if (ans.yes) {
-        const given = !!this.d.giftDrink?.(q);
-        this.d.onMood?.(q, 'nice');
-        this.gesture(q, 'cheer');
-        this.lastNear = { heard, kind: 'offer', who: this.title(q), line: null, gesture: 'cheer', intent: given ? 'offer_yes' : 'offer_failed' };
-        this.moodLine(q, 'offer_ok', { caption: true, near: true });
-      } else {
-        this.gesture(q, 'nod');
-        this.lastNear = { heard, kind: 'offer', who: this.title(q), line: null, gesture: 'nod', intent: 'offer_no' };
-      }
-      this.lastOffer = { who: q, yes: ans.yes };
-      return true;
-    }
+    if (this.answerOffer(heard)) return true;
+    this.answeredAt.set(p, now);
     const intent = hit.intent !== undefined ? hit.intent : hit.kind === 'ack' ? null : asIntent(hit.kind, hit.text, hit.place);
     const mood = this.d.mood?.(p) ?? undefined;
     const asked = now - (this.askedAt.get(p) ?? -99) < 8;
@@ -1206,6 +1303,13 @@ export class Dialogue {
     return true;
   }
 
+  /** When each person last answered something you said near them (a back-and-forth: moodbody.ts nods and laughs). */
+  private answeredAt = new WeakMap<Person, number>();
+  /** Have they answered you in the last few seconds (you're talking with them, outside a conversation)? */
+  answeredLately(p: Person, secs = 12): boolean {
+    return this.d.crowd.now - (this.answeredAt.get(p) ?? -1e9) < secs;
+  }
+
   /** Drink offers from happy people (drinkoffer.ts). */
   readonly offers = new DrinkOffers<Person>();
   /** The last offer answered (tests, debugging). */
@@ -1235,18 +1339,18 @@ export class Dialogue {
    * fine as a caption until it's recorded, like an offer of a drink) a caption with no moving mouth.
    * Returns how long they talk (0: nothing said).
    */
-  moodLine(p: Person, key: MoodKey, o: { caption?: boolean; near?: boolean } = {}): number {
+  moodLine(p: Person, key: MoodKey, o: { caption?: boolean; near?: boolean; recorded?: boolean; group?: string } = {}): number {
     const sp = this.speakerOf(p);
     if (!sp || silent(p)) return 0;
     const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
     const list = moodOwn(sp.id, key);
     const rec = list.filter(has);
-    const text = rec.length ? rec[Math.floor(Math.random() * rec.length)] : o.caption && list.length ? list[Math.floor(Math.random() * list.length)] : null;
+    const text = rec.length ? rec[Math.floor(Math.random() * rec.length)] : o.caption && !o.recorded && list.length ? list[Math.floor(Math.random() * list.length)] : null;
     if (!text) return 0;
     const who = this.title(p);
     const voice = voices.has(sp.voice, text) ? sp.voice : sp.alt;
     this.onSpeak?.({ p, kind: 'line', text, voice, alt: sp.alt, who, volume: 1 });
-    const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: o.near ? 'near' : 'react', captionFallback: !!o.caption, recordedOnly: true });
+    const dur = voices.talk({ who, text, voice, alt: sp.alt, at: mouthOf(p), priority: true, group: o.group ?? (o.near ? 'near' : 'react'), captionFallback: !!o.caption, recordedOnly: true });
     attend(p, this.d.crowd.now, dur + 3);
     this.d.crowd.speak(p, has(text) ? dur : 0);
     if (voices.captions || !has(text)) this.bubble(p, spoken(text), dur + 0.6);
@@ -1285,7 +1389,8 @@ export class Dialogue {
     attend(p, now, 2.5);
     void victim;
     if (!speak || (this.reactCool.get(p) ?? -9) > this.time) return 0;
-    const dur = this.moodLine(p, 'witness');
+    // (Its own group: the one who was hit answers at the same moment, and neither cuts the other off.)
+    const dur = this.moodLine(p, 'witness', { group: 'witness' });
     if (dur > 0) this.reactCool.set(p, this.time + dur + 2);
     return dur;
   }
@@ -1566,9 +1671,11 @@ export class Dialogue {
 
   /** On screen: the "Speak now" pill, the dot it shrinks into (pulsing while it hears you), or nothing. */
   private showCue(state: SpeakCueState, hearing: boolean) {
-    const key = `${state}/${hearing}`;
+    const key = `${state}/${hearing}/${this.cueOnChest}`;
     if (key === this.chipsCue || !this.chips.classList.contains('voice')) return;
     this.chipsCue = key;
+    // On the listener's chest instead (chestmic.ts): the pill at the bottom of the screen stands down.
+    this.chips.classList.toggle('on-chest', this.cueOnChest);
     this.chips.classList.toggle('cue-dot', state === 'dot');
     this.chips.classList.toggle('cue-off', state === 'hidden');
     this.chips.classList.toggle('hearing', hearing);
@@ -1578,7 +1685,7 @@ export class Dialogue {
   private hideReplies(picked = -1, fade = false) {
     clearTimeout(this.fadeTimer);
     const clear = () => {
-      this.chips.classList.remove('on', 'fading', 'voice', 'cue-dot', 'cue-off', 'hearing');
+      this.chips.classList.remove('on', 'fading', 'voice', 'cue-dot', 'cue-off', 'hearing', 'on-chest');
       this.chipsCue = '';
       this.chips.innerHTML = '';
       document.body.classList.remove('replying');
@@ -1623,7 +1730,8 @@ export class Dialogue {
     const c = this.convo;
     // The mic works: the strip only shows the "Speak now" cue, then its dot (the buttons and pinches go back to what they do).
     const mode = c?.voice ? 'voice' : 'suggest';
-    const up = c?.replies && c.waitingSince > 0 && c.stripUp && this.d.inXR() && (mode === 'suggest' || this.speakCue.state !== 'hidden') ? c.replies : null;
+    // (The "Speak now" cue on their chest in the room instead, while they're in view: chestmic.ts.)
+    const up = c?.replies && c.waitingSince > 0 && c.stripUp && this.d.inXR() && (mode === 'suggest' || (this.speakCue.state !== 'hidden' && !this.cueOnChest)) ? c.replies : null;
     const replies = up && mode === 'suggest' ? up : null;
     const hud = this.vrReplies;
     if (up && (!hud.isShown || hud.mode !== mode)) {
@@ -1665,6 +1773,14 @@ export class Dialogue {
     if (!hud.visible && !hud.isShown) return;
     const l = this.d.listener;
     hud.update(dt, this.d.camera, { input, mic: !l?.enabled ? 'off' : l.state === 'listening' ? 'listening' : 'on', progress, cue: this.speakCue.state, hearing: this.speakCue.heard });
+  }
+
+  /** The mic cue shows on the chest of whoever's hearing you (main.ts sets it each frame: chestmic.ts); the HUD's own cue stands down. */
+  cueOnChest = false;
+
+  /** The conversation's "Speak now" cue now ('hidden' with no conversation), and whether it hears you (chestmic.ts). */
+  get micCue(): { state: SpeakCueState; hearing: boolean } {
+    return this.convo ? { state: this.speakCue.state, hearing: this.speakCue.heard } : { state: 'hidden', hearing: false };
   }
 
   /** Is a conversation with you going on? */

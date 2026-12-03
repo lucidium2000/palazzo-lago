@@ -1804,3 +1804,7 @@ body.neon-slam .neon {
 body.touch #keycard {
   bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 150px);
 }
+/* The cue is on the listener's chest in the room (chestmic.ts): the pill at the bottom stands down. */
+#replies.voice.on-chest .speak {
+  opacity: 0;
+}
