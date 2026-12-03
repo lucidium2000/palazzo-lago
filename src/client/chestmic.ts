@@ -4,28 +4,32 @@ import { canvas } from './textures';
 import type { SpeakCueState } from './speakcue';
 
 /**
- * The mic cue on the chest of whoever is hearing you right now: the small
- * "Speak now" pill (then its gold dot, pulsing while it hears you) of a
- * conversation (speakcue.ts), or, talking freely near people (nearlisten.ts),
- * a quieter dot on the person who'd answer what you say (the one in front of
- * you, nearest). It moves to whoever that is when it changes, and goes when
- * nobody's listening. In the room, a few centimetres in front of their chest,
- * facing you, in VR and on a screen alike; when they're out of view the old
- * place takes over (the strip low in your view, the pill at the bottom, the
- * corner dot).
+ * The listening cue over whoever is hearing you right now: an ear with sound
+ * waves floating above their head. In a conversation (speakcue.ts) it first
+ * shows as an "ear + Speak now" pill, then shrinks to the ear badge; talking
+ * freely near people (nearlisten.ts) it's on the person who'd answer what you
+ * say (the one in front of you, nearest). Dim while they may listen, bright
+ * while they listen, and the waves ripple out while they hear you. It moves to
+ * whoever that is when it changes, and goes when nobody's listening. In the
+ * room, a little above the head, facing you, in VR and on a screen alike; when
+ * they're out of view the old place takes over (the strip low in your view,
+ * the pill at the bottom, the corner dot). (The file keeps its old name.)
  */
 export const CHEST_MIC = {
-  /** The pill (m), at arm's length; it grows with distance (at most `maxGrow`×) so it stays readable. */
-  pillW: 0.2,
-  pillH: 0.05,
-  dot: 0.036,
+  /** The pill (m), at arm's length; it grows with distance (at most `maxGrow`x) so it stays readable. */
+  pillW: 0.24,
+  pillH: 0.06,
+  /** The ear badge (m). */
+  dot: 0.085,
   /** Grows past this distance (m). */
   growFrom: 1.3,
   maxGrow: 2.2,
-  /** In front of the chest, toward you (m). */
-  out: 0.2,
-  /** Height on the body if there's no chest bone (share of their height). */
-  chest: 0.72,
+  /** Above the head bone (m); without bones, above their height. */
+  above: 0.3,
+  /** Toward you (m), so it never sits inside their hair. */
+  out: 0.05,
+  /** A slow bob (m). */
+  bob: 0.012,
 };
 
 export type ChestMicMode = 'speak' | 'dot' | 'near' | 'listening';
@@ -56,50 +60,58 @@ export interface ChestPerson {
   culled?: boolean;
 }
 
-function micGlyph(g: CanvasRenderingContext2D, cx: number, cy: number, s: number, color: string) {
+/** An ear (side view, facing right) with `waves` sound arcs coming in from the right. */
+function earGlyph(g: CanvasRenderingContext2D, cx: number, cy: number, s: number, color: string, waves: number) {
   g.save();
-  g.fillStyle = g.strokeStyle = color;
-  g.lineWidth = s * 0.13;
+  g.strokeStyle = color;
   g.lineCap = 'round';
-  // The capsule.
-  const w = s * 0.36,
-    h = s * 0.56;
+  g.lineJoin = 'round';
+  g.lineWidth = s * 0.11;
+  const ex = cx - s * 0.14;
+  // The outer rim: a big C open to the lower left, ending in the lobe.
   g.beginPath();
-  g.moveTo(cx - w / 2, cy - h / 2 + w / 2);
-  g.arc(cx, cy - h / 2 + w / 2, w / 2, Math.PI, 0);
-  g.lineTo(cx + w / 2, cy + h / 2 - w / 2 - s * 0.12);
-  g.arc(cx, cy + h / 2 - w / 2 - s * 0.12, w / 2, 0, Math.PI);
-  g.closePath();
-  g.fill();
-  // The cradle and the stand.
-  g.beginPath();
-  g.arc(cx, cy + s * 0.02, s * 0.3, 0.1 * Math.PI, 0.9 * Math.PI);
-  g.moveTo(cx, cy + s * 0.32);
-  g.lineTo(cx, cy + s * 0.44);
-  g.moveTo(cx - s * 0.16, cy + s * 0.45);
-  g.lineTo(cx + s * 0.16, cy + s * 0.45);
+  g.moveTo(ex - s * 0.22, cy - s * 0.05);
+  g.bezierCurveTo(ex - s * 0.26, cy - s * 0.46, ex + s * 0.28, cy - s * 0.5, ex + s * 0.26, cy - s * 0.08);
+  g.bezierCurveTo(ex + s * 0.25, cy + s * 0.12, ex + s * 0.06, cy + s * 0.14, ex + s * 0.05, cy + s * 0.3);
+  g.bezierCurveTo(ex + s * 0.04, cy + s * 0.44, ex - s * 0.16, cy + s * 0.46, ex - s * 0.2, cy + s * 0.34);
   g.stroke();
+  // The inner fold.
+  g.lineWidth = s * 0.085;
+  g.beginPath();
+  g.moveTo(ex - s * 0.08, cy - s * 0.02);
+  g.bezierCurveTo(ex - s * 0.1, cy - s * 0.24, ex + s * 0.14, cy - s * 0.26, ex + s * 0.12, cy - s * 0.06);
+  g.stroke();
+  // The waves.
+  g.lineWidth = s * 0.075;
+  for (let i = 0; i < waves; i++) {
+    const r = s * (0.2 + i * 0.15);
+    g.globalAlpha = 1 - i * 0.25;
+    g.beginPath();
+    g.arc(cx + s * 0.62, cy - s * 0.04, r, Math.PI * 0.72, Math.PI * 1.28);
+    g.stroke();
+  }
   g.restore();
 }
 
 let pillTex: THREE.Texture | null | undefined;
-let dotTex: THREE.Texture | null | undefined;
+/** The ear badge, with 0..3 waves (the frames of the ripple). */
+const badgeTex: (THREE.Texture | null | undefined)[] = [];
 
 function pillTexture(): THREE.Texture | null {
   if (pillTex !== undefined) return pillTex;
   try {
-    const [c, g] = canvas(400, 100);
-    g.fillStyle = 'rgba(10,10,14,0.78)';
-    g.strokeStyle = 'rgba(255,255,255,0.28)';
-    g.lineWidth = 3;
-    roundRect(g, 4, 4, 392, 92, 46);
+    const [c, g] = canvas(440, 110);
+    g.fillStyle = 'rgba(10,10,14,0.82)';
+    g.strokeStyle = 'rgba(243,213,138,0.75)';
+    g.lineWidth = 4;
+    roundRect(g, 4, 4, 432, 102, 51);
     g.fill();
     g.stroke();
-    micGlyph(g, 58, 50, 62, '#f3d58a');
+    earGlyph(g, 62, 56, 76, '#f3d58a', 2);
     g.fillStyle = '#f5f5f7';
-    g.font = '600 50px system-ui, -apple-system, "Segoe UI", sans-serif';
+    g.font = '650 52px system-ui, -apple-system, "Segoe UI", sans-serif';
     g.textBaseline = 'middle';
-    g.fillText('Speak now', 102, 52);
+    g.fillText('Speak now', 130, 57);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     pillTex = t;
@@ -109,37 +121,38 @@ function pillTexture(): THREE.Texture | null {
   return pillTex;
 }
 
-function dotTexture(): THREE.Texture | null {
-  if (dotTex !== undefined) return dotTex;
+function badgeTexture(waves: number): THREE.Texture | null {
+  if (badgeTex[waves] !== undefined) return badgeTex[waves]!;
   try {
-    const [c, g] = canvas(128, 128);
+    const [c, g] = canvas(160, 160);
     g.beginPath();
-    g.arc(64, 64, 58, 0, Math.PI * 2);
-    g.fillStyle = '#f3d58a';
+    g.arc(80, 80, 74, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(10,10,14,0.82)';
     g.fill();
-    g.lineWidth = 5;
-    g.strokeStyle = 'rgba(10,10,14,0.7)';
+    g.lineWidth = 6;
+    g.strokeStyle = '#f3d58a';
     g.stroke();
-    micGlyph(g, 64, 62, 84, '#1a140c');
+    earGlyph(g, 74, 82, 92, '#f3d58a', waves);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    dotTex = t;
+    badgeTex[waves] = t;
   } catch {
-    dotTex = null;
+    badgeTex[waves] = null;
   }
-  return dotTex;
+  return badgeTex[waves]!;
 }
 
 const _c = new THREE.Vector3();
 const _cam = new THREE.Vector3();
 const _ndc = new THREE.Vector3();
 
-/** Where on someone the cue sits: their chest (the bone if there is one), out toward you. */
+/** Where on someone the cue sits: a little above their head (the bone if there is one), toward you. */
 export function chestPoint(p: ChestPerson, cam: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-  const b = p.rig?.bones;
-  const chest = b?.['Chest'] ?? b?.['Spine1'] ?? b?.['Spine2'];
-  if (chest) chest.getWorldPosition(out);
-  else out.set(p.pos.x, p.pos.y + (p.look.height ?? 1.75) * CHEST_MIC.chest, p.pos.z);
+  const head = p.rig?.bones?.['Head'];
+  if (head) {
+    head.getWorldPosition(out);
+    out.set(p.pos.x, out.y + CHEST_MIC.above, p.pos.z);
+  } else out.set(p.pos.x, p.pos.y + (p.look.height ?? 1.75) + CHEST_MIC.above - 0.12, p.pos.z);
   const dx = cam.x - out.x,
     dz = cam.z - out.z;
   const l = Math.hypot(dx, dz);
@@ -147,6 +160,9 @@ export function chestPoint(p: ChestPerson, cam: THREE.Vector3, out: THREE.Vector
   if (l > 1e-3) out.z += (dz / l) * Math.min(CHEST_MIC.out, l * 0.5);
   return out;
 }
+
+/** The same point (kept for callers that name it for the head). */
+export const headPoint = chestPoint;
 
 export class ChestMic<P extends ChestPerson> {
   readonly pill: THREE.Sprite;
@@ -173,7 +189,7 @@ export class ChestMic<P extends ChestPerson> {
       return s;
     };
     this.pill = mk(pillTexture(), 'chest-mic-pill');
-    this.dot = mk(dotTexture(), 'chest-mic-dot');
+    this.dot = mk(badgeTexture(2), 'chest-mic-dot');
   }
 
   /**
@@ -209,13 +225,21 @@ export class ChestMic<P extends ChestPerson> {
     this.dot.visible = !speak && inView;
     const s = speak ? this.pill : this.dot;
     s.position.copy(_c);
+    s.position.y += CHEST_MIC.bob * Math.sin(this.t * 2.4);
     let a = 1;
     let k = 1;
     if (speak) s.scale.set(CHEST_MIC.pillW * grow, CHEST_MIC.pillH * grow, 1);
     else {
-      // The dot: dim while it may listen, brighter while it listens, pulsing while it hears you.
-      a = this.mode === 'near' ? 0.5 : hearing ? 1 : 0.8;
-      k = hearing ? 1 + 0.15 * Math.sin(this.t * 12) : 1;
+      // The ear: dim while it may listen, bright while it listens; while it hears you the waves ripple out.
+      a = this.mode === 'near' ? 0.55 : 1;
+      k = hearing ? 1 + 0.08 * Math.sin(this.t * 10) : 1;
+      const waves = this.mode === 'near' ? 1 : hearing ? 1 + (Math.floor(this.t * 6) % 3) : 2;
+      const map = badgeTexture(waves);
+      const m = s.material as THREE.SpriteMaterial;
+      if (map && m.map !== map) {
+        m.map = map;
+        m.needsUpdate = true;
+      }
       s.scale.setScalar(CHEST_MIC.dot * grow * k);
     }
     (s.material as THREE.SpriteMaterial).opacity = a * this.fade;

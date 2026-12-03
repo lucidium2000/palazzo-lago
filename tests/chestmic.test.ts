@@ -57,9 +57,9 @@ describe('mic cue on the listener (chestmic.ts)', () => {
     expect(mic.on).toBe(p1);
     expect(mic.dot.visible).toBe(true);
     expect(mic.pill.visible).toBe(false);
-    // On their chest, out toward you, about chest height.
-    expect(mic.dot.position.y).toBeGreaterThan(1.1);
-    expect(mic.dot.position.y).toBeLessThan(1.5);
+    // Above their head (1.8 m tall), a touch toward you.
+    expect(mic.dot.position.y).toBeGreaterThan(1.85);
+    expect(mic.dot.position.y).toBeLessThan(2.1);
     expect(Math.hypot(mic.dot.position.x, mic.dot.position.z)).toBeLessThan(Math.hypot(p1.pos.x, p1.pos.z));
     fwd = { x: 0.9, z: -1.6 };
     frame();
@@ -90,12 +90,12 @@ describe('mic cue on the listener (chestmic.ts)', () => {
     expect(mic.pill.scale.x).toBeGreaterThan(w1);
   });
 
-  it('a chest bone when there is one', () => {
-    const chest = new THREE.Object3D();
-    chest.position.set(0.1, 1.33, -2);
-    chest.updateMatrixWorld(true);
-    const out = chestPoint({ pos: new THREE.Vector3(0, 0, -2), look: { height: 1.8 }, rig: { bones: { Chest: chest } } }, new THREE.Vector3(0, 1.6, 0), new THREE.Vector3());
-    expect(out.y).toBeCloseTo(1.33, 3);
+  it('above the head bone when there is one (above their own head, wherever it is: seated, bent)', () => {
+    const head = new THREE.Object3D();
+    head.position.set(0.1, 1.2, -2);
+    head.updateMatrixWorld(true);
+    const out = chestPoint({ pos: new THREE.Vector3(0, 0, -2), look: { height: 1.8 }, rig: { bones: { Head: head } } }, new THREE.Vector3(0, 1.6, 0), new THREE.Vector3());
+    expect(out.y).toBeCloseTo(1.2 + CHEST_MIC.above, 3);
     expect(out.z).toBeGreaterThan(-2);
   });
 });
