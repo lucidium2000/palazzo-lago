@@ -27,6 +27,7 @@ import type { Throwables } from './throwables';
 import { beats, next as nextClaim, readGen, UNCLAIMED, type Claim } from './net/claim';
 import { Buzz } from './buzz';
 import { atFace, drinkingRate, lipsAt, swallow } from './sipping';
+import { Presence, PresenceBook, type Greeting } from './presence';
 
 /**
  * The lounge: Bar Lago along the west wall (order a drink, hold it, sip it),
@@ -40,6 +41,12 @@ export interface LoungeDeps extends GameContext {
   world: World;
   /** Throwing physics (glasses fly, land, break). */
   throwables: Throwables;
+  /**
+   * Where you are (presence.ts): each bar is a place in it ("bar:lago", "bar:pool"), so its
+   * bartender greets you once when you walk up, not every time you lean in or step back. Given,
+   * main.ts feeds it; without one the lounge keeps its own, fed from where your body stands.
+   */
+  presence?: PresenceBook;
 }
 
 /**
@@ -102,6 +109,8 @@ interface Station {
   friendServe: number | null;
   /** Your order, waiting while she finishes someone else's drink. */
   yours: { kind: DrinkKind; s: number } | null;
+  /** You at this bar (presence.ts): walked up, and greeted yet? */
+  pres: Presence;
 }
 
 const glassMat = new THREE.MeshPhysicalMaterial({
@@ -381,6 +390,9 @@ export class Lounge {
   listener: Listener | null = null;
   private orderListen = 0;
   private orderListening = false;
+  /** Where you are (presence.ts): the bars' greetings. */
+  readonly presence: PresenceBook;
+  private ownPresence: boolean;
 
   static readonly COUNTER_X = -15.0;
   static readonly COUNTER_Z0 = 6.2;
@@ -395,6 +407,8 @@ export class Lounge {
   }
 
   constructor(private d: LoungeDeps) {
+    this.presence = d.presence ?? new PresenceBook();
+    this.ownPresence = !d.presence;
     d.scene.add(this.bar, this.piano);
     addEventListener('keyup', (e) => {
       if (e.code === 'KeyP') this.pouringDesktop = false;
@@ -457,6 +471,7 @@ export class Lounge {
       friendOrders: [],
       friendServe: null,
       yours: null,
+      pres: this.presence.add(barVenue(c)),
     };
     made = st;
     st.vrMenu.mesh.visible = false;
@@ -768,7 +783,7 @@ export class Lounge {
     this.menuAt = st;
     this.menuZ = st.c.clamp(z);
     st.work = this.menuZ;
-    this.greet(this.tipped > 0 ? BARTENDER_LINES.regular : BARTENDER_LINES.hello, false, st);
+    this.welcome(st, st.pres.claim(), BARTENDER_LINES.regular);
     st.card.show();
     this.listenForOrder();
   }
@@ -848,13 +863,41 @@ export class Lounge {
 
   /** The bartender talks to you (her own voice, from behind the bar). */
   /** `recordedOnly`: a newer line, said only once it's recorded (a caption until then). */
-  private greet(line: string, force = false, st: Station = this.lago, recordedOnly = false) {
-    if (!force && voiceArbiter.busy()) return;
+  private greet(line: string, force = false, st: Station = this.lago, recordedOnly = false): boolean {
+    if (!force && voiceArbiter.busy()) return false;
     const b = st.bartender;
     if (b) this.onLine?.(b, { text: line, voice: elVoice('bartender'), alt: STAFF.bartender, who: 'Bartender' });
     const dur = voices.talk({ who: 'Bartender', text: line, voice: elVoice('bartender'), alt: STAFF.bartender, at: b ? mouthOf(b) : null, priority: true, group: 'bartender', recordedOnly, fallback: { pitch: 1.1, rate: 1.02, voice: 2 } });
     if (b) this.d.crowd.speak(b, dur);
     voiceArbiter.claim(dur);
+    return true;
+  }
+
+  /**
+   * The bartender's hello when you walk up to her bar (or open its menu), as presence.ts allows:
+   * the full one (`regularLine` once you've tipped her) when you've just arrived, or come back after
+   * a real absence; back sooner, a nod; otherwise nothing. Returns whether it was given.
+   */
+  private welcome(st: Station, due: Greeting | null, regularLine: string): boolean {
+    if (!due) return false;
+    if (due === 'brief') {
+      const b = st.bartender;
+      if (b) {
+        b.nodT = Math.max(b.nodT, 0.9);
+        b.attendUntil = Math.max(b.attendUntil, this.d.crowd.now + 1.5);
+      }
+      st.pres.greeted('brief');
+      return true;
+    }
+    if (!this.greet(this.tipped > 0 ? regularLine : BARTENDER_LINES.hello, false, st)) return false;
+    st.pres.greeted('full');
+    return true;
+  }
+
+  /** The bar a member of staff works (presence.ts), if they're a bartender of one of these bars. */
+  presenceOf(p: Person): Presence | null {
+    for (const st of this.stations.values()) if (st.bartender === p) return st.pres;
+    return null;
   }
 
   /** Orders a drink: Strip prices plus a tip. (Cocktail servers comp you only while you gamble.) */
@@ -1954,6 +1997,11 @@ export class Lounge {
       }
     }
     this.time += dt;
+    if (this.ownPresence) {
+      // (Your body, not your head; a stand-in player in tests may only know its feet.)
+      const b = typeof this.d.player.standPoint === 'function' ? this.d.player.standPoint() : this.d.player.feet();
+      this.presence.update(dt, b.x, b.z);
+    }
     this.sipCooldown = Math.max(0, this.sipCooldown - dt);
     this.cheersCooldown = Math.max(0, this.cheersCooldown - dt);
     this.ticker.update(dt);
@@ -2063,7 +2111,6 @@ export class Lounge {
         m.position.copy(at.pos);
         m.rotation.set(0, at.yaw, 0);
         m.rotateX(-0.25);
-        this.greet(this.tipped > 0 ? BARTENDER_LINES.regularShort : BARTENDER_LINES.hello, false, st);
         st.vrMenu.redraw();
         m.visible = show;
         this.listenForOrder();
@@ -2078,6 +2125,8 @@ export class Lounge {
         m.rotateX(-0.25);
       }
       m.visible = show;
+      // Her hello: once when you walk up (presence.ts), not each time the menu comes and goes.
+      if (show) this.welcome(st, st.pres.due(), BARTENDER_LINES.regularShort);
     }
   }
 
@@ -2153,4 +2202,13 @@ function fillKey(d: Drink): string {
 /** Smooth in and out (0..1). */
 function ease(t: number) {
   return t * t * (3 - 2 * t);
+}
+
+/**
+ * A bar as a place you're at (presence.ts): measured from the counter's guest-side edge; you've
+ * walked up within the reach where she serves you (the VR menu's), and left only some way back
+ * (PRESENCE.margin further) for a while.
+ */
+export function barVenue(c: Counter) {
+  return { key: `bar:${c.id}`, dist: (x: number, z: number) => c.edge(x, z), enter: c.reach };
 }

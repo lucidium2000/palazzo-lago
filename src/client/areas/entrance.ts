@@ -1301,6 +1301,7 @@ export function buildEntrance(deps: {
       lastT = t;
       area.sound.update(dt, feet, null, t);
       if (desk && !wasAway) {
+        desk.away();
         for (const p of [...desk.pools.main, ...desk.pools.vip]) p.away = true;
         wasAway = true;
       }

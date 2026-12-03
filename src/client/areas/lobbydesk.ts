@@ -15,6 +15,7 @@ import type { World } from '../world';
 import { Batch, M, type Mats } from './kit';
 import type { SignAtlas } from './promenade';
 import { ENT_LOBBY, onEntrance } from './entranceplan';
+import { boxGap, Presence } from '../presence';
 import {
   BACK_COUNTER,
   CLERK_Z,
@@ -117,6 +118,18 @@ export const HANDOVER = { pick: 0.5, out: 1.2, land: 2.2, done: 3.2 };
 export const CHECKIN = { gap: 0.35, type: 2.2, lead: HANDOVER.out - 0.15, est: 2.2 };
 /** Standing at the counter this long (s), the clerk notices you (and, on your turn, hands you your key card). */
 export const NOTICE_SECS = 0.25;
+
+/**
+ * The clerks' hello when you walk up (presence.ts): within `enter` m of the counter (the front of the
+ * line is 1.6 m out), left once you've been more than enter + 1.5 m out for a while; hello again
+ * after `regreet` s away.
+ */
+export const DESK_GREET = { enter: 2.4, regreet: 50 };
+
+/** How far a point on the floor is from the front desk's counter (m). */
+export function deskGap(x: number, z: number): number {
+  return boxGap(x, z, (DESK.x0 + DESK.x1) / 2, (DESK.z0 + DESK.z1) / 2, (DESK.x1 - DESK.x0) / 2, (DESK.z1 - DESK.z0) / 2);
+}
 /** The clerk steps along the counter up to this far from their station (m), to stand facing you. */
 export const SIDESTEP = 1.1;
 /** Where a clerk stands serving at the counter (just behind it), and how fast they step there (m/s). */
@@ -363,8 +376,12 @@ export class FrontDesk {
   private lastAct: string[] = STATIONS.map(() => '');
   private handing = STATIONS.map(() => 0);
   private reaching = new Map<Person, number>();
-  private greeted = STATIONS.map(() => -1e9);
-  private greetAny = -1e9;
+  /**
+   * You at the desk (presence.ts): within DESK_GREET.enter of the counter (up at it, or near the front
+   * of the line). A clerk greets you once when you walk up, nods if you're back soon, and greets you
+   * again only after you've been away a while: zigzagging the line or stepping back isn't leaving.
+   */
+  readonly presence = new Presence({ enter: DESK_GREET.enter, regreet: DESK_GREET.regreet });
   private greetN = 0;
   /** Key cards crossing the counter now (yours, and friends' as you see them). */
   private handovers: Handover[] = [];
@@ -900,7 +917,7 @@ export class FrontDesk {
     }
     this.servedYou[h.i] = this.time;
     // (Just served you: no "hello, I'll be right with you" on top of it.)
-    this.greeted[h.i] = this.greetAny = this.time;
+    this.presence.greeted('full', this.d.now());
     this.calledFor = -1e9;
     const room = this.key.room;
     // (Only ever the one: never a second card.)
@@ -993,6 +1010,11 @@ export class FrontDesk {
     this.say(i, lines.queue, true);
     this.d.toast?.('Join the check-in line · the front desk will call you up');
     return 'wait';
+  }
+
+  /** You've gone off to another area (the entrance stops updating the desk): that's leaving it. */
+  away() {
+    this.presence.update(this.d.now(), null);
   }
 
   update(dt: number, feet: THREE.Vector3, here: boolean) {
@@ -1100,13 +1122,20 @@ export class FrontDesk {
 
     // Walk up to the desk and the clerk nearest you looks up and greets you (a nod and a wave, words once recorded).
     // (On your turn the welcome comes with your key card: handOver says it, not a greeting first.)
+    this.presence.update(t, here ? deskGap(feet.x, feet.z) : null);
     if (here) {
       const i = this.near(feet);
       const handing = !this.hasKey && (!!this.mine || (i !== null && this.mayCheckIn(i)));
-      if (i !== null && !handing && this.time - this.greeted[i] > 50 && this.time - this.greetAny > 8) {
-        this.greeted[i] = this.greetAny = this.time;
+      const due = this.presence.due();
+      if (due && handing) this.presence.greeted('full', t);
+      else if (due && i !== null) {
+        this.presence.greeted(due, t);
         const p = this.clerks[i];
-        if (p) {
+        if (p && due === 'brief') {
+          // Back soon after you left: a nod, no words.
+          p.attendUntil = this.d.crowd.now + 2;
+          p.nodT = Math.max(p.nodT, NOD_T);
+        } else if (p) {
           p.attendUntil = this.d.crowd.now + 4;
           p.snapX = -0.16;
           if (this.handing[i] < 0.05) p.waveT = Math.max(p.waveT, 1.2);

@@ -119,13 +119,16 @@ export interface DialogueDeps {
   /** You asked the bartender for a drink by name (true: it's being made). */
   orderDrink?(heard: string): boolean;
   /**
-   * May this member of staff open a conversation with you now? (station.ts
-   * VisitLatch: at a game or a bar the staff greet you once per visit, not
-   * every minute while you play.) Missing: always.
+   * May this member of staff open a conversation with you now? (presence.ts:
+   * at a game or a bar the staff greet you once when you walk up, again only
+   * after you've really been away, not every minute while you play or each
+   * time you lean, look round or step back.) Missing: always.
    */
   mayGreet?(p: Person): boolean;
   /** A member of staff just greeted you. */
   greeted?(p: Person): void;
+  /** Not greeting you now (mayGreet said no): back soon after you left, they may nod instead (once). */
+  welcomeBack?(p: Person): void;
   /** One of your crew (their name and stand-in voice), for their own voice when they react. */
   crewOf?(p: Person): { name: string; voice: VoiceId } | null;
   /** Someone steps aside out of your way ("excuse me": bodies.ts makeWay). */
@@ -570,7 +573,10 @@ export class Dialogue {
     const staff = best.role === 'croupier' || best.role === 'bartender' || best.role === 'waiter';
     if (this.lookFor < (staff ? 0.6 : 1.0)) return;
     if (this.time < (this.talkedTo.get(best) ?? -1e9) + (staff ? 60 : 150)) return;
-    if (staff && this.d.mayGreet && !this.d.mayGreet(best)) return;
+    if (staff && this.d.mayGreet && !this.d.mayGreet(best)) {
+      this.d.welcomeBack?.(best);
+      return;
+    }
     // Fed up with you: they don't strike up a conversation (a look, and they turn away).
     if (this.unhappy(best)) {
       this.talkedTo.set(best, this.time);

@@ -49,7 +49,8 @@ import { resortCuller } from './resortcull';
 import { buildBlackjack } from './pit';
 import { BlackjackPlay } from './blackjackplay';
 import { CasinoNet } from './net/casinonet';
-import { buildPokerRoom, registerPokerRoom } from './pokerroom';
+import { buildPokerRoom, RAIL_A, RAIL_B, registerPokerRoom, TABLE_AT as POKER_TABLE_AT } from './pokerroom';
+import { PresenceBook, staffGreeter, tableVenue } from './presence';
 import { PokerPlay } from './pokerplay';
 import { SlotRows } from './decor';
 import { money, type GameContext } from './game';
@@ -355,6 +356,23 @@ async function main() {
   const craps = new CrapsTable(ctx, POSITIONS.craps);
   world.addLocalBox(craps.group, 0, 0, 3.75, 1.7, 'table');
 
+  /**
+   * Where you are (presence.ts): each game table and bar is a place you walk up to and away from,
+   * measured from its edge to where your body stands (not your leaning head). Its staff greet you
+   * once when you arrive, and again only after you've really been away (main loop feeds it).
+   */
+  const presence = new PresenceBook();
+  /** A table's footprint (as world.addLocalBox has it) as a place. */
+  const tablePlace = (key: string, obj: THREE.Object3D, cx: number, cz: number, w: number, d: number) => {
+    obj.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3(cx, 0, cz).applyMatrix4(obj.matrixWorld);
+    const yaw = new THREE.Euler().setFromQuaternion(obj.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').y;
+    return presence.add({ ...tableVenue(key, p.x, p.z, w, d, yaw), area: 'casino' });
+  };
+  tablePlace('roulette', roulette.group, -0.28, -0.02, 2.95, 1.15);
+  tablePlace('craps', craps.group, 0, 0, 3.75, 1.7);
+  presence.add({ ...tableVenue('poker', POKER_TABLE_AT.x, POKER_TABLE_AT.z, RAIL_B * 2 - 0.12, RAIL_A * 2 - 0.5, 0, 1.1), area: 'casino' });
+
   // --- Places and people -------------------------------------------------------------
   // Throwing physics (glasses fly, land, break); your own body and hands are never a landing spot.
   const throwables = new Throwables({
@@ -367,7 +385,7 @@ async function main() {
       return false;
     },
   });
-  const lounge = new Lounge({ ...ctx, crowd, hands, player, world, throwables });
+  const lounge = new Lounge({ ...ctx, crowd, hands, player, world, throwables, presence });
   // Drinks obey physics: pour them, crash them together, splash people.
   const drinkPhysics = new DrinkPhysics({
     scene,
@@ -502,6 +520,7 @@ async function main() {
     scene.add(t.group);
     bakeStatic(t.group, { shadows: quality.shadows });
     world.addLocalBox(t.group, 0, 0.37, 2.3, 1.36, 'table');
+    tablePlace(`bj${blackjacks.length}`, t.group, 0, 0.37, 2.3, 1.36);
     for (const st of t.seats) world.addSeat(st.pos.x, st.pos.z, SEAT_R, 0.745, st.yaw, 'table stool');
     const dealer = crowd.add('croupier', staffLook('dealerF'), t.dealer.pos, t.dealer.yaw);
     const players: { seat: number; person: Person | null }[] = [];
@@ -1027,9 +1046,14 @@ async function main() {
     interaction,
     feet: () => player.feet(),
     inXR: () => player.inXR,
-    // At a game or a bar, its staff greet you once per visit.
-    mayGreet: (p) => (p.role !== 'croupier' && p.role !== 'bartender') || visit.may('greet'),
-    greeted: (p) => (p.role === 'croupier' || p.role === 'bartender') && visit.did('greet'),
+    // At a game or a bar, its staff greet you once when you walk up (presence.ts), a nod if you're back soon.
+    ...staffGreeter<Person>(
+      (p) => (p.role === 'croupier' || p.role === 'bartender' ? lounge.presenceOf(p) ?? presence.staffVenue(p.pos.x, p.pos.z) : null),
+      (p) => {
+        p.nodT = Math.max(p.nodT, 0.9);
+        p.attendUntil = Math.max(p.attendUntil, crowd.now + 1.5);
+      },
+    ),
     playerFemale: () => {
       const l = avatarLook(me.avatar);
       return (l.kind ?? '').startsWith('female') || !!l.dress;
@@ -1685,7 +1709,8 @@ async function main() {
   const moodBody = new MoodBody({
     people: () => crowd.people,
     mood: moodOf,
-    feet: () => player.feet(),
+    // Where your body stands (not your head: a lean in VR isn't walking up or away).
+    feet: () => player.standPoint(),
     forward: () => new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())),
     now: () => crowd.now,
     talkingWith: (p) => dialogue.talkingWith === p || dialogue.answeredLately(p),
@@ -1736,10 +1761,10 @@ async function main() {
   });
   // --- The Promenade: the food court's counters, the boutique's register, what you wear, the arcade ---
   const promenade = areas.promenade;
-  const foodCourt = new FoodCourt({ scene, interaction, sound, hud, bankroll, crowd, loose, player, area: promenade, cast: () => areas.promenadeCast, listener });
+  const foodCourt = new FoodCourt({ scene, interaction, sound, hud, bankroll, crowd, loose, player, area: promenade, cast: () => areas.promenadeCast, listener, presence });
   const wardrobe = new Wardrobe({ scene, camera, loose, hands, hud, player, sound });
   loose.onAte = (it) => lastNight.ate(it.kind.key);
-  const boutique = new Boutique({ scene, interaction, sound, hud, bankroll, crowd, loose, player, area: promenade, cast: () => areas.promenadeCast, wardrobe });
+  const boutique = new Boutique({ scene, interaction, sound, hud, bankroll, crowd, loose, player, area: promenade, cast: () => areas.promenadeCast, wardrobe, presence });
   const wearView = new WearView(scene, loose);
   const promSound = new PromenadeSound(sound, promenade.root);
   // Every bit of food and drink on show is takeable: the food court's counters and tables, the
@@ -3084,7 +3109,9 @@ async function main() {
     let at = player.seated?.id ?? nearestSeat(player.inXR ? 1.6 : 1.3, stand)?.vp.id ?? (player.inXR && craps.atRail(stand) ? 'craps' : null);
     if (!at && player.station.engaged && hud.station) at = hud.station;
     if (at !== hud.station) hud.setStation(at);
-    visit.update(dt, hud.station ?? (player.station.engaged ? player.station.engaged.key : null));
+    // Where you are, with some slack (presence.ts): stepping back, leaning, looking round isn't leaving.
+    presence.update(dt, stand.x, stand.z, areas.where(stand));
+    visit.update(dt, hud.station ?? (player.station.engaged ? player.station.engaged.key : null) ?? presence.hereKey(stand.x, stand.z));
     if (!player.inXR) {
       let label = interaction.hoverLabel();
       if (!label && !player.seated) {
