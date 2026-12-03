@@ -167,6 +167,8 @@ describe('watch: the dial reads like a real watch, its arrows still point the ri
       interaction: { register: (it: { object: THREE.Object3D }) => items.push(it) } as never,
       chips: () => 2000,
       friends: () => [],
+      // (Worn on the forearm: here straight back from the hand, so the strap's axis runs along -Z.)
+      forearm: () => ({ elbow: new THREE.Vector3(0, 1, -0.035 + 0.25), end: new THREE.Vector3(0, 1, -0.335), skin: null }),
       onTap() {},
     });
     camera.position.set(0, 1.5, -0.2);

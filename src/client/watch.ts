@@ -4,6 +4,7 @@ import type { GoalsView } from './goals';
 import { drawGoalsCard } from './goalscard';
 import type { Hands } from './hands';
 import type { Interaction } from './interaction';
+import type { Forearm } from './selfbody';
 import { VERSION } from './version';
 
 /**
@@ -46,6 +47,8 @@ export interface WatchDeps {
    */
   goals?(): GoalsView | null;
   menuOpen?(): boolean;
+  /** Your left forearm as your body draws it this frame (selfbody.ts), or null (no body): the watch is worn on it. */
+  forearm?(): Forearm | null;
   onTap(): void;
 }
 
@@ -79,8 +82,108 @@ export const DIAL_TURN = Math.PI / 2;
 export function watchQuat(wristQ: THREE.Quaternion, out = new THREE.Quaternion()): THREE.Quaternion {
   const back = new THREE.Vector3(0, 1, 0).applyQuaternion(wristQ);
   const fingers = new THREE.Vector3(0, 0, -1).applyQuaternion(wristQ);
-  const x = new THREE.Vector3().crossVectors(fingers, back).normalize();
-  return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, fingers, back));
+  return frameQuat(fingers, back, out);
+}
+
+/** The watch's orientation from the forearm's axis (toward the hand) and the back of the wrist (⟂ to it). */
+function frameQuat(along: THREE.Vector3, back: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+  const x = new THREE.Vector3().crossVectors(along, back).normalize();
+  return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, along, back));
+}
+
+/** How far up the forearm from the wrist joint the watch sits (m): just behind the wrist bone, as worn. */
+export const WATCH_BACK = 0.035;
+/** The case's depth below the face: its back rests on the skin (m). */
+const CASE_DEPTH = 0.004;
+/** The forearm's half-thickness across and through (m) when there's no body to measure. */
+const WRIST_R = { across: 0.028, through: 0.021 };
+/** A guess at your arm's two bones (m), for the forearm's line when there's no body (see fitWatch). */
+const GUESS_ARM = { upper: 0.29, lower: 0.27 };
+
+/** Where the watch is worn this frame (world), and its strap's ellipse in the watch's own frame. */
+export interface WatchFit {
+  p: THREE.Vector3;
+  q: THREE.Quaternion;
+  /** The forearm's axis toward the hand, and the back of the wrist (unit, world). */
+  along: THREE.Vector3;
+  back: THREE.Vector3;
+  /** The point on the forearm's axis under the dial (world). */
+  axis: THREE.Vector3;
+  /** The strap: centre (x across, z down from the face) and half-widths, metres. */
+  band: { cx: number; cz: number; rx: number; rz: number };
+}
+
+/**
+ * Where a watch sits on the wrist: on the forearm, a little behind the wrist
+ * joint, the strap round the forearm and the dial out of the back of the
+ * wrist. It follows the forearm (its line, and its roll from the hand's: the
+ * forearm's end turns with the hand as you turn your palm up and down), never
+ * the hand's bend at the wrist: flex, extend or tilt your hand and the watch
+ * stays put on the arm.
+ *
+ * `w` is the tracked wrist joint (WebXR: -Z to the fingers, +Y out of the back
+ * of the hand). `arm` is your forearm as your body draws it (selfbody.ts): its
+ * line, and its skin for the strap to fit round. Without one the forearm's
+ * line is guessed from your head (a shoulder under it, the elbow hanging down
+ * and out), with `head` the headset's position and orientation.
+ */
+export function fitWatch(w: { p: THREE.Vector3; q: THREE.Quaternion }, arm: Forearm | null, head: { p: THREE.Vector3; q: THREE.Quaternion } | null): WatchFit {
+  const fingers = new THREE.Vector3(0, 0, -1).applyQuaternion(w.q);
+  const along = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  if (arm && arm.end.distanceToSquared(arm.elbow) > 1e-6) {
+    // Along the forearm as drawn, from the elbow; the wrist joint's place on that line, then back a little.
+    along.subVectors(arm.end, arm.elbow);
+    const len = along.length();
+    along.divideScalar(len);
+    const s = THREE.MathUtils.clamp(w.p.clone().sub(arm.elbow).dot(along) - WATCH_BACK, 0.4 * len, len - WATCH_BACK);
+    axis.copy(arm.elbow).addScaledVector(along, s);
+  } else {
+    along.copy(guessForearm(w.p, fingers, head));
+    axis.copy(w.p).addScaledVector(along, -WATCH_BACK);
+  }
+  // The back of the wrist: the hand's own, with its bend at the wrist (flex, extension, tilt) taken out:
+  // the hand turned the shortest way from where its fingers point to along the forearm.
+  const back = new THREE.Vector3(0, 1, 0).applyQuaternion(w.q).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(fingers, along));
+  back.addScaledVector(along, -back.dot(along)).normalize();
+  const across = new THREE.Vector3().crossVectors(along, back);
+  // The forearm's skin under the strap: out of the back, the palm side and each side.
+  const sk = arm?.skin ?? null;
+  const r = (d: THREE.Vector3, def: number) => THREE.MathUtils.clamp(sk?.radius(axis, d) ?? def, 0.012, 0.06);
+  const up = r(back, WRIST_R.through),
+    down = r(back.clone().negate(), WRIST_R.through),
+    right = r(across, WRIST_R.across),
+    left = r(across.clone().negate(), WRIST_R.across);
+  const h = up + CASE_DEPTH + 0.001;
+  const p = axis.clone().addScaledVector(back, h);
+  const q = frameQuat(along, back, new THREE.Quaternion());
+  return { p, q, along, back, axis, band: { cx: (right - left) / 2, cz: -h + (up - down) / 2, rx: (right + left) / 2 + 0.002, rz: (up + down) / 2 + 0.002 } };
+}
+
+/** The left forearm's line (toward the hand), guessed: a shoulder under your head, the elbow hanging down and out. */
+function guessForearm(wrist: THREE.Vector3, fingers: THREE.Vector3, head: { p: THREE.Vector3; q: THREE.Quaternion } | null): THREE.Vector3 {
+  if (!head) return fingers.clone();
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(head.q).setY(0);
+  if (fwd.lengthSq() < 1e-6) fwd.set(0, 1, 0).applyQuaternion(head.q).setY(0).negate();
+  if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
+  fwd.normalize();
+  const left = new THREE.Vector3(fwd.z, 0, -fwd.x);
+  const S = head.p.clone().add(new THREE.Vector3(0, -0.25, 0)).addScaledVector(left, 0.18).addScaledVector(fwd, -0.06);
+  const a = GUESS_ARM.upper,
+    b = GUESS_ARM.lower;
+  const toW = wrist.clone().sub(S);
+  const dist = toW.length();
+  if (dist < 1e-4) return fingers.clone();
+  const dir = toW.divideScalar(dist);
+  const d = THREE.MathUtils.clamp(dist, Math.abs(a - b) + 1e-3, a + b - 1e-3);
+  const cosA = THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
+  const pref = new THREE.Vector3(0, -1, 0).addScaledVector(left, 0.6).addScaledVector(fwd, -0.25);
+  pref.addScaledVector(dir, -pref.dot(dir));
+  if (pref.lengthSq() < 1e-6) pref.copy(fwd).addScaledVector(dir, -fwd.dot(dir));
+  pref.normalize();
+  const E = S.clone().addScaledVector(dir, a * cosA).addScaledVector(pref, a * Math.sqrt(1 - cosA * cosA));
+  const F = wrist.clone().sub(E);
+  return F.lengthSq() > 1e-8 ? F.normalize() : fingers.clone();
 }
 
 /** Where the dial's 12 o'clock points (world), for a watch group at orientation `q`. */
@@ -114,6 +217,10 @@ export class Watch {
   private face: THREE.Mesh;
   /** The face and crown, turned as a unit by DIAL_TURN (the case and strap stay put). */
   readonly dial = new THREE.Group();
+  /** The strap round the forearm. */
+  readonly band: THREE.Mesh;
+  /** Where it's worn this frame (see fitWatch). */
+  fit: WatchFit | null = null;
   /** Clockwise yaw of 12 o'clock from where you face, for the arrows (see dialYaw). */
   private yaw = 0;
   private canvas = document.createElement('canvas');
@@ -145,9 +252,10 @@ export class Watch {
     const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.0205, 0.0016, 8, 32), gold);
     bezel.position.z = 0.004;
     // The strap: a band around the wrist (the group's Y axis runs along the forearm).
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.017, 24, 1, true), strap);
+    // (Unit radius: fitted to the forearm each frame, see fitWatch.)
+    const band = (this.band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.017, 32, 1, true), strap));
     band.material.side = THREE.DoubleSide;
-    band.scale.set(1, 1, 0.78);
+    band.scale.set(0.031, 1, 0.024);
     band.position.z = -0.027;
     const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.004, 10).rotateZ(Math.PI / 2), gold);
     crown.position.x = 0.023;
@@ -213,13 +321,21 @@ export class Watch {
   update(dt: number, inXR: boolean) {
     const w = inXR ? this.d.hands.wristPose('left') : null;
     this.group.visible = !!w;
-    if (!w) return;
-    // On the back of the wrist, a little up the forearm (wrist joint: -Z to the fingers, -Y out of the palm).
-    const back = new THREE.Vector3(0, 1, 0).applyQuaternion(w.q);
-    const up = new THREE.Vector3(0, 0, 1).applyQuaternion(w.q);
-    this.group.position.copy(w.p).addScaledVector(back, 0.024).addScaledVector(up, 0.035);
-    // Face looks out of the back of the wrist, the strap round it; the dial turned so it reads like a real watch.
-    watchQuat(w.q, this.group.quaternion);
+    if (!w) {
+      this.fit = null;
+      return;
+    }
+    // Worn on the forearm just behind the wrist (not on the hand: it stays put as the wrist bends), the
+    // face out of the back of the wrist, the strap fitted round the arm as drawn; the dial turned so it
+    // reads like a real watch.
+    const head = { p: this.d.camera.getWorldPosition(new THREE.Vector3()), q: this.d.camera.getWorldQuaternion(new THREE.Quaternion()) };
+    const fit = (this.fit = fitWatch(w, this.d.forearm?.() ?? null, head));
+    this.group.position.copy(fit.p);
+    this.group.quaternion.copy(fit.q);
+    this.band.position.set(fit.band.cx, 0, fit.band.cz);
+    this.band.scale.set(fit.band.rx, 1, fit.band.rz);
+    this.group.updateMatrixWorld(true);
+    const back = fit.back;
     // Raise to wake: brighter (and redrawn more often) when you look at it.
     const eye = this.d.camera.getWorldPosition(new THREE.Vector3());
     const toEye = eye.sub(this.group.position);
