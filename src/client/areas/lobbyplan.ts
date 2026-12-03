@@ -23,13 +23,17 @@
  * booked. Before that they wait L·A seconds in the queue, one slot nearer
  * the desk every A seconds (just as the guest ahead finishes and walks off
  * with their bag), and before that they walk in from the doors (a cab or the
- * valet just dropped them at the curb). Served, they head for the lifts (the
- * Diamond guests back out through the revolving door to the valet's car).
+ * valet just dropped them at the curb). Served, they head for the lifts and
+ * take one up to their room like anyone (LIFT_SECS: the call button, the
+ * wait, in when the doors open, up: npclifts.ts runs that part, on the real
+ * cars), never through the doors; the Diamond guests go back out through the
+ * revolving door to the valet's car.
  * Everything about guest k (door, speed, bag, lift) comes from a hash of k,
  * so every player in the room sees the same people in line.
  */
 
 import { ENT_CARS, ENT_LOBBY, FACADE_Z, hash01, linePath, poseAt, REVOLVING, SLIDE_DOORS, type Path } from './entranceplan';
+import type { LandingId } from './liftlogic';
 
 // ---------------------------------------------------------------------------
 // Layout
@@ -256,7 +260,7 @@ export interface Guest {
   door: Door;
   /** Pulling a rolling suitcase. */
   bag: boolean;
-  /** Walk in from the curb (starts at `spawn`), wait, be served from `serve` to `done`, walk off (`gone`). */
+  /** Walk in from the curb (starts at `spawn`), wait, be served from `serve` to `done`, walk off to the lifts (`atLift`), ride up (gone by `gone`). */
   inRoute: Route;
   deskRoute: Route;
   outRoute: Route;
@@ -265,7 +269,11 @@ export interface Guest {
   serve: number;
   atDesk: number;
   done: number;
+  /** At the lifts (check-in guests; Diamond guests are out the door then, atLift = gone). */
+  atLift: number;
   gone: number;
+  /** The lift up and the floor (check-in guests), null for Diamond guests. */
+  lift: { car: number; dest: LandingId } | null;
   /** Which person of the line's pool plays them (k mod the pool size). */
   slot: number;
 }
@@ -306,6 +314,27 @@ function deskLegs(l: LineSpec, st: Station, speed: number): Leg[] {
   return [{ kind: 'line', pts: [head, [MAZE.x0 - 0.5, MAZE.laneA], [MAZE.x0 - 0.5, AISLE_Z], [st.x, AISLE_Z], [st.x, SERVE_Z]], speed }];
 }
 
+/**
+ * Up to the room: the lift a guest takes (index into ENT_CARS.zs) and the floor
+ * they ride to (the hotel's floors above the lobby: the casino / pool floor,
+ * where the corridor to the rooms is, mostly). Every machine works out the same.
+ */
+export function liftOf(k: number): { car: number; dest: LandingId } {
+  return { car: hash01(k, 41) < 0.5 ? 0 : 1, dest: hash01(k, 43) < 0.75 ? 'casino' : 'promenade' };
+}
+
+/** Where a guest off to the lifts stops walking (a step short of the bank, off to the side of its doors): the ride takes over there. */
+export function liftArrival(car: number): [number, number] {
+  return [ENT_CARS.doorX - 1.45, ENT_CARS.zs[car] - 1.05];
+}
+
+/**
+ * How long the schedule gives a guest at the lifts (s): the call, the wait
+ * and the ride up out of sight. The real cars decide how long it takes
+ * (npclifts.ts); the pool of people playing the guests is sized with this.
+ */
+export const LIFT_SECS = 40;
+
 /** Off with the key: to the lifts (check-in), or back out through the revolving door to the valet's car (Diamond, off for the night). */
 function outLegs(l: LineSpec, st: Station, k: number, speed: number): Leg[] {
   if (l.id === 'vip') {
@@ -318,8 +347,9 @@ function outLegs(l: LineSpec, st: Station, k: number, speed: number): Leg[] {
       { kind: 'line', pts: [[ox, oz], [REVOLVING.x, 2.4], [REVOLVING.x + 1.3, 5.7]], speed },
     ];
   }
-  const lift = ENT_CARS.zs[hash01(k, 41) < 0.5 ? 0 : 1];
-  return [{ kind: 'line', pts: [[st.x, SERVE_Z], [st.x, AISLE_Z], [305.6, AISLE_Z], [305.6, lift - 1.4], [ENT_CARS.doorX - 0.45, lift]], speed }];
+  // (To beside the bank, not up to its doors: they call a car and wait for it like anyone.)
+  const [ax, az] = liftArrival(liftOf(k).car);
+  return [{ kind: 'line', pts: [[st.x, SERVE_Z], [st.x, AISLE_Z], [305.6, AISLE_Z], [ax, az]], speed }];
 }
 
 const DOORS: Door[] = ['revolving', 'west', 'east'];
@@ -340,6 +370,8 @@ function guestCore(l: LineSpec, k: number): Omit<Guest, 'slot'> {
   const serve = k * l.A;
   const join = serve - l.L * l.A;
   const done = serve + serveTime(l);
+  const atLift = done + outRoute.dur;
+  const lift = l.id === 'vip' ? null : liftOf(k);
   return {
     line: l.id,
     k,
@@ -354,7 +386,9 @@ function guestCore(l: LineSpec, k: number): Omit<Guest, 'slot'> {
     serve,
     atDesk: serve + deskRoute.dur,
     done,
-    gone: done + outRoute.dur,
+    atLift,
+    gone: atLift + (lift ? LIFT_SECS : 0),
+    lift,
   };
 }
 
@@ -391,7 +425,8 @@ export function guestsAt(l: LineSpec, t: number): Guest[] {
   return out;
 }
 
-export type Phase = 'in' | 'queue' | 'desk' | 'out';
+/** Walking in, in the line, at the desk, walking off, at the lifts (npclifts.ts has them from there). */
+export type Phase = 'in' | 'queue' | 'desk' | 'out' | 'lift';
 
 export interface GuestPose extends WalkPose {
   phase: Phase;
@@ -429,7 +464,9 @@ export function guestPose(g: Guest, t: number): GuestPose {
     if (t >= g.atDesk) w.yaw = Math.PI;
     return { ...w, phase: 'desk', slot: -1 };
   }
-  return { ...routeAt(g.outRoute, t - g.done), phase: 'out', slot: -1 };
+  if (t < g.atLift || !g.lift) return { ...routeAt(g.outRoute, t - g.done), phase: 'out', slot: -1 };
+  // At the lifts: where the walk ended, facing the bank (the ride itself is the real cars': npclifts.ts).
+  return { ...routeAt(g.outRoute, g.outRoute.dur), yaw: Math.PI / 2, moving: 0, phase: 'lift', slot: -1 };
 }
 
 /** The guest being served at station i at time t (null between guests: never, by design, once the line's running). */

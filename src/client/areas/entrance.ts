@@ -38,7 +38,7 @@ import {
   VALET_SPOT,
 } from './entranceplan';
 import { EntranceSound } from '../entranceaudio';
-import { buildLobbyDesk, FrontDesk, registerLobbyDesk, type CardReceiver } from './lobbydesk';
+import { buildLobbyDesk, FrontDesk, registerLobbyDesk, type CardReceiver, type DeskLifts } from './lobbydesk';
 import { DESK_CARTS, doorWant, LOBBY_WALK_Z0 } from './lobbyplan';
 import { RevolvingDoor } from './revolvedoor';
 import { CLEAR, keepClear } from './lobbyqueue';
@@ -61,7 +61,7 @@ export function revolvingDoorOf(world: World): RevolvingDoor {
 }
 
 /** How many of the entrance's people are the front desk's (its clerks and the guests checking in). */
-export const DESK_PEOPLE = 16;
+export const DESK_PEOPLE = 19;
 
 /**
  * The front entrance: the lobby's elevator landing (floor L, the Lobby), its glass
@@ -471,6 +471,8 @@ export interface EntranceArea {
   desk: FrontDesk | null;
   /** Where your key card goes when the clerk hands it over (main.ts: your VR hand, else your pocket). */
   cardReceiver: CardReceiver | null;
+  /** The lifts the guests who've checked in ride up (main.ts: npclifts.ts on the real cars). */
+  deskLifts: DeskLifts | null;
 }
 
 export function buildEntrance(deps: {
@@ -1128,6 +1130,7 @@ export function buildEntrance(deps: {
     door: null as unknown as RevolvingDoor,
     desk: null,
     cardReceiver: null,
+    deskLifts: null,
   };
   area.traffic = new Traffic(area.now());
   const traffic = area.traffic;
@@ -1277,7 +1280,7 @@ export function buildEntrance(deps: {
     if (left() >= 2) for (const p of crowd.addGroup(URN.x - 0.4, URN.z + 1.3, 2)) keep(p);
     if (left() >= 2) for (const p of crowd.addGroup(285.4, 1.6, Math.min(3, left()), { drinks: 0.3 })) keep(p);
     desk = new FrontDesk(
-      { crowd, player, interaction, now: area.now, ding: (at) => area.sound.ding(at), keys: (at) => area.sound.keys(at), toast: deps.toast, others: deps.others, keyHolders: deps.keyHolders, receiver: () => area.cardReceiver },
+      { crowd, player, interaction, now: area.now, lifts: () => area.deskLifts, ding: (at) => area.sound.ding(at), keys: (at) => area.sound.keys(at), toast: deps.toast, others: deps.others, keyHolders: deps.keyHolders, receiver: () => area.cardReceiver },
       root,
     );
     area.desk = desk;
@@ -1301,8 +1304,8 @@ export function buildEntrance(deps: {
       lastT = t;
       area.sound.update(dt, feet, null, t);
       if (desk && !wasAway) {
+        // (Everyone at the desk put away, but for guests already in a lift on their way up: lobbydesk.ts.)
         desk.away();
-        for (const p of [...desk.pools.main, ...desk.pools.vip]) p.away = true;
         wasAway = true;
       }
       return;

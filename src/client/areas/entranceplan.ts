@@ -67,9 +67,9 @@ export const BLVD = { z0: 26, z1: 50, median: [36.2, 39.8] as [number, number], 
 /** Where the walk stops: the sidewalk and the driveway (you may cross to the island). */
 export const ENT_WALK = { x0: 264, x1: 336, z0: 0, z1: 21.5 };
 
-/** How many staff and guests the entrance adds to the crowd (on top of the floor's): the driveway's, and the front desk's 16 (entrance.ts DESK_PEOPLE). */
+/** How many staff and guests the entrance adds to the crowd (on top of the floor's): the driveway's, and the front desk's 19 (entrance.ts DESK_PEOPLE). */
 export function entranceShare(people: number) {
-  return (people >= 45 ? 16 : 14) + 16;
+  return (people >= 45 ? 16 : 14) + 19;
 }
 
 /** Is (x) the entrance? (It's the only thing out here.) */

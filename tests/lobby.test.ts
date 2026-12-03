@@ -5,7 +5,7 @@ import voiceIndex from '../public/voices/index.json?raw';
 import { World } from '../src/client/world';
 import { registerHall } from '../src/client/casino';
 import { registerAreas } from '../src/client/areas';
-import { revolvingDoorOf } from '../src/client/areas/entrance';
+import { DESK_PEOPLE, revolvingDoorOf } from '../src/client/areas/entrance';
 import { ENT_CARS, FACADE_Z, REVOLVING, SLIDE_DOORS } from '../src/client/areas/entranceplan';
 import {
   clerkAct,
@@ -106,7 +106,9 @@ describe('the check-in line', () => {
   });
 
   it('is played by a small pool of people, none needed twice at once', () => {
-    expect(poolSize(LINES.main) + poolSize(LINES.vip)).toBeLessThanOrEqual(12);
+    // (The check-in guests' pool covers their ride up too: LIFT_SECS at the lifts.) Clerks and pools fit DESK_PEOPLE.
+    expect(poolSize(LINES.main) + poolSize(LINES.vip)).toBeLessThanOrEqual(15);
+    expect(STATIONS.length + poolSize(LINES.main) + poolSize(LINES.vip)).toBeLessThanOrEqual(DESK_PEOPLE);
     for (let t = T0; t < T0 + 600; t += 1.3) {
       for (const l of [LINES.main, LINES.vip]) {
         const slots = guestsAt(l, t).map((g) => g.slot);

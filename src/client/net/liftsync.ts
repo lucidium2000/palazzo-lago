@@ -50,7 +50,8 @@ export class LiftSync {
       const c = readSlot(d.c, n);
       if (c === null || !isLanding(d.d)) return;
       // Lit for everyone, and the car goes in travel order; a floor it can't go to is turned down (so they don't wait for nothing).
-      if (!lifts.hostStop(c, d.d, false, true)) session.emit('lift', { k: 'no', c, to: f.id, r: lifts.blockers(c, d.d) });
+      // (A guest NPC's press on their machine, `n`: lit and served in turn, the doors keeping their dwell.)
+      if (!lifts.hostStop(c, d.d, false, d.n !== 1)) session.emit('lift', { k: 'no', c, to: f.id, r: lifts.blockers(c, d.d) });
     });
     session.on('lift', (f, d) => {
       const c = readSlot(d.c, n);

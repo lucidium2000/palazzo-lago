@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Interaction, Interactable } from '../interaction';
 import type { Player } from '../player';
 import type { Quality } from '../quality';
-import type { World } from '../world';
+import type { Box, World } from '../world';
 import type { Sound } from '../audio';
 import { canvas } from '../textures';
 import { HOLD_FOR_CREW_SECS, npcsRideTo } from '../crewlift';
@@ -82,6 +82,11 @@ export type { Dir } from './liftdispatch';
  * shut rides it, each keeping their spot in the cab. People outside stay put.
  */
 
+/** The shut doors' obstacle (guests walking about): across the doorway, just past the door line (m). */
+const DOOR_BOX = { dx: 0.05, w: 0.2, d: 1.36 };
+/** Doors this shut (0..1 open) are in the way (the gap left is narrower than a body). */
+export const doorsShut = (open: number) => open < 0.6;
+
 /** A player this close to an open car's doors (m), outside it, is on their way in: it waits up to APPROACH_HOLD s. */
 export const APPROACH_NEAR = 2.6;
 export const APPROACH_HOLD = 7;
@@ -149,8 +154,8 @@ export interface LiftNet {
    * when no host answered), or a guest taking (or done with) a lift.
    */
   send(k: 'call' | 'open' | 'stop' | 'ride' | 'npc', d: Record<string, unknown>): void;
-  /** Guest: ask the host for a floor. */
-  request(d: { c: number; d: LandingId }): void;
+  /** Guest: ask the host for a floor (`n`: a guest NPC's press, not yours: the car keeps its dwell). */
+  request(d: { c: number; d: LandingId; n?: 1 }): void;
 }
 
 /** Someone besides you who can ride along (an NPC standing in the cab). */
@@ -172,6 +177,8 @@ export class Elevators {
   private nextRide = 1;
   private time = 0;
   private lastFx = new Map<Car, number>();
+  /** Each car's shut doors as an obstacle for the people walking about (World: soft, so not for you: your side is kept in update). */
+  private doorBoxes: Box[] = [];
   private group = new THREE.Group();
   private tmp = new THREE.Object3D();
   private shake = 0;
@@ -361,13 +368,38 @@ export class Elevators {
     return panelRowAt((1 - hit.uv.y) * PANEL.h);
   }
 
-  /** Walkable cabs (doors are enforced in update). */
+  /**
+   * Walkable cabs (the doorway the only way in: the walls round them aren't
+   * walkable). Their doors, shut, are solid for everyone walking about (a
+   * soft box across the doorway: guests walk round soft boxes, you don't;
+   * your side of shut doors is kept in update), and open, they're not.
+   */
   registerWorld(world: World) {
     for (const c of this.cars) {
       world.addWalkable(c.x - 0.4, c.x + DEPTH - 0.1, c.z - 0.62, c.z + 0.62);
       world.addWalkable(c.x + 0.05, c.x + DEPTH - 0.1, c.z - HALF + 0.1, c.z + HALF - 0.1);
       world.addSurface('marble', c.x, c.x + DEPTH, c.z - HALF, c.z + HALF);
+      const b = world.addBox(c.x + DOOR_BOX.dx, c.z, DOOR_BOX.w, DOOR_BOX.d, 0, 'lift doors');
+      b.soft = true;
+      this.doorBoxes[c.slot] = b;
     }
+    this.placeDoorBoxes();
+  }
+
+  /** Shut doors block the doorway (for guests walking about); open ones don't. */
+  private placeDoorBoxes() {
+    for (const c of this.cars) {
+      const b = this.doorBoxes[c.slot];
+      if (!b) continue;
+      const shut = doorsShut(c.open);
+      b.x = shut ? c.x + DOOR_BOX.dx : 1e6;
+      b.z = shut ? c.z : 1e6;
+    }
+  }
+
+  /** Are the doors of `slot` an obstacle right now (tests)? */
+  doorBlocks(slot: number): boolean {
+    return (this.doorBoxes[slot]?.x ?? 1e6) < 1e5;
   }
 
   // --- What people do ---------------------------------------------------------
@@ -472,6 +504,20 @@ export class Elevators {
   npcStop(car: Car, dest: LandingId) {
     if (this.rideOf(car)?.to === car) return;
     this.hostStop(car.slot, dest);
+  }
+
+  /**
+   * A guest's floor pressed on any machine (the front desk's guests, whom
+   * every machine runs off the room clock): the host (or playing alone, or
+   * no host to ask) lights it and sends the car as for npcStop; a guest asks
+   * the host, the floor lit here at once (as a player's press is).
+   */
+  npcFloor(car: Car, dest: LandingId) {
+    if (!this.net || this.net.host) return this.npcStop(car, dest);
+    if (this.rideOf(car)?.to === car || !canSend(car.landing, dest) || car.stops.includes(dest)) return;
+    if (!this.net.hostAlive()) return void this.hostStop(car.slot, dest, true);
+    this.lightStop(car, dest);
+    this.net.request({ c: car.slot, d: dest, n: 1 });
   }
 
   /** Floors past the lobby and the casino / pool need a room key card (yours, or a friend's in the cab): without one, a buzz and why. */
@@ -921,6 +967,7 @@ export class Elevators {
       }
     });
     this.doors.instanceMatrix.needsUpdate = true;
+    this.placeDoorBoxes();
   }
 
   private drawAtlas() {
