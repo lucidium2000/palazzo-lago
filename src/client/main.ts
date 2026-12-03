@@ -116,6 +116,7 @@ import { bystanders, moodBand, speakers, type MoodEvent } from './mood';
 import { MoodBody } from './moodbody';
 import { MoodMarks } from './moodmark';
 import { ChestMic, micTarget } from './chestmic';
+import { thankForDrink } from './givelines';
 import { Fights } from './fight/fights';
 import { Bodies, friendShove } from './bodies';
 import { VisitLatch } from './station';
@@ -1761,11 +1762,11 @@ async function main() {
       if (b) reactTo(p, 'pushed');
       else dialogue.stolenFrom(p);
     },
-    // Handing someone a drink: they're glad of it (+2), thank you, and one for the boys is the round.
+    // Handing someone a drink: they're glad of it (a 'nice' +1), thank you, and one for the boys is the round.
     onGive: (p) => {
-      moodEvent(p, 'gift');
+      moodEvent(p, 'nice');
       if (crew.buddies.some((x) => x.person === p)) roundBought();
-      else dialogue.thanked(p);
+      else thankForDrink(p, dialogue, crowd);
     },
   });
   // Let go of a glass held out to someone (VR), or Q facing them (desktop): it's theirs.

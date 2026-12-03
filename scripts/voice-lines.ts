@@ -286,6 +286,11 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     const { moodLines } = await import('../src/client/moodlines');
     for (const [id, list] of Object.entries(moodLines())) for (const t of list) addEl(elVoice(id), t);
   }
+  // Thanks for a drink you hand someone (givelines.ts, stock.ts give): in each speaker's own voice.
+  {
+    const { giveLines } = await import('../src/client/givelines');
+    for (const [id, list] of Object.entries(giveLines())) for (const t of list) addEl(elVoice(id), t);
+  }
   // Laughing out loud (laughs.ts): a short wordless laugh in everyone's voice. The laugh's body language only ever
   // comes with one of these (no take: no laugh), so it's priority 1.
   {
