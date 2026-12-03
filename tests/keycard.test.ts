@@ -243,6 +243,8 @@ describe('the key card comes from the front desk, on your turn in line (lobbydes
     feet.set(299.6, 0, -13.0);
     step(2);
     d.checkIn();
+    // (The clerk checks on your room a moment first: "it's ready, here's your key card", then the card.)
+    for (let i = 0; i < 16 && !key.has; i++) step(1);
     expect(key.has).toBe(true);
     expect(toasts.at(-1)).toMatch(/Key card for room 3201/);
   });

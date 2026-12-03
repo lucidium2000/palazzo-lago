@@ -1077,11 +1077,33 @@ export class Lounge {
         // Let go while moving: it flies (your hand's speed, a touch of extra so throws feel right).
         const v = this.d.hands.velocity(hand);
         if (v.length() > 1.2) this.throwDrink(drink, v.multiplyScalar(1.15));
+        // Let go of it held out to someone: it's theirs (stock.ts give).
+        else if (this.giveTo?.(drink, carried.getWorldPosition(new THREE.Vector3()), 0.5)) this.gaveAway(drink);
         else this.drop(carried, drink);
       },
     };
     this.d.hands.register(grab);
     return grab;
+  }
+
+  /**
+   * A glass you let go of (VR) or put down (desktop: Q) at `at`: someone within `reach` takes it
+   * (main.ts: stock.ts give). True: it's theirs now (the glass leaves the world).
+   */
+  giveTo: ((drink: Drink, at: THREE.Vector3, reach: number) => boolean) | null = null;
+
+  /** Handed over: the real glass goes (they hold one of their own now). */
+  private gaveAway(drink: Drink) {
+    this.d.sound.play('clink', drink.group.getWorldPosition(new THREE.Vector3()), { volume: 0.4 });
+    if (!this.clearDrink(drink)) this.forget(drink);
+    drink.group.removeFromParent();
+  }
+
+  /** The glass in your hand (desktop), or the last one you picked up in VR still held; else null. */
+  get glassInHand(): Drink | null {
+    if (this.desktopDrink) return this.desktopDrink;
+    const v = this.vrHeld;
+    return v && this.d.hands.hands.some((h) => h.carried === v.group) ? v : null;
   }
 
   /** Two-player: what happened to a drink (wired to the session). */
@@ -1586,6 +1608,9 @@ export class Lounge {
     this.d.scene.add(drink.group);
     drink.group.position.copy(at);
     drink.group.rotation.set(0, 0, 0);
+    // Put down facing someone close: you hand it to them instead.
+    const ahead = new THREE.Vector3(0, -0.3, -0.75).applyMatrix4(cam.matrixWorld);
+    if (this.giveTo?.(drink, ahead, 0.9)) return this.gaveAway(drink);
     this.drop(drink.group, drink);
   }
 

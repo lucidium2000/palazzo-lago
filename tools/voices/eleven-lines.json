@@ -480,6 +480,12 @@
   "p": 1
  },
  {
+  "id": "71d0a2c4",
+  "voice": "el_bartender",
+  "text": "You're buying me one? Sweet. Thank you!",
+  "p": 1
+ },
+ {
   "id": "7476e76d",
   "voice": "el_bartender",
   "text": "You are a gentleman. Thank you!",
@@ -795,6 +801,12 @@
   "id": "d260f081",
   "voice": "el_bartender",
   "text": "Palazzo Lanes, two floors up. Take the elevators.",
+  "p": 1
+ },
+ {
+  "id": "d2715e84",
+  "voice": "el_bartender",
+  "text": "Ha, a drink for the bartender? Thanks, hon.",
   "p": 1
  },
  {
@@ -4830,6 +4842,12 @@
   "p": 1
  },
  {
+  "id": "0f36d02f",
+  "voice": "el_croupier",
+  "text": "For me? Merci, mon ami.",
+  "p": 1
+ },
+ {
   "id": "104a4951",
   "voice": "el_croupier",
   "text": "Enchanté.",
@@ -5073,6 +5091,12 @@
   "id": "59e20b94",
   "voice": "el_croupier",
   "text": "Thirty-two, red.",
+  "p": 1
+ },
+ {
+  "id": "5c98a6ac",
+  "voice": "el_croupier",
+  "text": "Ah, merci! Very kind of you.",
   "p": 1
  },
  {
@@ -5826,6 +5850,12 @@
   "p": 2
  },
  {
+  "id": "26780b10",
+  "voice": "el_dale",
+  "text": "For me? Much obliged, partner.",
+  "p": 1
+ },
+ {
   "id": "26e8c991",
   "voice": "el_dale",
   "text": "Up three hundred on blackjack. Down four on craps.",
@@ -6490,6 +6520,12 @@
   "voice": "el_dale",
   "text": "Max bet. Six bucks a spin.",
   "p": 2
+ },
+ {
+  "id": "76d9e0a5",
+  "voice": "el_dale",
+  "text": "Well, ain't that kind of you! Thank ya kindly.",
+  "p": 1
  },
  {
   "id": "779b246e",
@@ -7542,6 +7578,12 @@
   "p": 1
  },
  {
+  "id": "36c073c6",
+  "voice": "el_dealer",
+  "text": "That's kind of you. Thank you.",
+  "p": 1
+ },
+ {
   "id": "37301fdc",
   "voice": "el_dealer",
   "text": "Ha, totally. Vegas, am I right?",
@@ -7776,6 +7818,12 @@
   "p": 1
  },
  {
+  "id": "9ae9a0ae",
+  "voice": "el_dealer",
+  "text": "For me? Thanks. I'll have it after my shift.",
+  "p": 1
+ },
+ {
   "id": "9cf79282",
   "voice": "el_dealer",
   "text": "I'll be here dealing, but have fun out there!",
@@ -7962,6 +8010,12 @@
   "p": 1
  },
  {
+  "id": "03a340ec",
+  "voice": "el_desk_elena",
+  "text": "One moment. I'll check your room.",
+  "p": 1
+ },
+ {
   "id": "07d9a121",
   "voice": "el_desk_elena",
   "text": "Of course. How can I help?",
@@ -8040,6 +8094,12 @@
   "p": 1
  },
  {
+  "id": "2da656b2",
+  "voice": "el_desk_elena",
+  "text": "You'll have to wait your turn.",
+  "p": 1
+ },
+ {
   "id": "35dbfcee",
   "voice": "el_desk_elena",
   "text": "Wonderful.",
@@ -8058,6 +8118,18 @@
   "p": 1
  },
  {
+  "id": "42ebcacb",
+  "voice": "el_desk_elena",
+  "text": "You already have your key.",
+  "p": 1
+ },
+ {
+  "id": "46603e81",
+  "voice": "el_desk_elena",
+  "text": "Just one moment, I'll have your key ready.",
+  "p": 1
+ },
+ {
   "id": "487cdbab",
   "voice": "el_desk_elena",
   "text": "A welcome drink, on us?",
@@ -8070,9 +8142,21 @@
   "p": 1
  },
  {
+  "id": "59837c8e",
+  "voice": "el_desk_elena",
+  "text": "For me? That's very sweet. Thank you.",
+  "p": 1
+ },
+ {
   "id": "6502f026",
   "voice": "el_desk_elena",
   "text": "Just a moment, please. Join the line and I will be right with you.",
+  "p": 1
+ },
+ {
+  "id": "73686294",
+  "voice": "el_desk_elena",
+  "text": "You're all set already. That's your key card, thirty-two oh-one.",
   "p": 1
  },
  {
@@ -8091,6 +8175,24 @@
   "id": "7bcbcc27",
   "voice": "el_desk_elena",
   "text": "Welcome back! It's always a pleasure to see you.",
+  "p": 1
+ },
+ {
+  "id": "81ca0604",
+  "voice": "el_desk_elena",
+  "text": "Of course, I'll be right with you.",
+  "p": 1
+ },
+ {
+  "id": "8694278d",
+  "voice": "el_desk_elena",
+  "text": "Oh, how kind. Thank you so much.",
+  "p": 1
+ },
+ {
+  "id": "8aefc003",
+  "voice": "el_desk_elena",
+  "text": "It's ready. Your key card. Thirty-two oh-one.",
   "p": 1
  },
  {
@@ -8172,6 +8274,12 @@
   "p": 1
  },
  {
+  "id": "c007f518",
+  "voice": "el_desk_elena",
+  "text": "Good evening! Let me just check on your room.",
+  "p": 1
+ },
+ {
   "id": "c3d0adf2",
   "voice": "el_desk_elena",
   "text": "My pleasure. Enjoy your stay.",
@@ -8214,6 +8322,12 @@
   "p": 1
  },
  {
+  "id": "ecef1654",
+  "voice": "el_desk_elena",
+  "text": "Absolutely, let me pull up your reservation.",
+  "p": 1
+ },
+ {
   "id": "ed9dd31e",
   "voice": "el_desk_elena",
   "text": "That's not yours.",
@@ -8250,9 +8364,21 @@
   "p": 1
  },
  {
+  "id": "f81ef4f2",
+  "voice": "el_desk_elena",
+  "text": "All right, it's ready. Here's your key card, suite thirty-two oh-one. Enjoy your stay!",
+  "p": 1
+ },
+ {
   "id": "fb7531b1",
   "voice": "el_desk_elena",
   "text": "Very well, thank you. A lovely evening.",
+  "p": 1
+ },
+ {
+  "id": "fdd75ca0",
+  "voice": "el_desk_elena",
+  "text": "Fine. Let me pull up your reservation.",
   "p": 1
  },
  {
@@ -8265,6 +8391,12 @@
   "id": "07957f0c",
   "voice": "el_desk_marco",
   "text": "Not now, please.",
+  "p": 1
+ },
+ {
+  "id": "07a327fe",
+  "voice": "el_desk_marco",
+  "text": "You've already got your key.",
   "p": 1
  },
  {
@@ -8292,9 +8424,33 @@
   "p": 1
  },
  {
+  "id": "1347ba3a",
+  "voice": "el_desk_marco",
+  "text": "Of course! I'll be right with you.",
+  "p": 1
+ },
+ {
   "id": "1a98ab91",
   "voice": "el_desk_marco",
   "text": "Please step aside.",
+  "p": 1
+ },
+ {
+  "id": "1b45e6a8",
+  "voice": "el_desk_marco",
+  "text": "Wait your turn, please.",
+  "p": 1
+ },
+ {
+  "id": "1e4a9d92",
+  "voice": "el_desk_marco",
+  "text": "It's ready. Here's your key. Thirty-two oh-one.",
+  "p": 1
+ },
+ {
+  "id": "2094f732",
+  "voice": "el_desk_marco",
+  "text": "All right, it's ready! Here's your key card, suite thirty-two oh-one. Enjoy your stay!",
   "p": 1
  },
  {
@@ -8346,6 +8502,12 @@
   "p": 1
  },
  {
+  "id": "46779330",
+  "voice": "el_desk_marco",
+  "text": "Absolutely! Let me pull up your reservation.",
+  "p": 1
+ },
+ {
   "id": "47da850b",
   "voice": "el_desk_marco",
   "text": "One sec! Grab a spot in the line and we will call you up.",
@@ -8358,9 +8520,21 @@
   "p": 1
  },
  {
+  "id": "52c47574",
+  "voice": "el_desk_marco",
+  "text": "For me? Thanks, that's really kind.",
+  "p": 1
+ },
+ {
   "id": "60055a07",
   "voice": "el_desk_marco",
   "text": "No idea. Security might know.",
+  "p": 1
+ },
+ {
+  "id": "60c5790f",
+  "voice": "el_desk_marco",
+  "text": "Evening! Let me check on your room real quick.",
   "p": 1
  },
  {
@@ -8379,6 +8553,12 @@
   "id": "6c83d992",
   "voice": "el_desk_marco",
   "text": "Here you go, your key card. Suite thirty-two oh-one. Have a wonderful stay!",
+  "p": 1
+ },
+ {
+  "id": "6cdb1ffc",
+  "voice": "el_desk_marco",
+  "text": "Just one moment, I'll have your key ready.",
   "p": 1
  },
  {
@@ -8466,6 +8646,12 @@
   "p": 1
  },
  {
+  "id": "bfa5e02f",
+  "voice": "el_desk_marco",
+  "text": "You're all set already! That's your key card. Top floor, thirty-two oh-one.",
+  "p": 1
+ },
+ {
   "id": "c0b79e14",
   "voice": "el_desk_marco",
   "text": "I'm Marco! Welcome in.",
@@ -8475,6 +8661,12 @@
   "id": "c1d3afb6",
   "voice": "el_desk_marco",
   "text": "Great to meet you!",
+  "p": 1
+ },
+ {
+  "id": "c32be7df",
+  "voice": "el_desk_marco",
+  "text": "Hold on. Checking your room.",
   "p": 1
  },
  {
@@ -8499,6 +8691,12 @@
   "id": "d7d1797e",
   "voice": "el_desk_marco",
   "text": "Good evening! Welcome to Palazzo Lago.",
+  "p": 1
+ },
+ {
+  "id": "e59e91a2",
+  "voice": "el_desk_marco",
+  "text": "Fine. Pulling up your reservation.",
   "p": 1
  },
  {
@@ -8535,6 +8733,12 @@
   "id": "f67c82a6",
   "voice": "el_desk_marco",
   "text": "Whoa! Easy!",
+  "p": 1
+ },
+ {
+  "id": "f7f2475f",
+  "voice": "el_desk_marco",
+  "text": "Oh, nice! Thanks, I appreciate it.",
   "p": 1
  },
  {
@@ -8734,6 +8938,12 @@
   "voice": "el_destiny",
   "text": "It's midnight.",
   "p": 2
+ },
+ {
+  "id": "1e07c732",
+  "voice": "el_destiny",
+  "text": "Yay! Thank you! You're the best!",
+  "p": 1
  },
  {
   "id": "1e141ae2",
@@ -10308,6 +10518,12 @@
   "p": 2
  },
  {
+  "id": "f15c1372",
+  "voice": "el_destiny",
+  "text": "Oh my god, for me? Thank you!",
+  "p": 1
+ },
+ {
   "id": "f23a4cc5",
   "voice": "el_destiny",
   "text": "And?",
@@ -10558,6 +10774,12 @@
   "voice": "el_eleanor",
   "text": "To Vegas!",
   "p": 2
+ },
+ {
+  "id": "0f2c8bf1",
+  "voice": "el_eleanor",
+  "text": "Oh, thank you, dear. How kind.",
+  "p": 1
  },
  {
   "id": "0f500260",
@@ -11898,6 +12120,12 @@
   "p": 1
  },
  {
+  "id": "d1f2f3bd",
+  "voice": "el_eleanor",
+  "text": "For me? How thoughtful of you, dear.",
+  "p": 1
+ },
+ {
   "id": "d30a638c",
   "voice": "el_eleanor",
   "text": "Enjoy the music, dear.",
@@ -13068,6 +13296,12 @@
   "p": 1
  },
  {
+  "id": "7e3b7a96",
+  "voice": "el_kayla",
+  "text": "Okay, you're officially my favorite. Thanks!",
+  "p": 1
+ },
+ {
   "id": "7e3e7d2e",
   "voice": "el_kayla",
   "text": "[laughs] Ya, ya, sure.",
@@ -13383,6 +13617,12 @@
   "id": "9fdd1b91",
   "voice": "el_kayla",
   "text": "[chuckles] Heh heh.",
+  "p": 1
+ },
+ {
+  "id": "a2bda75f",
+  "voice": "el_kayla",
+  "text": "Aw, for me? Thank you!",
   "p": 1
  },
  {
@@ -14382,6 +14622,12 @@
   "p": 2
  },
  {
+  "id": "27558ec2",
+  "voice": "el_marcus",
+  "text": "Yo, good lookin' out! Appreciate you.",
+  "p": 1
+ },
+ {
   "id": "2856a4e4",
   "voice": "el_marcus",
   "text": "Vibe killer. Seriously.",
@@ -14655,6 +14901,12 @@
   "id": "470b02b0",
   "voice": "el_marcus",
   "text": "Of course he's at the bar! Appreciate you, man.",
+  "p": 1
+ },
+ {
+  "id": "47e2bde7",
+  "voice": "el_marcus",
+  "text": "Ayy, for me? Respect, my guy!",
   "p": 1
  },
  {
@@ -16506,6 +16758,12 @@
   "p": 2
  },
  {
+  "id": "3e3a85b7",
+  "voice": "el_margo",
+  "text": "For me, darling? Aren't you sweet!",
+  "p": 1
+ },
+ {
   "id": "3e9d9ddc",
   "voice": "el_margo",
   "text": "Honey, I danced on this Strip for thirty years. Try and keep up.",
@@ -17454,6 +17712,12 @@
   "p": 2
  },
  {
+  "id": "c1935718",
+  "voice": "el_margo",
+  "text": "Oh, thank you, sweetie. You shouldn't have.",
+  "p": 1
+ },
+ {
   "id": "c217b223",
   "voice": "el_margo",
   "text": "Oh, honey. Exactly.",
@@ -17922,6 +18186,12 @@
   "p": 1
  },
  {
+  "id": "2fe6d555",
+  "voice": "el_nixie",
+  "text": "Aw, for me? Thank you! Cheers!",
+  "p": 1
+ },
+ {
   "id": "32d709b9",
   "voice": "el_nixie",
   "text": "Cheers! To a great show tonight!",
@@ -18159,6 +18429,12 @@
   "id": "f97d1c92",
   "voice": "el_nixie",
   "text": "I don't know! Maybe ask someone else?",
+  "p": 1
+ },
+ {
+  "id": "fe8cb2b5",
+  "voice": "el_nixie",
+  "text": "You're the best! Thank you!",
   "p": 1
  },
  {
@@ -18478,6 +18754,12 @@
   "voice": "el_priya",
   "text": "Penny slot? On what bet?",
   "p": 2
+ },
+ {
+  "id": "2e9cfb96",
+  "voice": "el_priya",
+  "text": "Okay, you're my lucky charm. Thank you!",
+  "p": 1
  },
  {
   "id": "2f226579",
@@ -19668,6 +19950,12 @@
   "p": 1
  },
  {
+  "id": "cba89f14",
+  "voice": "el_priya",
+  "text": "Oh, for me? Thanks, that's really nice!",
+  "p": 1
+ },
+ {
   "id": "cbbfa3ff",
   "voice": "el_priya",
   "text": "She's on in a couple of minutes. I've been watching the stage crew.",
@@ -20580,6 +20868,12 @@
   "p": 2
  },
  {
+  "id": "3e397cb9",
+  "voice": "el_reggie",
+  "text": "How very generous of you. Cheers!",
+  "p": 1
+ },
+ {
   "id": "3e64a9ae",
   "voice": "el_reggie",
   "text": "Splendid. I shall endeavour to keep up.",
@@ -20812,6 +21106,12 @@
   "voice": "el_reggie",
   "text": "You just don't know when to stop.",
   "p": 2
+ },
+ {
+  "id": "5c9a9398",
+  "voice": "el_reggie",
+  "text": "For me? Splendid. Thank you, truly.",
+  "p": 1
  },
  {
   "id": "5dcbf195",
@@ -22392,6 +22692,12 @@
   "p": 1
  },
  {
+  "id": "458a9339",
+  "voice": "el_rosa",
+  "text": "Ay, for me? Gracias, cariño!",
+  "p": 1
+ },
+ {
   "id": "458b4de9",
   "voice": "el_rosa",
   "text": "[laughs softly] Then keep your face still, cariño.",
@@ -23652,6 +23958,12 @@
   "p": 2
  },
  {
+  "id": "e8e26d51",
+  "voice": "el_rosa",
+  "text": "Qué lindo! Thank you!",
+  "p": 1
+ },
+ {
   "id": "e92b7d62",
   "voice": "el_rosa",
   "text": "Ha! I'll take that as a yes.",
@@ -24009,6 +24321,12 @@
   "id": "05998c8b",
   "voice": "el_sal",
   "text": "[growls] Keep your hands up, ya bum!",
+  "p": 1
+ },
+ {
+  "id": "06616f4c",
+  "voice": "el_sal",
+  "text": "For me? Thanks, kid. You're all right.",
   "p": 1
  },
  {
@@ -24598,6 +24916,12 @@
   "voice": "el_sal",
   "text": "No worries. Have a good one!",
   "p": 2
+ },
+ {
+  "id": "53711b99",
+  "voice": "el_sal",
+  "text": "Now that's how you treat an old man. Salute.",
+  "p": 1
  },
  {
   "id": "53743c55",
@@ -26070,6 +26394,12 @@
   "p": 2
  },
  {
+  "id": "458866ca",
+  "voice": "el_security",
+  "text": "Not on duty, but... thanks. Appreciate it.",
+  "p": 1
+ },
+ {
   "id": "4628f0f6",
   "voice": "el_security",
   "text": "[shaking it off] Okay. Round two.",
@@ -26367,6 +26697,12 @@
   "id": "bebffadd",
   "voice": "el_security",
   "text": "Ow! Knock it off!",
+  "p": 1
+ },
+ {
+  "id": "c24e15de",
+  "voice": "el_security",
+  "text": "Thanks. That's decent of you.",
   "p": 1
  },
  {
@@ -26916,6 +27252,12 @@
   "p": 1
  },
  {
+  "id": "71e08c48",
+  "voice": "el_stickman",
+  "text": "Hey, thanks, pal! Hot hands and good manners!",
+  "p": 1
+ },
+ {
   "id": "72919c1f",
   "voice": "el_stickman",
   "text": "Comin' through, comin' through! Go ahead, champ!",
@@ -27255,6 +27597,12 @@
   "id": "bd0c7d27",
   "voice": "el_stickman",
   "text": "Nine, center field nine. Point is 10.",
+  "p": 1
+ },
+ {
+  "id": "be32c940",
+  "voice": "el_stickman",
+  "text": "For me? Thanks, baby! You're a class act!",
   "p": 1
  },
  {
@@ -28614,6 +28962,12 @@
   "p": 1
  },
  {
+  "id": "990d2918",
+  "voice": "el_tommy",
+  "text": "No way, really? You're the best!",
+  "p": 1
+ },
+ {
   "id": "993e9a82",
   "voice": "el_tommy",
   "text": "That's what I like to hear. Where's the action?",
@@ -29050,6 +29404,12 @@
   "voice": "el_tommy",
   "text": "You look like you need a drink. The bar's amazing.",
   "p": 2
+ },
+ {
+  "id": "d580723b",
+  "voice": "el_tommy",
+  "text": "Oh, for me? Thank you so much!",
+  "p": 1
  },
  {
   "id": "d677d168",
@@ -30522,6 +30882,12 @@
   "p": 1
  },
  {
+  "id": "9d840c26",
+  "voice": "el_vinnie",
+  "text": "For me? Now that's class. Salute, my friend!",
+  "p": 1
+ },
+ {
   "id": "9e17a6b1",
   "voice": "el_vinnie",
   "text": "These drinks are strong.",
@@ -31308,6 +31674,12 @@
   "p": 1
  },
  {
+  "id": "fe227d5e",
+  "voice": "el_vinnie",
+  "text": "You're buyin'? I like you more already.",
+  "p": 1
+ },
+ {
   "id": "ff75bc70",
   "voice": "el_vinnie",
   "text": "That's a system?",
@@ -31515,6 +31887,12 @@
   "id": "5f9c0abf",
   "voice": "el_waiter",
   "text": "May I bring you a drink, compliments of the house?",
+  "p": 1
+ },
+ {
+  "id": "6530995b",
+  "voice": "el_waiter",
+  "text": "Most kind of you. Thank you.",
   "p": 1
  },
  {
@@ -31788,6 +32166,12 @@
   "p": 1
  },
  {
+  "id": "e1f9b44e",
+  "voice": "el_waiter",
+  "text": "How generous. I'll save it for my break. Thank you.",
+  "p": 1
+ },
+ {
   "id": "e4d5c933",
   "voice": "el_waiter",
   "text": "Ask someone else.",
@@ -31998,6 +32382,12 @@
   "p": 1
  },
  {
+  "id": "564d2eaa",
+  "voice": "el_waitress",
+  "text": "You're buying me a drink? You're a doll!",
+  "p": 1
+ },
+ {
   "id": "57f7cd46",
   "voice": "el_waitress",
   "text": "Sorry, it's so loud in here! Anyway.",
@@ -32181,6 +32571,12 @@
   "id": "a6d76d1e",
   "voice": "el_waitress",
   "text": "No worries, sweetie!",
+  "p": 1
+ },
+ {
+  "id": "a8a60c95",
+  "voice": "el_waitress",
+  "text": "Aw, for me? Thanks, sweetie!",
   "p": 1
  },
  {

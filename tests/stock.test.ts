@@ -4,11 +4,12 @@ import { BAR_MENU, DRINKS } from '../src/client/bar';
 import { Stock, type SlotSpec } from '../src/client/stock';
 
 /** Just enough of the game for the stock: loose things and glasses that remember what was made. */
-function rig() {
+function rig(people: object[] = []) {
   const grabs: { at(): THREE.Vector3; grab(h: unknown): unknown }[] = [];
   const made: { id: string; key: string; gone: boolean; holder: string | null; body: { pos: THREE.Vector3; awake: boolean }; from?: string }[] = [];
   const net: unknown[] = [];
   const feet = new THREE.Vector3(100, 0, 100);
+  const given: unknown[] = [];
   const loose = {
     items: new Map(),
     holding: false,
@@ -30,7 +31,7 @@ function rig() {
     },
   };
   const lounge = { onSpawnFrom: null as ((f: string) => void) | null, handsFull: false, spawnDrink: () => ({ drink: { group: new THREE.Group() }, grab: {} }), clearDrink: () => true, handOver: () => true };
-  const crowd = { glasses: new THREE.Object3D(), glassOwners: [], people: [], glassAt: () => null };
+  const crowd = { glasses: new THREE.Object3D(), glassOwners: [], people, glassAt: () => null };
   const stock = new Stock({
     hands: { register: (g: never) => grabs.push(g), hands: [] } as never,
     interaction: { register: () => {} } as never,
@@ -40,8 +41,9 @@ function rig() {
     inXR: () => false,
     feet: () => feet,
     sound: { play: () => {} },
+    onGive: (p) => given.push(p),
   });
-  return { stock, loose, made, net, feet, grabs };
+  return { stock, loose, made, net, feet, grabs, given };
 }
 
 const slot = (id: string, x: number, restock: number): SlotSpec => ({ id, m: new THREE.Matrix4().makeTranslation(x, 1, 0), give: { loose: 'pizza' }, restock, label: 'Take a slice' });
@@ -95,6 +97,35 @@ describe('food and drink on show (stock.ts)', () => {
     expect(stock.liveCount.loose).toBe(Stock.MAX_LOOSE);
     expect(made.slice(0, 5).every((m) => m.gone)).toBe(true);
     expect(made.slice(5).every((m) => !m.gone)).toBe(true);
+  });
+});
+
+describe('handing someone a drink (stock.ts give)', () => {
+  const guy = (x: number, z: number, o: object = {}) => ({ pos: new THREE.Vector3(x, 0, z), prop: 'none', rig: {}, driven: false, fight: null, culled: false, photo: false, ...o });
+
+  it('the nearest person within reach of the glass, at their chest, takes it', () => {
+    const near = guy(0.3, 0);
+    const far = guy(0.45, 0.1);
+    const { stock, given } = rig([far, near]);
+    expect(stock.give(new THREE.Vector3(0, 1.2, 0), 0.5)).toBe(near);
+    expect(near.prop).toBe('glass');
+    expect(far.prop).toBe('none');
+    expect(given).toEqual([near]);
+  });
+
+  it('nobody takes a glass out of reach, at their feet, or from a fight, a friend or a photographer', () => {
+    const { stock, given } = rig([guy(1, 0), guy(0.2, 0, { fight: {} }), guy(0.1, 0, { driven: true }), guy(0, 0.2, { photo: true })]);
+    expect(stock.give(new THREE.Vector3(0, 1.2, 0), 0.5)).toBeNull();
+    const low = rig([guy(0.2, 0)]);
+    expect(low.stock.give(new THREE.Vector3(0, 0.3, 0), 0.5)).toBeNull();
+    expect(given).toEqual([]);
+  });
+
+  it('swaps whatever they held (a phone) for the glass', () => {
+    const p = guy(0.2, 0, { prop: 'phone' });
+    const { stock } = rig([p]);
+    expect(stock.give(new THREE.Vector3(0, 1.4, 0), 0.5)).toBe(p);
+    expect(p.prop).toBe('glass');
   });
 });
 

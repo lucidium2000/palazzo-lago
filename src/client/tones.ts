@@ -7,6 +7,7 @@
  *  - TALK_KEY_TONE: talklines.ts keys ("glad", "joke", "met" are happy; "fight" is unhappy; the rest neutral);
  *  - NEAR_KIND_TONE: nearlines.ts kinds (compliments, laughs, the party: happy; insults: unhappy);
  *  - MOOD_KEY_TONE: moodlines.ts keys (the new unhappy, "I don't know", happy, theft and witness lines);
+ *  - BEAT_TONE: the front desk's check-in beats (frontdesklines.ts: the cold ones unhappy);
  *  - every other reply pool, in `replyPools()` (reactions to shoves, slaps, punches: unhappy; a toast: happy;
  *    names, directions, how they're doing, drinking remarks, staff lines: neutral...).
  * A pool marked 'auto' (the regulars' passing quips, "didn't catch that", the
@@ -18,6 +19,7 @@
 
 import { GUESTS } from './cast';
 import { CREW_DRUNK, GUEST_DRUNK, BARTENDER_CUTOFF } from './drunklines';
+import { BEAT_TONE, DESK_BEATS } from './frontdesklines';
 import type { NearKind } from './keywords';
 import { MOOD_LINES, type MoodKey } from './moodlines';
 import { NEAR_LINES } from './nearlines';
@@ -113,6 +115,7 @@ export const MOOD_KEY_TONE: Record<MoodKey, Tone> = {
   witness: 'unhappy',
   offer: 'happy',
   offer_ok: 'happy',
+  thanks: 'happy',
 };
 
 const CREW_TONE: Record<CrewMoment, PoolTone> = {
@@ -148,6 +151,12 @@ export function replyPools(): Pool[] {
   for (const [id, set] of Object.entries(TALK_LINES)) for (const [k, l] of Object.entries(set)) add(`talk:${id}.${k}`, TALK_KEY_TONE[k as LineKey] ?? 'auto', l ?? []);
   for (const [id, set] of Object.entries(NEAR_LINES)) for (const [k, l] of Object.entries(set)) add(`near:${id}.${k}`, NEAR_KIND_TONE[k as NearKind] ?? 'auto', l ?? []);
   for (const [id, set] of Object.entries(MOOD_LINES)) for (const [k, l] of Object.entries(set)) add(`mood:${id}.${k}`, MOOD_KEY_TONE[k as MoodKey], l);
+  // The front desk's check-in beats (frontdesklines.ts): an unhappy clerk's are cold.
+  for (const [id, set] of Object.entries(DESK_BEATS))
+    for (const [k, b] of Object.entries(set)) {
+      add(`desk:${id}.${k}`, BEAT_TONE.neutral, b.neutral);
+      add(`desk:${id}.${k}_cold`, BEAT_TONE.cold, b.cold);
+    }
   for (const g of GUESTS) {
     add(`guest:${g.id}.quips`, 'auto', g.quips);
     add(`guest:${g.id}.win`, 'happy', g.win);

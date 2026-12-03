@@ -81,6 +81,8 @@ export interface StockDeps {
   sound: { play(name: 'clink' | 'thunk', at: THREE.Vector3, opts?: { volume?: number; rate?: number }): unknown };
   /** You took something of theirs (a diner's plate, the drink in a guest's hand): they react. */
   onSnatch?: (p: Person) => void;
+  /** You handed someone a drink (you bought it, now it's theirs): they thank you, the boys count it as a round. */
+  onGive?: (p: Person) => void;
 }
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -117,7 +119,7 @@ export class Stock {
   private npcAt = new Map<Person, THREE.Vector3>();
   private npcGrabs = new Map<Person, Grabbable>();
   /** Counters for tests and tuning. */
-  readonly stats = { taken: 0, restocked: 0, cleared: 0, snatched: 0, gifts: 0 };
+  readonly stats = { taken: 0, restocked: 0, cleared: 0, snatched: 0, gifts: 0, given: 0 };
 
   constructor(private d: StockDeps) {
     d.loose.onSpawnFrom = (from) => this.remoteTook(from);
@@ -427,6 +429,41 @@ export class Stock {
       return true;
     }
     return this.toDesk(g) || true;
+  }
+
+  /**
+   * Who'd take a glass held out at `at`: the nearest person (a guest, the staff, one of the boys) whose
+   * body is within `reach` of it and at about chest height for them. Not someone in a fight, out of
+   * sight, without a body, busy taking photos, or driven from outside (a friend's avatar).
+   */
+  taker(at: THREE.Vector3, reach: number): Person | null {
+    let best: Person | null = null;
+    let bestD = reach;
+    for (const p of this.d.crowd.people) {
+      if (p.driven || p.fight || p.culled || !p.rig || p.photo) continue;
+      const up = at.y - p.pos.y;
+      if (up < 0.6 || up > 2.0) continue;
+      const d = Math.hypot(at.x - p.pos.x, at.z - p.pos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * You held a drink out to someone and let go (VR), or put it down facing them (desktop): they take it.
+   * The real glass goes and they're holding one of their own (on a phone: put it away). Null: nobody's there.
+   */
+  give(at: THREE.Vector3, reach: number): Person | null {
+    const p = this.taker(at, reach);
+    if (!p) return null;
+    p.prop = 'glass';
+    this.snatched.delete(p);
+    this.stats.given++;
+    this.d.onGive?.(p);
+    return p;
   }
 
   /** VR: a grab handle on each guest's drink near you. */

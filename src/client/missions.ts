@@ -5,7 +5,7 @@
  * average player clears in a few minutes with a little luck.
  *
  *   check in → your room (optional) → win at craps → a big win on Porkbelly
- *   Payday → buy the boys a round → win 2 hands of blackjack → win 2 spins at
+ *   Payday → buy the boys a drink → win 2 hands of blackjack → win 2 spins at
  *   roulette → a pot at poker (optional) → $300 won at the games → Nixie's set
  *   at the pool → (goals.ts) start The Last Night.
  *
@@ -90,11 +90,11 @@ export const MISSIONS: readonly Mission[] = [
   },
   {
     id: 'bar',
-    title: 'Buy the boys a round at Bar Lago',
-    watch: 'Buy a round',
-    why: "Rocco: Two wins in, my throat's dry. Bar Lago, and it's on you.",
+    title: 'Buy the boys a drink',
+    watch: 'Drink for the boys',
+    why: "Rocco: Two wins in, my throat's dry. Get a drink at the bar and hand it over. It's on you.",
     where: 'Bar Lago · Casino floor',
-    done: 'Bought a round',
+    done: 'Bought the boys a drink',
     reward: 150,
   },
   {

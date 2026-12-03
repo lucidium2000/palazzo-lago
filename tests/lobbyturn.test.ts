@@ -133,7 +133,8 @@ describe('your turn at the front desk (lobbydesk.ts)', () => {
       // A few seconds' pause (looking round), then the walk up, at an easy stroll.
       step(3, check);
       walk(env, walkTo(station), 0.7, check);
-      step(2, check);
+      // (The clerk says hello, checks on your room at the terminal, "it's ready, here's your key card": then the card.)
+      for (let i = 0; i < 16 && !key.has; i++) step(1, check);
       // Walking up and standing there was enough (no button): the key card's yours.
       expect(key.has).toBe(true);
       expect(d.checkIn()).toBe('again');
