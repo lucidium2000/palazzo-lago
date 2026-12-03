@@ -5,9 +5,9 @@
  * average player clears in a few minutes with a little luck.
  *
  *   check in → your room (optional) → win at craps → a big win on Porkbelly
- *   Payday → buy the boys a drink → win 2 hands of blackjack → win 2 spins at
- *   roulette → a pot at poker (optional) → $300 won at the games → Nixie's set
- *   at the pool → (goals.ts) start The Last Night.
+ *   Payday → win 2 hands of blackjack → win 2 spins at roulette → a pot at
+ *   poker → $300 won at the games → Nixie's set at the pool → (goals.ts) start
+ *   The Last Night.
  *
  * Any mission can be done out of order (whatever you win counts); the current
  * one is the first still open. Stuck on a win mission for RELAX_AFTER seconds:
@@ -17,7 +17,7 @@
  * Pure: no scene, no DOM, nothing saved (every load is a fresh night).
  */
 
-export type MissionId = 'checkin' | 'room' | 'craps' | 'piggy' | 'bar' | 'blackjack' | 'roulette' | 'poker' | 'winnings' | 'pool';
+export type MissionId = 'checkin' | 'room' | 'craps' | 'piggy' | 'blackjack' | 'roulette' | 'poker' | 'winnings' | 'pool';
 
 export interface Mission {
   id: MissionId;
@@ -89,15 +89,6 @@ export const MISSIONS: readonly Mission[] = [
     relaxed: 'Any win on Porkbelly Payday',
   },
   {
-    id: 'bar',
-    title: 'Buy the boys a drink',
-    watch: 'Drink for the boys',
-    why: "Rocco: Two wins in, my throat's dry. Get a drink at the bar and hand it over. It's on you.",
-    where: 'Bar Lago · Casino floor',
-    done: 'Bought the boys a drink',
-    reward: 150,
-  },
-  {
     id: 'blackjack',
     title: 'Win 2 hands of blackjack',
     watch: 'Blackjack wins',
@@ -131,7 +122,6 @@ export const MISSIONS: readonly Mission[] = [
     where: 'Poker room · Casino floor (west wall)',
     done: 'Took a pot off the regulars',
     reward: 250,
-    optional: true,
     win: true,
     relaxed: 'Play a hand to the showdown',
   },
@@ -295,7 +285,7 @@ export function missionEvent(s: MissionState, e: MissionEvent): MissionOutcome {
       if (relaxed('craps')) hit.add('craps');
       break;
     case 'round':
-      hit.add('bar');
+      // (Buying the boys a round: no mission of its own any more; the Last Night's bar still counts it.)
       break;
     case 'nixie':
       hit.add('pool');

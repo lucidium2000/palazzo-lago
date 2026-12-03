@@ -16,8 +16,8 @@
  *         on, then her (the walk-on roar)
  *   ~2:44 her set (the concert's songs, from her stage's PA), on the DJ's bar
  *         line: `lead` after the party started (nightTimes)
- *   +2:25 her song starts fading out (setlist.ts SET_FADE: 5 s) ...
- *   +2:30 ... and is gone (SET_CUT: her music is cut to 150 s, `liveLen`): she
+ *   +2:55 her song starts fading out (setlist.ts SET_FADE: 5 s) ...
+ *   +3:00 ... and is gone (SET_CUT: her music is cut to 180 s, `liveLen`): she
  *         waves and walks off, and the whole crowd gives her a loud ovation
  *         (OVATION: ~8 s of applause, roars and whoops, every guest's hands up)
  *   +~2:35 her slot ends on the DJ's next bar line after OVATION.hold s of

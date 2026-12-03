@@ -11,11 +11,11 @@
  *  - a nice or neutral word, or an
  *    answer to their question       +1   (once per 8 s per person: no spamming "nice")
  *  - an insult                     -1   (once per 4 s)
- *  - a slap                        -2   (every one that lands)
- *  - a punch                       -3   (every one that lands)
- *  - taking their drink or food    -2   (one theft, one hit: 3 s per person per player)
- *  - hurting someone right next to
- *    them (a witness)              -1   (once per 6 s per person)
+ *  - a slap                        -4   (every one that lands: one slap and a neutral guest is fed up)
+ *  - a punch                       -5   (every one that lands)
+ *  - taking their drink or food    -4   (one theft, one hit: 3 s per person per player)
+ *  - hurting someone near them
+ *    (a witness, within ~6 feet)   -2   (once per 6 s per person)
  *  - you beat them in a fight       → 1
  *  - they beat you                  → 5 (they've had their say: back to neutral)
  *
@@ -41,10 +41,10 @@ export const MOOD_RULES: Record<MoodEvent, { delta?: number; to?: number; gap: n
   bump: { delta: -1, gap: 2 },
   nice: { delta: +1, gap: 8 },
   insult: { delta: -1, gap: 4 },
-  slap: { delta: -2, gap: 0 },
-  punch: { delta: -3, gap: 0 },
-  steal: { delta: -2, gap: 3 },
-  witness: { delta: -1, gap: 6 },
+  slap: { delta: -4, gap: 0 },
+  punch: { delta: -5, gap: 0 },
+  steal: { delta: -4, gap: 3 },
+  witness: { delta: -2, gap: 6 },
   fightWin: { to: 1, gap: 0 },
   fightLoss: { to: 5, gap: 0 },
 };
@@ -152,8 +152,8 @@ export class MoodBook {
   }
 }
 
-/** About three feet: anyone this close (m) to someone you hurt saw it up close (a witness). */
-export const WITNESS_R = 0.9;
+/** About six feet: anyone this close (m) to someone you hurt saw it up close (a witness). */
+export const WITNESS_R = 1.8;
 
 /**
  * The people right beside someone you hurt (within `r`, the victim and

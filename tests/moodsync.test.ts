@@ -38,11 +38,11 @@ describe('moods in a room', () => {
       r.step(30);
       expect(a.get(12)).toBe(6);
       // The guest slaps: predicted at once there, applied on the host, mirrored everywhere.
-      expect(a.report(12, 'slap')).toBe(4);
+      expect(a.report(12, 'slap')).toBe(2);
       r.step(40);
-      expect(h.get(12)).toBe(4);
-      expect(b.get(12)).toBe(4);
-      expect(a.get(12)).toBe(4);
+      expect(h.get(12)).toBe(2);
+      expect(b.get(12)).toBe(2);
+      expect(a.get(12)).toBe(2);
       // The host bumps them; the other guest punches.
       h.report(12, 'bump');
       b.report(12, 'punch');
@@ -99,9 +99,9 @@ describe('moods in a room', () => {
 
   it('alone (no room), your book is the truth', () => {
     const s = new MoodSync(() => 0);
-    s.book.set(1, 5);
-    expect(s.report(1, 'steal')).toBe(3);
-    expect(s.report(1, 'witness')).toBe(2);
+    s.book.set(1, 9);
+    expect(s.report(1, 'steal')).toBe(5);
+    expect(s.report(1, 'witness')).toBe(3);
     expect(s.report(-1, 'slap')).toBeNull(); // (your crew: no mood)
   });
 });

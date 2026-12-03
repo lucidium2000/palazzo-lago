@@ -129,7 +129,7 @@ describe('arriving at the Palazzo Lago (ArrivalGuide)', () => {
   it('every mission done: the chain-done hook goes once (the Last Night briefing)', () => {
     const e = guide({ has: true });
     e.run(0.1);
-    for (const id of ['craps', 'piggy', 'bar', 'blackjack', 'roulette', 'poker', 'winnings', 'pool'] as const) e.g.complete(id);
+    for (const id of ['craps', 'piggy', 'blackjack', 'roulette', 'poker', 'winnings', 'pool'] as const) e.g.complete(id);
     e.run(1);
     expect(e.g.current).toBeNull();
     expect(e.obj.label).toBeNull();

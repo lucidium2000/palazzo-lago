@@ -24,20 +24,20 @@ describe('mood: the rules', () => {
     expect(clampMood(14)).toBe(10);
   });
 
-  it('each event: bump -1, nice +1, insult -1, slap -2, punch -3, theft -2, witness -1', () => {
+  it('each event: bump -1, nice +1, insult -1, slap -4, punch -5, theft -4, witness -2', () => {
     const cases: [Parameters<MoodBook['apply']>[1], number][] = [
       ['bump', -1],
       ['nice', 1],
       ['insult', -1],
-      ['slap', -2],
-      ['punch', -3],
-      ['steal', -2],
-      ['witness', -1],
+      ['slap', -4],
+      ['punch', -5],
+      ['steal', -4],
+      ['witness', -2],
     ];
     for (const [ev, d] of cases) {
       const b = new MoodBook();
-      b.set(7, 5);
-      expect(b.apply(7, ev, 'me', 100)).toBe(5 + d);
+      b.set(7, 6);
+      expect(b.apply(7, ev, 'me', 100)).toBe(6 + d);
     }
   });
 
@@ -71,15 +71,15 @@ describe('mood: the rules', () => {
     for (let t = 1; t < 8; t++) expect(b.apply(2, 'nice', t % 2 ? 'a' : 'b', t)).toBeNull();
     expect(b.apply(2, 'nice', 'a', 8)).toBe(7);
     b.set(3, 10);
-    expect(b.apply(3, 'slap', 'a', 0)).toBe(8);
-    expect(b.apply(3, 'slap', 'a', 0.1)).toBe(6);
-    expect(b.apply(3, 'punch', 'a', 0.2)).toBe(3);
+    expect(b.apply(3, 'slap', 'a', 0)).toBe(6);
+    expect(b.apply(3, 'slap', 'a', 0.1)).toBe(2);
+    expect(b.apply(3, 'punch', 'a', 0.2)).toBe(1);
   });
 
   it('a theft is one hit (3 s per person per player)', () => {
     const b = new MoodBook();
-    b.set(9, 6);
-    expect(b.apply(9, 'steal', 'a', 0)).toBe(4);
+    b.set(9, 10);
+    expect(b.apply(9, 'steal', 'a', 0)).toBe(6);
     expect(b.apply(9, 'steal', 'a', 0.5)).toBeNull();
     expect(b.apply(9, 'steal', 'a', 3.5)).toBe(2);
   });
@@ -106,18 +106,18 @@ describe('mood: the rules', () => {
     expect(b.snapshot()).toEqual([[5, 1]]);
   });
 
-  it('witnesses: people within about three feet of the one you hurt (not the victim, not your crew or friends), the nearest speak', () => {
+  it('witnesses: people within about six feet of the one you hurt (not the victim, not your crew or friends), the nearest speak', () => {
     const P = (x: number, z: number, uid = 1, extra: Record<string, unknown> = {}) => ({ pos: { x, z }, uid, ...extra });
     const victim = P(0, 0, 10);
     const a = P(0.5, 0, 11),
       b = P(0, -0.85, 12),
-      far = P(1.5, 0, 13),
+      far = P(2.4, 0, 13),
       crew = P(0.3, 0, -1),
       friend = P(0.2, 0.2, 14, { driven: true }),
       singer = P(0.1, 0.1, 15, { performer: 'singer' });
     const near = bystanders([victim, a, b, far, crew, friend, singer], victim);
     expect(near).toEqual([a, b]);
-    expect(WITNESS_R).toBeCloseTo(0.9);
+    expect(WITNESS_R).toBeCloseTo(1.8);
     expect(speakers(near, victim, 1)).toEqual([a]);
     expect(speakers(near, victim, 2)).toEqual([a, b]);
   });

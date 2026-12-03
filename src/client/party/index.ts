@@ -69,7 +69,7 @@ import { renderPartyRaw } from './track';
  * (audience.ts); at 2:30 he fades the decks out, the band walks on, she walks
  * on to a roar, and her set (concert_*.mp3) plays from her stage's PA (the
  * decks' engine has a bus for each) while the decks stay silent; her song
- * fades out 2:30 in (setlist.ts SET_CUT) and the crowd gives her a loud ovation
+ * fades out 3:00 in (setlist.ts SET_CUT) and the crowd gives her a loud ovation
  * (hype.ts ovation()); then under its tail he fades back in with "One More
  * Drop" (deck_c.mp3) as the crowd drifts back, and the night goes round again.
  *
@@ -358,7 +358,7 @@ export class Party {
 
   /** The schedule's grid, her set's length, the DJ's lead-in and his record after her (index.json's: the same for everyone). */
   timing(): Timing {
-    // (Her music cut to 2:30, faded out by then: setlist.ts SET_CUT; then the ovation before the DJ's back.)
+    // (Her music cut to 3:00, faded out by then: setlist.ts SET_CUT; then the ovation before the DJ's back.)
     // (Asked for several times a frame: worked out again only when her songs are in.)
     const m = this.timingMemo;
     if (m && m.songs === this.songs && m.after === AFTER_PLAN) return m.t;

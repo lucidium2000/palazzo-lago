@@ -174,7 +174,7 @@ export function concertLength(songs: (SongPlan | null)[]): number {
  * is gone SET_CUT s after it starts (the fade ends at the cut), then the crowd's
  * ovation (schedule.ts OVATION) and the DJ's back.
  */
-export const SET_CUT = 150;
+export const SET_CUT = 180;
 export const SET_FADE = 5;
 
 /** Her set's music as it's played (s): her songs back to back, cut at `cut`. */

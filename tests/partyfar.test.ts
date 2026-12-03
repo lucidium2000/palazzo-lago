@@ -98,7 +98,7 @@ describe('the pool party away from the deck', () => {
       lightsFar = vi.spyOn(far.party.lights, 'update'),
       hypeFar = vi.spyOn(far.party.hype, 'update');
     let farFrames = 0;
-    const end = plan.start + 150 + 30 - Date.now() / 1000;
+    const end = plan.start + 180 + 30 - Date.now() / 1000;
     for (let t = 0; t < end; t += dt) {
       vi.advanceTimersByTime(dt * 1000);
       near.party.update(dt, you(POOL));

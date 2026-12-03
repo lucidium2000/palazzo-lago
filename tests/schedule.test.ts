@@ -182,19 +182,19 @@ describe('the night (schedule)', () => {
   });
 });
 
-describe('her set cut to 2:30, the ovation, and the DJ back', () => {
+describe('her set cut to 3:00, the ovation, and the DJ back', () => {
   const now = 1_765_000_000.5;
   const plan = makePlan(now, T, '3');
   const at = (u: number) => nightAt(now + u, plan, T, N);
   const slot = liveSlot(T);
 
-  it('is 150 s of her music in the schedule (the song is longer), faded out over its last few seconds', () => {
+  it('is 180 s of her music in the schedule (the song is longer), faded out over its last few seconds', () => {
     expect(concertLength(INDEX_SONGS)).toBeGreaterThan(200);
-    expect(SET_CUT).toBe(150);
-    expect(T.liveLen).toBe(150);
+    expect(SET_CUT).toBe(180);
+    expect(T.liveLen).toBe(180);
     expect(SET_FADE).toBeGreaterThanOrEqual(4);
     expect(SET_FADE).toBeLessThanOrEqual(6);
-    // The fade ends at the cut: full until 145 s, a fader's curve down, nothing from 150 s.
+    // The fade ends at the cut: full until 175 s, a fader's curve down, nothing from 180 s.
     expect(setFade(100)).toBe(1);
     expect(setFade(SET_CUT - SET_FADE)).toBe(1);
     expect(setFade(SET_CUT - SET_FADE / 2)).toBeCloseTo(0.25, 6);
@@ -204,19 +204,19 @@ describe('her set cut to 2:30, the ovation, and the DJ back', () => {
     for (let u = SET_CUT - SET_FADE; u < SET_CUT; u += 0.25) expect(setFade(u + 0.25)).toBeLessThanOrEqual(setFade(u));
     // Her routine: the bars before the cut.
     const p = INDEX_SONGS[0]!;
-    expect(playedBars(INDEX_SONGS, 0)).toBe(Math.floor(150 / p.bar));
+    expect(playedBars(INDEX_SONGS, 0)).toBe(Math.floor(180 / p.bar));
     expect(playedBars(INDEX_SONGS, 0, 1000)).toBe(p.bars);
     // She's performing (sung) to the cut; the rest of her slot is the ovation.
-    expect(programAt(now + N.lead + 149.9, plan, T)).toMatchObject({ live: true, sung: true });
-    expect(programAt(now + N.lead + 150.1, plan, T)).toMatchObject({ live: true, sung: false });
-    expect(at(N.lead + 150.1).phase).toBe('live');
+    expect(programAt(now + N.lead + 179.9, plan, T)).toMatchObject({ live: true, sung: true });
+    expect(programAt(now + N.lead + 180.1, plan, T)).toMatchObject({ live: true, sung: false });
+    expect(at(N.lead + 180.1).phase).toBe('live');
   });
 
   it('brings the DJ back on the bar line after the ovation\'s hold, a cycle shorter by the rest of the song', () => {
-    expect(slot).toBeCloseTo(Math.ceil((150 + OVATION.hold) / T.bar - 1e-6) * T.bar, 9);
+    expect(slot).toBeCloseTo(Math.ceil((180 + OVATION.hold) / T.bar - 1e-6) * T.bar, 9);
     // (Before the cut, her slot ran to the end of the whole song.)
     const full: Timing = { ...T, liveLen: concertLength(INDEX_SONGS), ovation: 0 };
-    expect(liveSlot(full) - slot).toBeGreaterThan(90);
+    expect(liveSlot(full) - slot).toBeGreaterThan(60);
     expect(cycleLength(T)).toBeCloseTo(N.lead + slot + T.after, 6);
     expect(afterAt(now + N.lead + slot - 0.01, plan, T, T.after)).toBe(-1);
     expect(afterAt(now + N.lead + slot + 0.5, plan, T, T.after)).toBeCloseTo(0.5, 4);
@@ -225,7 +225,7 @@ describe('her set cut to 2:30, the ovation, and the DJ back', () => {
     // The crowd's walk back starts with the DJ.
     expect(at(N.lead + slot + 2).since).toBeCloseTo(2, 4);
     // The ovation's still going as he comes back in (its tail under his fade-in).
-    expect(OVATION.len).toBeGreaterThan(slot - 150 + 1);
+    expect(OVATION.len).toBeGreaterThan(slot - 180 + 1);
     expect(at(N.lead + slot + 1).ovation).toBeGreaterThan(0);
   });
 
@@ -234,10 +234,10 @@ describe('her set cut to 2:30, the ovation, and the DJ back', () => {
     expect(OVATION.gain).toBeLessThanOrEqual(1.6);
     expect(OVATION.len).toBeGreaterThanOrEqual(6);
     expect(OVATION.len).toBeLessThanOrEqual(10);
-    expect(at(N.lead + 149.9).ovation).toBe(-1);
-    expect(at(N.lead + 150.001).ovation).toBeCloseTo(0, 2);
-    expect(at(N.lead + 150 + OVATION.len + 0.1).ovation).toBe(-1);
-    expect(ovationAt(now + N.lead + 151, plan, T)).toBeCloseTo(1, 4);
+    expect(at(N.lead + 179.9).ovation).toBe(-1);
+    expect(at(N.lead + 180.001).ovation).toBeCloseTo(0, 2);
+    expect(at(N.lead + 180 + OVATION.len + 0.1).ovation).toBe(-1);
+    expect(ovationAt(now + N.lead + 181, plan, T)).toBeCloseTo(1, 4);
     expect(ovationAt(now + 10, plan, T)).toBe(-1);
     // Frame by frame through two rounds of the night (and a joiner's first frame): one ovation a round, at the cut.
     const C = cycleLength(T);
@@ -251,11 +251,11 @@ describe('her set cut to 2:30, the ovation, and the DJ back', () => {
       }
     }
     expect(fires).toHaveLength(2);
-    expect(fires[0] - N.lead).toBeCloseTo(150, 1);
-    expect(fires[1] - C - N.lead).toBeCloseTo(150, 1);
+    expect(fires[0] - N.lead).toBeCloseTo(180, 1);
+    expect(fires[1] - C - N.lead).toBeCloseTo(180, 1);
     // Two machines, one a frame behind: the same moment.
-    expect(ovationDue(at(N.lead + 150.02), -1)).toBe(true);
-    expect(ovationDue(at(N.lead + 150.02), 0)).toBe(false);
+    expect(ovationDue(at(N.lead + 180.02), -1)).toBe(true);
+    expect(ovationDue(at(N.lead + 180.02), 0)).toBe(false);
   });
 
   it('fades her music out on the audio thread (the stage PA bus everyone hears), and the DJ back in after her slot', () => {

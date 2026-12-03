@@ -25,7 +25,7 @@ const run = (s: StoryState, ...es: StoryEvent[]) => es.reduce((st, e) => apply(s
 const view = (missions = ids(), story = freshState(), hinted: string | null = null) => goalsView({ missions, story, hinted: hinted as never });
 
 describe('before the Last Night: the missions, then a nudge to start it', () => {
-  const ALL = ['a-checkin', 'a-room', 'a-craps', 'a-piggy', 'a-bar', 'a-blackjack', 'a-roulette', 'a-poker', 'a-winnings', 'a-pool', 'ln-start'];
+  const ALL = ['a-checkin', 'a-room', 'a-craps', 'a-piggy', 'a-blackjack', 'a-roulette', 'a-poker', 'a-winnings', 'a-pool', 'ln-start'];
   it('lists the missions in order and ends with starting the Last Night', () => {
     const v = view();
     expect(v.kind).toBe('arrival');
@@ -40,7 +40,7 @@ describe('before the Last Night: the missions, then a nudge to start it', () => 
     expect(v.items.find((x) => x.id === 'a-room')!.skippable).toBe(true);
     expect(v.items.find((x) => x.id === 'a-craps')!.skippable).toBeUndefined();
     expect(v.items.at(-1)!.where).toMatch(/front desk/i);
-    expect(`${v.done}/${v.total}`).toBe('0/11');
+    expect(`${v.done}/${v.total}`).toBe('0/10');
     expect(v.hiddenSecrets).toBe(0);
   });
 
@@ -51,11 +51,11 @@ describe('before the Last Night: the missions, then a nudge to start it', () => 
     expect(room.done).toBe(false);
     expect(room.skipped).toBe(true);
     expect(v.current?.id).toBe('a-piggy');
-    expect(v.total).toBe(10);
-    const bj = view({ ...ids('checkin', 'craps', 'piggy', 'bar'), progress: { blackjack: 1 } });
+    expect(v.total).toBe(9);
+    const bj = view({ ...ids('checkin', 'craps', 'piggy'), progress: { blackjack: 1 } });
     expect(bj.current).toMatchObject({ id: 'a-blackjack', progress: '1/2', frac: 0.5, line: 'Win 2 hands of blackjack 1/2' });
     expect(bj.current?.label).toBe('Blackjack wins 1/2');
-    const all = view(ids('checkin', 'craps', 'piggy', 'bar', 'blackjack', 'roulette', 'poker', 'winnings', 'pool'));
+    const all = view(ids('checkin', 'craps', 'piggy', 'blackjack', 'roulette', 'poker', 'winnings', 'pool'));
     expect(all.current?.id).toBe('ln-start');
     expect(all.current?.line).toMatch(/Last Night/);
     // Exactly one current item.
@@ -63,7 +63,7 @@ describe('before the Last Night: the missions, then a nudge to start it', () => 
   });
 
   it('a finished Last Night offers another', () => {
-    const v = view(ids('checkin', 'craps', 'piggy', 'bar', 'blackjack', 'roulette', 'winnings', 'pool'), { ...started(), ended: true, kept: ['lobby'] });
+    const v = view(ids('checkin', 'craps', 'piggy', 'blackjack', 'roulette', 'poker', 'winnings', 'pool'), { ...started(), ended: true, kept: ['lobby'] });
     expect(v.kind).toBe('arrival');
     expect(v.current?.label).toBe('Start another Last Night');
   });
@@ -144,9 +144,9 @@ describe('the nudge', () => {
     expect(n.update(NUDGE_AFTER, v1, true)?.id).toBe('a-room');
     // Progress on a count (1/2) starts the clock again too.
     const n2 = new Nudger();
-    const b0 = view(ids('checkin', 'craps', 'piggy', 'bar'));
+    const b0 = view(ids('checkin', 'craps', 'piggy'));
     n2.update(NUDGE_AFTER - 10, b0, true);
-    expect(n2.update(1, view({ ...ids('checkin', 'craps', 'piggy', 'bar'), progress: { blackjack: 1 } }), true)).toBeNull();
+    expect(n2.update(1, view({ ...ids('checkin', 'craps', 'piggy'), progress: { blackjack: 1 } }), true)).toBeNull();
     expect(n2.since).toBeLessThan(2);
   });
 

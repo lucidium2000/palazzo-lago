@@ -31,9 +31,9 @@ const done = (...ids: MissionId[]): MissionState => ({ ...freshMissions(), done:
 const win = (game: 'craps' | 'roulette' | 'blackjack' | 'poker' | 'piggy' | 'slots', staked: number, returned: number, more: Partial<Extract<MissionEvent, { kind: 'result' }>> = {}): MissionEvent => ({ kind: 'result', game, staked, returned, ...more });
 
 describe('the chain', () => {
-  it('runs check-in → room (optional) → craps → piggy → bar → blackjack → roulette → poker (optional) → $300 → Nixie', () => {
-    expect(MISSIONS.map((m) => m.id)).toEqual(['checkin', 'room', 'craps', 'piggy', 'bar', 'blackjack', 'roulette', 'poker', 'winnings', 'pool']);
-    expect(MISSIONS.filter((m) => m.optional).map((m) => m.id)).toEqual(['room', 'poker']);
+  it('runs check-in → room (optional) → craps → piggy → blackjack → roulette → poker → $300 → Nixie (no bar mission: a round counts for nothing here)', () => {
+    expect(MISSIONS.map((m) => m.id)).toEqual(['checkin', 'room', 'craps', 'piggy', 'blackjack', 'roulette', 'poker', 'winnings', 'pool']);
+    expect(MISSIONS.filter((m) => m.optional).map((m) => m.id)).toEqual(['room']);
     for (const m of MISSIONS) {
       expect(m.watch.length, m.id).toBeLessThanOrEqual(18);
       expect(m.why.length, m.id).toBeGreaterThan(20);
@@ -107,8 +107,8 @@ describe('win detection, per game', () => {
     expect(missionEvent(s, win('slots', 2, 130)).completed).toContain('winnings');
   });
 
-  it('the bar: a round for the boys; Nixie: the set, or the deck once relaxed', () => {
-    expect(missionEvent(freshMissions(), { kind: 'round' }).completed).toEqual(['bar']);
+  it('a round for the boys finishes no mission; Nixie: the set, or the deck once relaxed', () => {
+    expect(missionEvent(freshMissions(), { kind: 'round' }).completed).toEqual([]);
     expect(missionEvent(freshMissions(), { kind: 'nixie' }).completed).toEqual(['pool']);
     expect(missionEvent({ ...freshMissions(), relaxed: ['pool'] }, { kind: 'zone', zone: 'pool' }).completed).toEqual(['pool']);
   });
@@ -142,12 +142,12 @@ describe('stuck: relax, skip', () => {
     const r = tickMissions(s, 10);
     expect(r.state.stuckOn).toBe('piggy');
     expect(r.relaxedNow).toBeNull();
-    const bar = tickMissions(done('checkin', 'craps', 'piggy'), RELAX_AFTER * 2);
-    expect(bar.relaxedNow).toBeNull();
+    const desk = tickMissions(freshMissions(), RELAX_AFTER * 2);
+    expect(desk.relaxedNow).toBeNull();
   });
 
   it('a count already past the relaxed need completes as it relaxes', () => {
-    const s: MissionState = { ...done('checkin', 'craps', 'piggy', 'bar'), progress: { blackjack: 1 } };
+    const s: MissionState = { ...done('checkin', 'craps', 'piggy'), progress: { blackjack: 1 } };
     const r = tickMissions(s, RELAX_AFTER + 1);
     expect(r.relaxedNow).toBe('blackjack');
     expect(r.completed).toEqual(['blackjack']);
@@ -155,8 +155,8 @@ describe('stuck: relax, skip', () => {
 
   it('optional ones can always be skipped', () => {
     expect(canSkip(freshMissions(), 'room')).toBe(true);
-    expect(canSkip(freshMissions(), 'poker')).toBe(true);
-    expect(canSkip(freshMissions(), 'bar')).toBe(false);
+    expect(canSkip(freshMissions(), 'poker')).toBe(false);
+    expect(canSkip(freshMissions(), 'craps')).toBe(false);
   });
 });
 
