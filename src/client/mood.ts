@@ -18,7 +18,6 @@
  *    them (a witness)              -1   (once per 6 s per person)
  *  - you beat them in a fight       → 1
  *  - they beat you                  → 5 (they've had their say: back to neutral)
- *  - you hand them a drink         +2   (every one)
  *
  * Clamped to 1..10. Bands: 1–3 unhappy, 4–7 neutral, 8–10 happy. Very slowly
  * they drift back toward 5 on their own (one point per three minutes without
@@ -28,8 +27,8 @@
  * mirror it sets values into (and predicts its own player's moves in).
  */
 
-export type MoodEvent = 'bump' | 'nice' | 'insult' | 'slap' | 'punch' | 'steal' | 'witness' | 'fightWin' | 'fightLoss' | 'gift';
-export const MOOD_EVENTS: readonly MoodEvent[] = ['bump', 'nice', 'insult', 'slap', 'punch', 'steal', 'witness', 'fightWin', 'fightLoss', 'gift'];
+export type MoodEvent = 'bump' | 'nice' | 'insult' | 'slap' | 'punch' | 'steal' | 'witness' | 'fightWin' | 'fightLoss';
+export const MOOD_EVENTS: readonly MoodEvent[] = ['bump', 'nice', 'insult', 'slap', 'punch', 'steal', 'witness', 'fightWin', 'fightLoss'];
 
 export type MoodBand = 'unhappy' | 'neutral' | 'happy';
 
@@ -48,7 +47,6 @@ export const MOOD_RULES: Record<MoodEvent, { delta?: number; to?: number; gap: n
   witness: { delta: -1, gap: 6 },
   fightWin: { to: 1, gap: 0 },
   fightLoss: { to: 5, gap: 0 },
-  gift: { delta: +2, gap: 0 },
 };
 
 /** Drift back toward 5: one point per this long (s) with nothing happening to them. */
