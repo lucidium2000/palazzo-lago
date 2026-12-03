@@ -138,6 +138,8 @@ import { setOutDisplays } from './stockdisplays';
 import { concertSet, silent } from './party/partytalk';
 import { reloadForUpdate } from './updatereload';
 import { startVoiceUpgrade } from './upgrade';
+import { understand as understandMeaning } from './meaning';
+import { bareLine } from './talklines';
 import { arcadeFacts, blackjackFacts, bowlFacts, Celebrations, crapsFacts, piggyFacts, piggyJackpotFacts, pokerFacts, rouletteFacts, slotFacts, tierRank } from './celebrate';
 import { TOP as BJ_TOP } from './pit';
 import { PK_TOP } from './pokerroom';
@@ -996,6 +998,11 @@ async function main() {
   brain.context.story = () => (lastNight.started ? `the player is on their Last Night: ${roomsKept(lastNight.state)} of ${ROOMS.length} keepsakes found` : null);
   const PLACE_NAMES: Record<string, string> = { casino: 'the casino floor', hotel: 'the hotel', pool: 'the pool deck', suite: 'a hotel suite', promenade: 'the Promenade (food court, shops)', entrance: 'the hotel lobby', bowling: 'the bowling alley' };
   (window as unknown as { casino: Record<string, unknown> }).casino.brain = brain;
+  // Its shortlist leans on the local matcher (meaning.ts): the intent with the semantic vote, and their lines that best answer it.
+  brain.understand = (utterance, ctx) => {
+    const u = understandMeaning(utterance, { speaker: ctx.speakerId, n: 12 });
+    return { text: u.text, intent: u.intent?.id ?? null, candidates: u.candidates.map((c) => bareLine(c.line)) };
+  };
   /** Their mood, or null for anyone who doesn't keep one (your crew, friends, performers on stage). */
   const moodOf = (p: Person): number | null => (p.uid >= 0 && !p.driven && !p.performer && p.role !== 'buddy' ? moods.get(p.uid) : null);
   /** A change that's this player's doing (their slap, their words): they're the one who hears about it. */

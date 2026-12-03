@@ -96,5 +96,5 @@ export function startVoiceUpgrade(o: { listener: Listener; tier: TierName; stand
     }
   }, 1000);
   (window as unknown as { casino?: Record<string, unknown> }).casino ??= {};
-  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { hearing, meaning });
+  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { hearing, meaning, listener: o.listener });
 }

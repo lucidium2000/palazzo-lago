@@ -377,7 +377,7 @@ export function modelSource(): { local: boolean; base: string } {
   } catch {
     /* no location (tests) */
   }
-  return { local, base: typeof document !== 'undefined' ? new URL('models/', document.baseURI).href : '' };
+  return { local, base: typeof document !== 'undefined' ? new URL('models/', document.baseURI).pathname : '' };
 }
 
 async function workerEmbedder(): Promise<Embedder> {

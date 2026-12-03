@@ -456,7 +456,7 @@ export async function workerBackend(): Promise<WhisperBackend> {
   } catch {
     /* no location */
   }
-  const base = new URL('models/', document.baseURI).href;
+  const base = new URL('models/', document.baseURI).pathname;
   return {
     load: async (c) => void (await call({ type: 'load', model: c.model, device: c.device, dtype: c.dtype, local, base })),
     transcribe: (audio, minTokens) => {
