@@ -82,6 +82,9 @@ import { LiftSync } from './net/liftsync';
 import { PoolSync } from './net/poolsync';
 import { Night } from './night';
 import { LastNight } from './lastnight';
+import { ROOMS, roomsKept } from './lastnight/story';
+import { BrainClient } from './brain/client';
+import { brainMenuLabel, mountBrainSettings } from './brain/ui';
 import { gameOver } from './bowling/score';
 import { TouchControls } from './touch';
 import type { Control } from './hud';
@@ -664,6 +667,7 @@ async function main() {
     const profit = r.results.reduce((s, x) => s + (x.outcome === 'win' ? x.won : 0), 0);
     if (r.results.length) arrivalGuide.event({ kind: 'result', game: 'craps', staked, returned, profit });
     if (profit > 0) lastNight.event({ kind: 'crapsWin' });
+    if (profit > 0) brain.context.happened('the player just won at craps', crowd.now);
     // Your win: the tiered celebration (a point made pays medium, the hard way big). Its crowd replaces the table's.
     const tier = celebrations.report(facts, craps.group.localToWorld(new THREE.Vector3(0, FELT_Y, 0)));
     if (tierRank(tier) >= 2) {
@@ -715,6 +719,7 @@ async function main() {
     const straight = staked > 0 && returned > 0 && spinBets.has(`straight:${pocketLabel(pocket)}`);
     // The Last Night's roulette moment: a spin won (or a number hit).
     if (straight || (staked > 0 && returned > staked)) lastNight.event({ kind: 'rouletteWin' });
+    if (staked > 0 && returned > staked) brain.context.happened('the player just won at roulette', crowd.now);
     if (staked > 0) arrivalGuide.event({ kind: 'result', game: 'roulette', staked, returned, straight });
     const call = rouletteCall(pocketLabel(pocket), pocketColor(pocket));
     if (near(roulette.group.position, 6)) croupierSays(call);
@@ -985,6 +990,11 @@ async function main() {
   };
   // How happy each person is with you (mood.ts): the host's book is the room's (net/moodsync.ts). Fresh every load.
   const moods = new MoodSync(() => crowd.now);
+  // AI conversations (beta, brain/): off unless turned on with your own endpoint (settings). Only you ask it; friends hear the line.
+  const brain = new BrainClient();
+  brain.context.story = () => (lastNight.started ? `the player is on their Last Night: ${roomsKept(lastNight.state)} of ${ROOMS.length} keepsakes found` : null);
+  const PLACE_NAMES: Record<string, string> = { casino: 'the casino floor', hotel: 'the hotel', pool: 'the pool deck', suite: 'a hotel suite', promenade: 'the Promenade (food court, shops)', entrance: 'the hotel lobby', bowling: 'the bowling alley' };
+  (window as unknown as { casino: Record<string, unknown> }).casino.brain = brain;
   /** Their mood, or null for anyone who doesn't keep one (your crew, friends, performers on stage). */
   const moodOf = (p: Person): number | null => (p.uid >= 0 && !p.driven && !p.performer && p.role !== 'buddy' ? moods.get(p.uid) : null);
   /** A change that's this player's doing (their slap, their words): they're the one who hears about it. */
@@ -1005,6 +1015,7 @@ async function main() {
     const p = crowd.people.find((q) => q.uid === uid);
     if (!p) return;
     p.mood = v;
+    if (moodMine && c.ev !== 'drift' && c.ev !== 'set') brain.context.person(uid, c.ev, crowd.now);
     if (c.ev === 'drift' || moodOf(p) === null) return;
     const d = Math.hypot(p.pos.x - player.feet().x, p.pos.z - player.feet().z);
     moodMarks.changed(p, c.from, c.to, d);
@@ -1019,6 +1030,8 @@ async function main() {
     onMood: (p, ev) => moodEvent(p, ev),
     // A happy person bought you a drink: a real glass, handed over (stock.ts).
     giftDrink: (p) => stock.gift(p),
+    brain,
+    place: (p) => (p.role === 'bartender' ? 'Bar Lago' : PLACE_NAMES[areas.where(p.pos)] ?? 'the resort'),
     intercept: deskAsk,
     // Your crew react in their own voices; "excuse me" makes someone step out of your way.
     crewOf: (p) => {
@@ -1789,6 +1802,7 @@ async function main() {
     },
     // Handing someone a drink: they're glad of it (a 'nice' +1), thank you, and one for the boys is the round.
     onGive: (p) => {
+      brain.context.person(p.uid, 'gave', crowd.now);
       moodEvent(p, 'nice');
       if (crew.buddies.some((x) => x.person === p)) roundBought();
       else thankForDrink(p, dialogue, crowd);
@@ -2519,6 +2533,7 @@ async function main() {
     },
     voiceReplies: () => listener.enabled,
     toggleVoiceReplies: () => listener.setEnabled(!listener.enabled),
+    aiTalk: { label: () => brainMenuLabel(brain), toggle: () => brain.set({ enabled: !brain.settings.enabled }) },
     comfort: () => player.comfort,
     setComfort: (c) => {
       Object.assign(player.comfort, c);
@@ -2657,6 +2672,7 @@ async function main() {
     vrMenu.redraw();
   });
   const help = document.getElementById('help')!;
+  mountBrainSettings(brain, help, () => vrMenu.redraw());
   document.getElementById('help-btn')!.addEventListener('click', () => help.classList.toggle('open'));
   help.addEventListener('click', () => help.classList.remove('open'));
   // Jumping and the pool: splashes, strokes, landings, the underwater look.
