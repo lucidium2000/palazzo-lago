@@ -248,7 +248,20 @@ export class Listener {
   onState: ((s: 'idle' | 'loading' | 'listening') => void) | null = null;
   /** Each step, for debugging (`?debug=near`, tests). */
   debug: ((msg: string) => void) | null = null;
-  enabled = true;
+  /** Your voice-replies setting (the help panel / VR menu switch), whatever mode you're in. */
+  pref = true;
+  /**
+   * Only in VR (main.ts sets it): on a screen (a phone, a desktop browser) the mic is never opened and nothing
+   * listens, so no recognizer starting over and over (a phone chimes each time); conversations show reply buttons.
+   */
+  vrOnly = false;
+  /** May it listen right now: your setting, and (vrOnly) you're in VR. */
+  get enabled(): boolean {
+    return this.pref && (!this.vrOnly || this.env.immersive());
+  }
+  set enabled(on: boolean) {
+    this.pref = on;
+  }
   /** What it's doing now (the VR reply strip lights its mic while listening). */
   state: 'idle' | 'loading' | 'listening' = 'idle';
 
@@ -339,6 +352,17 @@ export class Listener {
     } catch {
       /* private mode */
     }
+  }
+
+  /** Let go of the mic altogether (leaving VR): stop listening and close the stream, so nothing holds it open. */
+  releaseMic() {
+    this.stop();
+    try {
+      this.stream?.getTracks().forEach((t) => t.stop());
+    } catch {
+      /* already gone */
+    }
+    this.stream = null;
   }
 
   /** Stop listening now. */
@@ -522,7 +546,7 @@ export class Listener {
    * starting to talk to someone), only if the mic is already allowed: never asks.
    */
   meterStream(): Promise<MediaStream | null> | null {
-    if (!this.micAllowed() || !navigator.mediaDevices?.getUserMedia) return null;
+    if (!this.enabled || !this.micAllowed() || !navigator.mediaDevices?.getUserMedia) return null;
     return this.micStream().catch(() => null);
   }
 

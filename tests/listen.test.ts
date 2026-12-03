@@ -148,6 +148,24 @@ describe('the recognizer (Listener)', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
   afterEach(() => vi.useRealTimers());
 
+  it('VR only: on a screen it never listens or opens the mic (no recognizer restarting, no phone chime); in VR it does', async () => {
+    const sp = fakeSpeech((r) => setTimeout(() => r.onstart?.(), 10));
+    const vk = fakeVosk();
+    let inVR = false;
+    const L = new Listener({ browserApi: () => sp.Api, userAgent: DESKTOP, openVosk: vk.open, immersive: () => inVR });
+    L.vrOnly = true;
+    expect(L.pref).toBe(true);
+    expect(L.enabled).toBe(false);
+    expect(await L.listen(['hey'], 8)).toBeNull();
+    expect(L.meterStream()).toBeNull();
+    expect(vk.opened.length).toBe(0);
+    inVR = true;
+    expect(L.enabled).toBe(true);
+    L.enabled = false;
+    expect(L.pref).toBe(false);
+    expect(L.enabled).toBe(false);
+  });
+
   it('Web Speech that never starts (start() returns, then nothing: headless Chromium, a blocked headset) → Vosk, and it stays on Vosk', async () => {
     const sp = fakeSpeech(() => {});
     const vk = fakeVosk();
