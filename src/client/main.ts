@@ -2409,7 +2409,7 @@ async function main() {
   };
   showQuality();
   // Better hearing and matching by meaning (upgrade.ts): loaded in the background once you're in, never before.
-  startVoiceUpgrade({
+  const voiceUpgrade = startVoiceUpgrade({
     listener,
     tier: quality.name,
     standalone: tier.standalone,
@@ -2553,6 +2553,7 @@ async function main() {
     voiceReplies: () => listener.enabled,
     toggleVoiceReplies: () => listener.setEnabled(!listener.enabled),
     aiTalk: { label: () => brainMenuLabel(brain), toggle: () => brain.set({ enabled: !brain.settings.enabled }) },
+    voiceUpgrade,
     comfort: () => player.comfort,
     setComfort: (c) => {
       Object.assign(player.comfort, c);

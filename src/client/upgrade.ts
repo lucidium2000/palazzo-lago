@@ -5,7 +5,10 @@
  * there before (Vosk / Web Speech, keyword matching). Its status and an on/off
  * switch are in the help panel only (no HUD).
  *
- * Address flags: `?hear=off` (neither), `?models=local` (model files from
+ * Off by default (a beta: tens of MB of models, untried on headsets): the
+ * help panel's switch or the VR menu's item turns it on, and it's remembered.
+ *
+ * Address flags: `?hear=off` (neither), `?hear=on` (on), `?models=local` (model files from
  * public/models/ instead of the Hugging Face CDN: testing offline).
  */
 
@@ -21,14 +24,22 @@ const DELAY = 6;
 
 export function upgradeWanted(): boolean {
   try {
-    if (new URLSearchParams(location.search).get('hear') === 'off') return false;
-    return localStorage.getItem(KEY) !== 'off';
+    const q = new URLSearchParams(location.search).get('hear');
+    if (q === 'off') return false;
+    if (q === 'on') return true;
+    return localStorage.getItem(KEY) === 'on';
   } catch {
-    return true;
+    return false;
   }
 }
 
-export function startVoiceUpgrade(o: { listener: Listener; tier: TierName; standalone: boolean; started(): boolean; wantVoice(): boolean }) {
+/** The VR menu's line and switch for it (startVoiceUpgrade hands it back). */
+export interface VoiceUpgradeSwitch {
+  label(): string;
+  toggle(): void;
+}
+
+export function startVoiceUpgrade(o: { listener: Listener; tier: TierName; standalone: boolean; started(): boolean; wantVoice(): boolean }): VoiceUpgradeSwitch {
   const btn = document.getElementById('voice-upgrade-toggle');
   const status = document.getElementById('voice-upgrade-status');
   let on = upgradeWanted();
@@ -53,8 +64,7 @@ export function startVoiceUpgrade(o: { listener: Listener; tier: TierName; stand
     else if (meaning.state === 'ready') setSemanticVote((t) => meaning.vote(t));
     render();
   };
-  btn?.addEventListener('click', (e) => {
-    e.stopPropagation();
+  const toggle = () => {
     on = !on;
     try {
       localStorage.setItem(KEY, on ? 'on' : 'off');
@@ -63,6 +73,10 @@ export function startVoiceUpgrade(o: { listener: Listener; tier: TierName; stand
     }
     apply();
     if (on) kick();
+  };
+  btn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggle();
   });
   apply();
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
@@ -97,4 +111,13 @@ export function startVoiceUpgrade(o: { listener: Listener; tier: TierName; stand
   }, 1000);
   (window as unknown as { casino?: Record<string, unknown> }).casino ??= {};
   Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { hearing, meaning, listener: o.listener });
+  return {
+    label: () => {
+      if (!on) return 'Voice upgrade (beta): off';
+      const h = hearing.state;
+      const what = h === 'loading' || h === 'testing' || meaning.state === 'loading' ? 'loading' : h === 'ready' ? 'Whisper' : h === 'slow' || h === 'failed' || h === 'skipped' ? 'built-in hearing' : 'waiting';
+      return `Voice upgrade (beta): on · ${what}`;
+    },
+    toggle,
+  };
 }
