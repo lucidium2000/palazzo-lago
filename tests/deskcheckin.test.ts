@@ -558,6 +558,31 @@ describe('asking the front desk for your key card: the clerk acknowledges it (lo
   });
 });
 
+describe('walking up to the desk: the clerks greet you once, not every time you step back (lobbydesk.ts, presence.ts)', () => {
+  it('key in hand: 3 minutes at the counter with leans and shuffles, one hello; 3 m back for 5 s, none; gone a minute, hello again', async () => {
+    const env = await desk([STATIONS[2].x, DESK.z1 + 6]);
+    env.key.has = true;
+    // (The hello is a nod and a wave until its words are recorded: counted where it's given.)
+    const greets = () => env.d.presence.stats.full;
+    const at = (secs: number, x: number, z: number) => {
+      for (let t = 0; t < secs; t += 0.25) {
+        env.rig.set(x + 0.4 * Math.sin(t * 0.3), 0, z + 0.1 * Math.sin(t));
+        env.lean.z = -0.3 * Math.max(0, Math.sin(t * 1.3));
+        env.step(0.25);
+      }
+    };
+    env.step(2);
+    at(180, STATIONS[2].x, DESK.z1 + 0.3);
+    expect(greets()).toBe(1);
+    at(5, STATIONS[2].x, DESK.z1 + 3.3);
+    at(60, STATIONS[2].x, DESK.z1 + 0.3);
+    expect(greets()).toBe(1);
+    at(60, STATIONS[2].x, DESK.z1 + 9);
+    at(20, STATIONS[2].x, DESK.z1 + 0.3);
+    expect(greets()).toBe(2);
+  });
+});
+
 describe('the check-in lines (frontdesklines.ts DESK_BEATS)', () => {
   it('every beat has a line written for it (neutral and cold) for each clerk, and recorded stand-ins said until they are recorded', async () => {
     const { DESK_BEATS, DESK_BEATS_ORDER, beatLines, deskLines, pickRecorded } = await import('../src/client/frontdesklines');

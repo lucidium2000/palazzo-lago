@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { moodBand, type MoodBand } from './mood';
 import { orientHand, reach } from './net/embody';
 import type { Person } from './people';
+import { Presence } from './presence';
 
 /**
  * Their mood with you (mood.ts), readable from across the floor: body
@@ -13,7 +14,8 @@ import type { Person } from './people';
  *    come up, and a step back when you get within `tooClose`. Staff stay
  *    professional: no crossed arms, only a cooler half-turn and the frown.
  *  - Happy (8–10): open posture (chest up a touch), a wave when you come
- *    within `waveAt` and look at them (once per approach), a beaming smile
+ *    within `waveAt` and look at them (once per approach: presence.ts, so a
+ *    step back, a lean or a look away isn't a new approach), a beaming smile
  *    with it, more nods while you talk with them, and now and then a recorded
  *    laugh (laughs.ts: only with a take of their own).
  *  - Neutral (4–7): nothing added.
@@ -42,8 +44,13 @@ export const MOOD_BODY = {
   waveAt: 3.0,
   waveLook: 0.35,
   waveGap: 25,
-  /** Gone further than this (m): the next approach may get a wave again. */
+  /**
+   * Gone further than this (m) for `goneFor` s in a row, and away `rewave` s in all: the next
+   * approach may get a wave again (presence.ts; a step back or a lean isn't leaving).
+   */
   resetAt: 5,
+  goneFor: 8,
+  rewave: 45,
   /** In conversation: a nod every this many seconds (while they're listening), a laugh now and then. */
   nodGap: [4, 7] as const,
   laughGap: [14, 22] as const,
@@ -117,15 +124,23 @@ export interface MoodCueState {
   stepAt: number;
   shakeAt: number;
   wavedAt: number;
-  /** A wave is due on the next approach. */
-  armed: boolean;
+  /** You walking up to them and away (presence.ts): a wave is due once per real approach. */
+  near: Presence;
   nodAt: number;
   laughAt: number;
   /** Talking with you last frame. */
   talking: boolean;
 }
 
-export const freshCueState = (): MoodCueState => ({ stepAt: -1e9, shakeAt: -1e9, wavedAt: -1e9, armed: true, nodAt: 0, laughAt: 0, talking: false });
+export const freshCueState = (): MoodCueState => ({
+  stepAt: -1e9,
+  shakeAt: -1e9,
+  wavedAt: -1e9,
+  near: new Presence({ enter: MOOD_BODY.waveAt, leave: MOOD_BODY.resetAt, leaveAfter: MOOD_BODY.goneFor, regreet: MOOD_BODY.rewave, settle: 0, brief: false }),
+  nodAt: 0,
+  laughAt: 0,
+  talking: false,
+});
 
 export interface MoodCues {
   wave?: boolean;
@@ -141,7 +156,7 @@ const between = (r: () => number, [a, b]: readonly [number, number]) => a + (b -
 export function moodCues(i: MoodCueIn, s: MoodCueState, r: () => number = Math.random): MoodCues {
   const out: MoodCues = {};
   const B = MOOD_BODY;
-  if (i.dist > B.resetAt) s.armed = true;
+  s.near.update(i.now, i.dist);
   if (i.talking && !s.talking) {
     s.nodAt = i.now + between(r, B.nodGap) * 0.5;
     s.laughAt = i.now + between(r, B.laughGap) * 0.5;
@@ -161,8 +176,8 @@ export function moodCues(i: MoodCueIn, s: MoodCueState, r: () => number = Math.r
     return out;
   }
   if (i.band !== 'happy') return out;
-  if (s.armed && !i.busy && !i.talking && i.looking && i.dist < B.waveAt && i.now - s.wavedAt >= B.waveGap) {
-    s.armed = false;
+  if (s.near.due() === 'full' && !i.busy && !i.talking && i.looking && i.dist < B.waveAt && i.now - s.wavedAt >= B.waveGap) {
+    s.near.greeted('full', i.now);
     s.wavedAt = i.now;
     out.wave = true;
   }
@@ -221,6 +236,8 @@ export class MoodBody {
         dz = p.pos.z - f.z;
       const mood = Math.abs(dx) < R && Math.abs(dz) < R ? this.d.mood(p) : null;
       if (mood === null) {
+        // Out of range: still walking away from them (a wave due again only after a real absence).
+        this.st.get(p)?.near.update(now, Math.hypot(dx, dz));
         // Out of range (or no mood): back to their own posture.
         if (p.moodArms > 0.001 || Math.abs(p.moodTurn) > 0.001 || p.moodOpen > 0.001) {
           p.moodArms += (0 - p.moodArms) * k;

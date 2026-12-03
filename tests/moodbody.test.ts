@@ -62,9 +62,12 @@ describe('mood cues (moodbody.ts moodCues)', () => {
     expect(moodCues(cue({ band: 'happy', dist: 2.5, looking: false }), s).wave).toBeUndefined();
     expect(moodCues(cue({ band: 'happy', dist: 2.5, looking: true }), s).wave).toBe(true);
     expect(moodCues(cue({ band: 'happy', dist: 2, looking: true, now: 200 }), s).wave).toBeUndefined();
-    // Walk off and come back a while later: another wave.
-    moodCues(cue({ band: 'happy', dist: 6, now: 210 }), s);
-    expect(moodCues(cue({ band: 'happy', dist: 2.5, looking: true, now: 230 }), s).wave).toBe(true);
+    // A step back (or a lean) and straight back in: no second wave.
+    for (let t = 201; t < 206; t += 0.1) moodCues(cue({ band: 'happy', dist: 6, now: t }), s);
+    expect(moodCues(cue({ band: 'happy', dist: 2.5, looking: true, now: 206 }), s).wave).toBeUndefined();
+    // Walk off for a minute and come back: another wave.
+    for (let t = 207; t < 270; t += 0.1) moodCues(cue({ band: 'happy', dist: 8, now: t }), s);
+    expect(moodCues(cue({ band: 'happy', dist: 2.5, looking: true, now: 270 }), s).wave).toBe(true);
   });
 
   it('happy and talking with you: nods while they listen, and now and then a laugh', () => {

@@ -13,7 +13,10 @@
  *    moment, before you move; along the rail (sideways) it lets you shuffle
  *    almost at once;
  *  - the games treat you as at the table the whole time (`VisitLatch`), so
- *    the dealers greet you once when you arrive, not every time you lean.
+ *    the stickman offers you the dice once per visit, not every time you
+ *    lean. (The staff's greetings go by presence.ts: walking up and away
+ *    with hysteresis, measured from your body; a disengage, a step along the
+ *    rail or a look away is not leaving.)
  * Walking away with intent (or physically stepping away) releases you, and
  * the walk eases in, with no jump; a teleport releases at once.
  */
@@ -203,7 +206,10 @@ export function visitKey(station: string | null): string | null {
 /**
  * Your visit to a game: it starts when you arrive at a station and lasts
  * while you stay (leaning, shifting along the rail, a moment's step back:
- * up to VISIT_GAP seconds away). The staff greet you once per visit.
+ * up to VISIT_GAP seconds away). Things the game does once per visit (the
+ * dice offered to you) go by it; main.ts keeps the visit going while you're
+ * still present at the table (presence.ts) even when you've stepped off the
+ * station, so the away time only starts once you've really left.
  */
 export class VisitLatch {
   key: string | null = null;

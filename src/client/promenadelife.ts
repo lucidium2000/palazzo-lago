@@ -8,7 +8,8 @@ import type { Item, LooseObjects } from './loose';
 import type { Crowd, Person } from './people';
 import type { Player } from './player';
 import { CanvasPanel, GOLD, GOLD_LIGHT, roundRect, SERIF } from './panel';
-import { COUNTER, COUNTERS, inStore, MERCH, onPromenade, servePoint, type CounterSpec, type FoodItemSpec, type MerchKey } from './areas/promenadeplan';
+import { COUNTER, COUNTERS, inStore, MERCH, onPromenade, servePoint, STORE, type CounterSpec, type FoodItemSpec, type MerchKey } from './areas/promenadeplan';
+import { boxGap, Presence, PresenceBook } from './presence';
 import type { PromenadeArea, PromenadeCast } from './areas/promenade';
 import { elVoice } from './cast';
 import { CLERK_LINES, COOK_LINES, cookSpeaker, type CookId, type PromSpeaker } from './promenadelines';
@@ -80,6 +81,26 @@ export interface FoodCourtDeps {
   cast: () => PromenadeCast | null;
   /** Listens for a dish ordered out loud after the cook says hello. */
   listener?: Listener;
+  /** Where you are (presence.ts; main.ts feeds it): each counter is a place ("cook:pizza"). Without one, its own. */
+  presence?: PresenceBook;
+}
+
+/**
+ * A food counter as a place (presence.ts): measured from the counter; you've walked up about where you
+ * can order (1.5 m out from its front), and the cook says hello again only after you've been gone a minute.
+ */
+export function cookVenue(c: CounterSpec) {
+  return { key: `cook:${c.id}`, area: 'promenade', dist: (x: number, z: number) => boxGap(x, z, c.x, COUNTER.z, COUNTER.width / 2, COUNTER.depth / 2), enter: 1.5, regreet: 60 };
+}
+
+/** The boutique as a place: you're in the shop (then out a little way for a while to have left); hello again after 90 s away. */
+export function storeVenue() {
+  return { key: 'store', area: 'promenade', dist: (x: number, z: number) => boxGap(x, z, (STORE.x0 + STORE.x1) / 2, (STORE.z0 + STORE.z1) / 2, (STORE.x1 - STORE.x0) / 2, (STORE.z1 - STORE.z0) / 2), enter: 0, regreet: 90 };
+}
+
+/** A presence book given, or a private one (then `own` is true: the module feeds it itself). */
+function bookOf(d: { presence?: PresenceBook }) {
+  return { book: d.presence ?? new PresenceBook(), own: !d.presence };
 }
 
 /** You're standing at a counter (close enough to order). */
@@ -89,7 +110,9 @@ export class FoodCourt {
   private orders = new Map<string, Order>();
   private panels = new Map<string, CanvasPanel>();
   private served = new Map<string, number>();
-  private greeted = new Map<string, number>();
+  /** You at each counter (presence.ts): walked up, and greeted yet? */
+  private pres = new Map<string, Presence>();
+  private presence: { book: PresenceBook; own: boolean };
   private time = 0;
   /** Orders you've had (tests and tuning). */
   readonly stats = { ordered: 0, served: 0 };
@@ -99,6 +122,8 @@ export class FoodCourt {
   onLine: ((p: Person, l: StaffLine) => void) | null = null;
 
   constructor(private d: FoodCourtDeps) {
+    this.presence = bookOf(d);
+    for (const c of COUNTERS) this.pres.set(c.id, this.presence.book.add(cookVenue(c)));
     for (const spot of d.area.menuSpots) {
       const c = spot.counter;
       const p = new CanvasPanel(0.56, 640, 600, { transparent: true });
@@ -241,17 +266,25 @@ export class FoodCourt {
         this.panels.get(id)?.redraw();
       }
     }
-    // Walk up to a counter and its cook says hello (once in a while).
-    const f = this.d.player.feet();
-    if (!onPromenade(f.x)) return;
+    // Walk up to a counter and its cook says hello: once when you arrive (presence.ts), a nod if you're back
+    // soon, again after you've really been away. (Your order on the go: no hello needed.)
+    if (this.presence.own) {
+      // (Your body, not your head; a stand-in player in tests may only know its feet.)
+      const b = typeof this.d.player.standPoint === 'function' ? this.d.player.standPoint() : this.d.player.feet();
+      this.presence.book.update(dt, b.x, b.z, onPromenade(b.x) ? 'promenade' : 'elsewhere');
+    }
     for (const c of COUNTERS) {
-      if (Math.abs(f.x - c.x) > 2 || f.z > -9.6) continue;
-      const last = this.greeted.get(c.id) ?? -Infinity;
-      if (this.time - last > 60 && !this.orders.has(c.id)) {
-        this.greeted.set(c.id, this.time);
+      const pr = this.pres.get(c.id)!;
+      const due = pr.due();
+      if (!due) continue;
+      if (due === 'full' && !this.orders.has(c.id)) {
         const dur = this.say(c, pick(this.lines(c).hello));
         this.listenForDish(c, dur);
+      } else if (due === 'brief') {
+        const p = this.cook(c);
+        if (p) p.nodT = Math.max(p.nodT, 0.9);
       }
+      pr.greeted(due);
     }
   }
 }
@@ -272,6 +305,8 @@ export interface BoutiqueDeps {
   area: PromenadeArea;
   cast: () => PromenadeCast | null;
   wardrobe: Wardrobe;
+  /** Where you are (presence.ts; main.ts feeds it): the shop is a place ("store"). Without one, its own. */
+  presence?: PresenceBook;
 }
 
 /** How a piece of stock is called in a toast ("Charged $60 for the shades"). */
@@ -280,7 +315,9 @@ const listOf = (keys: MerchKey[]) => keys.map((k) => SHORT[k]).join(keys.length 
 
 export class Boutique {
   private wasIn = false;
-  private greetedAt = -Infinity;
+  /** You in the shop (presence.ts): walked in, and greeted yet? */
+  private pres: Presence;
+  private presence: { book: PresenceBook; own: boolean };
   private warnedAt = -Infinity;
   private time = 0;
   readonly stats = { sold: 0, spent: 0 };
@@ -288,6 +325,8 @@ export class Boutique {
   onLine: ((p: Person, l: StaffLine) => void) | null = null;
 
   constructor(private d: BoutiqueDeps) {
+    this.presence = bookOf(d);
+    this.pres = this.presence.book.add(storeVenue());
     // Try anything on in the shop, paid for or not (walk out wearing it and it's charged).
     d.loose.canTryOn = () => {
       const f = d.player.feet();
@@ -389,10 +428,19 @@ export class Boutique {
     this.time += dt;
     const f = this.d.player.feet();
     const inside = inStore(f.x, f.z);
-    if (inside && !this.wasIn && this.time - this.greetedAt > 90) {
-      this.greetedAt = this.time;
-      this.say(pick(CLERK_LINES.hello));
+    // Walk in and the clerk says hello: once when you arrive (presence.ts), a nod if you're back soon.
+    if (this.presence.own) {
+      // (Your body, not your head; a stand-in player in tests may only know its feet.)
+      const b = typeof this.d.player.standPoint === 'function' ? this.d.player.standPoint() : this.d.player.feet();
+      this.presence.book.update(dt, b.x, b.z, onPromenade(b.x) ? 'promenade' : 'elsewhere');
     }
+    const due = this.pres.due();
+    if (due === 'full') this.say(pick(CLERK_LINES.hello));
+    else if (due === 'brief') {
+      const p = this.d.cast()?.clerk;
+      if (p) p.nodT = Math.max(p.nodT, 0.9);
+    }
+    if (due) this.pres.greeted(due);
     // Walking out with something you haven't paid for: the clerk notices, and it goes on your bill.
     if (!inside && this.wasIn) this.walkedOut();
     this.wasIn = inside;

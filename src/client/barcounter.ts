@@ -28,6 +28,12 @@ export interface Counter {
   workAt(s: number): { x: number; z: number; yaw: number };
   /** Standing at the counter on the guests' side, close enough to be served (VR: the menu comes up). */
   near(x: number, z: number): boolean;
+  /**
+   * How far a point on the floor is from the counter's guest-side edge (m; 0 against it, or behind
+   * the bar): presence.ts measures walking up and away from here. `reach`: as far out as `near` goes.
+   */
+  edge(x: number, z: number): number;
+  reach: number;
   /** Where the menu panel stands on the top for spot `s` (VR), facing the guest. */
   menuAt(s: number): { pos: THREE.Vector3; yaw: number };
   /** How far apart two spots are along the counter (metres). */
@@ -54,6 +60,8 @@ export function lagoCounter(): Counter {
     tapAt: () => new THREE.Vector3(POUR_X + 0.03, TOP + 0.26, 11.6),
     workAt: (z) => ({ x: -16.0, z, yaw: Math.PI / 2 }),
     near: (x, z) => x > X + 0.3 && x < X + 2.0 && z > Z0 && z < Z1,
+    edge: (x, z) => Math.hypot(Math.max(0, x - (X + 0.3)), Math.max(0, Z0 - z, z - Z1)),
+    reach: 1.7,
     menuAt: (z) => ({ pos: new THREE.Vector3(X + 0.02, TOP + 0.36, THREE.MathUtils.clamp(z, Z0 + 0.5, Z1 - 0.5)), yaw: Math.PI / 2 }),
     gap: (a, b) => Math.abs(a - b),
   };
@@ -90,6 +98,8 @@ export function roundCounter(id: BarId, bar: { x: number; z: number; r: number }
       const d = Math.hypot(x - bar.x, z - bar.z);
       return d > outer - 0.1 && d < outer + 0.9;
     },
+    edge: (x, z) => Math.max(0, Math.hypot(x - bar.x, z - bar.z) - outer),
+    reach: 0.9,
     menuAt: (a) => ({ pos: at(a, (inner + outer) / 2 + 0.05, TOP + 0.36), yaw: out(a) }),
     gap: (a, b) => Math.abs(wrap(a - b)) * SERVE,
   };
