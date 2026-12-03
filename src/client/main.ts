@@ -133,6 +133,7 @@ import { Stock } from './stock';
 import { setOutDisplays } from './stockdisplays';
 import { concertSet, silent } from './party/partytalk';
 import { reloadForUpdate } from './updatereload';
+import { startVoiceUpgrade } from './upgrade';
 import { arcadeFacts, blackjackFacts, bowlFacts, Celebrations, crapsFacts, piggyFacts, piggyJackpotFacts, pokerFacts, rouletteFacts, slotFacts, tierRank } from './celebrate';
 import { TOP as BJ_TOP } from './pit';
 import { PK_TOP } from './pokerroom';
@@ -1693,17 +1694,20 @@ async function main() {
     stepBack: (p, x, z, dist) => bodies.stepBack(p, x, z, dist),
     laugh: (p) => dialogue.laugh(p),
   });
-  chatForm.addEventListener('submit', (e) => {
+  chatForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    // Typed near someone: the same keywords get the same reactions.
-    // (In a conversation, it's your answer, as if you'd said it: the same path the recognizer's words take.)
-    if (chatInput.value.trim()) {
-      if (dialogue.replyState.answering) dialogue.heard(chatInput.value);
-      else nearListen.typed(chatInput.value);
-    }
-    session?.say(chatInput.value);
+    const text = chatInput.value;
     chatInput.value = '';
     closeChat();
+    session?.say(text);
+    // Typed near someone: the same keywords get the same reactions.
+    // (In a conversation, it's your answer, as if you'd said it: the same path the recognizer's words take.)
+    if (text.trim()) {
+      // (Its meaning first, as for the recognizer's words: meaning.ts, a few tens of ms once its model is ready.)
+      await listener.beforeResolve?.(text).catch(() => {});
+      if (dialogue.replyState.answering) dialogue.heard(text);
+      else nearListen.typed(text);
+    }
   });
   for (const b of chatForm.querySelectorAll('.quick button')) {
     b.addEventListener('click', () => {
@@ -2358,6 +2362,14 @@ async function main() {
     hud.toast(`Graphics quality: ${qualityPickLabel()}. Reload the page to apply it.`, 'info');
   };
   showQuality();
+  // Better hearing and matching by meaning (upgrade.ts): loaded in the background once you're in, never before.
+  startVoiceUpgrade({
+    listener,
+    tier: quality.name,
+    standalone: tier.standalone,
+    started: () => enter.classList.contains('done') || renderer.xr.isPresenting,
+    wantVoice: () => listener.enabled && voicePref() !== 'off',
+  });
   qualityBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     cycleQuality();

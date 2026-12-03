@@ -16,6 +16,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "peerjs": "^1.5.4",
     "three": "^0.187.0",
     "vosk-browser": "^0.0.8"

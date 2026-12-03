@@ -692,6 +692,8 @@ export interface IntentHit {
   rule?: NearKind;
   /** The runner-up (debugging, tests). */
   second?: { id: string; conf: number };
+  /** The semantic vote's cosine for this intent, when there was one (meaning.ts). */
+  semantic?: number;
 }
 
 const BETA2 = 1.4 * 1.4;
@@ -827,6 +829,12 @@ export const CONFIDENT = 0.55;
  * confident wins), or null if nothing scores at all.
  */
 export function classify(heard: string): IntentHit | null {
+  const kw = classifyWords(heard);
+  return semanticVote ? fuseSemantic(kw, heard) : kw;
+}
+
+/** The keyword reading alone (no semantic vote): the fallback, and the baseline the eval compares against. */
+export function classifyWords(heard: string): IntentHit | null {
   compile();
   let best: IntentHit | null = null;
   for (const alt of heard.split('|')) {
@@ -855,6 +863,86 @@ export function classify(heard: string): IntentHit | null {
     if (!best || hit.conf > best.conf) best = hit;
   }
   return best;
+}
+
+// ---------------------------------------------------------------------------
+// Meaning (a sentence-embedding vote: meaning.ts)
+// ---------------------------------------------------------------------------
+
+/**
+ * What a sentence-embedding model thinks was meant: intents ranked by the
+ * cosine similarity of what was heard to their closest example (meaning.ts).
+ */
+export interface SemanticVote {
+  /** Best first; one entry per intent (its best example), a handful at most. */
+  ranked: { id: string; cos: number }[];
+}
+
+/**
+ * How the vote and the keywords are combined (tuned with tools/meaning/eval.ts on
+ * tests/heareval.ts; all-MiniLM-L6-v2 cosines: paraphrases ~0.6–0.9, unrelated ~0–0.3).
+ */
+export const SEMANTIC = {
+  /** The vote alone is acted on at or above this (when the keywords aren't sure)... */
+  act: 0.6,
+  /** ...a little word (`weak`) needs this much more... */
+  weakExtra: 0.08,
+  /** ...and the runner-up of another intent at least this far behind. */
+  margin: 0.03,
+  /** The vote overrules sure keywords that disagree only this sure... */
+  override: 0.74,
+  /** ...and only keywords below this (strong keyword hits and keywords.ts's rules stand). */
+  keywordFirm: 0.8,
+  /** Nothing in the vote even this close: keywords below `doubt` are dropped (nonsense that shared a word). */
+  none: 0.32,
+  doubt: 0.68,
+};
+
+let semanticVote: ((text: string) => SemanticVote | null) | null = null;
+/** Plug in (or out, with null) the semantic vote (meaning.ts, once its model is ready). */
+export function setSemanticVote(f: ((text: string) => SemanticVote | null) | null) {
+  semanticVote = f;
+}
+
+/** A hit for an intent the vote picked: its slots read from the words, its confidence from the cosine. */
+function semanticHit(id: string, cos: number, heard: string, kw: IntentHit | null, second?: { id: string; conf: number }): IntentHit | null {
+  compile();
+  const def = INTENTS.find((d) => d.id === id);
+  if (!def) return null;
+  const alt = heard.split('|')[0];
+  const r = scoreAlt(alt);
+  const slots = r?.slots ?? {};
+  // An intent that's about a slot ("can I get a <drink>") without one: not that.
+  if (def.slot && def.need && !slots[def.slot]) return null;
+  const conf = Math.min(0.95, CONFIDENT + 0.05 + (cos - SEMANTIC.act));
+  const words = r ? r.toks.filter((t) => t.wt >= 0.3 && t.w !== 'unk').length : alt.trim().split(/\s+/).length;
+  return { id, def, conf, slots, text: r?.text ?? alt.trim(), words, semantic: cos, ...(kw?.rule ? { rule: kw.rule } : {}), ...(second ? { second } : {}) };
+}
+
+/** The keywords' reading and the vote, combined (`SEMANTIC`): the vote fills in where the keywords aren't sure. */
+export function fuseSemantic(kw: IntentHit | null, heard: string): IntentHit | null {
+  const vote = semanticVote?.(heard.split('|')[0].trim());
+  if (!vote || !vote.ranked.length) return kw;
+  const [s1] = vote.ranked;
+  const s2 = vote.ranked.find((v) => v.id !== s1.id);
+  const def = INTENTS.find((d) => d.id === s1.id);
+  const need = SEMANTIC.act + (def?.weak ? SEMANTIC.weakExtra : 0);
+  const sure = s1.cos >= need && s1.cos - (s2?.cos ?? 0) >= SEMANTIC.margin;
+  const kc = kw?.conf ?? 0;
+  const second = s2 ? { id: s2.id, conf: s2.cos } : undefined;
+  if (kw && kc >= CONFIDENT) {
+    // Nothing like anything anyone says here, and the keywords only half sure: a shared word, not a meaning.
+    if (s1.cos < SEMANTIC.none && kc < SEMANTIC.doubt && !kw.rule) return { ...kw, conf: Math.min(kc, CONFIDENT - 0.05), semantic: s1.cos };
+    if (kw.id === s1.id || vote.ranked.slice(0, 2).some((v) => v.id === kw.id)) return { ...kw, conf: Math.max(kc, Math.min(0.95, kc + 0.05)), semantic: vote.ranked.find((v) => v.id === kw.id)?.cos };
+    // keywords.ts's rules (tuned for precision) stand, unless the vote agrees with them and not with the intent picked.
+    const ruleOk = !kw.rule || (def?.kind === kw.rule && kw.def.kind !== kw.rule);
+    if (sure && s1.cos >= SEMANTIC.override && kc < SEMANTIC.keywordFirm && ruleOk) return semanticHit(s1.id, s1.cos, heard, kw, { id: kw.id, conf: kc }) ?? kw;
+    return kw;
+  }
+  // (A rule of another kind than the vote's: the keywords' reading, however unsure.)
+  if (kw?.rule && def?.kind !== kw.rule && kc >= CONFIDENT - 0.1) return kw;
+  if (sure) return semanticHit(s1.id, s1.cos, heard, kw, second) ?? kw;
+  return kw;
 }
 
 /** Every word the intents use (examples and slot phrases): the recognizer must know them (asrvocab.ts). */

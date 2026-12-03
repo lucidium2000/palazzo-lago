@@ -45,6 +45,7 @@ import { GUEST_TALK, HOW_RECORDED, STAFF_TALK, STAFF_WHERE, WHERE_RECORDED, type
 import { BARTENDER_LINES, CHEERS_LINES, CREW_DAP_LINES, CREW_LINES, HUH_LINES, TIPSY_LINES } from './speech';
 import { TALK_LINES, bareLine, isTalkLine, type LineKey } from './talklines';
 import { CLERK_LINES, COOK_LINES } from './promenadelines';
+import { pickRanked } from './meaningcore';
 import { moodBand, type MoodBand } from './mood';
 import { moodOwn } from './moodlines';
 import { isQuestion, QUESTION_INTENTS } from './question';
@@ -150,6 +151,14 @@ export interface TalkIn {
    * no favours; neutral and happy: anything but unhappy lines (happy ones first when happy). Unset: no filter.
    */
   mood?: number;
+  /**
+   * How well a line answers what was heard (meaning.ts: a cosine), when it can
+   * tell: within a tier the best-fitting recorded line wins instead of a random
+   * one (undefined everywhere: the models aren't loaded, the old random pick).
+   */
+  fit?(line: string): number | undefined;
+  /** Their lines that answer what was heard by meaning (meaning.ts `answersFor`): tried first when no intent fit. */
+  answers?: string[];
 }
 
 export interface TalkOut {
@@ -507,7 +516,7 @@ export function respond(t: TalkIn): TalkOut | null {
   } else {
     const words = t.hit?.words ?? t.heard.split(/\s+/).filter(Boolean).length;
     const res = ackTiers(t.id, role, words, !!t.party, r);
-    tiers = res.tiers;
+    tiers = t.answers?.length ? [t.answers, ...res.tiers] : res.tiers;
     gesture = res.gesture;
   }
   // A question: one they understood is answered (above); one they didn't gets "I don't know, maybe ask someone else".
@@ -587,12 +596,26 @@ function choose(tiers: string[][], t: TalkIn, again: boolean, r: () => number, p
     if (!list.length) continue;
     const fresh = list.filter((l) => !mem.recent.includes(l));
     const rec = fresh.filter((l) => t.has(bareLine(l)));
-    if (rec.length) return pick(rec, r);
+    if (rec.length) return (t.fit && byFit(rec, t.fit, r)) || pick(rec, r);
     if (fresh.length) return pick(fresh, r);
     // Only lines they've said lately: one that isn't the very last, if this tier has one.
     fallback ??= list.find((l) => l !== mem.lastLine) ?? null;
   }
   return fallback;
+}
+
+/**
+ * The line that best answers what was heard (meaning.ts), now and then one
+ * close behind it; null (a random pick) when it can't tell for every line.
+ */
+function byFit(lines: string[], fit: (l: string) => number | undefined, r: () => number): string | null {
+  const scored: { line: string; score: number }[] = [];
+  for (const line of lines) {
+    const score = fit(line);
+    if (score === undefined) return null;
+    scored.push({ line, score });
+  }
+  return pickRanked(scored.sort((a, b) => b.score - a.score), r)?.line ?? null;
 }
 
 const WHERE_TEXT = new Set(Object.values(STAFF_WHERE));

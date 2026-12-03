@@ -58,7 +58,20 @@
 
 const MODEL_URL = 'asr/vosk-model-small-en-us-0.15.tar.gz';
 
-export type Engine = 'browser' | 'vosk' | 'none';
+export type Engine = 'browser' | 'vosk' | 'whisper' | 'none';
+
+/** Whisper, once it's loaded and proved fast enough here (hearing.ts). */
+export interface WhisperLike {
+  readonly ready: boolean;
+  /** 16 kHz mono → text ('' for noise), or null when it can't (it then hands back to Vosk). */
+  transcribe(audio: Float32Array, speechSeconds: number): Promise<{ text: string; ms: number } | null>;
+}
+
+/** The mic's samples as they come (`rate` Hz), until `close()`. */
+export interface MicTap {
+  rate: number;
+  close(): void;
+}
 
 interface SpeechAltLike {
   transcript: string;
@@ -111,6 +124,10 @@ export interface ListenerEnv {
   immersive(): boolean;
   userAgent: string;
   openVosk(grammar: string | null): Promise<VoskSession | VoskFail>;
+  /** Whisper, when there is one (hearing.ts; null: Vosk as before). */
+  whisper(): WhisperLike | null;
+  /** The mic, chunk by chunk (Whisper listens through it). */
+  openTap(onChunk: (d: Float32Array) => void): Promise<MicTap | VoskFail>;
 }
 
 /** Web Speech errors that mean it won't work here (as opposed to "nothing was said"). */
@@ -147,7 +164,13 @@ export function isHeadsetUA(ua: string): boolean {
  *   beeps on every start and stops after every phrase).
  * - Web Speech otherwise. If Vosk can't load, Web Speech (when it hasn't failed).
  */
-export function chooseEngine(o: { hasBrowser: boolean; browserFailed: boolean; voskFailed: boolean; immersive: boolean; quiet: boolean; ua: string }): Engine {
+export function chooseEngine(o: { hasBrowser: boolean; browserFailed: boolean; voskFailed: boolean; immersive: boolean; quiet: boolean; ua: string; whisper?: boolean }): Engine {
+  const e = chooseOffline(o);
+  // Whisper, when it's ready, wherever the offline recognizer would listen (or nothing would).
+  return o.whisper && (e === 'vosk' || e === 'none') ? 'whisper' : e;
+}
+
+function chooseOffline(o: { hasBrowser: boolean; browserFailed: boolean; voskFailed: boolean; immersive: boolean; quiet: boolean; ua: string }): Engine {
   const browserOk = o.hasBrowser && !o.browserFailed;
   if (o.voskFailed) return browserOk ? 'browser' : 'none';
   if (!browserOk) return 'vosk';
@@ -213,6 +236,14 @@ export class Listener {
   /** Bumped by every listen and stop: a listen that was overtaken (still loading) gives up. */
   private gen = 0;
   private env: ListenerEnv;
+  /**
+   * Called with what was heard before a listen resolves (meaning.ts `prepare`:
+   * the utterance's vector, a few tens of ms, capped), so everything that
+   * reads it afterwards can stay synchronous.
+   */
+  beforeResolve: ((heard: string) => Promise<unknown>) | null = null;
+  /** The last Whisper utterance: end of speech to text (ms), and Whisper's own time (debugging, the help panel). */
+  lastWhisper: { text: string; latencyMs: number; whisperMs: number } | null = null;
   /** Shown while listening (e.g. a "listening…" badge). */
   onState: ((s: 'idle' | 'loading' | 'listening') => void) | null = null;
   /** Each step, for debugging (`?debug=near`, tests). */
@@ -284,6 +315,8 @@ export class Listener {
       immersive: () => false,
       userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
       openVosk: (g) => this.openVoskReal(g),
+      whisper: () => null,
+      openTap: (cb) => this.openTapReal(cb),
       ...env,
     };
     try {
@@ -317,7 +350,7 @@ export class Listener {
   }
 
   /** Which engine the next listen would use (debugging, tests). */
-  nextEngine(quiet: boolean): Engine {
+  nextEngine(quiet: boolean, noWhisper = false): Engine {
     return chooseEngine({
       hasBrowser: !!this.env.browserApi(),
       browserFailed: this.browserFailed,
@@ -325,7 +358,13 @@ export class Listener {
       immersive: this.env.immersive(),
       quiet,
       ua: this.env.userAgent,
+      whisper: !noWhisper && !!this.env.whisper()?.ready,
     });
+  }
+
+  /** Plug in Whisper (hearing.ts): used once it's ready, Vosk until then and if it drops out. */
+  setWhisper(w: WhisperLike | null) {
+    this.env.whisper = () => w;
   }
 
   /**
@@ -339,12 +378,25 @@ export class Listener {
    * replies, a menu), checked against the model's words.
    */
   async listen(vocab: string[], seconds = 7, opts: { quiet?: boolean; free?: boolean } = {}): Promise<string | null> {
+    const heard = await this.listenRaw(vocab, seconds, opts);
+    if (heard && this.beforeResolve) await this.beforeResolve(heard).catch(() => {});
+    return heard;
+  }
+
+  private async listenRaw(vocab: string[], seconds: number, opts: { quiet?: boolean; free?: boolean }): Promise<string | null> {
     if (!this.enabled) return null;
     this.stop();
     const gen = this.gen;
     this.quiet = !!opts.quiet;
     let engine = this.nextEngine(this.quiet);
     this.dbg(`start ${engine}${this.quiet ? ' (quiet)' : ''}`);
+    if (engine === 'whisper') {
+      const heard = await this.listenWhisper(seconds, gen);
+      if (heard !== null || gen !== this.gen) return heard ?? '';
+      // Whisper dropped out (or the mic wouldn't open for it): the next engine down.
+      engine = this.nextEngine(this.quiet, true);
+      this.dbg(`whisper unavailable → ${engine}`);
+    }
     if (engine === 'browser') {
       const Api = this.env.browserApi()!;
       const heard = await this.listenBrowser(Api, seconds);
@@ -605,6 +657,129 @@ registerProcessor('mic-tap', MicTap);`;
     })());
   }
 
+  /** The mic through the "mic-tap" worklet (or a ScriptProcessor), chunk by chunk. */
+  private async openTapReal(onChunk: (d: Float32Array) => void): Promise<MicTap | VoskFail> {
+    let stream: MediaStream;
+    try {
+      stream = await this.micStream();
+    } catch {
+      return 'mic';
+    }
+    this.ctx ??= new AudioContext();
+    const ctx = this.ctx;
+    if (ctx.state !== 'running') {
+      await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, LISTEN.resumeTimeout * 1000))]);
+      if ((ctx.state as string) !== 'running') return 'audio';
+    }
+    const src = ctx.createMediaStreamSource(stream);
+    const sink = ctx.createGain();
+    sink.gain.value = 0;
+    let node: AudioNode;
+    if (await this.micWorklet(ctx)) {
+      const w = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      w.port.onmessage = (e) => onChunk(e.data as Float32Array);
+      node = w;
+    } else {
+      const sp = ctx.createScriptProcessor(4096, 1, 1);
+      sp.onaudioprocess = (e) => onChunk(e.inputBuffer.getChannelData(0).slice());
+      node = sp;
+    }
+    src.connect(node);
+    node.connect(sink);
+    sink.connect(ctx.destination);
+    return {
+      rate: ctx.sampleRate,
+      close: () => {
+        try {
+          if (node instanceof AudioWorkletNode) node.port.onmessage = null;
+          else (node as ScriptProcessorNode).onaudioprocess = null;
+          src.disconnect();
+          node.disconnect();
+          sink.disconnect();
+        } catch {
+          /* gone */
+        }
+      },
+    };
+  }
+
+  /**
+   * Whisper: the mic through the voice activity detector (hearing.ts `Vad`)
+   * until one utterance ends (or `seconds` pass with nobody talking: ''), then
+   * Whisper on just that. Null when Whisper can't (Vosk takes this listen).
+   */
+  private async listenWhisper(seconds: number, gen: number): Promise<string | null> {
+    const w = this.env.whisper();
+    if (!w?.ready) return null;
+    this.setState('loading');
+    const { Vad, Resampler, VAD } = await import('./hearing');
+    const vad = new Vad();
+    let resampler: InstanceType<typeof Resampler> | null = null;
+    let utter: ((a: { audio: Float32Array; speech: number }) => void) | null = null;
+    const tap = await this.env.openTap((d) => {
+      if (!resampler || !utter) return;
+      for (const ev of vad.push(resampler.push(d))) {
+        if (ev.type === 'start') {
+          this.heardSpeech(true);
+          this.dbg('whisper: speech');
+        } else {
+          this.heardSpeech(false);
+          utter({ audio: ev.audio, speech: ev.speech });
+        }
+      }
+    });
+    if (gen !== this.gen) {
+      if (typeof tap !== 'string') tap.close();
+      return '';
+    }
+    if (typeof tap === 'string') {
+      this.dbg(`whisper: no mic (${tap})`);
+      this.setState('idle');
+      return null;
+    }
+    resampler = new Resampler(tap.rate);
+    this.engine = 'whisper';
+    this.hadMic = true;
+    this.dbg('whisper listening');
+    const got = await new Promise<{ audio: Float32Array; speech: number } | null>((resolve) => {
+      let done = false;
+      const finish = (v: { audio: Float32Array; speech: number } | null) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (this.active === stopMe) this.active = null;
+        tap.close();
+        resolve(v);
+      };
+      utter = (a) => finish(a);
+      const stopMe = () => {
+        const a = vad.flush();
+        finish(a ? { audio: a, speech: a.length / 16000 } : null);
+      };
+      // Time's up: mid-sentence, give it a moment to finish; otherwise whatever was said, or nothing.
+      const timer = setTimeout(() => {
+        if (vad.speaking) setTimeout(stopMe, 3000);
+        else stopMe();
+      }, seconds * 1000);
+      this.active = stopMe;
+      this.setState('listening');
+    });
+    this.speaking = false;
+    if (!got || gen !== this.gen) {
+      // Nobody spoke (or it was stopped): silence, as with the other engines.
+      if (gen === this.gen) this.setState('idle');
+      return '';
+    }
+    const t0 = performance.now();
+    const r = await w.transcribe(got.audio, got.speech);
+    this.setState('idle');
+    if (!r) return null;
+    // End of speech to text: the VAD's hang-over (it waited that long to be sure) plus Whisper's time.
+    this.lastWhisper = { text: r.text, latencyMs: Math.round(VAD.hangover * 1000 + (performance.now() - t0)), whisperMs: Math.round(r.ms) };
+    this.dbg(`whisper: "${r.text}" (${this.lastWhisper.latencyMs} ms after speech)`);
+    return r.text;
+  }
+
   private async listenVosk(vocab: string[], seconds: number, gen: number, free = false): Promise<string | null> {
     this.setState('loading');
     // Only words the model knows (asrvocab.json, loaded with the model: long before it's ready): one it doesn't
@@ -720,6 +895,6 @@ registerProcessor('mic-tap', MicTap);`;
 
   /** Debug summary. */
   get status() {
-    return { engine: this.engine, browserFailed: this.browserFailed, voskFailed: this.voskFailed, grammarOff: this.grammarOff, freeSlow: this.freeSlow, state: this.state };
+    return { engine: this.engine, browserFailed: this.browserFailed, voskFailed: this.voskFailed, grammarOff: this.grammarOff, freeSlow: this.freeSlow, state: this.state, whisper: !!this.env.whisper()?.ready, lastWhisper: this.lastWhisper };
   }
 }
