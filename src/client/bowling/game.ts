@@ -1077,14 +1077,14 @@ export class Bowling {
     // Move along the line (A/D, the stick), never past the boards.
     if (!s.holding && s.ball.state === 'stance') {
       const k = this.keys;
-      const mv = (k.has('KeyA') ? 1 : 0) - (k.has('KeyD') ? 1 : 0) + (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0) - p.stick.x;
+      const mv = (k.has('KeyA') ? 1 : 0) - (k.has('KeyD') ? 1 : 0) + (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0) - p.stick.x - p.padStick.x;
       s.x = THREE.MathUtils.clamp(s.x + mv * dt * 0.6, -0.42, 0.42);
     }
     if (s.holding) {
       s.held += dt;
       s.power = meterPower(s.held);
       const k = this.keys;
-      s.spin = THREE.MathUtils.clamp(s.spin + ((k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0) - (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0)) * dt * 1.6, -1, 1);
+      s.spin = THREE.MathUtils.clamp(s.spin + ((k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0) - (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - p.padStick.x) * dt * 1.6, -1, 1);
     }
     // Stay on the line; the aim is a slight turn either way.
     p.rig.position.x = FOUL_X + 2.1;

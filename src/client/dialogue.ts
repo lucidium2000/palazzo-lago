@@ -1805,6 +1805,12 @@ export class Dialogue {
     return { shown: !!c?.replies && c.stripUp, answering: !!c?.replies && !!c.timer };
   }
 
+  /** How many reply suggestions are up to pick from (0: none, or the mic answers): a game controller's buttons answer them. */
+  get replyCount(): number {
+    const c = this.convo;
+    return c?.replies && c.stripUp && !c.voice ? c.replies.length : 0;
+  }
+
   /** Debug/test: what's up while you answer: the suggestions, or (the mic works) the prompt to speak. */
   get replyMode(): 'suggest' | 'voice' | null {
     const c = this.convo;

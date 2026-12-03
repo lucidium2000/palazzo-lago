@@ -4,6 +4,7 @@ import type { Hand } from '../../hands';
 import { box, plane, slopePlane } from '../cabinet';
 import { PushButton } from '../controls';
 import type { DeskStation } from '../desk';
+import { padShared } from '../../gamepad';
 import { floorEmit, type FloorEnv, type FloorFrame, type FloorGame } from '../floor';
 import { friendNear, type ArcadeFriend, type ArcadeSession } from '../net';
 import type { ArcadeSlot } from '../index';
@@ -317,6 +318,7 @@ export class OnTheRunCabinet implements FloorGame {
     }
     for (const p of this.host.pads)
       p.rumble = (strong, weak, ms) => {
+        if (!this.env.player.inXR) padShared.input?.rumble(Math.min(1, Math.max(strong, weak)), Math.min(300, ms || 60));
         const s = this.seats[this.mySeat];
         for (const h of s.hands.values()) {
           const side = h.ctrl.userData.handedness as 'left' | 'right';
@@ -867,7 +869,20 @@ export class OnTheRunCabinet implements FloorGame {
     } else {
       env.player.anchored = false;
       for (const s of this.seats) for (const b of s.dash) b.update(null, false);
-      if (f.desk) {
+      // A game controller in use: it goes straight through to the game (it's an Xbox-layout game).
+      const real = f.desk && padShared.input?.active ? padShared.input.pad : null;
+      if (real) {
+        for (let i = 0; i < 4; i++) st.axes[i] = real.axes[i] ?? 0;
+        for (let i = 0; i < st.buttons.length; i++) {
+          const b = real.buttons[i];
+          st.buttons[i] = b ? (typeof b.value === 'number' && b.value > 0 ? b.value : b.pressed ? 1 : 0) : 0;
+        }
+        plugged = true;
+        if (padActive(st)) this.lastInput = this.time;
+        padShared.claimedUntil = performance.now() / 1000 + 0.25;
+        const k = f.desk!.pad;
+        this.seats[f.desk!.spot].wheel.show(Math.max(-1, Math.min(1, real.axes[0] ?? k.x)), dt);
+      } else if (f.desk) {
         const tp = f.desk.touch;
         if (tp && (Math.abs(tp.x) > 0.1 || Math.abs(tp.y) > 0.1 || tp.a || tp.b || tp.c)) {
           touchToPad(tp, st);
