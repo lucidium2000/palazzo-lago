@@ -30,6 +30,7 @@ import { attend } from './gaze';
 import { moodBand } from './mood';
 import { moodOwn, type MoodKey } from './moodlines';
 import { DrinkOffers } from './drinkoffer';
+import type { BrainClient } from './brain/client';
 
 /**
  * Who's speaking out loud right now. One voice at a time across the whole
@@ -121,13 +122,16 @@ export interface DialogueDeps {
   /** You asked the bartender for a drink by name (true: it's being made). */
   orderDrink?(heard: string): boolean;
   /**
-   * May this member of staff open a conversation with you now? (station.ts
-   * VisitLatch: at a game or a bar the staff greet you once per visit, not
-   * every minute while you play.) Missing: always.
+   * May this member of staff open a conversation with you now? (presence.ts:
+   * at a game or a bar the staff greet you once when you walk up, again only
+   * after you've really been away, not every minute while you play or each
+   * time you lean, look round or step back.) Missing: always.
    */
   mayGreet?(p: Person): boolean;
   /** A member of staff just greeted you. */
   greeted?(p: Person): void;
+  /** Not greeting you now (mayGreet said no): back soon after you left, they may nod instead (once). */
+  welcomeBack?(p: Person): void;
   /** One of your crew (their name and stand-in voice), for their own voice when they react. */
   crewOf?(p: Person): { name: string; voice: VoiceId } | null;
   /** Someone steps aside out of your way ("excuse me": bodies.ts makeWay). */
@@ -142,6 +146,10 @@ export interface DialogueDeps {
   onMood?(p: Person, ev: 'nice' | 'insult'): void;
   /** They bought you a drink: a real glass for you (stock.ts gift). True if it's yours. */
   giftDrink?(p: Person): boolean;
+  /** AI conversations (beta, brain/client.ts): asked when it's on; its pick, or the local one. */
+  brain?: BrainClient;
+  /** Where they are, in a few words (for the brain). */
+  place?(p: Person): string;
   /** Your VR hands (hand tracking answers replies with a pinch). */
   hands?: {
     tracked(side: 'left' | 'right'): boolean;
@@ -572,7 +580,10 @@ export class Dialogue {
     const staff = best.role === 'croupier' || best.role === 'bartender' || best.role === 'waiter';
     if (this.lookFor < (staff ? 0.6 : 1.0)) return;
     if (this.time < (this.talkedTo.get(best) ?? -1e9) + (staff ? 60 : 150)) return;
-    if (staff && this.d.mayGreet && !this.d.mayGreet(best)) return;
+    if (staff && this.d.mayGreet && !this.d.mayGreet(best)) {
+      this.d.welcomeBack?.(best);
+      return;
+    }
     // Fed up with you: they don't strike up a conversation (a look, and they turn away).
     if (this.unhappy(best)) {
       this.talkedTo.set(best, this.time);
@@ -1291,6 +1302,57 @@ export class Dialogue {
     void acted;
     if (text && !has(text)) text = null;
     this.lastNear.line = text;
+    // AI conversations (beta, brain/: off unless you turn it on with your own endpoint): it may pick a better
+    // recorded line of theirs, or a short caption; slow, failing or rate-limited, their own pick right away.
+    const brain = this.d.brain;
+    if (brain?.ready() && !out.act && !voices.priorityBusy) {
+      const local = text;
+      const localMood = !!(iid || asked || out.question);
+      const mem = this.talkMem.of(p);
+      const ask = brain.ask({ key: p, uid: p.uid, speakerId: sp.id, heard, intent: out.intent, mood: mood ?? null, party, place: this.d.place?.(p) ?? '', has, recent: mem.recent, local, now });
+      void ask.then((r) => {
+        // (Gone quiet meanwhile, or in a conversation now: nothing.)
+        if (this.convo || !this.nearEligible(p)) return;
+        brain.context.turn(p, 'player', heard);
+        if (r && r.moodDelta && !localMood) this.d.onMood?.(p, r.moodDelta < 0 ? 'insult' : 'nice');
+        if (r?.kind === 'line') {
+          mem.recent = [...mem.recent.filter((l) => l !== r.take), r.take].slice(-4);
+          mem.lastLine = r.take;
+          mem.lastAt = this.d.crowd.now;
+        }
+        const said = r ? r.text : text;
+        if (said) brain.context.turn(p, 'npc', said);
+        if (r) this.lastNear = { ...this.lastNear!, line: r.kind === 'line' ? r.take : null, gesture: r.gesture };
+        this.nearSay(p, sp, who, r?.kind === 'line' ? r.take : r ? null : text, r ? r.gesture : gesture, out, party, has, r?.kind === 'caption' ? r.text : null);
+      });
+      return true;
+    }
+    if (brain?.active) {
+      brain.context.turn(p, 'player', heard);
+      if (text) brain.context.turn(p, 'npc', text);
+    }
+    this.nearSay(p, sp, who, text, gesture, out, party, has, null);
+    return true;
+  }
+
+  /**
+   * Their answer near you, out loud (nearReact, or the AI brain's pick when it's on): a recorded line
+   * (`text`), or (`caption`) words shown with body language and no moving mouth, or body language alone.
+   */
+  private nearSay(p: Person, sp: { voice: VoiceId; alt: VoiceId }, who: string, text: string | null, gesture: NearGesture, out: { act?: string; band?: string; question?: boolean; turnAway?: boolean }, party: boolean, has: (l: string) => boolean, caption: string | null) {
+    const now = this.d.crowd.now;
+    if (caption) {
+      // A caption the brain wrote (no take): their gesture, the words over their head, no mouth, no voice.
+      this.gesture(p, gesture);
+      this.onSpeak?.({ p, kind: 'line', text: caption, voice: sp.voice, alt: sp.alt, who, volume: 1, gesture });
+      const dur = voices.talk({ who, text: caption, voice: sp.voice, at: mouthOf(p), priority: true, group: 'near', captionFallback: true, recordedOnly: true });
+      attend(p, now, dur + 3);
+      this.bubble(p, caption, dur + 0.6);
+      this.globalCd = Math.max(this.globalCd, dur + 4);
+      this.lastNear = { ...this.lastNear!, line: null, gesture, band: out.band, question: out.question };
+      if (out.turnAway) this.coldShoulder(p, 4);
+      return;
+    }
     const saying = !!text && !voices.priorityBusy;
     // Body language. A laugh with a line: the line is its sound (the bounce starts with the clip); alone, their laugh take.
     if (!(saying && gesture === 'laugh')) this.gesture(p, out.act === 'highfive' ? 'wave' : gesture);
@@ -1309,11 +1371,13 @@ export class Dialogue {
       // Nobody strikes up a conversation over it.
       this.globalCd = Math.max(this.globalCd, dur + 4);
     } else {
-      this.lastNear.line = null;
+      if (this.lastNear) this.lastNear.line = null;
       this.onSpeak?.({ p, kind: 'cue', text: '', voice: sp.voice, who, volume: 0, gesture });
     }
-    this.lastNear.band = out.band;
-    this.lastNear.question = out.question;
+    if (this.lastNear) {
+      this.lastNear.band = out.band;
+      this.lastNear.question = out.question;
+    }
     // Their own question to you (a line ending in "?"): your answer in the next few seconds counts.
     if (text && /\?\s*$/.test(spoken(text))) this.askedAt.set(p, now);
     // Fed up: they turn their back on you.
@@ -1326,7 +1390,6 @@ export class Dialogue {
         if (this.moodLine(p, 'offer', { caption: true, near: true }) > 0) this.offers.offered(p, this.d.crowd.now);
       });
     }
-    return true;
   }
 
   /** When each person last answered something you said near them (a back-and-forth: moodbody.ts nods and laughs). */

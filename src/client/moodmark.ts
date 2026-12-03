@@ -19,7 +19,8 @@ export const MARK = {
   /** Across (m). */
   size: 0.13,
   /** Above the top of the head (m). */
-  above: 0.2,
+  /** Above the listening ear (chestmic.ts), so the two never overlap. */
+  above: 0.42,
   /** Only for people this close to you (m). */
   range: 8,
   /** At most this many at once (the oldest goes). */
