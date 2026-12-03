@@ -51,7 +51,10 @@ describe('the chain', () => {
   it('presence is not a win: walking onto the casino floor or into the pool does nothing on its own', () => {
     let s = ev(done('checkin'), { kind: 'zone', zone: 'casino' }, { kind: 'zone', zone: 'pool' }, { kind: 'throw' });
     expect(s.done).toEqual(['checkin']);
-    s = ev(s, { kind: 'zone', zone: 'suite' });
+    // Walking up to the suite without your bag isn't it either: the bag has to be in the room.
+    s = ev(s, { kind: 'zone', zone: 'suite' }, { kind: 'bag', zone: 'entrance' }, { kind: 'bag', zone: 'hotel' });
+    expect(s.done).toEqual(['checkin']);
+    s = ev(s, { kind: 'bag', zone: 'suite' });
     expect(s.done).toEqual(['checkin', 'room']);
   });
 });

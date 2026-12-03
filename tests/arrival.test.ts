@@ -21,12 +21,14 @@ function guide(o: { has?: boolean; feet?: THREE.Vector3; started?: boolean } = {
   let chainDone = 0;
   let live = false;
   let zone = 'entrance';
+  let bagZone: string | null = 'entrance';
   let started = o.started ?? true;
   let presenting = false;
   const g = new ArrivalGuide({
     keyCard: key,
     feet: () => feet,
     zone: () => zone,
+    bagZone: () => bagZone,
     onEntrance: (x) => x > 250 && x < 350,
     started: () => started,
     presenting: () => presenting,
@@ -59,6 +61,7 @@ function guide(o: { has?: boolean; feet?: THREE.Vector3; started?: boolean } = {
     chained: () => chainDone,
     setLive: (v: boolean) => (live = v),
     setZone: (z: string) => (zone = z),
+    setBag: (z: string | null) => (bagZone = z),
     start: () => (started = true),
     vrOn: () => (presenting = true),
     run: (s: number) => {
@@ -97,11 +100,11 @@ describe('arriving at the Palazzo Lago (ArrivalGuide)', () => {
     e.run(0.1);
     expect(e.parties).toEqual([['checkin', 50, 'room']]);
     expect(e.paid).toEqual([[50, 'checkin']]);
-    expect(e.obj.label).toBe('Drop your bags in Suite 3201');
+    expect(e.obj.label).toBe('Take your bag up to Suite 3201');
     // Walking onto the casino floor isn't a mission any more: a win is.
     e.setZone('casino');
     e.run(1);
-    expect(e.obj.label).toBe('Drop your bags in Suite 3201');
+    expect(e.obj.label).toBe('Take your bag up to Suite 3201');
     e.g.event({ kind: 'result', game: 'craps', staked: 10, returned: 20, profit: 10 });
     expect(e.parties.at(-1)).toEqual(['craps', 150, 'piggy']);
     // Your room is passed by (optional, something after it's done).
@@ -114,6 +117,19 @@ describe('arriving at the Palazzo Lago (ArrivalGuide)', () => {
     expect(e.g.state.progress.blackjack).toBe(1);
     // (The celebrations said what's next: nothing more in the strip.)
     expect(e.vr.length).toBe(1);
+  });
+
+  it('your room: only once your bag is inside the suite (walking up there without it is not it)', () => {
+    const e = guide({ has: true });
+    e.run(0.1);
+    expect(e.g.current?.id).toBe('room');
+    e.setZone('suite');
+    e.run(2);
+    expect(e.g.done.has('room')).toBe(false);
+    e.setBag('suite');
+    e.run(0.6);
+    expect(e.g.done.has('room')).toBe(true);
+    expect(e.parties.at(-1)).toEqual(['room', 50, 'craps']);
   });
 
   it("Nixie's set: a few seconds on the pool deck while she's on", () => {

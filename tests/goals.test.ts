@@ -115,7 +115,7 @@ describe('once the Last Night is on: the twelve rooms', () => {
     expect(checkToast(fresh[0], b)).toBe('✓ Craps · 2/12 · Next: Lago Luxe');
     expect(newlyChecked(null, b)).toEqual([]);
     const t = view(ids('checkin'));
-    expect(checkToast(t.items[0], t)).toBe('✓ Check in at desk · Next: Up to your room (optional)');
+    expect(checkToast(t.items[0], t)).toBe('✓ Check in at desk · Next: Bag to your room (optional)');
     // Merely throwing the dice no longer earns the craps keepsake: a win does.
     expect(apply(started(), { kind: 'shot' }).earned).toBeNull();
   });
@@ -183,7 +183,7 @@ describe('GoalsBoard', () => {
     e.b.update(0.1);
     e.b.update(0.1);
     expect(e.out.sounds).toBe(1);
-    expect(e.out.obj.at(-1)).toBe('Drop your bags in Suite 3201');
+    expect(e.out.obj.at(-1)).toBe('Take your bag up to Suite 3201');
     // The Last Night starts: its rooms take over.
     e.setStory(run(started(), { kind: 'checkin' }));
     e.b.update(0.1);

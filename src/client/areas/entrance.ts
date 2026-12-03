@@ -485,6 +485,8 @@ export function buildEntrance(deps: {
   world: World;
   /** Where friends' feet are. */
   others: () => { x: number; z: number }[];
+  /** Where the players' roller bags are (luggage.ts): the guests out front and in line keep clear of them. */
+  bags?: () => { x: number; z: number }[];
   /** A short message on screen (checking in at the front desk). */
   toast?: (text: string) => void;
   /** Where the friends who have a room key card are (the front desk hands one only to those without). */
@@ -1264,7 +1266,7 @@ export function buildEntrance(deps: {
           return;
         }
         // (Never in anyone's personal space: a step aside for a player in the way.)
-        const c = pose.seated ? { x: pose.x, z: pose.z } : keepClear(pose.x, pose.z, [player.feet(), ...deps.others()], CLEAR);
+        const c = pose.seated ? { x: pose.x, z: pose.z } : keepClear(pose.x, pose.z, [player.feet(), ...deps.others(), ...(deps.bags?.() ?? [])], CLEAR);
         q.pos.set(c.x, 0, c.z);
         q.moving = pose.moving;
         q.seated = pose.seated;
@@ -1280,7 +1282,7 @@ export function buildEntrance(deps: {
     if (left() >= 2) for (const p of crowd.addGroup(URN.x - 0.4, URN.z + 1.3, 2)) keep(p);
     if (left() >= 2) for (const p of crowd.addGroup(285.4, 1.6, Math.min(3, left()), { drinks: 0.3 })) keep(p);
     desk = new FrontDesk(
-      { crowd, player, interaction, now: area.now, lifts: () => area.deskLifts, ding: (at) => area.sound.ding(at), keys: (at) => area.sound.keys(at), toast: deps.toast, others: deps.others, keyHolders: deps.keyHolders, receiver: () => area.cardReceiver },
+      { crowd, player, interaction, now: area.now, lifts: () => area.deskLifts, ding: (at) => area.sound.ding(at), keys: (at) => area.sound.keys(at), toast: deps.toast, others: deps.others, bags: deps.bags, keyHolders: deps.keyHolders, receiver: () => area.cardReceiver },
       root,
     );
     area.desk = desk;

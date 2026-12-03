@@ -42,6 +42,24 @@ export interface Grabbable {
   release?(hand: Hand, pos: THREE.Vector3, carried: THREE.Object3D | null): void;
 }
 
+/**
+ * The free hand nearest a point (something handed to you: the front desk's key card): a hand
+ * holding something (your bag in the right) is skipped, so it goes to the other. Null: both busy.
+ */
+export function nearestFreeHand<H extends Pick<Hand, 'held' | 'ctrl'>>(hands: readonly H[], at: THREE.Vector3, reach: (h: H) => THREE.Vector3): H | null {
+  let best: H | null = null,
+    bd = Infinity;
+  for (const h of hands) {
+    if (h.held || h.ctrl.userData.connected === false) continue;
+    const d = reach(h).distanceTo(at);
+    if (d < bd) {
+      bd = d;
+      best = h;
+    }
+  }
+  return best;
+}
+
 /** WebXR joint names of the five fingertips, thumb first (the order of a FingerPose). */
 export const TIPS = ['thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip'] as const;
 

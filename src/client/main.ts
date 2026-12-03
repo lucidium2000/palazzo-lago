@@ -54,7 +54,7 @@ import { PresenceBook, staffGreeter, tableVenue } from './presence';
 import { PokerPlay } from './pokerplay';
 import { SlotRows } from './decor';
 import { money, type GameContext } from './game';
-import { Hands, type Grabbable, type Hand } from './hands';
+import { Hands, nearestFreeHand, type Grabbable, type Hand } from './hands';
 import { Hud, type NavItem } from './hud';
 import { Interaction } from './interaction';
 import { Drink, Lounge } from './lounge';
@@ -143,6 +143,8 @@ import { bareLine } from './talklines';
 import { arcadeFacts, blackjackFacts, bowlFacts, Celebrations, crapsFacts, piggyFacts, piggyJackpotFacts, pokerFacts, rouletteFacts, slotFacts, tierRank } from './celebrate';
 import { TOP as BJ_TOP } from './pit';
 import { PK_TOP } from './pokerroom';
+import { Luggage } from './luggage';
+import { BagSync } from './net/bagsync';
 
 // A page left open across an update asks for the old build's code chunks, which are gone after the
 // deploy: load the new build instead (once a minute at most, so a real outage can't loop).
@@ -282,25 +284,23 @@ async function main() {
     star: () => party.stage.singer,
   });
   // Beyond the casino floor: hotel corridor, elevator lobby, pool deck, Suite 3201.
-  const areas = buildAreas({ scene, quality, interaction, sound, player, world, hands, dom: renderer.domElement, toast: (t) => hud.toast(t, 'info') });
+  // Where the players' roller bags stand (luggage.ts; set once they're made): the lobby's guests keep clear of them.
+  const bagSpots = { get: (): { x: number; z: number; r: number }[] => [] };
+  const areas = buildAreas({ scene, quality, interaction, sound, player, world, hands, dom: renderer.domElement, toast: (t) => hud.toast(t, 'info'), bags: () => bagSpots.get() });
   // The front desk hands you your key card (lobbydesk.ts): into your nearest free hand in VR (close it to hold
   // the card; open it again and it's pocketed), else it goes into your pocket (the key on screen).
   {
-    const freeHands = () => hands.hands.filter((h) => !h.held && h.ctrl.userData.connected !== false);
     const fwd = new THREE.Vector3(),
       camQ = new THREE.Quaternion();
     areas.entrance.cardReceiver = {
       target(from, out) {
         if (player.inXR) {
-          let bd = Infinity;
-          for (const h of freeHands()) {
-            const at = hands.reach(h);
-            if (at.distanceTo(from) < bd) {
-              bd = at.distanceTo(from);
-              out.copy(at);
-            }
+          // (Never the hand on your bag's handle: the card goes to the free one.)
+          const h = nearestFreeHand(hands.hands, from, (x) => hands.reach(x));
+          if (h) {
+            out.copy(hands.reach(h));
+            return;
           }
-          if (bd < Infinity) return;
         }
         // (Desktop and phone: just in front of you, low and to the right, on its way into your pocket.)
         camera.getWorldPosition(out);
@@ -309,7 +309,7 @@ async function main() {
       take(card) {
         if (!player.inXR) return false;
         const at = card.getWorldPosition(new THREE.Vector3());
-        const near = freeHands().sort((a, b) => hands.reach(a).distanceTo(at) - hands.reach(b).distanceTo(at))[0];
+        const near = nearestFreeHand(hands.hands, at, (x) => hands.reach(x));
         if (!near) return false;
         const grab: Grabbable = {
           at: () => card.getWorldPosition(new THREE.Vector3()),
@@ -1892,6 +1892,7 @@ async function main() {
   let pianoSync: PianoSync | null = null;
   let crewSync: CrewSync | null = null;
   let suiteSync: SuiteSync | null = null;
+  let bagSync: BagSync | null = null;
   const buzz = (side: 'left' | 'right', strength: number, ms: number) => {
     for (const { handedness, gamepad } of interaction.gamepads()) {
       if (handedness !== side) continue;
@@ -2101,6 +2102,9 @@ async function main() {
     // Everyone's crew on everyone's machine, and one speaker in the suite for the whole room.
     crewSync?.dispose();
     crewSync = new CrewSync(session, crew, crowd);
+    // Everyone's roller bag (yours in your state; friends' rolling along behind their avatars).
+    bagSync?.dispose();
+    bagSync = new BagSync(session, scene, () => luggage.bag, bagWorld);
     suiteSync?.dispose();
     suiteSync = new SuiteSync(session, suitePerks, () => areas.where(player.feet()) === 'suite');
     npcSync?.dispose();
@@ -2236,8 +2240,39 @@ async function main() {
     },
     marker: SIGNS.checkin,
     scene,
+    // Your bag in the suite is what counts for your room (luggage.ts).
+    bagZone: () => luggage.zone(),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.arrival = arrivalGuide;
+  // The roller bag you arrive with (luggage.ts): in your right hand in VR, rolling along behind you on a screen.
+  const bagWorld = {
+    floor: (x: number, z: number) => world.groundAt(x, z),
+    free: (x: number, z: number, r: number) => world.isFree(x, z, r) && world.waterAt(x, z) === null,
+  };
+  const luggage = new Luggage({
+    scene,
+    world,
+    player,
+    hands,
+    interaction,
+    people: (x, z) => {
+      const out: { x: number; z: number }[] = [];
+      for (const p of crowd.people) if (Math.abs(p.pos.x - x) < 1.5 && Math.abs(p.pos.z - z) < 1.5 && Math.abs(p.pos.y - player.feetY) < 1.5) out.push(p.pos);
+      return out;
+    },
+    where: (p) => areas.where(p),
+    toast: (t) => hud.toast(t, 'info'),
+    roomWanted: () => !arrivalGuide.state.done.includes('room') && !arrivalGuide.state.skipped.includes('room'),
+    roomDone: () => arrivalGuide.state.done.includes('room'),
+    fighting: () => fights.active,
+    haptic: (h, s, ms) => hands.onHaptic?.(h, s, ms),
+    vrHint: (t) => hud.vrInfo(t),
+    sound: (kind, at) => sound.play('chip', at.clone().setY(at.y + 0.4), { volume: 0.12, rate: kind === 'take' ? 0.55 : 0.45 }),
+  });
+  bagSpots.get = () => [luggage.spot(), ...(bagSync?.spots() ?? [])];
+  (window as unknown as { casino: Record<string, unknown> }).casino.luggage = luggage;
+  (window as unknown as { casino: Record<string, unknown> }).casino.keyCard = theKeyCard();
+  (window as unknown as { casino: Record<string, unknown> }).casino.bagSync = () => bagSync;
   (window as unknown as { casino: Record<string, unknown> }).casino.missions = {
     guide: arrivalGuide,
     fx: missionFx,
@@ -3167,6 +3202,10 @@ async function main() {
       faceHits.beginFrame(t);
       sampleHands(faceHits, hands, handIsFist);
     }
+    // Your bag after your hands (it follows the one on its handle), friends' with theirs.
+    luggage.update(dt);
+    bagSync?.update(dt);
+    crowd.obstacles = bagSpots.get();
     const feet = player.feet();
 
     // Which game are you at? Sitting, or standing close in VR / free mode. Measured where you stand
