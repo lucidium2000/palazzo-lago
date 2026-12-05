@@ -11,9 +11,10 @@
  * So for the first few seconds of a session (and again after a recenter) we
  * watch your head while you stand, take a robust standing height (a high
  * percentile, so a glance down or a quick dip doesn't count), and if it isn't
- * a believable standing eye height (or there's no floor to trust), the rig
- * is lifted or lowered once so it is STAND_EYE over the floor. A sane
- * 'local-floor' height is kept exactly as measured: tall people stay tall.
+ * the rig is lifted or lowered once so your standing eyes are STAND_EYE over
+ * the floor: everyone's eyes are level with most of the people in the casino,
+ * whatever the headset thinks the floor is and however tall you are.
+ * Crouching (your head going down from there) still lowers you as it does.
  *
  * Comfort: the correction is one offset on the rig, eased in slowly (never
  * more than EASE m/s) after the sampling window; it never follows your head
@@ -23,7 +24,7 @@
 
 export type FloorSpace = 'local-floor' | 'local';
 
-/** A typical standing eye height (m): what we calibrate to when the floor can't be trusted. */
+/** The standing eye height (m) every player is set to: level with most of the casino's people (1.7–1.8 m tall). */
 export const STAND_EYE = 1.65;
 /** Standing eye heights (m) we believe as measured on a real floor. */
 export const SANE_EYE = { lo: 1.3, hi: 2.05 };
@@ -36,7 +37,7 @@ export const EASE = 0.35;
  * guess was wrong (you sat through it, then stood up): look again. (Never for being low: that's you
  * crouching, and crouching is yours.)
  */
-export const RECHECK = { tooTall: 2.12, secs: 6 };
+export const RECHECK = { tooTall: STAND_EYE + 0.25, secs: 6 };
 
 export class HeightCalibrator {
   /** What's added to the rig's height now (m). */
@@ -127,7 +128,9 @@ export class HeightCalibrator {
     // A high percentile: standing tall, not the glance down at a table or a dip.
     const h = s[Math.min(s.length - 1, Math.floor(s.length * 0.75))];
     this.measured = h;
-    this.target = this.space === 'local-floor' && h >= SANE_EYE.lo && h <= SANE_EYE.hi ? 0 : STAND_EYE - h;
+    // Always level with everyone: your standing eyes at STAND_EYE (tiny differences left alone, no needless nudge).
+    const t = STAND_EYE - h;
+    this.target = Math.abs(t) < 0.02 ? 0 : t;
     this.settled = true;
     this.samples.length = 0;
   }

@@ -26,13 +26,18 @@ const bob = (base: number) => (t: number) => base + 0.02 * Math.sin(t * 9) + 0.0
 const maxStep = (o: number[]) => o.slice(1).reduce((m, v, i) => Math.max(m, Math.abs(v - o[i])), 0);
 
 describe('HeightCalibrator', () => {
-  it("keeps a sane 'local-floor' height exactly (tall or short), whatever the head does", () => {
+  it("everyone's standing eyes end level with the casino's people (STAND_EYE), tall or short; a crouch after that still lowers you", () => {
     for (const h of [1.45, 1.62, 1.9]) {
       const c = new HeightCalibrator();
       c.begin('local-floor');
       const offs = run(c, 20, (t) => (t > 8 && t < 11 ? h - 0.6 : bob(h)(t)));
       expect(c.settled).toBe(true);
-      expect(Math.max(...offs.map(Math.abs))).toBe(0);
+      // Standing: eye ≈ STAND_EYE (the high percentile of a bob: within its swing).
+      expect(Math.abs(c.measured + c.offset - STAND_EYE)).toBeLessThan(0.025);
+      // Never more than EASE m/s; and once settled the crouch (8–11 s) didn't move the offset: you went down by it.
+      expect(maxStep(offs)).toBeLessThanOrEqual(EASE * DT + 1e-9);
+      const after = offs.slice(Math.ceil(5 * HZ));
+      expect(Math.max(...after) - Math.min(...after)).toBeLessThan(1e-9);
     }
   });
 
@@ -70,12 +75,13 @@ describe('HeightCalibrator', () => {
     run(c, 10, () => 1.15, () => false);
     expect(c.settled).toBe(false);
     expect(c.offset).toBe(0);
-    run(c, 4, bob(1.7), () => true, 10);
+    run(c, 6, bob(1.7), () => true, 10);
     expect(c.settled).toBe(true);
-    expect(c.offset).toBe(0);
+    expect(c.measured).toBeGreaterThan(1.6);
+    expect(Math.abs(c.measured + c.offset - STAND_EYE)).toBeLessThan(0.025);
   });
 
-  it('sat through the sampling (a real chair) and then stood up: looked at again, back to your real height', () => {
+  it('sat through the sampling (a real chair) and then stood up: looked at again, eyes back level with everyone', () => {
     const c = new HeightCalibrator();
     c.begin('local-floor');
     run(c, 4, () => 1.1);
@@ -84,7 +90,8 @@ describe('HeightCalibrator', () => {
     // Up on your feet (1.72 m real eye height): too tall with the lift for RECHECK.secs, sampled again, the lift eased away.
     run(c, RECHECK.secs + SAMPLE_S + 6, bob(1.72), () => true, 4);
     expect(c.settled).toBe(true);
-    expect(c.offset).toBe(0);
+    expect(c.measured).toBeGreaterThan(1.65);
+    expect(Math.abs(c.measured + c.offset - STAND_EYE)).toBeLessThan(0.025);
   });
 
   it('a recenter: no floor, the origin jumps to your head again: placed again at once', () => {
