@@ -2626,6 +2626,7 @@ async function main() {
     toggleVoiceReplies: () => listener.setEnabled(!listener.pref),
     aiTalk: { label: () => brainMenuLabel(brain), toggle: () => brain.set({ enabled: !brain.settings.enabled }) },
     voiceUpgrade,
+    padCheck: () => hud.vrInfo(pad.diagnose()),
     comfort: () => player.comfort,
     setComfort: (c) => {
       Object.assign(player.comfort, c);

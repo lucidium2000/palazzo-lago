@@ -64,6 +64,8 @@ export interface VrMenuDeps {
   aiTalk?: { label(): string; toggle(): void };
   /** The voice upgrade (beta, upgrade.ts): Whisper hearing and matching by meaning, off by default. */
   voiceUpgrade?: { label(): string; toggle(): void };
+  /** Shows what the game sees of game controllers right now (a Bluetooth pad in VR: padwire.ts diagnose). */
+  padCheck?(): void;
   setComfort(c: Partial<Comfort>): void;
   captionsOn(): boolean;
   toggleCaptions(): void;
@@ -229,6 +231,7 @@ export class VrMenu {
         ['voicereply', () => (d.voiceReplies() ? 'Answer by voice: on' : 'Answer by voice: off'), () => d.toggleVoiceReplies()],
         ...(d.voiceUpgrade ? ([['voiceupgrade', () => d.voiceUpgrade!.label(), () => d.voiceUpgrade!.toggle()]] as [string, () => string, () => void][]) : []),
         ...(d.aiTalk ? ([['aitalk', () => d.aiTalk!.label(), () => d.aiTalk!.toggle()]] as [string, () => string, () => void][]) : []),
+        ...(d.padCheck ? ([['padcheck', () => 'Controller check', () => d.padCheck!()]] as [string, () => string, () => void][]) : []),
         ['help', () => 'Help', () => this.toggleHelp()],
         ['reset', () => 'Reset chips', () => d.resetChips()],
         ['exit', () => 'Exit VR', () => d.exitVR()],

@@ -112,7 +112,10 @@ const XR_ID = /oculus|openxr|touch controller|quest|pico|vive|index controller|x
  * through their XR input sources: `xrPads` holds their Gamepad objects).
  */
 export function isStandardPad(gp: PadLike | null | undefined, xrPads?: { has(g: unknown): boolean } | null): gp is PadLike {
-  if (!gp || gp.connected === false || gp.mapping !== 'standard') return false;
+  if (!gp || gp.connected === false) return false;
+  // Some headset browsers (Android XR, Quest) list a Bluetooth pad without the `standard` mapping: a pad-shaped
+  // device (Xbox-style: 16+ buttons, 4+ axes) counts too, read with the standard layout.
+  if (gp.mapping !== 'standard' && !(gp.mapping === '' && gp.buttons.length >= 16 && gp.axes.length >= 4)) return false;
   if (xrPads?.has(gp)) return false;
   if ((gp as { hand?: string }).hand) return false;
   return !XR_ID.test(gp.id ?? '');
@@ -468,6 +471,8 @@ export class GamepadInput {
   lastUsed = -Infinity;
   /** The pad is what you're using (vs. mouse, keys or touch). */
   active = false;
+  /** The pad it reads now (its id), or null: none found (the VR menu's "Controller check"). */
+  connected: string | null = null;
   /** Running (L3 toggles; letting go of the stick ends it). */
   sprint = false;
   private held = new Map<number, string>();
@@ -537,6 +542,7 @@ export class GamepadInput {
   /** Once a frame, before the player moves. */
   update(dt: number) {
     const gp = this.pick();
+    this.connected = gp ? gp.id || 'controller' : null;
     const xr = this.d.inXR();
     if (gp !== this.pad) {
       // A new pad (or none): nothing it's already holding fires.

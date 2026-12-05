@@ -133,18 +133,32 @@ export function setupGamepad(w: PadWireDeps) {
     return null;
   };
 
+  /** A headset's own controller or hand (tracked, held in a hand): never the pad. */
+  const spatial = (src: XRInputSource) => !!src.hand || ((src.handedness === 'left' || src.handedness === 'right') && src.targetRayMode === 'tracked-pointer');
+  const padExtra: (PadLike | null)[] = [];
+
   const gazeDot = new GazeDot(w.camera);
   const goalsCard = new PadGoalsCard(w.scene, () => w.goals());
   let toasted = false;
 
   const input = new GamepadInput({
-    getGamepads: () => (typeof navigator !== 'undefined' && navigator.getGamepads ? (navigator.getGamepads() as unknown as (PadLike | null)[]) : []),
+    getGamepads: () => {
+      const list = typeof navigator !== 'undefined' && navigator.getGamepads ? (navigator.getGamepads() as unknown as (PadLike | null)[]) : [];
+      // In VR a headset may hand a Bluetooth pad over as an XR input source that isn't a hand or a tracked
+      // controller (no handedness / no pointer): read it like any pad.
+      if (!player.inXR) return list;
+      padExtra.length = 0;
+      for (const gp of list) padExtra.push(gp);
+      const s = w.renderer.xr.getSession?.();
+      if (s) for (const src of s.inputSources) if (src.gamepad && !spatial(src)) padExtra.push(src.gamepad as unknown as PadLike);
+      return padExtra;
+    },
     xrGamepads: (into) => {
-      // (Only a headset has them: nothing to look at on a screen.)
+      // (Only a headset has them: nothing to look at on a screen.) Its own spatial controllers only.
       if (!player.inXR) return;
       for (const g of interaction.gamepads()) into.add(g.gamepad);
       const s = w.renderer.xr.getSession?.();
-      if (s) for (const src of s.inputSources) if (src.gamepad) into.add(src.gamepad);
+      if (s) for (const src of s.inputSources) if (src.gamepad && spatial(src)) into.add(src.gamepad);
     },
     inXR: () => player.inXR,
     started: w.started,
@@ -300,9 +314,32 @@ export function setupGamepad(w: PadWireDeps) {
   // Settings, in the Help panel: invert Y and the look speed (saved on this device).
   mountPadSettings(help, input);
 
+  /** What the game sees right now (VR menu "Controller check"): every gamepad and XR input source, and which one it reads. */
+  const diagnose = (): string => {
+    const short = (id?: string) => (id ?? '?').replace(/\(.*?\)/g, '').trim().slice(0, 28) || '?';
+    const parts: string[] = [];
+    let pads: (PadLike | null)[] = [];
+    try {
+      pads = typeof navigator !== 'undefined' && navigator.getGamepads ? (navigator.getGamepads() as unknown as (PadLike | null)[]) : [];
+    } catch {
+      pads = [];
+    }
+    const listed = pads.filter((g): g is PadLike => !!g);
+    parts.push(listed.length ? `Gamepads: ${listed.map((g) => `${short(g.id)} [${g.mapping || 'no map'} ${g.buttons.length}b]`).join(', ')}` : 'Gamepads: none listed');
+    const s = w.renderer.xr.getSession?.();
+    if (s) {
+      const srcs = Array.from(s.inputSources);
+      parts.push(`XR inputs: ${srcs.map((x) => `${x.hand ? 'hand' : x.handedness}/${x.targetRayMode}${x.gamepad ? ` ${x.gamepad.mapping || 'no map'} ${x.gamepad.buttons.length}b` : ''}`).join(', ') || 'none'}`);
+    }
+    parts.push(input.connected ? `Reading: ${short(input.connected)}` : 'Reading: no controller');
+    if (s && Array.from(s.inputSources).some((x) => x.hand) && !input.connected) parts.push('Tip: lower your hands out of view, or turn off hand tracking, while using the pad');
+    return parts.join(' · ');
+  };
+
   return {
     input,
     ui,
+    diagnose,
     /** Once a frame, before the player moves. */
     update(dt: number) {
       input.update(dt);

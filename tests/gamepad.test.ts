@@ -130,7 +130,10 @@ describe('which pads are ours', () => {
     expect(isStandardPad({ ...xrPad(), mapping: 'standard' })).toBe(false); // an Oculus Touch listed as standard
     expect(isStandardPad(p, new Set([p]))).toBe(false); // it's an XR input source's gamepad
     expect(isStandardPad({ ...p, connected: false })).toBe(false);
-    expect(isStandardPad({ ...p, mapping: '' })).toBe(false);
+    // An unmapped pad counts only if it's pad-shaped (a headset browser listing a Bluetooth Xbox pad without the mapping).
+    expect(isStandardPad({ ...p, mapping: '' })).toBe(p.buttons.length >= 16 && p.axes.length >= 4);
+    expect(isStandardPad({ ...p, mapping: '', buttons: p.buttons.slice(0, 6) })).toBe(false);
+    expect(isStandardPad({ ...p, mapping: '', axes: [0, 0] })).toBe(false);
     expect(isStandardPad(null)).toBe(false);
   });
   it('an XR controller in getGamepads is never driven: no movement, no actions', () => {
