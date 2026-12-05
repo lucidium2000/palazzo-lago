@@ -336,13 +336,69 @@ export function setupGamepad(w: PadWireDeps) {
     return parts.join(' · ');
   };
 
+  /**
+   * The live check (after "Controller check"): for LIVE_SECS, once a second, how often the pad's readings
+   * actually change while you push the stick (a headset that only updates them now and then shows as a low
+   * "fresh" count), the stick's values and the buttons held. Where each pad comes from: the page (Gamepad API)
+   * or the VR session (an XR input).
+   */
+  const LIVE_SECS = 20;
+  let liveLeft = 0;
+  let liveT = 0;
+  let liveFrames = 0;
+  const liveFresh = new Map<string, number>();
+  const liveLast = new Map<string, string>();
+  const liveVals = new Map<string, string>();
+  const BTN_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→'];
+  const liveFrame = (dt: number) => {
+    liveLeft -= dt;
+    liveT += dt;
+    liveFrames++;
+    const seen: [string, PadLike][] = [];
+    try {
+      const nav = typeof navigator !== 'undefined' && navigator.getGamepads ? (navigator.getGamepads() as unknown as (PadLike | null)[]) : [];
+      for (const g of nav) if (g && g.buttons.length >= 10) seen.push([`page:${g.index ?? 0}`, g]);
+    } catch {
+      /* none */
+    }
+    const s = w.renderer.xr.getSession?.();
+    if (s) {
+      let i = 0;
+      for (const src of s.inputSources) if (src.gamepad && !spatial(src)) seen.push([`vr:${i++}`, src.gamepad as unknown as PadLike]);
+    }
+    for (const [k, g] of seen) {
+      const sig = `${g.timestamp ?? 0}|${g.axes.map((a) => a.toFixed(2)).join(',')}`;
+      if (liveLast.get(k) !== sig) liveFresh.set(k, (liveFresh.get(k) ?? 0) + 1);
+      liveLast.set(k, sig);
+      const held = g.buttons.map((b, i) => (b?.pressed ? BTN_NAMES[i] ?? `b${i}` : '')).filter(Boolean).join(' ');
+      liveVals.set(k, `${k.startsWith('vr') ? 'VR input' : 'page'} ${(g.id ?? '?').replace(/\(.*?\)/g, '').trim().slice(0, 18)} · stick ${(g.axes[0] ?? 0).toFixed(2)},${(g.axes[1] ?? 0).toFixed(2)}${held ? ` · ${held}` : ''}`);
+    }
+    if (liveT >= 1 || liveLeft <= 0) {
+      const lines = [...liveVals.entries()].map(([k, v]) => `${v} · fresh ${liveFresh.get(k) ?? 0}/${liveFrames} frames`);
+      hud.vrInfo(lines.length ? `Live (push the left stick): ${lines.join(' | ')}` : 'Live: no controller seen at all');
+      liveT = 0;
+      liveFrames = 0;
+      liveFresh.clear();
+      liveVals.clear();
+    }
+  };
+
   return {
     input,
     ui,
-    diagnose,
+    diagnose: () => {
+      liveLeft = LIVE_SECS;
+      liveT = 0;
+      liveFrames = 0;
+      liveFresh.clear();
+      liveLast.clear();
+      liveVals.clear();
+      return diagnose();
+    },
     /** Once a frame, before the player moves. */
     update(dt: number) {
       input.update(dt);
+      if (liveLeft > 0) liveFrame(dt);
       goalsCard.update(dt);
       if (!player.inXR && goalsCard.open) goalsCard.toggle(w.camera, false);
       if (!input.active || !player.inXR) gazeDot.set(false, false);
