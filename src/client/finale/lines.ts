@@ -112,12 +112,12 @@ export const CROWD_REACT: Record<'gasp' | 'awe' | 'cough', Record<string, string
   cough: {
     vinnie: '[coughing] Ugh, the dust!',
     marcus: '[coughing] Cover your face, cover your face!',
-    sal: '[coughing heavily]',
+    sal: '[coughing heavily] Oh, my lungs...',
     tommy: '[coughing] I can taste it!',
     priya: '[coughing] Oh, gross.',
     kayla: '[coughing] Oh, geez.',
     destiny: '[coughing] My hair!',
-    rosa: '[coughing]',
+    rosa: '[coughing] Ay, the dust!',
   },
 };
 

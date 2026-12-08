@@ -22722,12 +22722,6 @@
   "p": 1
  },
  {
-  "id": "1006aab0",
-  "voice": "el_rosa",
-  "text": "[coughing]",
-  "p": 1
- },
- {
   "id": "1094c5cc",
   "voice": "el_rosa",
   "text": "You look like you need a drink. The bar's amazing.",
@@ -22749,6 +22743,12 @@
   "id": "140288be",
   "voice": "el_rosa",
   "text": "[screaming] TWO!",
+  "p": 1
+ },
+ {
+  "id": "145ac042",
+  "voice": "el_rosa",
+  "text": "[coughing] Ay, the dust!",
   "p": 1
  },
  {
@@ -26148,6 +26148,12 @@
   "p": 2
  },
  {
+  "id": "c222fc49",
+  "voice": "el_sal",
+  "text": "[coughing heavily] Oh, my lungs...",
+  "p": 1
+ },
+ {
   "id": "c4bdf880",
   "voice": "el_sal",
   "text": "This pool party is insane, right?",
@@ -26188,12 +26194,6 @@
   "voice": "el_sal",
   "text": "Enjoy it, seriously!",
   "p": 2
- },
- {
-  "id": "c8bc3853",
-  "voice": "el_sal",
-  "text": "[coughing heavily]",
-  "p": 1
  },
  {
   "id": "cbbd2e84",
