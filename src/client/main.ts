@@ -82,6 +82,7 @@ import { LiftSync } from './net/liftsync';
 import { PoolSync } from './net/poolsync';
 import { Night } from './night';
 import { LastNight } from './lastnight';
+import { Implosion } from './finale/implosion';
 import { ROOMS, roomsKept } from './lastnight/story';
 import { BrainClient } from './brain/client';
 import { brainMenuLabel, mountBrainSettings } from './brain/ui';
@@ -956,6 +957,49 @@ async function main() {
   };
   // Your goals checklist (goals.ts, goalscard.ts): made further down, once the watch and the hints are.
   let goalsBoard: GoalsBoard | null = null;
+  // The finale out front: the hotel tower imploding (finale/implosion.ts). One at a time, made when it's wanted;
+  // a fresh one once the last has been fired.
+  let implosion: Implosion | null = null;
+  const implosionFor = (fresh = false) => {
+    if (implosion && (fresh || implosion.progress > 0)) {
+      implosion.restore();
+      implosion = null;
+    }
+    implosion ??= new Implosion({
+      scene,
+      camera,
+      quality,
+      inXR: () => player.inXR,
+      sound,
+      haptic: (st, ms) => {
+        buzz('left', st, ms);
+        buzz('right', st, ms);
+      },
+    });
+    return implosion;
+  };
+  const viewFinale = () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 24.5), yaw: 0, pitch: 0.62, eye: 1.65 });
+  const implosionDebug = {
+    hold: false,
+    // The curb (the finale's own spot), or further back / another tilt: view(z, pitch).
+    view: (z?: number, pitch?: number) =>
+      z === undefined ? viewFinale() : player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, z), yaw: 0, pitch: pitch ?? 0.4, eye: 1.65 }),
+    get: () => implosion,
+    prime: () => implosionFor().prime(),
+    fire: (o?: { delay?: number }) => {
+      const im = implosionFor(true);
+      im.fire(o);
+      return im.phase;
+    },
+    advance: (seconds: number, step = 1 / 30) => {
+      for (let t = 0; t < seconds - 1e-6; t += step) implosion?.update(step);
+      return implosion ? { phase: implosion.phase, t: implosion.time, progress: implosion.progress, ...implosion.counts } : null;
+    },
+    restore: () => {
+      implosion?.restore();
+      implosion = null;
+    },
+  };
   // The Last Night (lastnight/): the resort's farewell, open world until you start it.
   const lastNight = new LastNight({
     hud,
@@ -976,7 +1020,7 @@ async function main() {
     atDecks: () => party.decks.atDecks,
     busy: () => fights.active,
     // Across the drive on the boulevard's sidewalk, looking up past the canopy at the tower. A cut, not a glide: a glide stops at the first nudge from the crowd.
-    viewFinale: () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 24.5), yaw: 0, pitch: 0.62, eye: 1.65 }),
+    viewFinale,
     refreshGoals: () => {
       night.refresh();
       goalsBoard?.refresh();
@@ -985,8 +1029,11 @@ async function main() {
     brief: () => briefing.show('started'),
     celebrate: (c) => missionFx.celebrate(c),
     reward: (amount) => bankroll.credit(amount, 'mission'),
+    implode: (what) => (what === 'prime' ? implosionFor().prime() : implosionFor().fire()),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
+  // Debugging the finale: casino.implosion.view() (the curb), .fire({ delay }), .advance(seconds) with .hold = true to step it yourself, .restore().
+  (window as unknown as { casino: Record<string, unknown> }).casino.implosion = implosionDebug;
   night.goalsOverride = () => lastNight.goals();
   night.refresh();
   craps.onThrow = () => {
@@ -3508,6 +3555,7 @@ async function main() {
     night.update(dt);
     celebrations.update(dt);
     lastNight.update(dt);
+    if (!implosionDebug.hold) implosion?.update(dt);
     adapt();
 
     // No floating panels over the tables: in VR the wallet on your watch has the controls.

@@ -55,6 +55,19 @@ export interface CityOptions {
 /** The tier the first city was built for (the casino's): the other cities follow it. */
 let defaultDetail: TierName = 'quest3';
 
+/**
+ * The hotel's own tower in the 'strip' city (its group's `userData.hotelTower`): the boxes it was
+ * built from (world space, as the city drew them), the city's material (its window atlas and haze),
+ * and the hole that stops the city drawing them: a box round them (min above max is no hole) and
+ * their seeds (aInfo.z; -9 unused), so only their own boxes go.
+ */
+export interface HotelTower {
+  boxes: { x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number; tile: number; seed: number; top: number; color: [number, number, number] }[];
+  ground: number;
+  material: THREE.ShaderMaterial;
+  hole: { min: THREE.Vector3; max: THREE.Vector3; seeds: THREE.Vector4 };
+}
+
 export interface City {
   group: THREE.Group;
   update(t: number): void;
@@ -145,10 +158,22 @@ const vertexShader = /* glsl */ `
   varying vec3 vN;
   varying vec4 vInfo;
   varying vec3 vColor;
+  uniform vec3 uHoleMin;
+  uniform vec3 uHoleMax;
+  uniform vec4 uHoleSeeds;
   ${COMPRESS_GLSL}
   void main() {
     mat4 m = modelMatrix;
     vec4 w = m * vec4(position, 1.0);
+    // A hole in the city (finale/implosion.ts: the hotel's own tower, once it's been swapped for the
+    // one that comes down): the boxes with its seeds, inside its box, are dropped behind the near plane
+    // (whole boxes only, so no triangle is left half in, half out, stretched across the view).
+    vec4 ds = abs(uHoleSeeds - aInfo.z);
+    bool hotel = min(min(ds.x, ds.y), min(ds.z, ds.w)) < 1e-5;
+    if (aInfo.x < 0.5 && hotel && all(greaterThan(w.xyz, uHoleMin)) && all(lessThan(w.xyz, uHoleMax))) {
+      gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+      return;
+    }
     vWorld = w.xyz;
     vN = normalize(mat3(m) * normal);
     vInfo = aInfo;
@@ -303,6 +328,10 @@ function cityMaterial(o: CityOptions): THREE.ShaderMaterial {
       uHaze: { value: new THREE.Color(0x2a2240) },
       uHazeNear: { value: o.hazeNear },
       uHazeFar: { value: o.hazeFar },
+      // Empty (min above max) until something cuts a hole (HotelTower.hole).
+      uHoleMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) },
+      uHoleMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) },
+      uHoleSeeds: { value: new THREE.Vector4(-9, -9, -9, -9) },
     },
     vertexShader,
     fragmentShader,
@@ -340,6 +369,8 @@ export function buildCity(o: CityOptions): City {
     cz = o.center.y;
   if (o.detail) defaultDetail = o.detail;
   const lite = (o.detail ?? defaultDetail) === 'mobile' || (o.detail ?? defaultDetail) === 'quest2';
+  /** The hotel's own tower boxes (the 'strip' layout), for the finale's implosion. */
+  let hotel: Inst[] = [];
 
   // The Strip's landmarks at their real bearings from the hotel. The lake and the suite look
   // east across the water (east is -z, north -x); the entrance faces the boulevard (east +z).
@@ -504,9 +535,11 @@ export function buildCity(o: CityOptions): City {
     // The Strip itself running on past the entrance's own stretch of it, both ways.
     boulevard(true, cz + 38, cx - R, cx + R);
     // The hotel: a broad curving slab in three stepped wings behind the entrance, warm room lights.
+    const h0 = insts.length;
     tower(cx, cz - 52, 92, 26, 118, 0, 0 * 4 + 1, true);
     tower(cx - 58, cz - 44, 40, 24, 96, -0.35, 0 * 4 + 2, false);
     tower(cx + 58, cz - 44, 40, 24, 96, 0.35, 0 * 4 + 0, false);
+    hotel = insts.slice(h0).map((it) => ({ ...it, info: [...it.info] as Inst['info'], color: [...it.color] as Inst['color'] }));
     keep.push([cx, cz - 48, 80]);
     // Resorts across the boulevard: big neon-crowned towers set back behind their own forecourts.
     for (let x = cx - 220; x < cx + 220; x += 34 + rnd() * 26) {
@@ -621,6 +654,16 @@ export function buildCity(o: CityOptions): City {
   if (glow) {
     glow.userData.cullSphere = nearSphere;
     group.add(glow);
+  }
+  if (hotel.length) {
+    const u = mat.uniforms;
+    const tag: HotelTower = {
+      boxes: hotel.map((it) => ({ x: it.x, y: it.y, z: it.z, sx: it.sx, sy: it.sy, sz: it.sz, yaw: it.yaw, tile: it.info[1], seed: it.info[2], top: it.info[3], color: it.color })),
+      ground: G,
+      material: mat,
+      hole: { min: u.uHoleMin.value as THREE.Vector3, max: u.uHoleMax.value as THREE.Vector3, seeds: u.uHoleSeeds.value as THREE.Vector4 },
+    };
+    group.userData.hotelTower = tag;
   }
   // Never merged into the static batches (they keep only position/normal/uv), never picked.
   group.userData.dynamic = true;

@@ -77,6 +77,8 @@ export interface LastNightDeps {
   celebrate?(c: KeepsakeMoment): void;
   /** Chips for a keepsake (once each). */
   reward?(amount: number): void;
+  /** The tower's implosion (finale/implosion.ts): readied as you reach the curb, fired at zero. Without it, a few dust sprites. */
+  implode?(what: 'prime' | 'fire'): void;
 }
 
 /** What a keepsake's celebration shows. */
@@ -221,7 +223,13 @@ export class LastNight {
     };
     steps.push({ at: 0, run: () => say('Rocco', "Let's go watch it.") });
     // Out from under the canopy, to the curb where you can see the tower.
-    steps.push({ at: 1.5, run: () => this.d.viewFinale() });
+    steps.push({
+      at: 1.5,
+      run: () => {
+        this.d.viewFinale();
+        this.d.implode?.('prime');
+      },
+    });
     steps.push({ at: 2.5, run: () => this.d.hud.banner('FIRST LIGHT', 'The crowd gathers on the lakefront') });
     steps.push({ at: 7, run: () => this.d.hud.say('Security', 'Everybody back behind the line, please. Two minutes.') });
     steps.push({ at: 11, run: () => say('Mikey', 'I can\'t believe they\'re actually doing it.') });
@@ -232,8 +240,11 @@ export class LastNight {
         this.d.sound.play('thunk', undefined, { volume: 1, rate: 0.5 });
         this.d.sound.play('shatter', undefined, { volume: 0.5, rate: 0.6 });
         this.d.sound.play('crowdCheer', undefined, { volume: 1 });
-        this.dust = new Dust(this.d.scene);
-        if (!this.d.inXR()) flash();
+        if (this.d.implode) this.d.implode('fire');
+        else {
+          this.dust = new Dust(this.d.scene);
+          if (!this.d.inXR()) flash();
+        }
         this.d.hud.banner('NO TOMORROW', 'Goodbye, Palazzo Lago');
       },
     });
