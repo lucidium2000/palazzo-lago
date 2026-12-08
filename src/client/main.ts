@@ -21,7 +21,7 @@ import { Dialogue, voiceArbiter } from './dialogue';
 import { AREA_NODES, buildAreas, PROMENADE_NODES, registerAreas } from './areas';
 import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
-import { arrivalSpot, onEntrance, REVOLVING } from './areas/entranceplan';
+import { arrivalSpot, onEntrance } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
 import { NpcLifts } from './npclifts';
 import { ArrivalGuide, VALET_SPEAKER } from './arrival';
@@ -91,8 +91,12 @@ import type { Control } from './hud';
 import { CHIP_COLORS, CHIP_DENOMS, chipLabel, type ChipDenom } from './textures';
 import { CREW_DAP_LINES, CREW_LINES, CROUPIER_LINES, STAFF, rouletteCall } from './speech';
 import { MissionFx } from './missionfx';
-import { canSkip, missionLine } from './missions';
+import { canSkip, missionLine, MISSIONS } from './missions';
+import { callSpot } from './areas/liftdispatch';
 import { Briefing } from './lastnight/briefing';
+import { Finale } from './finale';
+import { everythingDone, missionsLeft, viewSpot } from './finale/plan';
+import { Fader } from './net/fade';
 import { mouthOf, voices } from './voices';
 import { Attention, conversational, MicMeter } from './attention';
 import { attend } from './gaze';
@@ -956,6 +960,12 @@ async function main() {
   };
   // Your goals checklist (goals.ts, goalscard.ts): made further down, once the watch and the hints are.
   let goalsBoard: GoalsBoard | null = null;
+  // Out front for the ending (finale/): your place behind the police line across the boulevard, facing the tower
+  // (finale/plan.ts viewSpot). A cut, not a glide: a glide stops at the first nudge from the crowd.
+  const viewFinale = (z?: number, pitch?: number) => {
+    const v = viewSpot();
+    player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(v.x, 0, z ?? v.z), yaw: v.yaw, pitch: pitch ?? v.pitch, eye: 1.65 });
+  };
   // The Last Night (lastnight/): the resort's farewell, open world until you start it.
   const lastNight = new LastNight({
     hud,
@@ -976,7 +986,7 @@ async function main() {
     atDecks: () => party.decks.atDecks,
     busy: () => fights.active,
     // Across the drive on the boulevard's sidewalk, looking up past the canopy at the tower. A cut, not a glide: a glide stops at the first nudge from the crowd.
-    viewFinale: () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 24.5), yaw: 0, pitch: 0.62, eye: 1.65 }),
+    viewFinale,
     refreshGoals: () => {
       night.refresh();
       goalsBoard?.refresh();
@@ -987,6 +997,15 @@ async function main() {
     reward: (amount) => bankroll.credit(amount, 'mission'),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
+  // The ending (finale/): the demolition moved up once you've done everything, or "Watch it come down" out front.
+  let finale: Finale | null = null;
+  let finaleFrame: ((dt: number) => void) | null = null;
+  const fightStats = { fights: 0, won: 0 };
+  lastNight.runFinale = () => finale?.request();
+  lastNight.firstLight = () => {
+    const left = missionsLeft(arrivalGuide.state);
+    return left ? `Every room said goodbye. Finish your missions (${left} left) and it comes down.` : 'Every room said goodbye.';
+  };
   night.goalsOverride = () => lastNight.goals();
   night.refresh();
   craps.onThrow = () => {
@@ -1351,6 +1370,10 @@ async function main() {
     fights.mode.onCall = (k, snap, fighter) => {
       onCall?.(k, snap, fighter);
       if (k === 'result' && fighter && snap.win === (snap.a.id === fights.mode.me() ? 0 : 1)) lastNight.event({ kind: 'fightWon' });
+      if (k === 'result' && fighter) {
+        fightStats.fights++;
+        if (snap.win === (snap.a.id === fights.mode.me() ? 0 : 1)) fightStats.won++;
+      }
     };
   }
   // Insulting a hot-head (Sal, Vinnie) out loud winds them up, a little at a time.
@@ -2164,6 +2187,12 @@ async function main() {
     // Voice chat starts on (the browser asks for the mic once).
     void autoVoice();
     (window as unknown as { casino: Record<string, unknown> }).casino.session = session;
+    {
+      // The ending, shared (finale/sync.ts): the host's [alarm, fire] times, where everyone is.
+      const s = session;
+      const prev = s.extraState;
+      s.extraState = () => ({ ...(prev?.() ?? {}), ...(finale?.net.fields(s.host) ?? {}) });
+    }
     (window as unknown as { casino: Record<string, unknown> }).casino.drinkSync = drinkSync;
     (window as unknown as { casino: Record<string, unknown> }).casino.looseSync = looseSync;
     vrMenu.redraw();
@@ -2522,7 +2551,7 @@ async function main() {
   // Your goals checklist (goals.ts): arrival's objectives, then the Last Night's rooms. On the watch in VR (raise
   // your wrist: a card beside the dial), N or the objective line (top left) on a screen. Ticks, and a gentle nudge.
   goalsBoard = new GoalsBoard({
-    input: () => ({ missions: arrivalGuide.state, story: lastNight.state, hinted: lastNight.hinted }),
+    input: () => ({ missions: arrivalGuide.state, story: lastNight.state, hinted: lastNight.hinted, finale: finale?.goalState() ?? 'off' }),
     celebrates: true,
     skip: (id) => arrivalGuide.skip(id as never),
     setObjective: (label, w) => hud.setObjective(label, w),
@@ -2534,6 +2563,123 @@ async function main() {
     quiet: () => !hints.queue.current && !hints.queue.waiting && !fights.active && !(lastNight.started && lastNight.state.paused),
   });
   lastNight.onHint = () => watch.pulse();
+  {
+    const lifts = areas.elevators;
+    const fader = new Fader(camera, 0.45);
+    const eye = new THREE.Vector3(),
+      tmp = new THREE.Vector3();
+    finale = new Finale({
+      scene,
+      camera,
+      quality,
+      hud,
+      sound: { play: (name, at, o) => sound.play(name as never, at, o), listener: sound.listener },
+      voices,
+      crew,
+      crowd,
+      world,
+      interaction,
+      feet: () => player.feet(),
+      inXR: () => player.inXR,
+      where: (f) => areas.where(new THREE.Vector3(f.x, 0, f.z)),
+      banks: () => {
+        const seen = new Map<string, { landing: string; x: number; z: number; call: { x: number; z: number } }>();
+        for (const c of lifts.cars) if (!seen.has(c.landing)) seen.set(c.landing, { landing: c.landing, x: c.x, z: c.z, call: callSpot(c) });
+        return [...seen.values()];
+      },
+      slots: (b) => lifts.cars.filter((c) => c.landing === b.landing).map((c) => c.slot),
+      ride: npcLifts ? (p, slot, done) => npcLifts!.ride(p, slot, 'entrance', done) : undefined,
+      express: () => {
+        const f = player.feet();
+        const car = lifts.carAt(f);
+        if (!car || car.landing === 'entrance' || !lifts.inCab(f.x, f.z) || lifts.busy(car)) return false;
+        lifts.go(car, 'entrance');
+        return true;
+      },
+      roomNow: () => party.net.now(),
+      session: () => (session ? { host: session.host, friendStates: () => session!.friendStates() as never } : null),
+      story: () => lastNight.state,
+      missions: () => arrivalGuide.state,
+      stats: () => ({ chipsWon: night.net(), drinks: lounge.buzz.tonight, fights: fightStats.fights, fightsWon: fightStats.won, missions: arrivalGuide.state.done.length }),
+      you: () => {
+        const l = avatarLook(me.avatar);
+        return (l.kind ?? '').startsWith('female') || !!l.dress ? 'f' : 'm';
+      },
+      setDawn: (k) => lastNight.setSky(k),
+      dawn: () => lastNight.sky,
+      flashes: () => player.comfort.flashes,
+      haptic: (st, ms) => {
+        buzz('left', st, ms);
+        buzz('right', st, ms);
+      },
+      fade: (fn) => {
+        if (!fader.run(fn)) fn();
+      },
+      place: (x, z, yaw, pitch) => player.place({ id: 'evac', label: 'Behind the police line', position: new THREE.Vector3(x, 0, z), yaw, pitch, eye: 1.65 }),
+      unseen: (p) => {
+        if (p.culled) return true;
+        camera.getWorldPosition(eye);
+        if (Math.hypot(p.pos.x - eye.x, p.pos.z - eye.z) < 4) return false;
+        if (crowd.occluded?.(p.pos)) return true;
+        return !!crowd.view && !crowd.view.containsPoint(tmp.set(p.pos.x, p.pos.y + 1, p.pos.z));
+      },
+      spawn: (n) => {
+        const out: Person[] = [];
+        for (let i = 0; i < n; i++) {
+          const v = viewSpot();
+          const p = crowd.add('watch', randomLook(), new THREE.Vector3(v.x, 0, v.z + 3), 0);
+          if (!p) break;
+          out.push(p);
+        }
+        return out;
+      },
+      onBegin: () => lastNight.beginWatching(),
+      onEnd: () => lastNight.endNight(),
+      streetTraffic: (on) => {
+        if (areas.entrance.street) areas.entrance.street.visible = on;
+      },
+      presenting: () => renderer.xr.isPresenting,
+      again: () => location.reload(),
+    });
+    const fin = finale;
+    finaleFrame = (dt) => {
+      fader.update(dt);
+      fin.update(dt);
+    };
+    (window as unknown as { casino: Record<string, unknown> }).casino.finale = fin;
+    // Debug (headless checks, ?debug): every mission and every room done, as if you'd played the night through.
+    (window as unknown as { casino: Record<string, unknown> }).casino.finaleDebug = {
+      allDone: () => {
+        const ms = arrivalGuide.state;
+        for (const m of MISSIONS) if (!ms.done.includes(m.id)) ms.done.push(m.id);
+        if (!lastNight.started) lastNight.start({ briefed: true });
+        lastNight.state = { ...lastNight.state, kept: [...new Set([...lastNight.state.kept, ...ROOMS])] };
+        lastNight.setSky(0.85);
+        lastNight.onChange?.();
+        night.refresh();
+        goalsBoard?.refresh();
+        return everythingDone(ms, lastNight.state);
+      },
+      state: () => fin.debug,
+    };
+    // The implosion (finale/implosion.ts), the ending's one instance: casino.implosion.view(z?, pitch?) (your place on the
+    // line), .get(), .hold = true then .advance(seconds) to step it yourself.
+    (window as unknown as { casino: Record<string, unknown> }).casino.implosion = {
+      get hold() {
+        return fin.holdImplosion;
+      },
+      set hold(v: boolean) {
+        fin.holdImplosion = v;
+      },
+      view: viewFinale,
+      get: () => fin.implosion,
+      advance: (seconds: number, step = 1 / 30) => {
+        const im = fin.implosion;
+        for (let t = 0; t < seconds - 1e-6; t += step) im?.update(step);
+        return im ? { phase: im.phase, t: im.time, progress: im.progress, ...im.counts } : null;
+      },
+    };
+  }
   (window as unknown as { casino: Record<string, unknown> }).casino.goals = goalsBoard;
   (window as unknown as { casino: Record<string, unknown> }).casino.watch = watch;
   addEventListener('keydown', (e) => {
@@ -2780,6 +2926,19 @@ async function main() {
     saveComfort(player.comfort);
     moodMarks.enabled = player.comfort.moodMarks;
     showMoodMarks();
+    vrMenu.redraw();
+  });
+  // The evacuation alarm's strobes and flicker (finale/alarm.ts): full, gentle or off.
+  const flashesBtn = document.getElementById('alarm-flashes');
+  const showFlashes = () => {
+    if (flashesBtn) flashesBtn.textContent = { full: 'Full', gentle: 'Gentle', off: 'Off' }[player.comfort.flashes];
+  };
+  showFlashes();
+  flashesBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    player.comfort.flashes = player.comfort.flashes === 'full' ? 'gentle' : player.comfort.flashes === 'gentle' ? 'off' : 'full';
+    saveComfort(player.comfort);
+    showFlashes();
     vrMenu.redraw();
   });
   const help = document.getElementById('help')!;
@@ -3508,6 +3667,8 @@ async function main() {
     night.update(dt);
     celebrations.update(dt);
     lastNight.update(dt);
+    // The ending, the implosion with it (one instance, the finale's own: finale.implosion).
+    finaleFrame?.(dt);
     adapt();
 
     // No floating panels over the tables: in VR the wallet on your watch has the controls.
@@ -3579,13 +3740,13 @@ async function main() {
     const entMix = areas.entrance.sound;
     // Down at the lanes the room has its own rumble; the walla and the lounge music carry on, lower.
     const bowlMix = areas.bowling.game.sound;
-    sound.setAmbience((1 - outside * 0.75) * promSound.ambienceMix * entMix.ambienceMix * bowlMix.ambienceMix);
+    sound.setAmbience((1 - outside * 0.75) * promSound.ambienceMix * entMix.ambienceMix * bowlMix.ambienceMix * (finale?.ambienceMix ?? 1));
     // Music: lively on the floor, softer by the piano and outside.
     const byPiano = THREE.MathUtils.clamp(1 - feet.distanceTo(lounge.piano.position) / 7, 0, 1);
     // Out at the pool party the DJ takes over: the casino's groove ducks out.
     // (And it steps aside for your room's speaker or the lift's music.)
     suitePerks.update(dt);
-    sound.setMusicLevel(0.2 * (1 - outside * 0.6) * (1 - byPiano * 0.8) * (1 - 0.95 * party.presence) * (1 - 0.95 * suitePerks.duck) * fights.musicDuck * promSound.musicMix * entMix.musicMix * bowlMix.musicMix);
+    sound.setMusicLevel(0.2 * (1 - outside * 0.6) * (1 - byPiano * 0.8) * (1 - 0.95 * party.presence) * (1 - 0.95 * suitePerks.duck) * fights.musicDuck * promSound.musicMix * entMix.musicMix * bowlMix.musicMix * (finale?.musicMix ?? 1));
     if (outside > 0.5) {
       if (!finaleSeen && casino.fountainLevel() > 0.8) {
         finaleSeen = true;
@@ -3601,7 +3762,11 @@ async function main() {
     // Count the whole frame (all post passes), not just the last one.
     renderer.info.autoReset = false;
     renderer.info.reset();
+    // The alarm's flicker on emergency power (finale/alarm.ts): this frame only, put back after.
+    const fx = finale?.exposure() ?? 1;
+    renderer.toneMappingExposure *= fx;
     post.render(scene, camera);
+    renderer.toneMappingExposure /= fx;
     if (first) {
       first = false;
       document.getElementById('loading')!.classList.add('done');

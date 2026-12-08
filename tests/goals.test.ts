@@ -74,7 +74,8 @@ describe('once the Last Night is on: the twelve rooms', () => {
     const s = run(started(), { kind: 'checkin' }, { kind: 'crapsWin' });
     const v = view(ids('checkin'), s);
     expect(v.title).toBe('The Last Night');
-    expect(v.items.map((x) => x.id)).toEqual(ROOMS.map((r) => 'ln-' + r));
+    // The rooms, then the missions still to do, then the ending (finale/).
+    expect(v.items.map((x) => x.id)).toEqual([...ROOMS.map((r) => 'ln-' + r), 'ln-missions', 'ln-out']);
     expect(v.items.filter((x) => x.done).map((x) => x.id)).toEqual(['ln-lobby', 'ln-craps']);
     expect(`${v.done}/${v.total}`).toBe('2/12');
     expect(v.sub).toBe('The night is young');
@@ -90,7 +91,8 @@ describe('once the Last Night is on: the twelve rooms', () => {
     expect(keepsakeWhere(keepsake('suite'))).toBe('Suite 3201 · Floor 32');
     // A secret shows once found (and the hidden count drops).
     const sw = view(ids(), run(s, { kind: 'swim' }));
-    expect(sw.items.at(-1)).toMatchObject({ id: 'ls-swim', done: true, secret: true });
+    expect(sw.items.find((x) => x.secret)).toMatchObject({ id: 'ls-swim', done: true, secret: true });
+    expect(sw.items.at(-1)!.id).toBe('ln-out');
     expect(sw.hiddenSecrets).toBe(2);
     expect(sw.done).toBe(2);
   });

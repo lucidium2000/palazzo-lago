@@ -117,6 +117,16 @@ export class LastNight {
   starts = 0;
   /** Shown/hidden with the state (the desktop menu button). */
   onChange: (() => void) | null = null;
+  /**
+   * The ending (finale/): when set, "Watch it come down" (and the automatic
+   * ending once everything's done) runs it instead of the old curbside
+   * finale; `endNight()` closes the night when its credits roll.
+   */
+  runFinale: (() => void) | null = null;
+  /** The ending is under way (finale/): nothing more to earn, the menu says so. */
+  watching = false;
+  /** The banner when the twelfth room's done: what happens next (main.ts: the missions still to do, or the alarm). */
+  firstLight: (() => string) | null = null;
   /** The crew just suggested a room (goalscard.ts: the watch buzzes, the list highlights it). */
   onHint: ((room: RoomId) => void) | null = null;
 
@@ -152,7 +162,7 @@ export class LastNight {
 
   /** Start the night. `briefed`: started from the briefing card itself (no second card). */
   start(opts: { briefed?: boolean } = {}) {
-    if (this.finaleT >= 0) return;
+    if (this.finaleT >= 0 || this.watching) return;
     if (this.state.started && !this.state.ended) {
       if (this.state.paused) this.resume();
       return;
@@ -190,14 +200,14 @@ export class LastNight {
 
   /** The menu's one button: start, pause or resume. */
   toggle() {
-    if (this.finaleT >= 0) return;
+    if (this.finaleT >= 0 || this.watching) return;
     if (!this.started) this.start();
     else if (this.state.paused) this.resume();
     else this.pause();
   }
 
   menuLabel(): string {
-    if (this.finaleT >= 0) return 'The last night: watching';
+    if (this.finaleT >= 0 || this.watching) return 'The last night: watching';
     if (!this.started) return this.state.ended ? 'Start another last night' : 'Start the last night';
     if (this.state.paused) return `Resume the last night (${roomsKept(this.state)}/${ROOMS.length})`;
     return `Last night: ${roomsKept(this.state)}/${ROOMS.length} · pause`;
@@ -205,11 +215,39 @@ export class LastNight {
 
   /** You're out front, the night's on: walk out to the lakefront and watch it come down. */
   canFinale(): boolean {
-    return this.started && !this.state.paused && this.finaleT < 0 && this.outFront(this.d.feet());
+    return this.started && !this.state.paused && this.finaleT < 0 && !this.watching && this.outFront(this.d.feet());
+  }
+
+  /** The ending's begun (finale/: the alarm, or "Watch it come down"). */
+  beginWatching() {
+    if (this.watching) return;
+    this.watching = true;
+    this.closePanel();
+    this.onChange?.();
+  }
+
+  /** The credits roll: the night's over (nothing saved: the next load is a fresh night). */
+  endNight() {
+    this.watching = false;
+    this.state = { ...this.state, ended: true };
+    this.save();
+  }
+
+  /** The sky, set by the ending (0 night, 1 first light). */
+  setSky(k: number) {
+    if (Math.abs(k - this.dawnShown) > 1e-3) this.dawnTo(k);
+  }
+
+  get sky() {
+    return Math.max(0, this.dawnShown);
   }
 
   finale() {
     if (!this.canFinale()) return;
+    if (this.runFinale) {
+      this.runFinale();
+      return;
+    }
     this.finaleT = 0;
     this.closePanel();
     const s0 = this.state;
@@ -296,6 +334,7 @@ export class LastNight {
     syncSky();
     this.dust?.update(dt);
     if (this.dust?.done) this.dust = null;
+    if (this.watching) return;
     if (this.finaleT >= 0) {
       this.finaleT += dt;
       this.dawnTo(Math.min(1, dawn(this.state) + this.finaleT / 6));
@@ -376,7 +415,7 @@ export class LastNight {
     }, 5200);
     if (!k.secret) {
       setTimeout(() => {
-        if (n === ROOMS.length) this.d.hud.banner('FIRST LIGHT', 'Every room said goodbye. Walk out front when you\'re ready.');
+        if (n === ROOMS.length) this.d.hud.banner('FIRST LIGHT', this.firstLight?.() ?? 'Every room said goodbye. Walk out front when you\'re ready.');
         else if (!cel) {
           // Ticked off the list (goals.ts): a check, and what's next.
           const v = goalsView({ missions: freshMissions(), story: this.state, hinted: this.lastHint });

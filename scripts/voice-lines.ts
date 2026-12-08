@@ -304,6 +304,13 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     for (const id of ['security', 'cook_pizza', 'cook_burger', 'cook_noodles', 'cook_gelato', 'clerk']) for (const t of Object.values(STAFF_WHERE)) addEl(elVoice(id), t, 2);
     for (const id of ['crew_rocco', 'crew_dev', 'crew_mikey', 'nixie']) addEl(elVoice(id), STAFF_WHERE.unknown, 2);
   }
+  // The ending (finale/lines.ts): the building's PA (el_pa) and the demolition foreman (el_foreman), both new to the cast;
+  // security walking you out, your crew all the way out and after, the regulars in the crowd gasping and coughing.
+  // Priority 1: until recorded they're captions only (the crowd's are silent).
+  {
+    const { finaleLines } = await import('../src/client/finale/lines');
+    for (const [id, t] of finaleLines()) addEl(elVoice(id), t);
+  }
   const elLines = [...el.values()].sort((x, y) => (x.voice + x.id).localeCompare(y.voice + y.id));
   writeFileSync('tools/voices/eleven-lines.json', JSON.stringify(elLines, null, 1));
   const chars = elLines.reduce((n, l) => n + l.text.length, 0);

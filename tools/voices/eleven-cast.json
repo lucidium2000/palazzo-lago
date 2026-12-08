@@ -299,5 +299,23 @@
   "voice_id": "f5HLTX707KIM4SzJYzSz",
   "name": "Brad - Casual Customer Care",
   "public_owner_id": "675db5c1a341e2f820aefb00825680aa042d958a4a3aef3200735c799210dcb4"
+ },
+ "el_pa": {
+  "voice_id": "BeydSYsiEvkOxDwdvf89",
+  "name": "Georgette - Neutral, Calm and Steady",
+  "brief": "woman, calm, clear, measured public-address voice of a big hotel, neutral American, unhurried even in an emergency",
+  "stability": 0.5,
+  "similarity_boost": 0.8,
+  "style": 0.3,
+  "public_owner_id": "1894606168936453b36aefee975a0a33ca304aae074566d2346054a82281fa3a"
+ },
+ "el_foreman": {
+  "voice_id": "BaM0BNY0ovEPFiJpeus8",
+  "name": "Jimmy - Rural, Experienced and Calm",
+  "brief": "man in his fifties, gravelly, weathered construction foreman on a bullhorn, Midwestern American, plain-spoken, proud",
+  "stability": 0.4,
+  "similarity_boost": 0.8,
+  "style": 0.4,
+  "public_owner_id": "275f2c2643bc5d6c8d95d87760ccaf1870a1422aeefe04722f493fbeb488e75a"
  }
 }
