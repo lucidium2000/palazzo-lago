@@ -2627,12 +2627,17 @@ async function main() {
     aiTalk: { label: () => brainMenuLabel(brain), toggle: () => brain.set({ enabled: !brain.settings.enabled }) },
     voiceUpgrade,
     padCheck: () => hud.vrInfo(pad.diagnose()),
+    walkCheck: () => {
+      walkCheck.left = 20;
+      walkCheck.t = 1;
+    },
     comfort: () => player.comfort,
     setComfort: (c) => {
       Object.assign(player.comfort, c);
       saveComfort(player.comfort);
       moodMarks.enabled = player.comfort.moodMarks;
       showMoodMarks();
+      showWalkInPlace();
     },
     captionsOn: () => voices.captions,
     toggleCaptions: () => document.getElementById('captions')!.click(),
@@ -2749,6 +2754,19 @@ async function main() {
       /* private mode */
     }
     showNearHeard();
+  });
+  // Walking in place (hand tracking with no controller: headwalk.ts), the same setting as the VR menu's.
+  const walkInPlaceBtn = document.getElementById('walk-in-place-toggle');
+  function showWalkInPlace() {
+    if (walkInPlaceBtn) walkInPlaceBtn.textContent = player.comfort.walkInPlace ? 'Walk in place on' : 'Walk in place off';
+  }
+  showWalkInPlace();
+  walkInPlaceBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    player.comfort.walkInPlace = !player.comfort.walkInPlace;
+    saveComfort(player.comfort);
+    showWalkInPlace();
+    vrMenu.redraw();
   });
   // Show mood changes (a tiny face over someone's head when their mood with you changes: moodmark.ts).
   const moodMarksBtn = document.getElementById('mood-marks-toggle');
@@ -3193,6 +3211,7 @@ async function main() {
     loadProgress(1, 'Ready');
     clearInterval(tipTimer);
   }
+  const walkCheck = { left: 0, t: 0 };
   renderer.setAnimationLoop(() => {
     timer.update();
     if (lightingBusy) {
@@ -3216,7 +3235,16 @@ async function main() {
     }
     pad.update(dt);
     interaction.update();
+    player.frameTime = t;
     player.update(dt, interaction);
+    if (walkCheck.left > 0 && renderer.xr.isPresenting) {
+      // Walking in place, live (the VR menu's check): for tuning on a headset.
+      walkCheck.left -= dt;
+      if ((walkCheck.t += dt) >= 1) {
+        walkCheck.t = 0;
+        hud.vrInfo(player.headWalkOn() ? player.headWalk.describe() : player.comfort.walkInPlace ? 'Walk in place: only with hand tracking and no controller' : 'Walk in place: off (VR menu)');
+      }
+    }
     {
       // Stopped on the bed: you lie down (bed.ts).
       const st = player.stool;

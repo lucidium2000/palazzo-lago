@@ -22,7 +22,7 @@ import { replyPrompt } from './replyhud';
  * off; "Reset hints" lets every one of them show again.
  */
 
-export type HintIcon = 'point' | 'palm' | 'stick' | 'crouch' | 'keys' | 'record' | 'joystick' | 'mouth' | 'wear' | 'fist' | 'wipe' | 'watch';
+export type HintIcon = 'point' | 'palm' | 'stick' | 'crouch' | 'keys' | 'record' | 'joystick' | 'mouth' | 'wear' | 'fist' | 'wipe' | 'watch' | 'feet';
 
 interface HintData {
   text: string;
@@ -205,7 +205,7 @@ export class Hints {
     const station = d.station() ?? '';
     // No thumbstick: how to walk here (a left fist with hand tracking, a touchpad, a drag...).
     const walk = d.locoHint?.() ?? (d.padOnly?.() ? { key: 'touchpad', text: 'Slide up on the touchpad to walk, to the edge to run, sideways to turn' } : null);
-    if (walk) this.ask(walk.key, walk.text, walk.key === 'walk-fist' ? 'fist' : 'stick');
+    if (walk) this.ask(walk.key, walk.text, walk.key === 'walk-fist' ? 'fist' : walk.key === 'walk-bob' ? 'feet' : 'stick');
     // The watch: when you look at it (or after a while, wherever your wrist is).
     if (d.watch.lookedAt || this.xrTime > 25) this.ask('watch', ctl ? 'Tap your watch (or press Y) for the menu' : 'Tap your watch for the menu', 'watch', () => (d.watch.group.visible ? d.watch.group.getWorldPosition(new THREE.Vector3()) : null), 0.05);
     // At a table: bet with a fingertip, the wallet on your palm.
@@ -469,6 +469,15 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: HintIcon, x: number,
       // A napkin rubbing back and forth.
       g.strokeRect(-12, -16, 24, 18);
       line(-20, 12, -8, 18, 4, 12, 16, 18);
+      break;
+    case 'feet':
+      // Two footprints, one a step ahead of the other.
+      g.beginPath();
+      g.ellipse(-8, 6, 6, 11, -0.15, 0, Math.PI * 2);
+      g.stroke();
+      g.beginPath();
+      g.ellipse(9, -8, 6, 11, 0.15, 0, Math.PI * 2);
+      g.stroke();
       break;
     case 'watch':
       circle(0, 0, 13);

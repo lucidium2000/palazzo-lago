@@ -12,6 +12,7 @@ import { deskLieView, GetUpIntent, vrLieDrop, vrLieYaw, type LieSpot } from './b
 import { Fader } from './net/fade';
 import { HeightCalibrator } from './xrheight';
 import { DRUNK_FX_MODES, pacedSpeed, stumbleStep, type DrunkFxMode, type Pace } from './buzz';
+import { Course, HeadWalk, headWalkSpeed } from './headwalk';
 
 /**
  * The player. Desktop: first-person walking (mouse-look with pointer lock, or
@@ -19,7 +20,8 @@ import { DRUNK_FX_MODES, pacedSpeed, stumbleStep, type DrunkFxMode, type Pace } 
  * bob; sit down at a game for a framed view. VR: the headset drives the camera
  * inside the rig; the left stick walks (with a comfort vignette), the right
  * stick snap-turns (a touchpad without a stick works as the left stick:
- * padmove.ts), and pointing at the floor still teleports. Hold the right
+ * padmove.ts), and pointing at the floor still teleports. Hand tracking with
+ * no controller: walk in place (headwalk.ts) or with a left fist. Hold the right
  * stick in (desktop: C) to crouch, or in deep water to swim down.
  */
 
@@ -938,6 +940,8 @@ export class Player {
     offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
     this.rig.position.copy(pivot).add(offset);
     this.rig.rotation.y += angle;
+    // Walking in place: your course turns with you.
+    this.course.turn(angle);
   }
 
   private step(dist: number, run: boolean, at: THREE.Vector3) {
@@ -1143,6 +1147,52 @@ export class Player {
   /** Walking without a thumbstick (left fist, transient pointer, DOM trackpad, pinch drag): xrlocoinput.ts. */
   xrLoco: XrLocoInput | null = null;
   private jumpWas = false;
+  /**
+   * Walking in place (headwalk.ts): hand tracking with no controller, the
+   * comfort setting on. Fed the headset's own height every XR frame.
+   */
+  readonly headWalk = new HeadWalk();
+  /** ...and where it takes you (your head's heading, held through glances). */
+  private course = new Course();
+  /** The frame's time (s, real, from main.ts), for walking in place; else dt is summed. */
+  frameTime: number | null = null;
+  private hwClock = 0;
+  /** A game controller paired to the headset was used lately (s left): walking in place stands down. */
+  private padUsedT = 0;
+
+  /** Walking in place could move you now: hands only (no stick, no game controller in use) and switched on. */
+  headWalkOn(): boolean {
+    return this.comfort.walkInPlace && !this.pad.anyStick && !this.padOnly && this.padUsedT <= 0 && !!this.xrLoco?.handsOnly();
+  }
+
+  /**
+   * Walking in place this frame: the speed it asks for (m/s, before pace,
+   * water and crouch), 0 when it doesn't. Samples the headset every frame
+   * it may be used; anything that rules it out (a stool, the pool, a lost
+   * head pose) starts it over.
+   */
+  private headWalkStep(dt: number): number {
+    const pl = this.padLoco;
+    if (Math.hypot(pl.moveX, pl.moveY) > 0.15 || Math.abs(pl.turnX) > 0.15 || pl.sprint || pl.crouch) this.padUsedT = 4;
+    else this.padUsedT = Math.max(0, this.padUsedT - dt);
+    this.hwClock = this.frameTime !== null && this.frameTime > this.hwClock ? this.frameTime : this.hwClock + dt;
+    if (!this.headWalkOn() || !this.headTracked || this.stool || this.swimming || this.diving) {
+      this.headWalk.reset();
+      this.course.reset();
+      return 0;
+    }
+    // The headset in the reference space (three.js copies the pose into the camera's local transform).
+    const c = this.camera;
+    this.hwEuler.setFromQuaternion(c.quaternion, 'YXZ');
+    this.headWalk.update({ t: this.hwClock, x: c.position.x, y: c.position.y, z: c.position.z, pitch: this.hwEuler.x }, !!this.station.engaged);
+    const yaw = this.course.update(dt, this.headYaw(), this.headWalk.drive > 0);
+    this.hwDir.set(-Math.sin(yaw), -Math.cos(yaw));
+    return this.headWalk.drive > 0 ? this.headWalk.drive * headWalkSpeed(this.headWalk.level, WALK, RUN) : 0;
+  }
+  private hwEuler = new THREE.Euler();
+  /** Walking in place is what moved you last. */
+  private bobDrove = false;
+  private hwDir = new THREE.Vector2();
 
   /** VR: how to walk on this device, for the one-time hint (null: sticks, nothing to say). */
   locoHint(): { key: string; text: string } | null {
@@ -1150,6 +1200,7 @@ export class Player {
     if (this.pad.anyStick) return null;
     switch (this.xrLoco?.hintMethod()) {
       case 'fist':
+        if (this.headWalkOn()) return { key: 'walk-bob', text: "Walk in place to move: bob like you're walking, faster to run (a left fist walks too)" };
         return { key: 'walk-fist', text: 'Left fist, thumb out sideways: walk. Thumb up: run. Quick squeeze: jump' };
       case 'pointer':
         return { key: 'walk-pointer', text: 'Touch and drag to walk: up walks, further runs, sideways turns (a quick tap still clicks)' };
@@ -1209,6 +1260,8 @@ export class Player {
     for (const { handedness, gamepad } of interaction.gamepads()) if (handedness === 'left' && gamepad.buttons[3]?.pressed) sprint = true;
     if (padMove && pl.sprint) sprint = true;
     let target = 0;
+    // Walking in place (hand tracking): sampled every frame; a stick, a pad or a fist goes first.
+    const bob = this.headWalkStep(dt);
     if ((loco.gait && !padMove) || mag > dead) {
       const k = (mag - dead) / (1 - dead);
       // A touchpad: any slide walks (a short one a little slower), to the edge runs.
@@ -1226,9 +1279,17 @@ export class Player {
         target *= this.gate.filter(dt, mag, across, !!loco.gait);
       }
       if (target > 0) this.xrDir.set(dx, dz);
+      this.bobDrove = false;
+    } else if (bob > 0) {
+      this.bobDrove = true;
+      // Walking in place: along your course. At a station it must get through the gate like a fist does.
+      target = bob;
+      if (this.station.engaged || this.gate.open) target *= this.gate.filter(dt, 1, 1, true);
+      if (target > 0) this.xrDir.copy(this.hwDir);
     } else this.gate.reset();
     target = this.paced(target * this.waterDrag() * this.crouch.speedFactor);
-    this.speedNow += (target - this.speedNow) * Math.min(1, dt * (target > this.speedNow ? 5 : 8));
+    // (Walking in place eases itself out already, so the moment you stop stepping you soon stand.)
+    this.speedNow += (target - this.speedNow) * Math.min(1, dt * (target > this.speedNow ? 5 : this.bobDrove ? 20 : 8));
     let speed = 0;
     if (this.speedNow > 0.03) {
       // From your body, not your head: leaning in over a table and then stepping isn't a push back.
@@ -1303,14 +1364,17 @@ export interface Comfort {
   drunkFx: DrunkFxMode;
   /** Show mood changes: a tiny face over someone's head for a moment when their mood with you changes (moodmark.ts). */
   moodMarks: boolean;
+  /** Hand tracking with no controller: walking in place (bobbing as you step) walks you, faster runs (headwalk.ts). */
+  walkInPlace: boolean;
 }
 
 export function loadComfort(): Comfort {
-  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, drunkFx: 'full', moodMarks: true };
+  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, drunkFx: 'full', moodMarks: true, walkInPlace: true };
   try {
     const c = { ...d, ...JSON.parse(localStorage.getItem('palazzo-lago.comfort') || '{}') } as Comfort;
     if (!DRUNK_FX_MODES.includes(c.drunkFx)) c.drunkFx = 'full';
     if (typeof c.moodMarks !== 'boolean') c.moodMarks = true;
+    if (typeof c.walkInPlace !== 'boolean') c.walkInPlace = true;
     return c;
   } catch {
     return d;
