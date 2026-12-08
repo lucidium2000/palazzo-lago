@@ -223,6 +223,8 @@ export class VrMenu {
         // Drunk visual effects (haze, blur): full, mild or off; the luck, the slower legs and the breather stay.
         ['drunkfx', () => `Drunk effects: ${d.comfort().drunkFx}`, () => d.setComfort({ drunkFx: nextDrunkFx(d.comfort().drunkFx) })],
         ['moodmarks', () => (d.comfort().moodMarks ? 'Show mood changes: on' : 'Show mood changes: off'), () => d.setComfort({ moodMarks: !d.comfort().moodMarks })],
+        // The evacuation alarm's strobes (finale/alarm.ts): a headset gets gentle at most anyway.
+        ['flashes', () => `Alarm flashes: ${d.comfort().flashes === 'full' ? 'gentle (VR)' : d.comfort().flashes}`, () => d.setComfort({ flashes: d.comfort().flashes === 'off' ? 'gentle' : 'off' })],
         ...(d.hints
           ? ([
               ['hints', () => (d.hints!.enabled ? 'Show hints: on' : 'Show hints: off'), () => (d.hints!.enabled = !d.hints!.enabled)],

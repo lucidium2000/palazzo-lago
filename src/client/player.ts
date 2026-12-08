@@ -1366,15 +1366,18 @@ export interface Comfort {
   moodMarks: boolean;
   /** Hand tracking with no controller: walking in place (bobbing as you step) walks you, faster runs (headwalk.ts). */
   walkInPlace: boolean;
+  /** The evacuation alarm's strobes and flicker (finale/alarm.ts): full, gentle or off (a headset gets gentle at most). */
+  flashes: 'full' | 'gentle' | 'off';
 }
 
 export function loadComfort(): Comfort {
-  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, drunkFx: 'full', moodMarks: true, walkInPlace: true };
+  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, drunkFx: 'full', moodMarks: true, walkInPlace: true, flashes: 'full' };
   try {
     const c = { ...d, ...JSON.parse(localStorage.getItem('palazzo-lago.comfort') || '{}') } as Comfort;
     if (!DRUNK_FX_MODES.includes(c.drunkFx)) c.drunkFx = 'full';
     if (typeof c.moodMarks !== 'boolean') c.moodMarks = true;
     if (typeof c.walkInPlace !== 'boolean') c.walkInPlace = true;
+    if (!['full', 'gentle', 'off'].includes(c.flashes)) c.flashes = 'full';
     return c;
   } catch {
     return d;

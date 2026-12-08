@@ -450,6 +450,8 @@ export interface EntranceCast {
 export interface EntranceArea {
   root: THREE.Group;
   traffic: Traffic;
+  /** The boulevard's passing traffic (hidden while the street's closed for the demolition: finale/). */
+  street: THREE.Object3D | null;
   fleet: CarFleet;
   sound: EntranceSound;
   cast: EntranceCast | null;
@@ -1119,6 +1121,7 @@ export function buildEntrance(deps: {
   const area: EntranceArea = {
     root,
     traffic: null as unknown as Traffic,
+    street: traffic3.mesh,
     fleet,
     sound: new EntranceSound(deps.sound, root),
     cast: null,

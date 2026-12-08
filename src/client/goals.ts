@@ -1,4 +1,5 @@
 import { canSkip, currentMission, freshMissions, isPassed, MISSIONS, missionLine, progressFrac, progressText, type MissionState } from './missions';
+import { missionsLeft } from './finale/plan';
 import { COUNTERS, KEEPSAKES, nextHint, ROOM_GOALS, ROOMS, roomsKept, SECRETS, secretsKept, skyLabel, type Keepsake, type RoomId, type StoryState } from './lastnight/story';
 
 /**
@@ -83,12 +84,23 @@ export interface GoalsInput {
   story: StoryState;
   /** The room the crew last suggested (LastNight.hinted): the current item while it's still to do. */
   hinted?: RoomId | null;
+  /** The ending (finale/): not yet, getting out, out front, or seen through. */
+  finale?: FinaleGoal;
 }
+
+export type FinaleGoal = 'off' | 'evac' | 'outside' | 'done';
+
+/** The Last Night list's last item: the ending, and what sets it off. */
+export const OUT_ITEM = {
+  id: 'ln-out',
+  label: "Get out — it's coming down",
+  where: 'Front doors · Lobby',
+} as const;
 
 /** The checklist now. */
 export function goalsView(i: GoalsInput): GoalsView {
   const s = i.story;
-  if (s.started && !s.ended) return lastNightView(s, i.hinted ?? null);
+  if (s.started && !s.ended) return lastNightView(s, i.hinted ?? null, i.missions ?? freshMissions(), i.finale ?? 'off');
   const ms = i.missions ?? freshMissions();
   const cur = currentMission(ms);
   const items: GoalItem[] = MISSIONS.map((m) => {
@@ -125,9 +137,9 @@ export function goalsView(i: GoalsInput): GoalsView {
   };
 }
 
-function lastNightView(s: StoryState, hinted: RoomId | null): GoalsView {
+function lastNightView(s: StoryState, hinted: RoomId | null, ms: MissionState, fin: FinaleGoal): GoalsView {
   // The room the crew suggested, while it's still to do; else the first open one in the night's usual flow.
-  const next = !s.paused ? (hinted && !s.kept.includes(hinted) ? hinted : (nextHint(s, null)?.id as RoomId | undefined) ?? null) : null;
+  const next = !s.paused && fin === 'off' ? (hinted && !s.kept.includes(hinted) ? hinted : (nextHint(s, null)?.id as RoomId | undefined) ?? null) : null;
   const items: GoalItem[] = KEEPSAKES.filter((k) => !k.secret).map((k) => ({
     id: 'ln-' + k.id,
     label: k.id === 'food' && !s.kept.includes('food') && s.ate.length ? `${k.place} ${s.ate.length}/${COUNTERS.length}` : k.place,
@@ -139,6 +151,26 @@ function lastNightView(s: StoryState, hinted: RoomId | null): GoalsView {
   }));
   // Secrets: only once found.
   for (const k of KEEPSAKES) if (k.secret && s.kept.includes(k.id)) items.push({ id: 'ls-' + k.id, label: k.name, line: k.name, where: k.place, done: true, secret: true });
+  // The missions still to do (the ending wants the whole chain too).
+  const mLeft = missionsLeft(ms);
+  const roomsLeft = ROOMS.length - roomsKept(s);
+  if (mLeft > 0 && fin === 'off') {
+    const m = currentMission(ms);
+    items.push({ id: 'ln-missions', label: `Finish the missions (${mLeft} left)`, line: `Missions: ${m ? missionLine(m, ms) : 'finish the chain'}${m ? ` · ${m.where}` : ''}`, where: m?.where ?? 'Goals · Missions', detail: m ? missionLine(m, ms) : 'Finish the night\'s missions', done: false, current: (!next && !roomsLeft) || undefined });
+  }
+  // The last item: the ending. What sets it off, until it's on; then the way out.
+  const need = [roomsLeft ? `${roomsLeft} room${roomsLeft > 1 ? 's' : ''}` : '', mLeft ? `${mLeft} mission${mLeft > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+  const outDetail =
+    fin === 'evac'
+      ? 'Evacuate: follow the green arrows to the lifts, down to the Lobby and out the front doors'
+      : fin === 'outside'
+        ? 'Across the street, behind the police line: watch it come down'
+        : fin === 'done'
+          ? 'Goodbye, Palazzo Lago'
+          : need
+            ? `Comes down once every mission and all ${ROOMS.length} rooms are done (${need} to go) · or walk out front to watch it early`
+            : 'Everything done: any moment now';
+  items.push({ ...OUT_ITEM, line: `Last Night: ${outDetail}`, detail: outDetail, done: fin === 'done', current: (fin === 'evac' || fin === 'outside' || (!next && !roomsLeft && !mLeft)) || undefined });
   return {
     kind: 'lastnight',
     title: 'The Last Night',

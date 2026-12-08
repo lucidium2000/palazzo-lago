@@ -22,7 +22,7 @@ export const BRIEFING = {
     'Collect a keepsake from each of 12 places by joining in its farewell: any order, no clock.',
     "Your watch's Goals card (N on a screen) says what each place wants: win a bet at craps, buy the boys a round, front row for Nixie…",
     'The sky lightens with every keepsake you collect. Three secrets are hidden too.',
-    'When you are ready, walk out the front doors to the porte-cochère and watch it come down.',
+    'Finish every mission and all 12 places and the demolition is moved up: get out when the alarm goes. Or walk out the front doors any time and watch it come down.',
     'Your ending depends on how many you collect: 5 for Last Call, 10 to Close the Place Down.',
   ],
 } as const;

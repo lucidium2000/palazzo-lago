@@ -2484,6 +2484,12 @@
   "p": 1
  },
  {
+  "id": "1af7d549",
+  "voice": "el_crew_dev",
+  "text": "[reluctant, smiling] ...Fine. Up top.",
+  "p": 1
+ },
+ {
   "id": "1ce3bf72",
   "voice": "el_crew_dev",
   "text": "[dry] Well. You tried. Physically.",
@@ -2646,9 +2652,27 @@
   "p": 1
  },
  {
+  "id": "4e49f434",
+  "voice": "el_crew_dev",
+  "text": "Lobby! Hit the Lobby!",
+  "p": 1
+ },
+ {
   "id": "4f0b2d2f",
   "voice": "el_crew_dev",
   "text": "[sarcastic] Oh, great. Throwing things. That's new.",
+  "p": 1
+ },
+ {
+  "id": "5088eab6",
+  "voice": "el_crew_dev",
+  "text": "[stunned, quiet] Thirty-one years. Gone in ten seconds.",
+  "p": 1
+ },
+ {
+  "id": "51f0bd4d",
+  "voice": "el_crew_dev",
+  "text": "Front row. Of course.",
   "p": 1
  },
  {
@@ -2664,9 +2688,21 @@
   "p": 1
  },
  {
+  "id": "5715570a",
+  "voice": "el_crew_dev",
+  "text": "We barely said goodbye to the place, man.",
+  "p": 1
+ },
+ {
   "id": "5a07aab3",
   "voice": "el_crew_dev",
   "text": "Here we go, here we go!",
+  "p": 1
+ },
+ {
+  "id": "5b282c7a",
+  "voice": "el_crew_dev",
+  "text": "[sniffing] I'm not crying. It's the dust.",
   "p": 1
  },
  {
@@ -2733,6 +2769,12 @@
   "id": "6d9f9909",
   "voice": "el_crew_dev",
   "text": "Come on, come on!",
+  "p": 1
+ },
+ {
+  "id": "7324784e",
+  "voice": "el_crew_dev",
+  "text": "This way! Come on!",
   "p": 1
  },
  {
@@ -2847,6 +2889,12 @@
   "id": "92daf7c5",
   "voice": "el_crew_dev",
   "text": "Oh it's happening!",
+  "p": 1
+ },
+ {
+  "id": "95dfe2ee",
+  "voice": "el_crew_dev",
+  "text": "We missed a few rooms. We'll tell it like we didn't.",
   "p": 1
  },
  {
@@ -3132,6 +3180,12 @@
   "p": 1
  },
  {
+  "id": "e0336c72",
+  "voice": "el_crew_dev",
+  "text": "[out of breath] They moved it up. It is coming down now.",
+  "p": 1
+ },
+ {
   "id": "e24e50a3",
   "voice": "el_crew_dev",
   "text": "[deadpan] Did you just slap me. In public.",
@@ -3195,6 +3249,12 @@
   "id": "0360eaea",
   "voice": "el_crew_mikey",
   "text": "Don't touch him, he's on fire!",
+  "p": 1
+ },
+ {
+  "id": "05744837",
+  "voice": "el_crew_mikey",
+  "text": "[excited] Up top!",
   "p": 1
  },
  {
@@ -3294,6 +3354,12 @@
   "p": 1
  },
  {
+  "id": "23e67cce",
+  "voice": "el_crew_mikey",
+  "text": "[panicking] Guys! Wait for me!",
+  "p": 1
+ },
+ {
   "id": "24bae909",
   "voice": "el_crew_mikey",
   "text": "[laughs, then annoyed] Okay, that was funny. But also, why?!",
@@ -3357,6 +3423,12 @@
   "id": "39e5f4f4",
   "voice": "el_crew_mikey",
   "text": "That one hurt to watch.",
+  "p": 1
+ },
+ {
+  "id": "3af2e5a6",
+  "voice": "el_crew_mikey",
+  "text": "[urgent] Hurry, hurry, hurry!",
   "p": 1
  },
  {
@@ -3474,6 +3546,12 @@
   "p": 1
  },
  {
+  "id": "5e6c79d4",
+  "voice": "el_crew_mikey",
+  "text": "[relieved, laughing] We made it! We actually made it!",
+  "p": 1
+ },
+ {
   "id": "5ef3fbeb",
   "voice": "el_crew_mikey",
   "text": "We should hit the bar at some point.",
@@ -3495,6 +3573,12 @@
   "id": "6692b1d6",
   "voice": "el_crew_mikey",
   "text": "Have you seen the fountains? We gotta go out on the terrace.",
+  "p": 1
+ },
+ {
+  "id": "66dfc9dc",
+  "voice": "el_crew_mikey",
+  "text": "[quiet] At least we saw it come down.",
   "p": 1
  },
  {
@@ -3546,6 +3630,12 @@
   "p": 1
  },
  {
+  "id": "7647e959",
+  "voice": "el_crew_mikey",
+  "text": "Best last night ever. Only last night ever, but still.",
+  "p": 1
+ },
+ {
   "id": "76c7d991",
   "voice": "el_crew_mikey",
   "text": "[whimpers] Ow... my face... I love you guys though.",
@@ -3567,6 +3657,12 @@
   "id": "7ef4e270",
   "voice": "el_crew_mikey",
   "text": "Classy move.",
+  "p": 1
+ },
+ {
+  "id": "7f5557e6",
+  "voice": "el_crew_mikey",
+  "text": "[nervous] Elevators in a fire alarm. Love that for us.",
   "p": 1
  },
  {
@@ -3615,6 +3711,12 @@
   "id": "8e616981",
   "voice": "el_crew_mikey",
   "text": "[squeamish] Ew, ew, ew! You okay?",
+  "p": 1
+ },
+ {
+  "id": "8fef36db",
+  "voice": "el_crew_mikey",
+  "text": "Same time next year? ...Oh. Right.",
   "p": 1
  },
  {
@@ -3912,6 +4014,12 @@
   "p": 1
  },
  {
+  "id": "e57a5bc0",
+  "voice": "el_crew_mikey",
+  "text": "[coughing] Guys, I cannot see anything!",
+  "p": 1
+ },
+ {
   "id": "e5ea8d36",
   "voice": "el_crew_mikey",
   "text": "There it is!",
@@ -3996,6 +4104,12 @@
   "p": 1
  },
  {
+  "id": "094b821e",
+  "voice": "el_crew_rocco",
+  "text": "[quiet, proud] We closed the place down. Every room. Every last one.",
+  "p": 1
+ },
+ {
   "id": "0a0ee878",
   "voice": "el_crew_rocco",
   "text": "Cheers, brother!",
@@ -4062,6 +4176,12 @@
   "p": 1
  },
  {
+  "id": "1c5ddfe3",
+  "voice": "el_crew_rocco",
+  "text": "[shouting] Come on, we gotta go!",
+  "p": 1
+ },
+ {
   "id": "1db8d06d",
   "voice": "el_crew_rocco",
   "text": "My guy!",
@@ -4086,9 +4206,21 @@
   "p": 1
  },
  {
+  "id": "24931e43",
+  "voice": "el_crew_rocco",
+  "text": "[warm] Good night. Good goodbye.",
+  "p": 1
+ },
+ {
   "id": "2570dcb7",
   "voice": "el_crew_rocco",
   "text": "Nobody's gonna believe this back home.",
+  "p": 1
+ },
+ {
+  "id": "2788cf38",
+  "voice": "el_crew_rocco",
+  "text": "[shouting] There you are!",
   "p": 1
  },
  {
@@ -4122,6 +4254,12 @@
   "p": 1
  },
  {
+  "id": "2d39e3dd",
+  "voice": "el_crew_rocco",
+  "text": "[shouting] Across the street, behind the line. Go!",
+  "p": 1
+ },
+ {
   "id": "2dd820de",
   "voice": "el_crew_rocco",
   "text": "Roulette's calling your name, I'm telling you.",
@@ -4143,6 +4281,12 @@
   "id": "2f131123",
   "voice": "el_crew_rocco",
   "text": "Bar, tables, pool party. In that order.",
+  "p": 1
+ },
+ {
+  "id": "3443607a",
+  "voice": "el_crew_rocco",
+  "text": "[stunned] Holy... It is just gone.",
   "p": 1
  },
  {
@@ -4266,6 +4410,12 @@
   "p": 1
  },
  {
+  "id": "56e604d0",
+  "voice": "el_crew_rocco",
+  "text": "[sighs] We should've stayed for the piano guy.",
+  "p": 1
+ },
+ {
   "id": "57a7fa55",
   "voice": "el_crew_rocco",
   "text": "That's insane!",
@@ -4311,6 +4461,12 @@
   "id": "673f6d00",
   "voice": "el_crew_rocco",
   "text": "That piano guy is smooth.",
+  "p": 1
+ },
+ {
+  "id": "675cd63d",
+  "voice": "el_crew_rocco",
+  "text": "[shouting] Keep up! Come on!",
   "p": 1
  },
  {
@@ -4401,6 +4557,12 @@
   "id": "8909cd92",
   "voice": "el_crew_rocco",
   "text": "Look at this ceiling. Who even builds this?",
+  "p": 1
+ },
+ {
+  "id": "893cfc3f",
+  "voice": "el_crew_rocco",
+  "text": "[warm] Bring it in, boys.",
   "p": 1
  },
  {
@@ -4683,6 +4845,12 @@
   "id": "eb68961a",
   "voice": "el_crew_rocco",
   "text": "[cheering] Whooo! This is insane!",
+  "p": 1
+ },
+ {
+  "id": "ebfb859c",
+  "voice": "el_crew_rocco",
+  "text": "[quietly] Here we go.",
   "p": 1
  },
  {
@@ -9138,6 +9306,12 @@
   "p": 2
  },
  {
+  "id": "3a2e0326",
+  "voice": "el_destiny",
+  "text": "[screaming] No way! NO WAY!",
+  "p": 1
+ },
+ {
   "id": "3a42da87",
   "voice": "el_destiny",
   "text": "I don't want to talk to you.",
@@ -10266,6 +10440,12 @@
   "p": 2
  },
  {
+  "id": "ca5bdb9a",
+  "voice": "el_destiny",
+  "text": "[coughing] My hair!",
+  "p": 1
+ },
+ {
   "id": "cb715d53",
   "voice": "el_destiny",
   "text": "Cheers! To Nixie, and to me getting married!",
@@ -10563,6 +10743,12 @@
   "id": "f5b3f3b8",
   "voice": "el_destiny",
   "text": "Get away from me. Seriously.",
+  "p": 1
+ },
+ {
+  "id": "f6215256",
+  "voice": "el_destiny",
+  "text": "[sniffling] Bye, Palazzo.",
   "p": 1
  },
  {
@@ -12432,6 +12618,90 @@
   "p": 1
  },
  {
+  "id": "06cf6bfe",
+  "voice": "el_foreman",
+  "text": "Five!",
+  "p": 1
+ },
+ {
+  "id": "300aa890",
+  "voice": "el_foreman",
+  "text": "Three!",
+  "p": 1
+ },
+ {
+  "id": "43541c1a",
+  "voice": "el_foreman",
+  "text": "[on a bullhorn] Thirty-one years, Palazzo Lago. Here we go. On my count.",
+  "p": 1
+ },
+ {
+  "id": "4b54b599",
+  "voice": "el_foreman",
+  "text": "[on a bullhorn, shouting] Fire in the hole!",
+  "p": 1
+ },
+ {
+  "id": "4c6cc212",
+  "voice": "el_foreman",
+  "text": "Four!",
+  "p": 1
+ },
+ {
+  "id": "4e7e24c2",
+  "voice": "el_foreman",
+  "text": "[on a bullhorn] That's it, folks. Stay behind the line until the dust settles. Thank you for coming out.",
+  "p": 1
+ },
+ {
+  "id": "5348c509",
+  "voice": "el_foreman",
+  "text": "[on a bullhorn] Ten!",
+  "p": 1
+ },
+ {
+  "id": "948c8fb7",
+  "voice": "el_foreman",
+  "text": "Seven!",
+  "p": 1
+ },
+ {
+  "id": "9d0fe23e",
+  "voice": "el_foreman",
+  "text": "Nine!",
+  "p": 1
+ },
+ {
+  "id": "ab3e8ece",
+  "voice": "el_foreman",
+  "text": "Two!",
+  "p": 1
+ },
+ {
+  "id": "b07e672d",
+  "voice": "el_foreman",
+  "text": "Eight!",
+  "p": 1
+ },
+ {
+  "id": "bd190678",
+  "voice": "el_foreman",
+  "text": "Six!",
+  "p": 1
+ },
+ {
+  "id": "e1e2f6b0",
+  "voice": "el_foreman",
+  "text": "One!",
+  "p": 1
+ },
+ {
+  "id": "e5fefbe2",
+  "voice": "el_foreman",
+  "text": "[on a bullhorn] Alright, folks, this is your demolition foreman. Everybody stay behind the barricades. We are clear, and we are armed.",
+  "p": 1
+ },
+ {
   "id": "006cd6f7",
   "voice": "el_kayla",
   "text": "How much?",
@@ -12588,6 +12858,12 @@
   "p": 2
  },
  {
+  "id": "14c357fd",
+  "voice": "el_kayla",
+  "text": "[coughing] Oh, geez.",
+  "p": 1
+ },
+ {
   "id": "1632df3f",
   "voice": "el_kayla",
   "text": "I'm betting seventeen next.",
@@ -12736,6 +13012,12 @@
   "voice": "el_kayla",
   "text": "I booked the tasting menu for nine.",
   "p": 2
+ },
+ {
+  "id": "2d36147f",
+  "voice": "el_kayla",
+  "text": "[quiet] Well. That was beautiful, actually.",
+  "p": 1
  },
  {
   "id": "2e3b5095",
@@ -13240,6 +13522,12 @@
   "voice": "el_kayla",
   "text": "Red or black, the classic.",
   "p": 2
+ },
+ {
+  "id": "76140dae",
+  "voice": "el_kayla",
+  "text": "[gasps] Oh my gosh!",
+  "p": 1
  },
  {
   "id": "764b51ab",
@@ -15564,6 +15852,12 @@
   "p": 1
  },
  {
+  "id": "a08b70eb",
+  "voice": "el_marcus",
+  "text": "[shouting] OH! There it goes!",
+  "p": 1
+ },
+ {
   "id": "a0d6e6a5",
   "voice": "el_marcus",
   "text": "Bro, get away from me.",
@@ -15658,6 +15952,12 @@
   "voice": "el_marcus",
   "text": "We should go out on the terrace for the fountains.",
   "p": 2
+ },
+ {
+  "id": "a93412bb",
+  "voice": "el_marcus",
+  "text": "[quiet, stunned] Man. That was something.",
+  "p": 1
  },
  {
   "id": "a9ccfc66",
@@ -15981,6 +16281,12 @@
   "id": "d490b5f1",
   "voice": "el_marcus",
   "text": "[annoyed] Watch where you're going, man.",
+  "p": 1
+ },
+ {
+  "id": "d57bee9b",
+  "voice": "el_marcus",
+  "text": "[coughing] Cover your face, cover your face!",
   "p": 1
  },
  {
@@ -18438,6 +18744,42 @@
   "p": 1
  },
  {
+  "id": "1c23ebdc",
+  "voice": "el_pa",
+  "text": "Attention all guests. Please proceed to the front entrance and cross to the boulevard. Do not return for your belongings.",
+  "p": 1
+ },
+ {
+  "id": "3fa66279",
+  "voice": "el_pa",
+  "text": "Staff, please check your areas and escort any remaining guests to the Lobby.",
+  "p": 1
+ },
+ {
+  "id": "6d57c1c0",
+  "voice": "el_pa",
+  "text": "Attention all guests. The demolition has been moved up. Please evacuate the building immediately.",
+  "p": 1
+ },
+ {
+  "id": "9449a355",
+  "voice": "el_pa",
+  "text": "Please make your way to the Lobby and leave by the front doors. The elevators are running express to the Lobby.",
+  "p": 1
+ },
+ {
+  "id": "ab92922b",
+  "voice": "el_pa",
+  "text": "Final call. All guests must leave the building now.",
+  "p": 1
+ },
+ {
+  "id": "c5ecb31f",
+  "voice": "el_pa",
+  "text": "This is not a drill. All guests and staff, please evacuate the building immediately.",
+  "p": 1
+ },
+ {
   "id": "01d007dd",
   "voice": "el_priya",
   "text": "Have you seen the bathrooms?",
@@ -18453,6 +18795,12 @@
   "id": "05f13710",
   "voice": "el_priya",
   "text": "No idea. Try the front desk.",
+  "p": 1
+ },
+ {
+  "id": "060d1e6c",
+  "voice": "el_priya",
+  "text": "[quiet] I can't believe it's gone.",
   "p": 1
  },
  {
@@ -19362,6 +19710,12 @@
   "p": 1
  },
  {
+  "id": "8180f3eb",
+  "voice": "el_priya",
+  "text": "[coughing] Oh, gross.",
+  "p": 1
+ },
+ {
   "id": "82a91cef",
   "voice": "el_priya",
   "text": "Priya. Nice to meet you. Quickly, though, I've got a hot table.",
@@ -19605,6 +19959,12 @@
   "id": "a0555249",
   "voice": "el_priya",
   "text": "[cracks neck] Let's make this quick, I have a table waiting.",
+  "p": 1
+ },
+ {
+  "id": "a0700f2f",
+  "voice": "el_priya",
+  "text": "[gasps] Oh my God, oh my God!",
   "p": 1
  },
  {
@@ -22362,6 +22722,12 @@
   "p": 1
  },
  {
+  "id": "1006aab0",
+  "voice": "el_rosa",
+  "text": "[coughing]",
+  "p": 1
+ },
+ {
   "id": "1094c5cc",
   "voice": "el_rosa",
   "text": "You look like you need a drink. The bar's amazing.",
@@ -23076,6 +23442,12 @@
   "p": 2
  },
  {
+  "id": "7b69abd8",
+  "voice": "el_rosa",
+  "text": "[gasps] Dios mio.",
+  "p": 1
+ },
+ {
   "id": "7ba68717",
   "voice": "el_rosa",
   "text": "You came for her, or for the pool?",
@@ -23265,6 +23637,12 @@
   "id": "8ff5128c",
   "voice": "el_rosa",
   "text": "[annoyed] Que maleducado.",
+  "p": 1
+ },
+ {
+  "id": "90579add",
+  "voice": "el_rosa",
+  "text": "[quiet] Adios, viejo.",
   "p": 1
  },
  {
@@ -24450,6 +24828,12 @@
   "p": 2
  },
  {
+  "id": "1a223676",
+  "voice": "el_sal",
+  "text": "[softly] I sang in that lounge.",
+  "p": 1
+ },
+ {
   "id": "1aeeee30",
   "voice": "el_sal",
   "text": "[shouting] Here she comes! Here she comes!",
@@ -24849,6 +25233,12 @@
   "id": "478d6076",
   "voice": "el_sal",
   "text": "Not now. Leave an old man alone.",
+  "p": 1
+ },
+ {
+  "id": "47e162a6",
+  "voice": "el_sal",
+  "text": "[gasps] Oh my God.",
   "p": 1
  },
  {
@@ -25800,6 +26190,12 @@
   "p": 2
  },
  {
+  "id": "c8bc3853",
+  "voice": "el_sal",
+  "text": "[coughing heavily]",
+  "p": 1
+ },
+ {
   "id": "cbbd2e84",
   "voice": "el_sal",
   "text": "What's your system for craps?",
@@ -26376,6 +26772,12 @@
   "p": 1
  },
  {
+  "id": "3776312f",
+  "voice": "el_security",
+  "text": "Okay. Out you go. This way, watch your step.",
+  "p": 1
+ },
+ {
   "id": "3e30e1a7",
   "voice": "el_security",
   "text": "Not in here, pal. Walk it off.",
@@ -26538,6 +26940,12 @@
   "p": 1
  },
  {
+  "id": "81fbc36c",
+  "voice": "el_security",
+  "text": "Everybody back behind the line, please.",
+  "p": 1
+ },
+ {
   "id": "824edbb8",
   "voice": "el_security",
   "text": "Security. That's all you need to know.",
@@ -26610,6 +27018,12 @@
   "p": 1
  },
  {
+  "id": "9b7a824c",
+  "voice": "el_security",
+  "text": "You need to leave now. The building's coming down.",
+  "p": 1
+ },
+ {
   "id": "9d78d388",
   "voice": "el_security",
   "text": "You've been alright. Want a drink? On me.",
@@ -26676,6 +27090,12 @@
   "p": 1
  },
  {
+  "id": "afc766b6",
+  "voice": "el_security",
+  "text": "This isn't a request. Come with me, right now.",
+  "p": 1
+ },
+ {
   "id": "b5ece90c",
   "voice": "el_security",
   "text": "[firm] Easy. Hands down, take a walk.",
@@ -26724,6 +27144,12 @@
   "p": 1
  },
  {
+  "id": "c86e55ff",
+  "voice": "el_security",
+  "text": "Ma'am, you need to leave now. The building's coming down.",
+  "p": 1
+ },
+ {
   "id": "cb3e285c",
   "voice": "el_security",
   "text": "[laughs] Ha ha!",
@@ -26745,6 +27171,12 @@
   "id": "cf86e740",
   "voice": "el_security",
   "text": "That's not yours. Put it back.",
+  "p": 1
+ },
+ {
+  "id": "cff10d84",
+  "voice": "el_security",
+  "text": "Sir, you need to leave now. The building's coming down.",
   "p": 1
  },
  {
@@ -28986,6 +29418,12 @@
   "p": 1
  },
  {
+  "id": "9b8dc4a2",
+  "voice": "el_tommy",
+  "text": "[shrieks] Whoa whoa whoa!",
+  "p": 1
+ },
+ {
   "id": "9bd16454",
   "voice": "el_tommy",
   "text": "I split tens.",
@@ -29052,6 +29490,12 @@
   "p": 2
  },
  {
+  "id": "9fd80323",
+  "voice": "el_tommy",
+  "text": "[coughing] I can taste it!",
+  "p": 1
+ },
+ {
   "id": "a2a062b6",
   "voice": "el_tommy",
   "text": "Oh, that's great! That's so great!",
@@ -29091,6 +29535,12 @@
   "id": "a7a7b807",
   "voice": "el_tommy",
   "text": "I don't know. Please go away.",
+  "p": 1
+ },
+ {
+  "id": "a85ddf61",
+  "voice": "el_tommy",
+  "text": "[whispering] That was so loud.",
   "p": 1
  },
  {
@@ -30354,6 +30804,12 @@
   "p": 2
  },
  {
+  "id": "5935fe60",
+  "voice": "el_vinnie",
+  "text": "[coughing] Ugh, the dust!",
+  "p": 1
+ },
+ {
   "id": "5a0e3a8d",
   "voice": "el_vinnie",
   "text": "I need coffee.",
@@ -30678,6 +31134,12 @@
   "p": 1
  },
  {
+  "id": "813c520b",
+  "voice": "el_vinnie",
+  "text": "[gasps] Madonna mia, look at it go!",
+  "p": 1
+ },
+ {
   "id": "81b52f14",
   "voice": "el_vinnie",
   "text": "Oh, now THAT'S how you do it!",
@@ -30898,6 +31360,12 @@
   "voice": "el_vinnie",
   "text": "Past the slots, on the left.",
   "p": 2
+ },
+ {
+  "id": "a1e79841",
+  "voice": "el_vinnie",
+  "text": "[quiet] Thirty years I came here.",
+  "p": 1
  },
  {
   "id": "a320e460",
