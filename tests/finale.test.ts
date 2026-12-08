@@ -3,7 +3,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { freshMissions, MISSIONS, type MissionState } from '../src/client/missions';
 import { goalsView } from '../src/client/goals';
 import { freshState, KEEPSAKES, ROOMS, type StoryState } from '../src/client/lastnight/story';
-import { AFTER, AutoTrigger, COUNT, CueRunner, EVAC, atSpot, credits, cueList, everythingDone, gatherPlan, implosionMarks, missionsLeft, phaseAt, timeLeft } from '../src/client/finale/plan';
+import { AFTER, AutoTrigger, COUNT, CueRunner, EVAC, TOWER, VIEW_PITCH, atSpot, credits, cueList, everythingDone, gatherPlan, implosionMarks, lineDistance, missionsLeft, phaseAt, timeLeft, viewSpot } from '../src/client/finale/plan';
+import { BLVD } from '../src/client/areas/entranceplan';
 import { leadGoals, RESUME_GAP, WAIT_GAP, SPEED, type LeadState } from '../src/client/finale/crewlead';
 import { along, nextStep, outFront, type Bank } from '../src/client/finale/route';
 import { FinaleNet, LATE_AFTER } from '../src/client/finale/sync';
@@ -103,8 +104,36 @@ describe('the evacuation, on the clock', () => {
   });
 
   it('the implosion marks read either durations or start times', () => {
-    expect(implosionMarks({ charges: 2, collapse: 8, dust: 20, total: 30 })).toEqual({ charges: 0, collapse: 2, dust: 10, done: 30 });
-    expect(implosionMarks({ charges: 0.5, collapse: 3, dust: 11, total: 32 })).toEqual({ charges: 0.5, collapse: 3, dust: 11, done: 32 });
+    expect(implosionMarks({ charges: 2, collapse: 8, dust: 20, total: 30 })).toMatchObject({ charges: 0, collapse: 2, dust: 10, done: 30 });
+    expect(implosionMarks({ charges: 0.5, collapse: 3, dust: 11, total: 32 })).toMatchObject({ charges: 0.5, collapse: 3, dust: 11, done: 32 });
+    // The real one: the charges for 4 s, the slab drops at 4, down at 12.5 (onCollapsed), settled at 50.
+    expect(implosionMarks(IMPLOSION_TIMES)).toMatchObject({ charges: 0, collapse: 4, dust: 12.5, done: 50 });
+  });
+
+  it("the crowd's reactions follow the real implosion: a flinch at the blasts, the gasp as it drops, the cheer once it's down, coughs when the dust reaches the line", () => {
+    const g = gatherPlan(TOWER.center, TOWER.danger);
+    const m = implosionMarks(IMPLOSION_TIMES, { dist: lineDistance(g, TOWER.center), reach: TOWER.dustReach, danger: TOWER.danger });
+    // The cloud's thin edge gets to a line ~93 m out some 10 s after it's down (measured: the surge is ~20 m short of
+    // the line 8-10 s after the collapse and creeps on), well before it settles.
+    expect(m.atLine).toBeGreaterThan(m.dust + 6);
+    expect(m.atLine).toBeLessThan(m.dust + 16);
+    // Nearer, sooner.
+    expect(implosionMarks(IMPLOSION_TIMES, { dist: 70, reach: 84, danger: 62 }).atLine).toBeLessThan(m.atLine);
+    const F = 500;
+    const at = (id: string) => cueList(0, F, m).find((c) => c.id === id)!.at - F;
+    expect(at('charges')).toBeGreaterThan(0.9);
+    expect(at('charges')).toBeLessThan(m.collapse);
+    expect(at('gasp')).toBeGreaterThanOrEqual(m.collapse);
+    expect(at('gasp')).toBeLessThan(m.collapse + 1);
+    expect(at('cheer')).toBeGreaterThanOrEqual(m.dust);
+    expect(at('cheer')).toBeLessThan(m.dust + 2);
+    expect(at('crewAwe')).toBeGreaterThan(at('cheer'));
+    // The street's own dust sets off to arrive with the cloud; the coughing once it's there.
+    expect(at('dust')).toBeLessThan(m.atLine);
+    expect(at('cough')).toBeGreaterThanOrEqual(m.atLine);
+    expect(at('cough')).toBeLessThan(m.done);
+    expect(at('settled')).toBe(m.done);
+    expect(at('reflect:0')).toBeGreaterThan(m.done);
   });
 
   it('a late joiner skips what is long past, but not what changes things (the fire, the credits)', () => {
@@ -199,23 +228,35 @@ describe('the way out, and the gathering outside', () => {
     { landing: 'suite', x: 600, z: 10, call: { x: 598.5, z: 10 } },
     { landing: 'entrance', x: 307, z: -5, call: { x: 305.5, z: -5 } },
   ];
-  const g = gatherPlan({ x: 300, z: -50 }, 70);
+  // The real tower (implosion.ts once primed): its centre half way up it.
+  const g = gatherPlan(TOWER.center, TOWER.danger);
 
-  it('the police line is beyond the danger, on the closed boulevard; you face the tower from the front row', () => {
-    expect(g.lineZ).toBeGreaterThanOrEqual(27);
-    expect(g.lineZ).toBeLessThanOrEqual(34);
-    expect(g.spot.z).toBeGreaterThan(g.lineZ);
+  it('the police line is beyond the danger, on the closed boulevard past the median; you face the tower from the front row', () => {
+    // Past the median (36.2 … 39.8), short of the far kerb (50), crowd and all.
+    expect(g.lineZ).toBeGreaterThan(BLVD.median[1]);
+    expect(g.lineZ).toBeLessThanOrEqual(43);
+    expect(g.crowd.z1).toBeLessThan(BLVD.z1);
+    expect(g.spot.z).toBeGreaterThan(40);
+    expect(g.spot.z).toBeLessThan(42.5);
+    expect(g.lineZ - TOWER.center.z).toBeGreaterThan(TOWER.danger + 20);
     const near = gatherPlan({ x: 300, z: -50 }, 20);
-    expect(near.lineZ).toBe(27);
+    expect(near.lineZ).toBeCloseTo(40.3, 5);
     const far = gatherPlan({ x: 300, z: -50 }, 200);
-    expect(far.lineZ).toBe(34);
+    expect(far.lineZ).toBe(43);
+    // Not under a median palm or lamp (palms every 12 m from x 168, lamps every 24 m from x 156).
+    for (let x = 168; x < 450; x += 12) expect(Math.abs(g.spot.x - x)).toBeGreaterThan(2);
     // Facing the tower: the rig's yaw looks along (−sin, −cos).
     const look = { x: -Math.sin(g.yaw), z: -Math.cos(g.yaw) };
-    const to = { x: 300 - g.spot.x, z: -50 - g.spot.z };
+    const to = { x: TOWER.center.x - g.spot.x, z: TOWER.center.z - g.spot.z };
     expect((look.x * to.x + look.z * to.z) / Math.hypot(to.x, to.z)).toBeGreaterThan(0.99);
     expect(atSpot(g, g.spot)).toBe(true);
     expect(atSpot(g, { x: g.spot.x, z: g.lineZ - 1 })).toBe(false);
     for (const c of g.crew) expect(Math.hypot(c.x - g.spot.x, c.z - g.spot.z)).toBeLessThan(1.6);
+    // Looking up (a flat screen): about 0.36, the whole tower and its base in view; level ground (no height) falls back to it.
+    expect(g.pitch).toBeGreaterThan(0.32);
+    expect(g.pitch).toBeLessThan(0.4);
+    expect(gatherPlan({ x: 300, z: -50 }, 62).pitch).toBe(VIEW_PITCH);
+    expect(viewSpot()).toEqual({ x: g.spot.x, z: g.spot.z, yaw: g.yaw, pitch: g.pitch });
   });
 
   it('the crowd stands behind the line, clear of your place', () => {
@@ -246,6 +287,9 @@ describe('the way out, and the gathering outside', () => {
     }
     expect(kinds[kinds.length - 1]).toBe('spot');
     expect(kinds.length).toBeLessThanOrEqual(3);
+    // Never straight through the barricades: the last leg starts behind the line.
+    expect(at.z).toBeGreaterThan(g.lineZ);
+    expect(at.x).toBeGreaterThan(g.x1);
   });
 
   it('along() walks a polyline', () => {
@@ -285,13 +329,14 @@ describe('the credits', () => {
 
 // ---- the ending in the running game (a stand-in world) ---------------------------------------------
 
+/** The real implosion (no city in the scene: it stands in its own tower), noting when it was fired. */
 class StubImplosion extends Implosion {
-  fired: number | null = null;
+  firedAt: number | null = null;
   constructor(d: ImplosionDeps, private clock: () => number) {
     super(d);
   }
   override fire(o: Parameters<Implosion['fire']>[0] = {}) {
-    this.fired = this.clock();
+    this.firedAt = this.clock();
     super.fire(o);
   }
 }
@@ -300,7 +345,7 @@ interface Rig {
   f: Finale;
   t: { now: number };
   feet: THREE.Vector3;
-  placed: { x: number; z: number; yaw: number }[];
+  placed: { x: number; z: number; yaw: number; pitch: number }[];
   said: string[];
   caps: string[];
   status: (string | null)[];
@@ -358,8 +403,8 @@ function rig(at = new THREE.Vector3(10, 0, 2), opts: { where?: (f: { x: number; 
     flashes: () => 'gentle',
     haptic: () => {},
     fade: (fn) => fn(),
-    place: (x, z, yaw) => {
-      placed.push({ x, z, yaw });
+    place: (x, z, yaw, pitch) => {
+      placed.push({ x, z, yaw, pitch });
       feet.set(x, 0, z);
     },
     unseen: () => true,
@@ -423,7 +468,12 @@ describe('the ending, played through', () => {
     expect(F - r.t.now).toBeLessThanOrEqual(EVAC.lead);
     r.step(F - r.t.now + 0.2);
     // Fired on the room's clock (within a frame).
-    expect(Math.abs(r.imp()!.fired! - F)).toBeLessThan(0.11);
+    expect(Math.abs(r.imp()!.firedAt! - F)).toBeLessThan(0.11);
+    // Slow frames (half a second each; the implosion steps at most 0.1 s at a time): it keeps to the room's clock.
+    r.step(6, 0.5);
+    expect(Math.abs(r.imp()!.time - (r.t.now - F))).toBeLessThan(0.15);
+    expect(r.f.log).toContain('gasp');
+    expect(r.f.log).not.toContain('cheer');
     expect(r.f.log.filter((x) => x.startsWith('count:'))).toEqual(['count:10', 'count:9', 'count:8', 'count:7', 'count:6', 'count:5', 'count:4', 'count:3', 'count:2', 'count:1']);
     r.step(marks.done + AFTER.credits + 1);
     expect(r.imp()!.phase).toBe('done');
@@ -447,7 +497,10 @@ describe('the ending, played through', () => {
     expect(r.f.log).toContain('escort');
     expect(r.placed.length).toBe(1);
     const g = r.f.gather!;
-    expect(r.placed[0]).toEqual({ x: g.spot.x, z: g.spot.z, yaw: g.yaw });
+    expect(r.placed[0]).toEqual({ x: g.spot.x, z: g.spot.z, yaw: g.yaw, pitch: g.pitch });
+    // At the new line, past the median, facing the (real) tower.
+    expect(g.spot.z).toBeGreaterThan(40);
+    expect(r.imp()!.center.y).toBeGreaterThan(40);
     expect(r.f.where).toBe('gathered');
     // The countdown follows (the time's up: it's set now).
     r.step(EVAC.grace + 1, 0.5);

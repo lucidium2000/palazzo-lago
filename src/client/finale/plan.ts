@@ -91,16 +91,56 @@ export interface ImplosionTimes {
   total: number;
 }
 
+/** The tower (implosion.ts, once primed): its centre (half way up it) and how far the debris and dense dust reach. */
+export const TOWER = { center: { x: 300, y: 53, z: -52 }, danger: 62, dustReach: 84 } as const;
+
+/** The implosion's moments, in seconds from the fire (implosionMarks). */
+export interface ImplosionMarks {
+  /** The charges begin (the lights go out, the first blasts a second later). */
+  charges: number;
+  /** The slab starts to drop. */
+  collapse: number;
+  /** It's down (onCollapsed): the cloud rolls out. */
+  dust: number;
+  /** The thin edge of the cloud reaches the police line. */
+  atLine: number;
+  /** Settled (onSettled). */
+  done: number;
+}
+
 /**
  * When each part of the implosion starts, in seconds from the fire. The
  * times may be given as how long each part lasts (charges + collapse + dust
- * = total) or as when each starts: either way, the marks.
+ * = total: implosion.ts) or as when each starts: either way, the marks.
+ * `line`: how far the police line is from the tower's centre along the
+ * ground, and how far the cloud's thin edge rolls (Implosion.dustReach) and
+ * its dense part (dangerRadius): the surge is out past the danger radius
+ * as the tower lands, then slows, about 2.6 m/s, toward its reach.
  */
-export function implosionMarks(T: ImplosionTimes): { charges: number; collapse: number; dust: number; done: number } {
+export function implosionMarks(T: ImplosionTimes, line?: { dist: number; reach: number; danger: number }): ImplosionMarks {
   const durations = Math.abs(T.charges + T.collapse + T.dust - T.total) < 0.5 || T.collapse < T.charges || T.dust < T.collapse;
-  if (durations) return { charges: 0, collapse: T.charges, dust: T.charges + T.collapse, done: T.total };
-  return { charges: T.charges, collapse: T.collapse, dust: T.dust, done: T.total };
+  const m = durations ? { charges: 0, collapse: T.charges, dust: T.charges + T.collapse, done: T.total } : { charges: T.charges, collapse: T.collapse, dust: T.dust, done: T.total };
+  const roll = line ? Math.min(20, Math.max(4, (Math.min(line.dist, line.reach + 6) - line.danger) / 2.6)) : 10;
+  return { ...m, atLine: Math.min(m.done - 8, m.dust + roll) };
 }
+
+/** The crowd's moments after the fire, relative to the marks (s). */
+export const REACT = {
+  /** A flinch at the first blasts (the first charge 0.9 s in, heard a quarter second later). */
+  flinch: 1.2,
+  /** The gasp: just as the slab starts to drop. */
+  gasp: 0.3,
+  /** The cheer: once it's down (and the rumble's arrived). */
+  cheer: 0.8,
+  /** The hush as the cloud climbs. */
+  silence: 3.5,
+  /** The boys' first words. */
+  awe: 5.5,
+  /** The street dust (outside.ts) set rolling this long before it reaches the line. */
+  dustLead: 7,
+  /** Coughing once it's at the line. */
+  cough: 0.5,
+} as const;
 
 // ---- the cues -------------------------------------------------------------------------------
 
@@ -143,7 +183,7 @@ export interface Cue {
  * evacuation's; from F (the fire, once it's set) the countdown's, the
  * implosion's and what comes after (`marks`: implosionMarks).
  */
-export function cueList(S: number, F: number | null, marks: ReturnType<typeof implosionMarks>): Cue[] {
+export function cueList(S: number, F: number | null, marks: ImplosionMarks): Cue[] {
   const out: Cue[] = [{ id: 'alarm', at: S, must: true }];
   EVAC.pa.forEach((t, i) => out.push({ id: `pa:${i}`, at: S + t, inside: i > 0 }));
   out.push({ id: 'crewFind', at: S + EVAC.crewFind, inside: true, must: true });
@@ -156,13 +196,13 @@ export function cueList(S: number, F: number | null, marks: ReturnType<typeof im
     out.push({ id: 'foremanReady', at: F - COUNT.ready });
     for (let n = COUNT.from; n >= 1; n--) out.push({ id: `count:${n}`, at: F - n });
     out.push({ id: 'fire', at: F, must: true });
-    out.push({ id: 'charges', at: F + marks.charges + 0.1 });
-    out.push({ id: 'gasp', at: F + marks.collapse + 0.4 });
-    out.push({ id: 'cheer', at: F + marks.collapse + 3.2 });
-    out.push({ id: 'silence', at: F + marks.dust - 0.5 });
-    out.push({ id: 'crewAwe', at: F + marks.dust + 1.2 });
-    out.push({ id: 'dust', at: F + marks.dust + 3 });
-    out.push({ id: 'cough', at: F + marks.dust + 6 });
+    out.push({ id: 'charges', at: F + marks.charges + REACT.flinch });
+    out.push({ id: 'gasp', at: F + marks.collapse + REACT.gasp });
+    out.push({ id: 'cheer', at: F + marks.dust + REACT.cheer });
+    out.push({ id: 'silence', at: F + marks.dust + REACT.silence });
+    out.push({ id: 'crewAwe', at: F + marks.dust + REACT.awe });
+    out.push({ id: 'dust', at: F + Math.max(marks.dust + REACT.silence, marks.atLine - REACT.dustLead) });
+    out.push({ id: 'cough', at: F + Math.max(marks.dust + REACT.awe + 2, marks.atLine + REACT.cough) });
     const settled = F + marks.done;
     out.push({ id: 'settled', at: settled, must: true });
     for (let i = 0; i < 3; i++) out.push({ id: `reflect:${i}`, at: settled + AFTER.reflect + i * AFTER.reflectGap });
@@ -203,18 +243,25 @@ export class CueRunner {
 
 // ---- where everyone stands --------------------------------------------------------------------
 
-/** The boulevard (entranceplan.ts BLVD): its near edge, and the far side of the closed road. */
-const LINE_MIN = 27;
-const LINE_MAX = 34;
+/**
+ * The boulevard (entranceplan.ts BLVD, z 26 … 50): the police line runs just
+ * past the median (36.2 … 39.8), across the closed eastbound lanes, the crowd
+ * behind it on the road up to the far kerb. Far enough back (≈ 93 m from the
+ * tower) that over the canopy you see the tower whole, its base going and the
+ * pile; nearer, the canopy hides them.
+ */
+const LINE_MIN = 40.3;
+const LINE_MAX = 43;
 
 export interface Gather {
   /** The police line: barricades along z = lineZ from x0 to x1 (a gap at each end to walk round). */
   lineZ: number;
   x0: number;
   x1: number;
-  /** Your place in the front row, and which way that faces (the tower: yaw as the player's rig takes it). */
+  /** Your place in the front row, and which way that faces (the tower: yaw and pitch as the player's rig takes them). */
   spot: { x: number; z: number };
   yaw: number;
+  pitch: number;
   /** Your crew's places either side of you. */
   crew: { x: number; z: number }[];
   /** The crowd's area behind the line. */
@@ -223,26 +270,41 @@ export interface Gather {
   gapX: number;
 }
 
+/** The view up at the tower on a flat screen (in a headset your head decides): its whole height, the pile at the bottom. */
+export const VIEW_PITCH = 0.36;
+
 /**
- * The viewing spot, from the implosion's centre and danger radius: the
- * police line across the closed boulevard, beyond the danger (and no nearer
- * than the boulevard's near kerb, nor further than its far side); your place
- * in the front row a little east of the tower's middle (the short way round
- * from the doors), facing it.
+ * The viewing spot, from the implosion's centre (half way up the tower) and
+ * danger radius: the police line across the closed boulevard, well beyond the
+ * danger (between LINE_MIN and LINE_MAX); your place in the front row a little
+ * east of the tower's middle (the short way round from the doors, between the
+ * median's palms), facing it, looking up at about 70% of the centre's height
+ * (pitch ≈ 0.36: the base and the pile low in the view, the top in it).
  */
-export function gatherPlan(center: { x: number; z: number }, danger: number): Gather {
-  const lineZ = Math.min(LINE_MAX, Math.max(LINE_MIN, center.z + danger + 2));
+export function gatherPlan(center: { x: number; y?: number; z: number }, danger: number): Gather {
+  const lineZ = Math.min(LINE_MAX, Math.max(LINE_MIN, center.z + danger * 1.5));
   const x0 = center.x - 30,
     x1 = center.x + 30;
-  const spot = { x: center.x + 12, z: lineZ + 0.9 };
+  const spot = { x: center.x + 6, z: lineZ + 0.9 };
   const yaw = Math.atan2(-(center.x - spot.x), -(center.z - spot.z));
+  const flat = Math.hypot(center.x - spot.x, center.z - spot.z);
+  const pitch = center.y && center.y > 5 ? Math.atan2(center.y * 0.7 - 1.65, flat) : VIEW_PITCH;
   const crew = [
     { x: spot.x - 1.1, z: spot.z + 0.15 },
     { x: spot.x + 1.1, z: spot.z + 0.15 },
     { x: spot.x + 0.4, z: spot.z + 1.2 },
   ];
-  return { lineZ, x0, x1, spot, yaw, crew, crowd: { x0: x0 + 1, x1: x1 - 1, z0: lineZ + 0.7, z1: lineZ + 7 }, gapX: x1 + 2.2 };
+  return { lineZ, x0, x1, spot, yaw, pitch, crew, crowd: { x0: x0 + 1, x1: x1 - 1, z0: lineZ + 0.7, z1: lineZ + 7 }, gapX: x1 + 2.2 };
 }
+
+/** Your place on the line before the tower's been primed (main.ts: the debug view, the crowd's spawn point). */
+export function viewSpot() {
+  const g = gatherPlan(TOWER.center, TOWER.danger);
+  return { x: g.spot.x, z: g.spot.z, yaw: g.yaw, pitch: g.pitch };
+}
+
+/** How far your place on the line is from the tower's centre, along the ground. */
+export const lineDistance = (g: Gather, center: { x: number; z: number }) => Math.hypot(g.spot.x - center.x, g.spot.z - center.z);
 
 /** At your place on the line (close enough: the crowd's all round). */
 export const atSpot = (g: Gather, f: { x: number; z: number }) => f.z > g.lineZ && f.z < g.lineZ + 6 && f.x > g.x0 && f.x < g.x1 + 4 && Math.hypot(f.x - g.spot.x, f.z - g.spot.z) < 9;

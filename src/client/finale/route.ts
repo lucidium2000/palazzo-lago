@@ -66,8 +66,9 @@ export function nextStep(where: string, f: XZ, banks: readonly Bank[], g: Gather
     }
     // On the drive's side of the hedge: round its east end first.
     if (f.z < HEDGE_Z + 1.4 && f.x < g.gapX - 1.2) return { kind: 'gap', at: { x: g.gapX, z: HEDGE_Z + 1.9 }, label: 'Across to the police line' };
-    // On the street's side, short of the line: round the end of the barricades.
-    if (f.z < g.lineZ + 0.3 && f.x < g.x1 + 1) return { kind: 'gap', at: { x: g.gapX, z: g.lineZ + 1.2 }, label: 'Behind the police line' };
+    // On the street's side, short of the line: up the boulevard past the barricades' east end, then back along
+    // behind them (never straight across the line to your place).
+    if (f.z < g.lineZ + 0.3) return { kind: 'gap', at: { x: g.gapX, z: g.lineZ + 1.2 }, label: 'Behind the police line' };
     return { kind: 'spot', at: g.spot, label: 'Your place on the line' };
   }
   const ids = BANKS_OF[where] ?? [];

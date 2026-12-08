@@ -16,7 +16,7 @@ import { Guide } from './guide';
 import { IMPLOSION_TIMES, Implosion, type ImplosionDeps } from './implosion';
 import { CREW_EVAC, CREW_REFLECT, CROWD_REACT, CROWD_VOICES, FOREMAN, FOREMAN_LINES, PA, SECURITY_LINES, foremanCount, paLine, type CrewId } from './lines';
 import { Outside, CROWD_OUT } from './outside';
-import { AutoTrigger, atSpot, clock, credits, CueRunner, cueList, everythingDone, gatherPlan, implosionMarks, phaseAt, timeLeft, type Cue, type FinalePhase, type FinaleStats, type Gather } from './plan';
+import { AutoTrigger, atSpot, clock, credits, CueRunner, cueList, everythingDone, gatherPlan, implosionMarks, lineDistance, phaseAt, timeLeft, TOWER, type Cue, type FinalePhase, type FinaleStats, type Gather } from './plan';
 import { DOORS, inLobby, nextStep, outFront, type Bank, type XZ } from './route';
 import { FinaleNet, type FriendState, type Where } from './sync';
 
@@ -76,8 +76,8 @@ export interface FinaleDeps {
   haptic(strength: number, ms: number): void;
   /** A fade through black and back, running `fn` in the dark (net/fade.ts). */
   fade(fn: () => void): void;
-  /** Put you somewhere (a viewpoint cut, in the dark of the fade). */
-  place(x: number, z: number, yaw: number): void;
+  /** Put you somewhere (a viewpoint cut, in the dark of the fade), facing `yaw`, looking up `pitch` (flat screens). */
+  place(x: number, z: number, yaw: number, pitch: number): void;
   /** Out of your sight. */
   unseen(p: Person): boolean;
   /** New onlookers for the crowd outside (crowd.add, as room allows). */
@@ -143,6 +143,8 @@ export class Finale {
   musicMix = 1;
   /** 0..1: the indoor murmur (emptying out). */
   ambienceMix = 1;
+  /** Debug (casino.implosion.hold): the implosion stops on its own clock, to be stepped by hand. */
+  holdImplosion = false;
 
   constructor(private d: FinaleDeps) {
     this.net = new FinaleNet(() => d.roomNow());
@@ -153,7 +155,7 @@ export class Finale {
       scene: d.scene,
       world: d.world,
       quality: d.quality,
-      center: () => this.implosion?.center ?? new THREE.Vector3(300, 0, -50),
+      center: () => this.implosion?.center ?? new THREE.Vector3(TOWER.center.x, TOWER.center.y, TOWER.center.z),
       takeGone: (n) => this.evacuees.takeGone(n),
       spawn: d.spawn,
       unseen: d.unseen,
@@ -187,8 +189,19 @@ export class Finale {
 
   /** Where you are in it now. */
   get phase(): FinalePhase {
-    const m = implosionMarks(this.d.times ?? IMPLOSION_TIMES);
+    const m = this.marks();
     return phaseAt(this.d.roomNow(), this.net.S, this.net.F, m.done, this.where);
+  }
+
+  /**
+   * The implosion's moments (plan.ts implosionMarks): its own times, and when
+   * the cloud's thin edge gets to your line (from how far the line is).
+   */
+  private marks() {
+    const im = this.implosion,
+      g = this.gather;
+    const line = im && g ? { dist: lineDistance(g, im.center), reach: im.dustReach ?? TOWER.dustReach, danger: im.dangerRadius } : undefined;
+    return implosionMarks(this.d.times ?? IMPLOSION_TIMES, line);
   }
 
   /** Set it off: everything's done, or "Watch it come down" (a guest asks the host). */
@@ -223,7 +236,7 @@ export class Finale {
     const key = `${this.net.S}|${this.net.F}`;
     if (key !== this.cueKey) {
       this.cueKey = key;
-      this.cues = cueList(this.net.S!, this.net.F, implosionMarks(d.times ?? IMPLOSION_TIMES));
+      this.cues = cueList(this.net.S!, this.net.F, this.marks());
     }
     if (this.where !== 'inside' && this.evacuating) this.cameOut();
     for (const c of this.runner.due(this.cues, now, this.where === 'inside')) this.cue(c);
@@ -259,17 +272,21 @@ export class Finale {
     if (!this.settled) d.setDawn(Math.max(d.dawn(), this.dawn0 + (1 - this.dawn0) * Math.min(1, (now - this.net.S!) / 150)));
     this.musicMix += (0 - this.musicMix) * Math.min(1, dt * 3);
     this.ambienceMix += ((this.where === 'inside' ? 0.25 : 1) - this.ambienceMix) * Math.min(1, dt * 1.5);
-    // The implosion, on the room's clock (a late joiner catches it up).
-    if (this.implosion) {
-      if (F !== null && this.runner.ran('fire') && !this.fastForwarded) {
+    // The implosion, on the room's clock: a late joiner catches it up at once; a slow frame (its own steps are
+    // capped at 0.1 s) catches up over the next few, so the tower falls with the count and the crowd everywhere.
+    const im = this.implosion;
+    if (im && !this.holdImplosion) {
+      if (F !== null && this.runner.ran('fire') && im.phase !== 'done') {
+        const first = !this.fastForwarded;
         this.fastForwarded = true;
-        let behind = Math.min(90, now - F);
-        while (behind > 1 / 30) {
-          this.implosion.update(1 / 30);
-          behind -= 1 / 30;
+        let behind = Math.min(90, now - F) - im.time;
+        const step = first ? 1 / 30 : 0.1;
+        for (let k = first ? 2700 : 6; k > 0 && behind > 1e-3; k--) {
+          const s = Math.min(step, behind);
+          im.update(s);
+          behind -= s;
         }
-      }
-      this.implosion.update(dt);
+      } else im.update(dt);
     }
     this.outside.update(dt);
     this.credits.update(dt);
@@ -393,14 +410,8 @@ export class Finale {
         this.alarm.stop();
         this.guide.hide();
         this.foreman(FOREMAN_LINES.fire, true);
-        this.implosion?.fire({
-          onCharges: () => {
-            d.haptic(0.9, 220);
-            if (!d.inXR()) flash();
-          },
-          onCollapsed: () => d.haptic(0.6, 400),
-          onSettled: () => d.haptic(0.2, 120),
-        });
+        // (The blasts' flash on a flat screen, the pad's shocks and the rumble are the implosion's own, as sound brings them.)
+        this.implosion?.fire({ onSettled: () => d.haptic(0.2, 120) });
         break;
       case 'charges':
         this.outside.react('gasp');
@@ -743,7 +754,7 @@ export class Finale {
     const g = this.gather!;
     if (said) this.securityWarn(SECURITY_LINES.escort);
     const go = () => {
-      this.d.place(g.spot.x, g.spot.z, g.yaw);
+      this.d.place(g.spot.x, g.spot.z, g.yaw, g.pitch);
       this.d.crew.buddies.forEach((b, i) => {
         b.person.pos.set(g.crew[i % 3].x, 0, g.crew[i % 3].z);
         this.crewPaths.delete(b.person);
@@ -788,13 +799,3 @@ const mouthAt = (p: Person) => {
   const v = new THREE.Vector3();
   return Object.assign(() => v.set(p.pos.x, p.pos.y + 1.62 * ((p.look?.height ?? 1.8) / 1.8), p.pos.z), { speaker: p });
 };
-
-/** A warm flash on the screen for the blast (never in a headset). */
-function flash() {
-  if (typeof document === 'undefined' || !document.body) return;
-  const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;inset:0;background:#fff6e8;z-index:70;pointer-events:none;opacity:0.7;transition:opacity 1.6s ease-out';
-  document.body.appendChild(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => (el.style.opacity = '0')));
-  setTimeout(() => el.remove(), 2000);
-}

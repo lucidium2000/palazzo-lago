@@ -21,7 +21,7 @@ import { Dialogue, voiceArbiter } from './dialogue';
 import { AREA_NODES, buildAreas, PROMENADE_NODES, registerAreas } from './areas';
 import { ARCADE_SLOTS, mountArcade } from './areas/promenade';
 import { onPromenade } from './areas/promenadeplan';
-import { arrivalSpot, onEntrance, REVOLVING } from './areas/entranceplan';
+import { arrivalSpot, onEntrance } from './areas/entranceplan';
 import { theKeyCard } from './keycard';
 import { NpcLifts } from './npclifts';
 import { ArrivalGuide, VALET_SPEAKER } from './arrival';
@@ -95,7 +95,7 @@ import { canSkip, missionLine, MISSIONS } from './missions';
 import { callSpot } from './areas/liftdispatch';
 import { Briefing } from './lastnight/briefing';
 import { Finale } from './finale';
-import { everythingDone, missionsLeft } from './finale/plan';
+import { everythingDone, missionsLeft, viewSpot } from './finale/plan';
 import { Fader } from './net/fade';
 import { mouthOf, voices } from './voices';
 import { Attention, conversational, MicMeter } from './attention';
@@ -960,6 +960,12 @@ async function main() {
   };
   // Your goals checklist (goals.ts, goalscard.ts): made further down, once the watch and the hints are.
   let goalsBoard: GoalsBoard | null = null;
+  // Out front for the ending (finale/): your place behind the police line across the boulevard, facing the tower
+  // (finale/plan.ts viewSpot). A cut, not a glide: a glide stops at the first nudge from the crowd.
+  const viewFinale = (z?: number, pitch?: number) => {
+    const v = viewSpot();
+    player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(v.x, 0, z ?? v.z), yaw: v.yaw, pitch: pitch ?? v.pitch, eye: 1.65 });
+  };
   // The Last Night (lastnight/): the resort's farewell, open world until you start it.
   const lastNight = new LastNight({
     hud,
@@ -980,7 +986,7 @@ async function main() {
     atDecks: () => party.decks.atDecks,
     busy: () => fights.active,
     // Across the drive on the boulevard's sidewalk, looking up past the canopy at the tower. A cut, not a glide: a glide stops at the first nudge from the crowd.
-    viewFinale: () => player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(REVOLVING.x, 0, 24.5), yaw: 0, pitch: 0.62, eye: 1.65 }),
+    viewFinale,
     refreshGoals: () => {
       night.refresh();
       goalsBoard?.refresh();
@@ -2609,7 +2615,7 @@ async function main() {
       fade: (fn) => {
         if (!fader.run(fn)) fn();
       },
-      place: (x, z, yaw) => player.place({ id: 'evac', label: 'Behind the police line', position: new THREE.Vector3(x, 0, z), yaw, pitch: 0.45, eye: 1.65 }),
+      place: (x, z, yaw, pitch) => player.place({ id: 'evac', label: 'Behind the police line', position: new THREE.Vector3(x, 0, z), yaw, pitch, eye: 1.65 }),
       unseen: (p) => {
         if (p.culled) return true;
         camera.getWorldPosition(eye);
@@ -2620,7 +2626,8 @@ async function main() {
       spawn: (n) => {
         const out: Person[] = [];
         for (let i = 0; i < n; i++) {
-          const p = crowd.add('watch', randomLook(), new THREE.Vector3(300, 0, 30), 0);
+          const v = viewSpot();
+          const p = crowd.add('watch', randomLook(), new THREE.Vector3(v.x, 0, v.z + 3), 0);
           if (!p) break;
           out.push(p);
         }
@@ -2654,6 +2661,23 @@ async function main() {
         return everythingDone(ms, lastNight.state);
       },
       state: () => fin.debug,
+    };
+    // The implosion (finale/implosion.ts), the ending's one instance: casino.implosion.view(z?, pitch?) (your place on the
+    // line), .get(), .hold = true then .advance(seconds) to step it yourself.
+    (window as unknown as { casino: Record<string, unknown> }).casino.implosion = {
+      get hold() {
+        return fin.holdImplosion;
+      },
+      set hold(v: boolean) {
+        fin.holdImplosion = v;
+      },
+      view: viewFinale,
+      get: () => fin.implosion,
+      advance: (seconds: number, step = 1 / 30) => {
+        const im = fin.implosion;
+        for (let t = 0; t < seconds - 1e-6; t += step) im?.update(step);
+        return im ? { phase: im.phase, t: im.time, progress: im.progress, ...im.counts } : null;
+      },
     };
   }
   (window as unknown as { casino: Record<string, unknown> }).casino.goals = goalsBoard;
@@ -3643,6 +3667,7 @@ async function main() {
     night.update(dt);
     celebrations.update(dt);
     lastNight.update(dt);
+    // The ending, the implosion with it (one instance, the finale's own: finale.implosion).
     finaleFrame?.(dt);
     adapt();
 

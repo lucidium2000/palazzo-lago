@@ -130,16 +130,19 @@ export class Outside {
   private vehicles(g: Gather) {
     const hi = this.d.quality.name === 'desktop' || this.d.quality.name === 'quest3';
     const car = (x: number, z: number, yaw: number) => this.policeCar(x, z, yaw);
-    // Police cars nose-in at each end of the line, on the closed road; another on the drive.
-    car(g.x0 - 3.2, g.lineZ - 2.2, 0.35);
-    car(g.x1 - 6, g.lineZ - 2.6, -0.2);
+    // Police cars across the closed westbound lanes in front of the line (the median between), one at each end;
+    // another on the drive. The fire engine on the drive, the news van on the far sidewalk behind the crowd.
+    const cA = { x: g.x0 - 1.5, z: g.lineZ - 6.2 },
+      cB = { x: g.x1 - 4, z: g.lineZ - 6.6 };
+    car(cA.x, cA.z, 0.35);
+    car(cB.x, cB.z, -0.2);
     car(282, 9.8, Math.PI / 2);
     this.fireTruck(312, 10.2, -Math.PI / 2);
-    this.newsVan(g.x0 + 8, g.lineZ + 11, 0.1);
+    this.newsVan(g.x0 + 8, g.lineZ + 9.5, 0.1);
     if (hi) {
       for (const [x, z, c] of [
-        [g.x0 - 3.2, g.lineZ - 2.2, 0xff2030],
-        [g.x1 - 6, g.lineZ - 2.6, 0x2050ff],
+        [cA.x, cA.z, 0xff2030],
+        [cB.x, cB.z, 0x2050ff],
         [312, 10.2, 0xff3020],
       ] as [number, number, number][]) {
         const l = new THREE.PointLight(c, 0, 18, 2);
@@ -148,8 +151,8 @@ export class Outside {
         this.lights.push(l);
       }
     }
-    this.d.world.addBox(g.x0 - 3.2, g.lineZ - 2.2, 4.8, 2.0, -0.35, 'car');
-    this.d.world.addBox(g.x1 - 6, g.lineZ - 2.6, 4.8, 2.0, 0.2, 'car');
+    this.d.world.addBox(cA.x, cA.z, 4.8, 2.0, -0.35, 'car');
+    this.d.world.addBox(cB.x, cB.z, 4.8, 2.0, 0.2, 'car');
     this.d.world.addBox(282, 9.8, 2.0, 4.8, 0, 'car');
     this.d.world.addBox(312, 10.2, 2.5, 8.2, 0, 'car');
   }
