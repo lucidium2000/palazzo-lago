@@ -16,10 +16,10 @@
  * whatever the headset thinks the floor is and however tall you are.
  * Crouching (your head going down from there) still lowers you as it does.
  *
- * Comfort: the correction is one offset on the rig, eased in slowly (never
- * more than EASE m/s) after the sampling window; it never follows your head
- * frame to frame, so head bob, leaning in and real crouching all move your
- * view exactly as your head moves.
+ * Comfort: the correction is one offset on the rig, set once (after you've
+ * stood still for SAMPLE_S) and eased in slowly (never more than EASE m/s);
+ * after that it never changes this session: head bob, leaning in and real
+ * crouching all move your view exactly as your head moves.
  */
 
 export type FloorSpace = 'local-floor' | 'local';
@@ -28,15 +28,15 @@ export type FloorSpace = 'local-floor' | 'local';
 export const STAND_EYE = 1.65;
 /** Standing eye heights (m) we believe as measured on a real floor. */
 export const SANE_EYE = { lo: 1.3, hi: 2.05 };
-/** How long (s) we watch you stand before settling (from the first tracked frame; extended while you aren't standing). */
-export const SAMPLE_S = 2.5;
+/**
+ * How long (s) you hold still standing before it settles: once, at the start of the session. Your head must stay
+ * within STILL m (up/down) the whole time; any bigger move (a lean, a crouch, looking down) starts the wait again.
+ */
+export const SAMPLE_S = 5;
+export const STILL = 0.05;
 /** The fastest (m/s) the settled offset moves the rig. */
 export const EASE = 0.35;
-/**
- * Later, standing this tall (eye m over the floor, after the offset) for this long (s) means the first
- * guess was wrong (you sat through it, then stood up): look again. (Never for being low: that's you
- * crouching, and crouching is yours.)
- */
+/** (Kept for reference: no re-check any more. Settled once, it's never adjusted again this session.) */
 export const RECHECK = { tooTall: STAND_EYE + 0.25, secs: 6 };
 
 export class HeightCalibrator {
@@ -52,7 +52,6 @@ export class HeightCalibrator {
   private samples: number[] = [];
   private watched = 0;
   private warm = 0;
-  private odd = 0;
   private placed = false;
 
   /** A session started on `space` (what the session really gave us). */
@@ -64,11 +63,13 @@ export class HeightCalibrator {
     this.again();
   }
 
-  /** The reference space was reset (recentered): sample again. Keeps the current offset until then. */
+  /**
+   * The reference space was reset (recentered). With a real floor nothing changes (your height is already
+   * set). Without one the origin jumped to wherever your head is now: placed again at once and settled again.
+   */
   recalibrate() {
-    if (!this.space) return;
-    // Without a floor the origin jumped to wherever your head is now: start over at once.
-    if (this.space === 'local') this.placed = false;
+    if (!this.space || this.space !== 'local') return;
+    this.placed = false;
     this.again();
   }
 
@@ -85,7 +86,6 @@ export class HeightCalibrator {
     this.samples.length = 0;
     this.watched = 0;
     this.warm = 0;
-    this.odd = 0;
   }
 
   /**
@@ -107,15 +107,19 @@ export class HeightCalibrator {
         // (A moment for the pose to settle: the first frames can still be the session's start-up pose.)
         this.warm += dt;
         if (this.warm > 0.3 && standing) {
+          // Held still? Any move past STILL from where this stretch began starts the wait again.
+          if (this.samples.length && Math.abs(head - this.samples[0]) > STILL) {
+            this.samples.length = 0;
+            this.watched = 0;
+          }
           this.samples.push(head);
           this.watched += dt;
           if (this.watched >= SAMPLE_S && this.samples.length >= 8) this.settle();
+        } else if (!standing) {
+          this.samples.length = 0;
+          this.watched = 0;
         }
-      } else if (standing) {
-        // Settled, but standing unbelievably tall for a while means look again.
-        this.odd = head + this.target > RECHECK.tooTall ? this.odd + dt : 0;
-        if (this.odd > RECHECK.secs) this.again();
-      } else this.odd = 0;
+      }
     }
     const d = this.target - this.offset;
     const step = EASE * dt;
@@ -125,8 +129,8 @@ export class HeightCalibrator {
 
   private settle() {
     const s = this.samples.slice().sort((a, b) => a - b);
-    // A high percentile: standing tall, not the glance down at a table or a dip.
-    const h = s[Math.min(s.length - 1, Math.floor(s.length * 0.75))];
+    // The middle of a still stretch.
+    const h = s[Math.floor(s.length / 2)];
     this.measured = h;
     // Always level with everyone: your standing eyes at STAND_EYE (tiny differences left alone, no needless nudge).
     const t = STAND_EYE - h;
@@ -147,11 +151,24 @@ export class HeightCalibrator {
 export class StandingHeight {
   /** The steady height (NaN until the first sample). */
   eye = NaN;
+  /** Locked: settled once (held still SAMPLE_S within STILL), then it never changes (no size changes after). */
+  locked = false;
+  private still = 0;
+  private from = NaN;
   static readonly FALL = 0.008;
   static readonly RISE = 4;
 
   update(dt: number, eye: number): number {
     if (!Number.isFinite(eye)) return this.eye;
+    if (this.locked) return this.eye;
+    if (!Number.isFinite(this.from) || Math.abs(eye - this.from) > STILL) {
+      this.from = eye;
+      this.still = 0;
+    } else if ((this.still += dt) >= SAMPLE_S) {
+      this.eye = this.from;
+      this.locked = true;
+      return this.eye;
+    }
     if (!Number.isFinite(this.eye)) this.eye = eye;
     else if (eye > this.eye) this.eye += (eye - this.eye) * Math.min(1, dt * StandingHeight.RISE);
     else this.eye = Math.max(eye, this.eye - StandingHeight.FALL * dt);
@@ -160,5 +177,8 @@ export class StandingHeight {
 
   reset() {
     this.eye = NaN;
+    this.locked = false;
+    this.still = 0;
+    this.from = NaN;
   }
 }
