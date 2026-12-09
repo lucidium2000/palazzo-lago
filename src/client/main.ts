@@ -3401,7 +3401,8 @@ async function main() {
       walkCheck.left -= dt;
       if ((walkCheck.t += dt) >= 1) {
         walkCheck.t = 0;
-        hud.vrInfo(player.headWalkOn() ? player.headWalk.describe() : player.comfort.walkInPlace ? 'Walk in place: only with hand tracking and no controller' : 'Walk in place: off (VR menu)');
+        const why = player.headWalkWhy();
+        hud.vrInfo(why ? `Walk in place is off: ${why}` : player.headWalk.describe());
       }
     }
     {

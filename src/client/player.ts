@@ -1162,7 +1162,18 @@ export class Player {
 
   /** Walking in place could move you now: hands only (no stick, no game controller in use) and switched on. */
   headWalkOn(): boolean {
-    return this.comfort.walkInPlace && !this.pad.anyStick && !this.padOnly && this.padUsedT <= 0 && !!this.xrLoco?.handsOnly();
+    return this.headWalkWhy() === null;
+  }
+
+  /** Why walking in place can't move you now (null: it can). The VR menu's check shows it. */
+  headWalkWhy(): string | null {
+    if (!this.comfort.walkInPlace) return 'switched off (VR menu)';
+    if (this.pad.anyStick) return 'a controller with a stick is connected';
+    if (this.padUsedT > 0) return 'a game controller was just used';
+    // Hands in view or not (glasses only see them in front of you): what matters is no controller.
+    if (!(this.xrLoco?.noControllers() || this.xrLoco?.handsOnly())) return 'a tracked controller is connected';
+    if (!this.headTracked) return "the headset isn't tracking your head's position (only rotation)";
+    return null;
   }
 
   /**
@@ -1173,7 +1184,8 @@ export class Player {
    */
   private headWalkStep(dt: number): number {
     const pl = this.padLoco;
-    if (Math.hypot(pl.moveX, pl.moveY) > 0.15 || Math.abs(pl.turnX) > 0.15 || pl.sprint || pl.crouch) this.padUsedT = 4;
+    // (A clear push only: a pad's resting drift or a headset's stray non-spatial input doesn't stand it down.)
+    if (Math.hypot(pl.moveX, pl.moveY) > 0.5 || Math.abs(pl.turnX) > 0.5 || pl.sprint) this.padUsedT = 4;
     else this.padUsedT = Math.max(0, this.padUsedT - dt);
     this.hwClock = this.frameTime !== null && this.frameTime > this.hwClock ? this.frameTime : this.hwClock + dt;
     if (!this.headWalkOn() || !this.headTracked || this.stool || this.swimming || this.diving) {

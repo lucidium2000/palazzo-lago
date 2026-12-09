@@ -16,11 +16,12 @@ const TAU = Math.PI * 2;
 
 /** Hand tracking, no controller: xrlocoinput.ts as the player sees it (a left fist can be made). */
 function handsOnly() {
-  const s = { hands: true, fist: null as LocoPart | null };
+  const s = { hands: true, noCtl: false, fist: null as LocoPart | null };
   const loco = {
     sources: () => [],
     read: () => s.fist,
     handsOnly: () => s.hands,
+    noControllers: () => s.hands || s.noCtl,
     hintMethod: () => (s.hands ? 'fist' : null),
     fist: { jumped: false },
   };
@@ -116,6 +117,22 @@ describe('Player: walking in place (hand tracking only)', () => {
     const d = pad.run(2, pad.bob(1.8, 0.03)).d;
     expect(pad.p.speed).toBeLessThan(0.01);
     expect(d.length()).toBeLessThan(0.5); // (the pad's own push easing out)
+  });
+
+  it('glasses that see no hands while you walk (arms at your sides, out of view), no controller: still walks; and the check says why when it is off', () => {
+    const r = make();
+    r.h.s.hands = false;
+    r.h.s.noCtl = true;
+    expect(r.p.headWalkWhy()).toBeNull();
+    expect(r.run(4, r.bob(1.75, 0.03)).d.length()).toBeGreaterThan(2.5);
+    const c = make();
+    c.h.s.hands = false;
+    expect(c.p.headWalkWhy()).toMatch(/controller/);
+    c.p.headTracked = false;
+    c.h.s.noCtl = true;
+    expect(c.p.headWalkWhy()).toMatch(/position/);
+    c.p.comfort.walkInPlace = false;
+    expect(c.p.headWalkWhy()).toMatch(/off/);
   });
 
   it('the first-time hint says how', () => {

@@ -155,6 +155,18 @@ export class XrLocoInput {
   }
 
   /** No controller: every source is a hand (or a transient pointer). */
+  /**
+   * No real controller in the session: no input source that's a tracked controller (a hand isn't). Unlike
+   * handsOnly, true with no hands in view at all (walking in place on glasses whose cameras only see your
+   * hands in front of you: arms swinging at your sides are out of view).
+   */
+  noControllers(): boolean {
+    const s = this.session;
+    if (!s) return false;
+    for (const src of s.inputSources) if (!src.hand && src.targetRayMode === 'tracked-pointer') return false;
+    return true;
+  }
+
   handsOnly(): boolean {
     const s = this.session;
     if (!s) return false;
