@@ -35,15 +35,44 @@ export function isUppercutFinish(blow: { uppercut?: boolean; slap?: boolean; blo
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /**
+ * A flight's shape: how long (real s), how high at the top (m) and starting
+ * from how high (`h0`), the part of it in the air, how far through the
+ * knockdown clip it starts and ends (`fall0`, `fall1`), and how much the body
+ * arches back with its limbs flung out mid-air (`arch`: 0 none; the final
+ * uppercut's launch, final.ts).
+ */
+export interface FlightShape {
+  dur: number;
+  lift: number;
+  air: number;
+  h0: number;
+  fall0: number;
+  fall1: number;
+  arch: number;
+}
+
+/** The uppercut finisher's flight. */
+export const FINISHER_SHAPE: FlightShape = { dur: FLIGHT_S, lift: FLIGHT_LIFT, air: AIR, h0: 0, fall0: 0.15, fall1: 0.95, arch: 0 };
+
+/** Where they are `u` (0..1) through a flight of this shape (see flightAt); `arch` 0..1, how arched back mid-air. */
+export function arcAt(u: number, sh: FlightShape): { s: number; h: number; fall: number; arch: number } {
+  u = clamp01(u);
+  const s = 1 - (1 - u) * (1 - u) * (1 - u * 0.35);
+  const a = u / sh.air;
+  const h = u < sh.air ? sh.h0 * (1 - a) + sh.lift * Math.sin(Math.PI * a) : 0;
+  // Arched back fast off the punch, held through the air, let go as they land.
+  const arch = sh.arch <= 0 ? 0 : sh.arch * Math.min(1, u / 0.08) * (u < sh.air ? 1 : Math.max(0, 1 - (u - sh.air) / (1 - sh.air)));
+  return { s: clamp01(s), h, fall: sh.fall0 + (sh.fall1 - sh.fall0) * u, arch };
+}
+
+/**
  * Where they are `u` (0..1) through the flight: `s` the fraction of the
  * distance covered (eased: a launch that slows into the landing), `h` the
  * height off the floor (m), `fall` how far through the knockdown clip (0..1).
  */
 export function flightAt(u: number): { s: number; h: number; fall: number } {
-  u = clamp01(u);
-  const s = 1 - (1 - u) * (1 - u) * (1 - u * 0.35);
-  const h = u < AIR ? FLIGHT_LIFT * Math.sin((Math.PI * u) / AIR) : 0;
-  return { s: clamp01(s), h, fall: 0.15 + 0.8 * u };
+  const f = arcAt(u, FINISHER_SHAPE);
+  return { s: f.s, h: f.h, fall: f.fall };
 }
 
 /** Something that moves a body from (x, z) by (dx, dz), stopping it at walls (World.move). */
@@ -60,14 +89,20 @@ export class Flight {
     readonly dz: number,
     readonly baseY: number,
     readonly dist = FLIGHT_M,
+    readonly shape: FlightShape = FINISHER_SHAPE,
   ) {}
 
   get u() {
-    return clamp01(this.t / FLIGHT_S);
+    return clamp01(this.t / this.shape.dur);
   }
 
   get done() {
-    return this.t >= FLIGHT_S;
+    return this.t >= this.shape.dur;
+  }
+
+  /** Where it is now (without moving anyone). */
+  get at() {
+    return arcAt(this.u, this.shape);
   }
 
   /**
@@ -75,8 +110,8 @@ export class Flight {
    * off `baseY`). Returns where it is in the flight.
    */
   step(dt: number, pos: { x: number; y: number; z: number }, move: MoveFn) {
-    this.t = Math.min(FLIGHT_S, this.t + Math.max(0, dt));
-    const f = flightAt(this.u);
+    this.t = Math.min(this.shape.dur, this.t + Math.max(0, dt));
+    const f = arcAt(this.u, this.shape);
     const ds = (f.s - this.sWas) * this.dist;
     this.sWas = f.s;
     if (ds > 0) {

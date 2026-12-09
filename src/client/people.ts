@@ -7,7 +7,7 @@ import { FINGER, orientHand, reach, setFingers } from './net/embody';
 import { feetOnShins, lieLegs, sitLegs } from './sitpose';
 import { strideOf } from './retarget';
 import { DAB_HEAD, dabAngles, dabWeight } from './dab';
-import { fightAim, fightHandoff, fightMix, fightRecoil, type FightPose } from './fightanim';
+import { fightAim, fightHandoff, fightLaunch, fightMix, fightRecoil, type FightPose } from './fightanim';
 import { showMix, type ShowPose } from './party/showanim';
 import { dry, linkRoutes, pathTo } from './routes';
 import { promenadeShare } from './areas/promenadeplan';
@@ -1539,6 +1539,7 @@ export class Crowd {
       rig.root.updateMatrixWorld(true);
       fightAim(p, rig, sc);
       fightRecoil(p, rig);
+      fightLaunch(p, rig);
     }
     if (p.onPose) {
       rig.root.updateMatrixWorld(true);

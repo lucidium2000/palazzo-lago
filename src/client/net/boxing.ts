@@ -103,6 +103,15 @@ export class Boxing {
    * screens; your own view never moves).
    */
   armFinisher: ((x: { by: string; x: number; z: number } | null) => void) | null = null;
+  /**
+   * The final uppercut (fight/final.ts): is this friend going down right now
+   * (knocked out a moment ago: the window's open on their avatar here)? Then a
+   * punch at them counts whatever the match says, and on a screen your jab is
+   * an uppercut.
+   */
+  finalOpen: ((friendId: string) => boolean) | null = null;
+  /** You're down and this friend's uppercut caught you going down: fight/fights.ts decides (once, in the window). */
+  finalOnMe: ((by: { id: string; name: string; person: Friend['person'] }, dir: { x: number; y: number; z: number }) => boolean) | null = null;
 
   /** A new round: they're back to full (their own machine resets them; this is what we know of it until they say). */
   setTheirs(id: string, hp: number) {
@@ -194,6 +203,11 @@ export class Boxing {
       const to = new THREE.Vector3(p.pos.x - me.x, 0, p.pos.z - me.z);
       const dist = to.length();
       if (dist > 1.3 || dist < 0.05 || to.normalize().dot(look) < 0.8) continue;
+      // Going down (the final uppercut's window): an uppercut into the chin.
+      if (this.finalOpen?.(f.id)) {
+        this.land(f, 'head', 1, new THREE.Vector3(to.x * 0.4, 1, to.z * 0.4).normalize(), false, null, false, undefined, 6.5);
+        return;
+      }
       // Looking up at them aims for the head.
       const pitch = new THREE.Vector3(0, 0, -1).applyQuaternion(this.d.camera.getWorldQuaternion(new THREE.Quaternion())).y;
       this.land(f, pitch > -0.15 ? 'head' : 'body', 0.6, to, false, null);
@@ -287,7 +301,7 @@ export class Boxing {
   /** Your punch (or slap) lands on a friend (as you see it). `cheek`: a slap's side of their face (0 their left, 1 their right). */
   private land(f: Friend, zone: Zone, power: number, dir: THREE.Vector3, blocked: boolean, side: 'left' | 'right' | null, slap = false, cheek?: 0 | 1, speed?: number) {
     // Fight mode: before the bell or between rounds, a punch at your opponent doesn't count.
-    if (!slap && this.gate && !this.gate(f.id)) {
+    if (!slap && this.gate && !this.gate(f.id) && !this.finalOpen?.(f.id)) {
       this.d.sound.playLocal('block', 0.3);
       return;
     }
@@ -351,7 +365,16 @@ export class Boxing {
       if (victim) this.reel(victim, zone, power, new THREE.Vector3(d[0] || 0, d[1] || 0, d[2] || 0), blocked, slap, data.cs === 0 || data.cs === 1 ? data.cs : undefined);
       return;
     }
-    if (this.ko > 0) return;
+    if (this.ko > 0) {
+      // Going down, and it's an uppercut to the chin: the final uppercut (fight/fights.ts finalOnMe decides).
+      if (!slap && zone === 'head' && this.finalOnMe) {
+        const dd = Array.isArray(data.d) ? data.d.map(Number) : [];
+        const dir = { x: dd[0] || 0, y: dd[1] || 0, z: dd[2] || 0 };
+        const imp = punchImpact({ speed: Number(data.sp) || speedOf(power), spot: 'head', dir, drunk: fistsFor(THREE.MathUtils.clamp(Number(data.dk) || 0, 0, FULL_DRUNK)) });
+        if (imp.uppercut) this.finalOnMe({ id: f.id, name: f.name, person: f.person }, dir);
+      }
+      return;
+    }
     this.last = { id: f.id, name: f.name, t: this.time };
     // Fight mode: not before the bell, not between rounds.
     if (!slap && this.gate && !this.gate(f.id)) return;
