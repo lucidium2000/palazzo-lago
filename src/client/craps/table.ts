@@ -5,13 +5,15 @@ import { assets } from '../assets';
 import { CHIP_HEIGHT, makeChip, makeChipStack } from '../chips';
 import { ChipRail } from '../chiprail';
 import { easeInOut, money, Tweens, type GameContext } from '../game';
-import type { Grabbable } from '../hands';
+import type { Grabbable, Hand } from '../hands';
 import { bakeStatic, dynamic } from '../merge';
 import { CanvasPanel, GOLD, GOLD_LIGHT, roundRect, SERIF } from '../panel';
 import type { Viewpoint } from '../player';
 import { canvas, CHIP_DENOMS, radial, toTexture, wood, type ChipDenom } from '../textures';
 import { DIE, faceFix, poseAt, simulateThrow, type DicePlan, type DieFrame } from './dicesim';
-import { anchorPx, BED, crapsFelt, localToPx, pxToLocal, puckPx, regionAt } from './felt';
+import { anchorPx, BED, crapsFelt, FELT_PX, localToPx, pxToLocal, puckPx, regionAt } from './felt';
+import { CALL_MENU, callBets, isCenterCall, type CallBet, type CrapsCall } from '../../rules/crapscalls';
+import { CallDesk, decideCall, type DeskEvent, type Parked } from './calldesk';
 
 /** A 12-ft Strip craps table: felt 72 cm up, rail 98 cm, 26 cm deep tub. */
 export const FELT_Y = 0.72;
@@ -48,6 +50,18 @@ const PLACE_PAYS: Record<number, string> = { 4: '9 to 5', 10: '9 to 5', 5: '7 to
 const ODDS_PAYS: Record<number, string> = { 4: '2 to 1', 10: '2 to 1', 5: '3 to 2', 9: '3 to 2', 6: '6 to 5', 8: '6 to 5' };
 
 type Phase = 'betting' | 'rolling' | 'paying';
+
+/** The middle of the layout (the proposition box), table-local: a chip tossed in here waits for its call. */
+export const MIDDLE = { hx: (1304 / FELT_PX.w - 0.5) * BED.w, hz: BED.d / 2 };
+
+/** What happens to a chip tossed into the middle (main.ts: the dealers' lines and moves, the call menu, the mic). */
+export type CallEvent =
+  | { type: 'landed'; amount: number; at: THREE.Vector3 }
+  | { type: 'held'; call: CrapsCall }
+  | { type: 'prompt'; amount: number }
+  | { type: 'booked'; call: CrapsCall; bets: CallBet[]; center: boolean; from: THREE.Vector3; to: THREE.Vector3 }
+  | { type: 'refused'; call: CrapsCall; why: string }
+  | { type: 'giveBack'; amount: number; from: THREE.Vector3 };
 /** The VR panel sits this far to the right of your chips, so it doesn't hide them. */
 const PANEL_FROM_RAIL = 0.68;
 
@@ -87,6 +101,20 @@ export class CrapsTable {
   readonly rail: ChipRail;
   /** Winnings already credited but still being pushed to you by the dealers. */
   private away = 0;
+  /** Rail chips let go of with a throw (main.ts: loose chips from your wallet, chipsystem.ts toss). False: not a throw. */
+  railToss: ((hand: Hand, world: THREE.Vector3, chips: ChipDenom[]) => boolean) | null = null;
+  /** Chips tossed into the middle, waiting for their call (calldesk.ts). */
+  readonly desk = new CallDesk();
+  private parkedChips = new Map<number, { mesh: THREE.Mesh; amount: number }>();
+  /** Calls whose booking waits for the dice to come back (the chip landed, or the call came, mid-roll). */
+  private deferred: { chip: Parked; call: CrapsCall }[] = [];
+  /** A chip tossed into the middle: landed, called, booked, asked about, given back (main.ts). */
+  onCall: ((e: CallEvent) => void) | null = null;
+  /**
+   * Who decides a call (net/tablesync.ts: the machine running the table, in a
+   * shared room); unset, this table does (decideCall on its own point and phase).
+   */
+  callNet: { ask(k: number, call: CrapsCall, amount: number, mine: Record<string, number>, reply: (r: CallBet[] | string) => void): void } | null = null;
 
   constructor(ctx: GameContext, position: THREE.Vector3, yaw = 0) {
     this.ctx = ctx;
@@ -133,6 +161,8 @@ export class CrapsTable {
 
     ctx.bankroll.onChange(() => this.panel.redraw());
     addEventListener('keydown', (e) => this.onKey(e));
+    // (Ahead of every other key: while a chip waits for its call, "6" is the six, not a chip size, and "F" is the field.)
+    addEventListener('keydown', (e) => this.onCallKey(e), { capture: true });
     for (const d of this.dice) dynamic(d);
     for (const p of this.pucks) dynamic(p);
     dynamic(this.ghost);
@@ -458,6 +488,7 @@ export class CrapsTable {
       interaction: this.ctx.interaction,
       onPick: (d) => this.selectChip(d),
       selected: () => this.chip,
+      toss: (hand, world, chips) => this.railToss?.(hand, world, chips) ?? false,
     });
     rail.group.position.set(SHOOTER.x - 0.35, RAIL_Y - 0.07, OUT.d / 2 - 0.06);
     for (const g of rail.grabbables) this.grabbables.push(g);
@@ -626,11 +657,196 @@ export class CrapsTable {
     return !!id && this.bet(id, amount);
   }
 
-  /** Your chips on the layout right now. */
+  /** Your chips on the layout right now (chips waiting in the middle for their call too). */
   get myStaked(): number {
-    let s = 0;
+    let s = this.parkedTotal;
     for (const v of this.game.bets.values()) s += v;
     return s;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Calling a bet: a chip tossed into the middle, then "place the six!"
+  // ---------------------------------------------------------------------------
+
+  /** Your chips in the middle waiting for a call. */
+  get parkedTotal(): number {
+    let s = 0;
+    for (const p of this.parkedChips.values()) s += p.amount;
+    return s;
+  }
+
+  /** Is this point (world) over the middle of the layout (the proposition box), on or just above the felt? */
+  inMiddle(world: THREE.Vector3): boolean {
+    const l = this.group.worldToLocal(world.clone());
+    return l.y > FELT_Y - 0.05 && l.y < FELT_Y + 0.25 && Math.abs(l.x) <= MIDDLE.hx && Math.abs(l.z) <= MIDDLE.hz;
+  }
+
+  /**
+   * A chip tossed into the middle came to rest there (paid from the balance,
+   * like a bet: chipsystem.ts credits a loose chip's value first). It lies
+   * where it landed until a call books it or the dealer gives it back.
+   * False (nothing changes) if it isn't in the middle.
+   */
+  tossAt(world: THREE.Vector3, amount: number): boolean {
+    if (!this.inMiddle(world) || !(amount > 0) || !this.ctx.bankroll.canAfford(amount)) return false;
+    this.ctx.bankroll.debit(amount, 'chips', 'craps');
+    const l = this.group.worldToLocal(world.clone());
+    const denom = (CHIP_DENOMS as readonly number[]).includes(amount) ? (amount as ChipDenom) : 5;
+    const mesh = makeChip(denom);
+    mesh.position.set(l.x, FELT_Y + CHIP_HEIGHT / 2 + 0.001, l.z);
+    mesh.castShadow = this.ctx.quality.shadows;
+    this.group.add(mesh);
+    const { chip, events } = this.desk.land(amount);
+    this.parkedChips.set(chip.key, { mesh, amount });
+    this.ctx.sound.play('chip', mesh, { volume: 0.7, rate: 1.1 });
+    this.onCall?.({ type: 'landed', amount, at: world.clone() });
+    this.panel.redraw();
+    this.deskEvents(events);
+    return true;
+  }
+
+  /** You called a bet (said it, or picked it on the screen). The chip in the middle goes there (or the call waits a moment for one). */
+  callBet(call: CrapsCall) {
+    this.deskEvents(this.desk.call(call));
+  }
+
+  /** Is a chip of yours waiting in the middle for its call? */
+  get awaitingCall(): boolean {
+    return !!this.desk.waiting();
+  }
+
+  /** Take back the chip waiting for a call (the screen's "Back"): the dealer slides it to your rail. */
+  takeBackCall() {
+    const p = this.desk.waiting();
+    if (!p) return;
+    p.busy = true;
+    this.giveBack(p);
+  }
+
+  private deskEvents(events: DeskEvent[]) {
+    for (const e of events) {
+      if (e.type === 'book') this.bookCall(e.chip, e.call);
+      else if (e.type === 'prompt') this.onCall?.({ type: 'prompt', amount: e.chip.amount });
+      else if (e.type === 'giveBack') this.giveBack(e.chip);
+      else if (e.type === 'held') this.onCall?.({ type: 'held', call: e.call });
+    }
+  }
+
+  private bookCall(chip: Parked, call: CrapsCall) {
+    // Mid-roll: the dealers book it once the dice are back.
+    if (this.phase !== 'betting') {
+      this.deferred.push({ chip, call });
+      return;
+    }
+    const mine: Record<string, number> = {};
+    const want = callBets(call, chip.amount);
+    if (typeof want !== 'string') for (const b of want) mine[b.id] = this.game.bets.get(b.id) ?? 0;
+    const reply = (r: CallBet[] | string) => this.booked(chip, call, r);
+    if (this.callNet) this.callNet.ask(chip.key, call, chip.amount, mine, reply);
+    else reply(decideCall({ point: this.game.point, open: this.phase === 'betting', limits: this.game.limits, bets: mine, call, amount: chip.amount }));
+  }
+
+  /** The call's answer: book it (the chip goes to its spot) or not (it waits for another call). */
+  private booked(chip: Parked, call: CrapsCall, r: CallBet[] | string) {
+    const parked = this.parkedChips.get(chip.key);
+    if (!parked) return;
+    if (typeof r !== 'string' && this.phase !== 'betting') {
+      this.deferred.push({ chip, call });
+      return;
+    }
+    if (typeof r === 'string') {
+      this.desk.refuse(chip.key);
+      this.onCall?.({ type: 'refused', call, why: r });
+      return;
+    }
+    // The chip's value back in your money, then each bet through the rules (all of them or none).
+    const bank = this.ctx.bankroll;
+    bank.credit(chip.amount, 'refund', 'craps');
+    const placed: CallBet[] = [];
+    try {
+      for (const b of r) {
+        this.game.placeBet(b.id, b.amount);
+        placed.push(b);
+      }
+    } catch (e) {
+      if (!(e instanceof CrapsBetRejected)) throw e;
+      for (const b of placed) {
+        const left = (this.game.bets.get(b.id) ?? 0) - b.amount;
+        this.game.bets.delete(b.id);
+        if (left > 0) this.game.bets.set(b.id, left);
+        bank.credit(b.amount, 'refund', 'craps');
+      }
+      bank.debit(chip.amount, 'refund', 'craps');
+      this.desk.refuse(chip.key);
+      this.onCall?.({ type: 'refused', call, why: e.message });
+      return;
+    }
+    this.desk.settle(chip.key);
+    this.parkedChips.delete(chip.key);
+    for (const b of placed) this.undoStack.push({ id: b.id, amount: b.amount });
+    // The dealer moves the chip from where it landed onto its spot; the stacks show as it gets there.
+    const mesh = parked.mesh;
+    const from = mesh.position.clone();
+    const to = new THREE.Vector3();
+    for (const b of placed) to.add(this.anchor(b.id));
+    to.divideScalar(placed.length);
+    to.y = FELT_Y + CHIP_HEIGHT / 2 + 0.001;
+    const hidden: THREE.Object3D[] = [];
+    for (const id of new Set(placed.map((b) => b.id))) {
+      this.refreshStack(id);
+      const st = this.stacks.get(id);
+      if (st && (this.game.bets.get(id) ?? 0) === placed.filter((b) => b.id === id).reduce((s, b) => s + b.amount, 0)) {
+        st.visible = false;
+        hidden.push(st);
+      }
+    }
+    const center = isCenterCall(call);
+    this.onCall?.({ type: 'booked', call, bets: placed, center, from: this.group.localToWorld(from.clone()), to: this.group.localToWorld(to.clone()) });
+    // (A beat for the dealer to reach for it, then the slide.)
+    this.later(0.35, () =>
+      this.tweens.add(0.85, (k) => {
+        const e = easeInOut(k);
+        mesh.position.lerpVectors(from, to, e);
+        mesh.position.y += Math.sin(k * Math.PI) * 0.025;
+      }, () => {
+        this.group.remove(mesh);
+        for (const h of hidden) h.visible = true;
+        this.ctx.sound.play('chip', this.stacks.get(placed[0].id) ?? this.panel.mesh, { volume: 0.8, rate: 1 });
+      }),
+    );
+    const minimum = this.game.minimumProblem();
+    if (minimum && placed.some((b) => minimum.startsWith(betInfo(b.id)?.name ?? '~'))) this.ctx.hud.toast(minimum, 'warn');
+    this.panel.redraw();
+  }
+
+  /** Nothing called: the dealer slides the chip back to your rail (it's your money again as it gets there). */
+  private giveBack(chip: Parked) {
+    const parked = this.parkedChips.get(chip.key);
+    this.desk.settle(chip.key);
+    this.deferred = this.deferred.filter((d) => d.chip.key !== chip.key);
+    if (!parked) return;
+    const mesh = parked.mesh;
+    const from = mesh.position.clone();
+    this.onCall?.({ type: 'giveBack', amount: parked.amount, from: this.group.localToWorld(from.clone()) });
+    const to = this.rail.group.position.clone().add(new THREE.Vector3(0.1, 0.02, 0));
+    this.later(0.4, () =>
+      this.tweens.add(1.0, (k) => {
+        const e = easeInOut(k);
+        mesh.position.lerpVectors(from, to, e);
+        mesh.position.y += Math.sin(k * Math.PI) * 0.04;
+      }, () => {
+        this.group.remove(mesh);
+        this.parkedChips.delete(chip.key);
+        this.ctx.bankroll.credit(parked.amount, 'chips', 'craps');
+        this.ctx.sound.play('chip', this.rail.group, { volume: 0.6 });
+        this.panel.redraw();
+      }),
+    );
+  }
+
+  /** Test / debug: where the chips waiting in the middle lie (table-local). */
+  get parkedAt(): THREE.Vector3[] {
+    return [...this.parkedChips.values()].map((p) => p.mesh.position.clone());
   }
 
   /** Places a bet through the game's rules (click, button or chips set down by hand). True if it took. */
@@ -798,6 +1014,19 @@ export class CrapsTable {
       this.ghost.visible = true;
     } else this.ghost.visible = false;
     this.panel.redraw();
+  }
+
+  /** Screens: while a chip waits in the middle, its call by key (CALL_MENU: 4 5 6 8 9 0, shift for the hard ways, 7 Y A H F C); Backspace takes it back. */
+  private onCallKey(e: KeyboardEvent) {
+    if (this.ctx.hud.station !== 'craps' || !this.awaitingCall || e.repeat) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    const code = (e.shiftKey ? 'Shift+' : '') + e.code;
+    const item = CALL_MENU.find((m) => m.key === code);
+    if (!item && e.code !== 'Backspace') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (item) this.callBet(item.call);
+    else this.takeBackCall();
   }
 
   private onKey(e: KeyboardEvent) {
@@ -1066,6 +1295,12 @@ export class CrapsTable {
   update(dt: number) {
     this.tweens.update(dt);
     this.rail.update(dt);
+    this.deskEvents(this.desk.update(dt));
+    if (this.phase === 'betting' && this.deferred.length) {
+      const list = this.deferred;
+      this.deferred = [];
+      for (const d of list) this.bookCall(d.chip, d.call);
+    }
     const r = this.roll;
     if (!r) return;
     r.t += dt;
@@ -1122,9 +1357,10 @@ export function makeCrapsStick(): THREE.Group {
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 1, roughness: 0.3 });
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.008, STICK_LEN, 8), wood);
   shaft.position.y = STICK_LEN / 2;
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.14, 10), wood);
+  // The handle he holds in his fist (craps/stickgrip.ts STICK_GRIP_AT is where his fist closes on it).
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.14, 12), wood);
   grip.position.y = 0.06;
-  const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 10), brass);
+  const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0135, 0.02, 12), brass);
   ferrule.position.y = 0.14;
   // The hook: a short bend down then a flat foot that cradles the dice.
   const bend = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6), wood);

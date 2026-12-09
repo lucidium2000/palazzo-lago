@@ -10,6 +10,7 @@ import {
   TIPSY_LINES, lineId, orderLine, rouletteCall, sceneVoice, type Prep,
 } from '../src/client/speech';
 import { stickCall } from '../src/rules/craps';
+import { callLines } from '../src/client/craps/calllines';
 import { pocketColor, pocketLabel } from '../src/rules/roulette';
 import { DRINKS } from '../src/client/bar';
 import { promenadeLines } from '../src/client/promenadelines';
@@ -100,6 +101,8 @@ for (let a = 1; a <= 6; a++)
       const t = a + b;
       add(STAFF.stickman, stickCall([a, b], point === null, point, point !== null && t === 7, point !== null && t === point));
     }
+// Bets called into the middle (craps/calllines.ts).
+for (const t of callLines()) add(STAFF.stickman, t);
 
 // The regulars' own lines in their stand-in voices (until their ElevenLabs takes are in), and the
 // shared lines they can say (already recorded for every guest voice above).
@@ -189,6 +192,7 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
             addEl(v, stickCall([a, b], point === null, point, point !== null && t === 7, point !== null && t === point));
           }
       for (const n of OPENERS['dealer-craps']) walkEl(n, v);
+      for (const t of callLines()) addEl(v, t);
     },
     dealer: (v) => {
       for (const n of OPENERS.croupier) walkEl(n, v);

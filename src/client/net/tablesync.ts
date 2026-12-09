@@ -8,6 +8,8 @@ import { luckFromWire, luckToWire } from '../../rules/luck';
 import { luckOf } from '../luckhub';
 import type { RollResult } from '../../rules/craps';
 import type { TableAuthority } from './authority';
+import { CallNet } from '../craps/calldesk';
+import type { CallBet, CrapsCall } from '../../rules/crapscalls';
 import type { Friend, Session } from './session';
 
 /**
@@ -212,6 +214,8 @@ export interface CrapsSyncDeps {
   /** The dice passed to a new shooter (all machines). `mine`: it's you. */
   onShooter?(name: string, mine: boolean): void;
   toast?(text: string): void;
+  /** Someone else in the room called a bet into the middle (their name, the call, the bets or why not). */
+  onRoomCall?(name: string, call: CrapsCall, r: CallBet[] | string): void;
 }
 
 /** The regulars at the rail who take their turn with the dice (the first few spots: every quality tier has them). */
@@ -234,10 +238,27 @@ export class CrapsSync {
   private lastRoll: CrapsRollWire | null = null;
   private prevExtra: Session['extraState'];
   private announcedShooter = '';
+  /** Calls tossed into the middle: the runner books them (craps/calldesk.ts CallNet). */
+  readonly calls: CallNet;
 
   constructor(private d: CrapsSyncDeps) {
     const { session, auth, table } = d;
     const self = this;
+    this.calls = new CallNet(
+      {
+        get selfId() {
+          return session.selfId;
+        },
+        host: () => auth.mine,
+        emit: (k, data) => session.emit(k, data),
+        on: (k, fn) => session.on(k, (f, data) => fn({ id: f.id, name: f.name }, data)),
+      },
+      () => ({ point: table.game.point, open: table.phase === 'betting', limits: table.game.limits }),
+    );
+    this.calls.onRoomCall = (who, call, r) => {
+      if (who.id !== session.selfId) d.onRoomCall?.(who.name, call, r);
+    };
+    table.callNet = this.calls;
     table.net = {
       get role() {
         return auth.mine ? 'host' : 'guest';
@@ -392,6 +413,7 @@ export class CrapsSync {
   update(dt: number) {
     this.time += dt;
     const { table, auth, session } = this.d;
+    this.calls.update(dt);
     if (auth.mine) {
       this.queue = [];
       this.rotT -= dt;
@@ -458,6 +480,7 @@ export class CrapsSync {
   dispose() {
     const { table, session } = this.d;
     table.net = null;
+    table.callNet = null;
     table.shooterGate = null;
     table.setShooterLabel(null);
     session.extraState = this.prevExtra;

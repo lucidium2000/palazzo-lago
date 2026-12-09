@@ -24,6 +24,7 @@ export interface CasinoNetDeps {
   crapsPlacing?(): boolean;
   npcThrow?: CrapsSyncDeps['npcThrow'];
   onShooter?: CrapsSyncDeps['onShooter'];
+  onRoomCall?: CrapsSyncDeps['onRoomCall'];
 }
 
 /**
@@ -43,7 +44,7 @@ export class CasinoNet {
     const { session } = d;
     this.auth = new TableAuthority(session);
     this.roulette = new RouletteSync({ session, auth: this.auth, table: d.roulette, toast: d.toast });
-    this.craps = new CrapsSync({ session, auth: this.auth, table: d.craps, feet: d.feet, placing: d.crapsPlacing, npcThrow: d.npcThrow, onShooter: d.onShooter, toast: d.toast });
+    this.craps = new CrapsSync({ session, auth: this.auth, table: d.craps, feet: d.feet, placing: d.crapsPlacing, npcThrow: d.npcThrow, onShooter: d.onShooter, onRoomCall: d.onRoomCall, toast: d.toast });
     this.bj = new BlackjackSync(session, this.auth, d.blackjacks);
     this.poker = new PokerSync(session, this.auth, d.poker);
     if (d.slotRows) d.slotRows.roomTime = () => this.auth.clock.now;

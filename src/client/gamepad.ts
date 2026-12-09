@@ -247,6 +247,8 @@ export interface PadContext {
   chips: boolean;
   /** The table's on-screen controls have a main button to press (roll, spin, ready, hit, deal...). */
   primary: boolean;
+  /** At craps with nothing in hand: LT tosses a chip into the middle to call a bet (X). */
+  toss?: boolean;
 }
 
 export const IDLE_CONTEXT: PadContext = { aimTarget: false, nearSeat: false, seated: false, atGame: false, bowling: false, fight: false, holding: false, canSlap: false, chips: false, primary: false };
@@ -294,6 +296,7 @@ export function regularAction(btn: number, c: PadContext): PadAction {
       // Left hand: block in a fight; pour what you hold.
       if (c.fight) return key('KeyH', true);
       if (c.holding) return key('KeyP', true);
+      if (c.toss) return key('KeyX');
       return null;
     case BTN.RT:
       // Right hand: punch; the game's main button (roll, spin, hit, deal) or Space (swing a bowl);

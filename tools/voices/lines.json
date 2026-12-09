@@ -11032,6 +11032,12 @@
   "speed": 1.08
  },
  {
+  "id": "081b6635",
+  "voice": "am_puck",
+  "text": "Big six, you got it.",
+  "speed": 1.08
+ },
+ {
   "id": "0a74f090",
   "voice": "am_puck",
   "text": "Eight the hard way. Point is 9.",
@@ -11051,9 +11057,21 @@
   "speed": 1.08
  },
  {
+  "id": "0d515226",
+  "voice": "am_puck",
+  "text": "Any seven, you got it.",
+  "speed": 1.08
+ },
+ {
   "id": "0daa1d43",
   "voice": "am_puck",
   "text": "The slots are on the east side of the floor. You'll hear them.",
+  "speed": 1.08
+ },
+ {
+  "id": "0f7d1b2c",
+  "voice": "am_puck",
+  "text": "Hard eight, you're on!",
   "speed": 1.08
  },
  {
@@ -11072,6 +11090,12 @@
   "id": "14edcb48",
   "voice": "am_puck",
   "text": "9! Winner, pay the line!",
+  "speed": 1.08
+ },
+ {
+  "id": "15dec7b7",
+  "voice": "am_puck",
+  "text": "Hard four, you're on!",
   "speed": 1.08
  },
  {
@@ -11102,6 +11126,12 @@
   "id": "1ce6f9d7",
   "voice": "am_puck",
   "text": "The point is 4. Mark it!",
+  "speed": 1.08
+ },
+ {
+  "id": "24a9c160",
+  "voice": "am_puck",
+  "text": "Hard ten, you're on!",
   "speed": 1.08
  },
  {
@@ -11136,6 +11166,12 @@
   "speed": 1.08
  },
  {
+  "id": "31cd18de",
+  "voice": "am_puck",
+  "text": "Nothing called, champ. Here's your chip back.",
+  "speed": 1.08
+ },
+ {
   "id": "32255227",
   "voice": "am_puck",
   "text": "Seven out! Line away, pay the don'ts.",
@@ -11145,6 +11181,12 @@
   "id": "32a4b7eb",
   "voice": "am_puck",
   "text": "The point is 8. Mark it!",
+  "speed": 1.08
+ },
+ {
+  "id": "331982ac",
+  "voice": "am_puck",
+  "text": "Place the four, you got it!",
   "speed": 1.08
  },
  {
@@ -11178,6 +11220,12 @@
   "speed": 1.08
  },
  {
+  "id": "3a0cb5c3",
+  "voice": "am_puck",
+  "text": "Place the ten, you got it!",
+  "speed": 1.08
+ },
+ {
   "id": "3c79e28c",
   "voice": "am_puck",
   "text": "Hot table, hot night, baby! Couldn't be better!",
@@ -11190,10 +11238,22 @@
   "speed": 1.08
  },
  {
+  "id": "3f4339d4",
+  "voice": "am_puck",
+  "text": "Can't do that one right now, champ. Call something else.",
+  "speed": 1.08
+ },
+ {
   "id": "3f44c815",
   "voice": "am_puck",
   "text": "[shouting] OW! Hey! What're you, nuts?!",
   "say": "OW! Hey! What're you, nuts?!",
+  "speed": 1.08
+ },
+ {
+  "id": "406380de",
+  "voice": "am_puck",
+  "text": "Place the six, you got it!",
   "speed": 1.08
  },
  {
@@ -11305,9 +11365,21 @@
   "speed": 1.08
  },
  {
+  "id": "5d9b29f7",
+  "voice": "am_puck",
+  "text": "C and E, you're on!",
+  "speed": 1.08
+ },
+ {
   "id": "5e5493d1",
   "voice": "am_puck",
   "text": "Five, no field five. Point is 10.",
+  "speed": 1.08
+ },
+ {
+  "id": "62f40997",
+  "voice": "am_puck",
+  "text": "Hard six, you're on!",
   "speed": 1.08
  },
  {
@@ -11329,9 +11401,27 @@
   "speed": 1.08
  },
  {
+  "id": "65ee98f7",
+  "voice": "am_puck",
+  "text": "All the hardways, you got it!",
+  "speed": 1.08
+ },
+ {
+  "id": "663d7638",
+  "voice": "am_puck",
+  "text": "Yo eleven! You're on, baby!",
+  "speed": 1.08
+ },
+ {
   "id": "6707c62f",
   "voice": "am_puck",
   "text": "Alright, enjoy your night!",
+  "speed": 1.08
+ },
+ {
+  "id": "673e9f81",
+  "voice": "am_puck",
+  "text": "In the field, you got it.",
   "speed": 1.08
  },
  {
@@ -11347,6 +11437,18 @@
   "speed": 1.08
  },
  {
+  "id": "6e944ba0",
+  "voice": "am_puck",
+  "text": "Place the five, you got it!",
+  "speed": 1.08
+ },
+ {
+  "id": "70fb2ea4",
+  "voice": "am_puck",
+  "text": "What do you want, shooter?",
+  "speed": 1.08
+ },
+ {
   "id": "75806847",
   "voice": "am_puck",
   "text": "Six the hard way. Point is 5.",
@@ -11357,6 +11459,12 @@
   "voice": "am_puck",
   "text": "[groans] Ohh, that's a seven-out for you, pal!",
   "say": "Ohh, that's a seven-out for you, pal!",
+  "speed": 1.08
+ },
+ {
+  "id": "77d24dcb",
+  "voice": "am_puck",
+  "text": "No come bets on the come-out, champ. Pass line or call something else.",
   "speed": 1.08
  },
  {
@@ -11408,6 +11516,12 @@
   "speed": 1.08
  },
  {
+  "id": "88b5087a",
+  "voice": "am_puck",
+  "text": "Aces, you're on!",
+  "speed": 1.08
+ },
+ {
   "id": "8a43be39",
   "voice": "am_puck",
   "text": "[angry] You're payin' for this shirt, buddy!",
@@ -11428,9 +11542,21 @@
   "speed": 1.08
  },
  {
+  "id": "8cd181e1",
+  "voice": "am_puck",
+  "text": "What do you want, champ?",
+  "speed": 1.08
+ },
+ {
   "id": "93d2eb66",
   "voice": "am_puck",
   "text": "Six, easy. Point is 5.",
+  "speed": 1.08
+ },
+ {
+  "id": "948ab6c7",
+  "voice": "am_puck",
+  "text": "Don't come, you got it.",
   "speed": 1.08
  },
  {
@@ -11519,6 +11645,18 @@
   "speed": 1.08
  },
  {
+  "id": "b8883b0e",
+  "voice": "am_puck",
+  "text": "Boxcars, you're on!",
+  "speed": 1.08
+ },
+ {
+  "id": "b8cdc35c",
+  "voice": "am_puck",
+  "text": "Come bet, you got it.",
+  "speed": 1.08
+ },
+ {
   "id": "b9153275",
   "voice": "am_puck",
   "text": "Right on. Right on.",
@@ -11567,6 +11705,12 @@
   "speed": 1.08
  },
  {
+  "id": "ca192cb4",
+  "voice": "am_puck",
+  "text": "Big eight, you got it.",
+  "speed": 1.08
+ },
+ {
   "id": "ca4eff89",
   "voice": "am_puck",
   "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
@@ -11592,6 +11736,12 @@
   "speed": 1.08
  },
  {
+  "id": "cf360f60",
+  "voice": "am_puck",
+  "text": "Place the nine, you got it!",
+  "speed": 1.08
+ },
+ {
   "id": "cfb9bb7c",
   "voice": "am_puck",
   "text": "6 the hard way! Winner, pay the line!",
@@ -11607,6 +11757,12 @@
   "id": "d1744e01",
   "voice": "am_puck",
   "text": "Four the hard way. Point is 5.",
+  "speed": 1.08
+ },
+ {
+  "id": "d189ac68",
+  "voice": "am_puck",
+  "text": "Ace-deuce, you're on!",
   "speed": 1.08
  },
  {
@@ -11643,6 +11799,12 @@
   "id": "dc0e4ec1",
   "voice": "am_puck",
   "text": "Lago Luxe is on the Promenade, by the food court. Take the elevators.",
+  "speed": 1.08
+ },
+ {
+  "id": "dc7bc707",
+  "voice": "am_puck",
+  "text": "Any craps, you're on!",
   "speed": 1.08
  },
  {
@@ -11698,6 +11860,18 @@
   "id": "edc7980a",
   "voice": "am_puck",
   "text": "Alright! Pass line first, then hit the back wall.",
+  "speed": 1.08
+ },
+ {
+  "id": "ee5d6856",
+  "voice": "am_puck",
+  "text": "Horn bet, you got it!",
+  "speed": 1.08
+ },
+ {
+  "id": "f0061c77",
+  "voice": "am_puck",
+  "text": "Place the eight, you got it!",
   "speed": 1.08
  },
  {
