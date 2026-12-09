@@ -107,6 +107,36 @@ export interface PokerCtx {
   leave?(): void;
 }
 
+/**
+ * Who's dealt into the next hand: everyone sitting with at least a big blind,
+ * and a regular in each other chair a regular plays (`regular`), reloaded when
+ * short. The open chair is left out until someone sits in it.
+ */
+export function dealIn(
+  owners: ReadonlyMap<number, Pick<PokerOwner, 'token' | 'stack'>>,
+  regular: readonly boolean[],
+  npcStacks: number[],
+  luck: (k: number) => number | undefined = () => undefined,
+): { entries: { seat: number; stack: number; luck?: number }[]; humans: Map<number, string> } {
+  const entries: { seat: number; stack: number; luck?: number }[] = [];
+  const humans = new Map<number, string>();
+  for (let k = 0; k < SEATS; k++) {
+    const o = owners.get(k);
+    if (o) {
+      if (o.stack >= BB) {
+        // Their luck (drinks: rules/luck.ts) on the board: a friend's from their state, yours from your buzz.
+        entries.push({ seat: k, stack: o.stack, luck: luck(k) });
+        humans.set(k, o.token);
+      }
+    } else if (regular[k] !== false) {
+      // The regulars reload when they're short.
+      if (npcStacks[k] < BB * 20) npcStacks[k] = NPC_BUY;
+      entries.push({ seat: k, stack: npcStacks[k] });
+    }
+  }
+  return { entries, humans };
+}
+
 /** A player in a seat (the host's record; mirrored to guests). */
 export interface PokerOwner {
   token: string;
@@ -230,6 +260,12 @@ export class PokerPlay {
   readonly npcStacks: number[] = new Array(SEATS).fill(NPC_BUY);
   readonly npcNames: string[] = [];
   private npcStyles: NpcStyle[] = [];
+  /**
+   * Seats a regular plays when nobody's in them. One chair is always kept open
+   * (main.ts: no regular there), so you can walk straight up and sit down; with
+   * more players the regulars give up their chairs as before.
+   */
+  readonly regular: boolean[] = [];
   hand: PokerHand | null = null;
   handId = 0;
   button = 0;
@@ -302,7 +338,7 @@ export class PokerPlay {
     private ctx: PokerCtx,
     room: PokerRoom,
     private dealer: Person | null,
-    seated: { person: Person | null; female: boolean }[],
+    seated: { person: Person | null; female: boolean; open?: boolean }[],
   ) {
     this.rng = ctx.rng ?? { int: (n) => Math.floor(Math.random() * n) };
     this.table = room.table;
@@ -317,6 +353,7 @@ export class PokerPlay {
       this.npcNames.push(g.name);
       this.npcStyles.push(g.style);
       this.persons.push(s?.person ?? null);
+      this.regular.push(!s?.open);
     }
     const geo = new THREE.PlaneGeometry(CARD_W, CARD_H);
     geo.rotateX(-Math.PI / 2);
@@ -698,22 +735,7 @@ export class PokerPlay {
   }
 
   private startHand() {
-    const entries: { seat: number; stack: number; luck?: number }[] = [];
-    const humans = new Map<number, string>();
-    for (let k = 0; k < SEATS; k++) {
-      const o = this.owners.get(k);
-      if (o) {
-        if (o.stack >= BB) {
-          // Their luck (drinks: rules/luck.ts) on the board: a friend's from their state, yours from your buzz.
-          entries.push({ seat: k, stack: o.stack, luck: luckOf(o.friend) });
-          humans.set(k, o.token);
-        }
-      } else {
-        // The regulars reload when they're short.
-        if (this.npcStacks[k] < BB * 20) this.npcStacks[k] = NPC_BUY;
-        entries.push({ seat: k, stack: this.npcStacks[k] });
-      }
-    }
+    const { entries, humans } = dealIn(this.owners, this.regular, this.npcStacks, (k) => luckOf(this.owners.get(k)?.friend ?? null));
     if (entries.length < 2) return;
     // The button moves one seat clockwise to someone in the hand.
     const seats = entries.map((e) => e.seat);
@@ -1080,6 +1102,7 @@ export class PokerPlay {
 
   seatName(k: number): string {
     const o = this.owners.get(k);
+    if (!this.regular[k]) return o ? (o.token === this.me && this.humansInHand.get(k) === o.token ? 'You' : o.name) : 'Open seat';
     if (o && this.humansInHand.get(k) === o.token) return o.token === this.me ? 'You' : o.name;
     if (o && !this.humansInHand.has(k)) return this.npcNames[k];
     return o ? o.name : this.npcNames[k];
@@ -1431,14 +1454,16 @@ export class PokerPlay {
     for (let k = 0; k < SEATS; k++) {
       const s = this.view.seats.get(k);
       const human = this.owners.has(k);
-      const stack = s && !this.view.ended ? s.stack - (this.incoming.get(`stack:${k}`) ?? 0) : human ? this.owners.get(k)!.stack : this.npcStacks[k];
+      const stack = s && !this.view.ended ? s.stack - (this.incoming.get(`stack:${k}`) ?? 0) : human ? this.owners.get(k)!.stack : this.regular[k] ? this.npcStacks[k] : 0;
       const shownStack = k === this.mySeat ? stack - this.staged : stack;
       const turn = this.view.turn === k && this.caughtUp;
       const last = s?.shown && s.hand ? s.hand : s?.last ?? '';
-      const text = [this.seatName(k), money(Math.max(0, shownStack)), last, turn ? 1 : 0, s?.folded ? 1 : 0, human ? 1 : 0].join('|');
+      // The open chair says so (nobody plays it until someone sits down).
+      const amt = !this.regular[k] && !human ? 'sit here' : money(Math.max(0, shownStack));
+      const text = [this.seatName(k), amt, last, turn ? 1 : 0, s?.folded ? 1 : 0, human ? 1 : 0].join('|');
       if (L.rows[k] !== text) {
         L.rows[k] = text;
-        this.drawRow(k, this.seatName(k), money(Math.max(0, shownStack)), last, turn, !!s?.folded, human);
+        this.drawRow(k, this.seatName(k), amt, last, turn, !!s?.folded, human);
         dirty = true;
       }
       const c = this.at(k, 0, -0.36, 0.1);
@@ -1757,7 +1782,7 @@ export class PokerPlay {
         behind = s.stack - (this.incoming.get(`stack:${k}`) ?? 0);
         bet = s.bet - (this.incoming.get(`bet:${k}`) ?? 0);
       } else if (s && showSeats) behind = s.stack - (this.incoming.get(`stack:${k}`) ?? 0);
-      else behind = this.owners.get(k)?.stack ?? this.npcStacks[k];
+      else behind = this.owners.get(k)?.stack ?? (this.regular[k] ? this.npcStacks[k] : 0);
       if (k === this.mySeat && this.humansInHand.get(k) === this.me) {
         behind -= this.staged;
         bet += this.staged;

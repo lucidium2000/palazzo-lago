@@ -30,6 +30,8 @@ export const FELT_A = 1.17,
 export const RAIL_A = 1.33,
   RAIL_B = 0.76;
 export const SEATS = 6;
+/** The chair no regular sits in, kept free for you (the near side from the door, facing the dealer). */
+export const OPEN_SEAT = 3;
 /** Seat angles round the oval (table-local, x/z plane), clockwise from the dealer's left. */
 const SEAT_DEG = [-30, 15, 60, 120, 165, 210];
 export const seatAngle = (k: number) => (SEAT_DEG[k] * Math.PI) / 180;

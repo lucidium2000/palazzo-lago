@@ -1600,7 +1600,7 @@ body.neon-slam .neon {
   animation: quip-in 0.45s ease-out;
 }
 @keyframes quip-in {
-  from { opacity: 0; transform: translateY(5px); }
+  from { opacity: 0.35; transform: translateY(5px); }
   to { opacity: 1; transform: none; }
 }
 #loading .tip {
@@ -1609,6 +1609,167 @@ body.neon-slam .neon {
   font: 13px var(--serif);
   color: rgba(243, 230, 196, 0.5);
 }
+/* The trip's scenes (introscenes.ts): one inline SVG, the stage that's on fades in and plays. */
+#loading .trip-scene {
+  position: relative;
+  /* As wide as the panel and, room allowing, tall enough to show the whole scene (360 × 110). */
+  aspect-ratio: 360 / 110;
+  max-height: clamp(64px, 15vh, 130px);
+  margin: -2px 0 2px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 110, 190, 0.22);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.6);
+  background: #090718;
+}
+#loading .trip-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#loading .trip-svg .scene {
+  opacity: 0;
+  transition: opacity 0.7s;
+}
+#loading .trip-svg .scene.on {
+  opacity: 1;
+}
+#loading .trip-svg .scene:not(.on) * {
+  animation-play-state: paused !important;
+}
+.trip-svg .stars circle { fill: #fff; opacity: 0.7; }
+.trip-svg .scene.on .stars circle { animation: ts-twinkle 2.8s ease-in-out infinite alternate; }
+.trip-svg .far-sky { fill: #150b28; stroke: rgba(255, 120, 200, 0.55); stroke-width: 0.6; }
+.trip-svg .clouds ellipse { fill: rgba(150, 130, 200, 0.16); }
+.trip-svg .scene.on .clouds.back { animation: ts-pan 30s linear infinite; }
+.trip-svg .scene.on .clouds.front { animation: ts-pan 12s linear infinite; }
+.trip-svg .vglow, .trip-svg [data-stage='0'] .far-sky { transform-box: fill-box; transform-origin: 50% 100%; }
+.trip-svg .scene.on .vglow { animation: ts-glow-up 16s ease-out forwards; }
+.trip-svg [data-stage='0'].on .far-sky { animation: ts-rise 16s ease-out forwards; }
+.trip-svg .body { fill: #ded6f2; }
+.trip-svg .wing { fill: #a99cd0; }
+.trip-svg .win rect { fill: #ffd36b; }
+.trip-svg .cock { fill: #5fe1ff; }
+.trip-svg .nav { fill: #ff3355; }
+.trip-svg .nav.strobe { fill: #fff; }
+.trip-svg .scene.on .nav { animation: ts-blink 1.2s steps(1, end) infinite; }
+.trip-svg .scene.on .nav.strobe { animation-duration: 0.9s; animation-delay: -0.4s; }
+.trip-svg .trail { stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.2; stroke-dasharray: 4 3; fill: none; }
+.trip-svg .flyer { transform: translate(150px, 54px); }
+.trip-svg .scene.on .flyer { animation: ts-fly 12s linear infinite; }
+.trip-svg .scene.on .bob { animation: ts-bob 2.4s ease-in-out infinite alternate; }
+.trip-svg .ground { fill: #0d0718; }
+.trip-svg .runway { fill: #1b1530; stroke: #6a5a8a; stroke-width: 0.6; }
+.trip-svg .centre { stroke: #e8e3f5; stroke-width: 1; stroke-dasharray: 3 4; }
+.trip-svg .scene.on .centre { animation: ts-dash 0.6s linear infinite; }
+.trip-svg .rlights circle { fill: #ffd36b; }
+.trip-svg .scene.on .rlights circle { animation: ts-chase 0.84s steps(1, end) infinite; }
+.trip-svg .tower path { fill: #1b1530; stroke: #8a7ab0; stroke-width: 0.6; }
+.trip-svg .tower .cab { fill: rgba(95, 225, 255, 0.55); }
+.trip-svg .beacon { fill: #ff3355; }
+.trip-svg .scene.on .beacon { animation: ts-blink 1.6s steps(1, end) infinite; }
+.trip-svg text { font-family: var(--neon-font); font-weight: 700; text-anchor: middle; }
+.trip-svg .airport { fill: #5fe1ff; font-size: 11px; letter-spacing: 2px; filter: drop-shadow(0 0 3px #5fe1ff); }
+.trip-svg .lander { transform: translate(190px, 62px); }
+.trip-svg .scene.on .lander { animation: ts-land 5.5s cubic-bezier(0.3, 0.1, 0.4, 1) infinite; }
+.trip-svg .flare { transform-box: fill-box; transform-origin: 70% 60%; }
+.trip-svg .scene.on .flare { animation: ts-flare 5.5s ease-in-out infinite; }
+.trip-svg .road { fill: #120b1e; }
+.trip-svg .lane { stroke: rgba(255, 211, 107, 0.65); stroke-width: 1.2; stroke-dasharray: 14 10; }
+.trip-svg .scene.on .par.far { animation: ts-pan 48s linear infinite; }
+.trip-svg .scene.on .par.mid { animation: ts-pan 10s linear infinite; }
+.trip-svg .scene.on .par.dash { animation: ts-lane 0.38s linear infinite; }
+.trip-svg .sign rect { fill: rgba(10, 6, 20, 0.85); stroke: var(--c); stroke-width: 1; }
+.trip-svg .sign text { fill: var(--c); font-size: 7px; letter-spacing: 0.5px; }
+.trip-svg .sign path { stroke: #3a2f55; stroke-width: 1.4; }
+.trip-svg .sign { filter: drop-shadow(0 0 2.5px var(--c)); }
+.trip-svg .scene.on .sign:nth-child(3n + 1) { animation: ts-flicker 3.7s steps(1, end) infinite; }
+.trip-svg .palm path { fill: none; stroke: #2c7a62; stroke-width: 1.6; stroke-linecap: round; }
+.trip-svg .ride { transform: translate(128px, 0); }
+.trip-svg .scene.on .ride { animation: ts-ride 0.5s ease-in-out infinite alternate; }
+.trip-svg .cbody { fill: #2a2350; stroke: #9aa8ff; stroke-width: 0.7; }
+.trip-svg .glass { fill: rgba(95, 225, 255, 0.35); }
+.trip-svg .rs { fill: #ff3ea5; filter: drop-shadow(0 0 2px #ff3ea5); }
+.trip-svg .hl { fill: #fff6c8; }
+.trip-svg .tl { fill: #ff3355; }
+.trip-svg .tyre { fill: #0a0710; stroke: #6c6480; stroke-width: 0.8; }
+.trip-svg .rim { fill: #9a94aa; }
+.trip-svg .spoke { stroke: #2a2440; stroke-width: 0.9; }
+.trip-svg .spin { transform-box: fill-box; transform-origin: center; }
+.trip-svg .scene.on .spin { animation: ts-spin 0.4s linear infinite; }
+/* Arriving: the wheels stop as the car does. */
+.trip-svg [data-stage='3'].on .spin { animation: ts-spin 0.4s cubic-bezier(0.2, 0.5, 0.6, 1) 7 forwards; }
+.trip-svg .tb { fill: #140c26; stroke: #ffc95e; stroke-width: 0.7; }
+.trip-svg .hotel > path:not(.tb) { fill: none; stroke: #ffc95e; stroke-width: 0.7; }
+.trip-svg .hw { fill: #ffc95e; opacity: 0.8; }
+.trip-svg .scene.on .hw { animation: ts-window 3s steps(1, end) infinite; }
+.trip-svg .canopy .roof { fill: #2a1a10; stroke: #ffc95e; stroke-width: 0.8; }
+.trip-svg .canopy text { fill: #ffd98a; font-size: 6.5px; letter-spacing: 1.5px; filter: drop-shadow(0 0 2px #ffbf47); }
+.trip-svg .canopy .col { stroke: #e8c46c; stroke-width: 2.2; }
+.trip-svg .bulb { fill: #fff1c9; }
+.trip-svg .scene.on .bulb { animation: ts-twinkle 1.4s ease-in-out infinite alternate; }
+.trip-svg .valet circle, .trip-svg .valet path { fill: #e8d3a3; }
+.trip-svg .valet .arm { fill: none; stroke: #e8d3a3; stroke-width: 1.8; stroke-linecap: round; transform-box: fill-box; transform-origin: 0 100%; }
+.trip-svg .scene.on .valet .arm { animation: ts-wave 0.6s ease-in-out infinite alternate; }
+.trip-svg .arrive { transform: translate(150px, 0); }
+.trip-svg .scene.on .arrive { animation: ts-arrive 2.8s cubic-bezier(0.15, 0.6, 0.3, 1) forwards; }
+.trip-svg .bag rect, .trip-svg .bag path { fill: #c0563b; stroke: #ffd36b; stroke-width: 0.6; }
+.trip-svg .bag path { fill: none; }
+.trip-svg .scene.on .bag { opacity: 0; animation: ts-pop 0.5s ease-out 2.7s forwards; }
+.trip-svg .card { transform: translate(180px, 56px); }
+.trip-svg .scene.on .card { animation: ts-card 3s ease-in-out infinite alternate; }
+.trip-svg .card > rect:first-child { fill: #1b1208; stroke: #ffc95e; stroke-width: 1.2; }
+.trip-svg .card .chip { fill: #ffc95e; }
+.trip-svg .card .stripe { stroke: rgba(255, 201, 94, 0.5); stroke-width: 4; }
+.trip-svg .card text { fill: #ffd98a; font-size: 7px; letter-spacing: 1px; }
+.trip-svg .card .room { fill: #ff9fd0; font-size: 5px; }
+.trip-svg .glint { fill: rgba(255, 255, 255, 0.28); }
+.trip-svg .scene.on .glint { animation: ts-glint 2.6s ease-in-out infinite; }
+.trip-svg .next { fill: #ffe2a0; font-size: 7.5px; letter-spacing: 2px; filter: drop-shadow(0 0 3px #ffbf47); }
+@keyframes ts-twinkle { from { opacity: 0.25; } to { opacity: 0.95; } }
+@keyframes ts-pan { from { transform: translateX(0); } to { transform: translateX(-360px); } }
+@keyframes ts-lane { from { transform: translateX(0); } to { transform: translateX(-24px); } }
+@keyframes ts-dash { to { stroke-dashoffset: -7; } }
+@keyframes ts-glow-up { from { transform: scaleY(0.35); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@keyframes ts-rise { from { transform: translateY(22px); } to { transform: none; } }
+@keyframes ts-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.1; } }
+@keyframes ts-chase { 0%, 100% { opacity: 1; } 30% { opacity: 0.25; } }
+@keyframes ts-fly { from { transform: translate(-90px, 62px); } to { transform: translate(380px, 46px); } }
+@keyframes ts-bob { from { transform: translateY(-1.5px); } to { transform: translateY(1.5px); } }
+@keyframes ts-land {
+  0% { transform: translate(-70px, 8px) scale(0.6); opacity: 0; }
+  8% { opacity: 1; }
+  62% { transform: translate(150px, 62px) scale(1); }
+  92% { transform: translate(250px, 64px) scale(1.04); opacity: 1; }
+  100% { transform: translate(300px, 64px) scale(1.06); opacity: 0; }
+}
+@keyframes ts-flare { 0% { transform: rotate(9deg); } 55% { transform: rotate(5deg); } 64% { transform: rotate(-4deg); } 75%, 100% { transform: rotate(0); } }
+@keyframes ts-flicker { 0%, 100% { opacity: 1; } 47% { opacity: 0.35; } 49% { opacity: 1; } 52% { opacity: 0.5; } 54% { opacity: 1; } }
+@keyframes ts-ride { from { transform: translate(128px, 0); } to { transform: translate(131px, -0.8px); } }
+@keyframes ts-spin { to { transform: rotate(360deg); } }
+@keyframes ts-window { 0%, 100% { opacity: 0.85; } 40% { opacity: 0.25; } 70% { opacity: 0.85; } }
+@keyframes ts-wave { from { transform: rotate(-20deg); } to { transform: rotate(25deg); } }
+@keyframes ts-arrive { from { transform: translate(-90px, 0); } to { transform: translate(150px, 0); } }
+@keyframes ts-pop { 0% { opacity: 0; transform: translate(-14px, 0); } 70% { opacity: 1; transform: translate(2px, -3px); } 100% { opacity: 1; transform: none; } }
+@keyframes ts-card { from { transform: translate(180px, 58px) rotate(-3deg); } to { transform: translate(180px, 53px) rotate(3deg); } }
+@keyframes ts-glint { 0% { transform: translateX(0); } 60%, 100% { transform: translateX(200px); } }
+/* Short screens (a phone on its side): a smaller sign, a shorter scene, no tagline or tips. */
+@media (max-height: 500px) {
+  #loading .intro-title { margin-top: 2px; gap: 2px; }
+  #loading .intro-title .neon { font-size: 40px; }
+  #loading .intro-title .name { font-size: 18px; }
+  #loading .tagline,
+  #loading .tip { display: none; }
+  #loading .intro-load { gap: 4px; padding: 8px 14px 8px; margin-bottom: 2px; }
+  #loading .trip-scene { max-height: 70px; }
+  #loading .pct { font-size: 20px; }
+  #loading .quip { font-size: 13px; margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading .trip-svg .scene * { animation: none !important; }
+  #loading .trip-svg .scene.on .bag { opacity: 1; }
+}
+
 #intro-sound {
   position: fixed;
   top: max(10px, env(safe-area-inset-top, 0px));
