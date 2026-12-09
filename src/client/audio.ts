@@ -74,13 +74,14 @@ type SampleName = keyof typeof SAMPLES;
 const SAMPLE_FILES: Record<SampleName, string> = { jackpot: 'jackpot', crowdCheer: 'cheer', applause: 'applause' };
 /**
  * Sounds a recording (public/audio/<file>.mp3) plays once it's loaded: the slap is a real smack, and an
- * uppercut that knocks someone out (fight/finisher.ts) the owner's knockout hit.
+ * uppercut that knocks someone out (fight/finisher.ts) the owner's knockout hit, and the final uppercut on
+ * someone already going down (fight/final.ts) the owner's announcer clip ("Uppercut!").
  */
-const RECORDED = { slap: 'slap', uppercutKO: 'uppercut_ko' } as const;
+const RECORDED = { slap: 'slap', uppercutKO: 'uppercut_ko', uppercutFinal: 'uppercut_final' } as const;
 type RecordedName = keyof typeof RECORDED;
 /** Recorded-only sounds (nothing synthesized of their own) and what stands in until the file is in. */
-type RecordedOnly = 'uppercutKO';
-const STAND_IN: Record<RecordedOnly, SoundName> = { uppercutKO: 'crack' };
+type RecordedOnly = 'uppercutKO' | 'uppercutFinal';
+const STAND_IN: Record<RecordedOnly, SoundName> = { uppercutKO: 'crack', uppercutFinal: 'crack' };
 
 const rand = (() => {
   let s = 12345;

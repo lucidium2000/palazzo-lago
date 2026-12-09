@@ -1413,6 +1413,11 @@
   "use": "An uppercut that knocks someone out (the owner's recording, trimmed to start on the hit): plays instead of the crack and the K.O. thud.",
   "seconds": 1.224
  },
+ "uppercut_final": {
+  "kind": "sfx",
+  "use": "The final uppercut on someone already knocked out and still falling (fight/final.ts): the owner's announcer clip \"Uppercut!\" (trimmed to start on the call, the metallic tail faded by 4.2 s), with the hit.",
+  "seconds": 4.224
+ },
  "jackpot": {
   "kind": "sfx",
   "use": "Slot jackpot: bells and coins into a tray.",

@@ -40,10 +40,14 @@ export interface FightPose {
   hitX: number;
   hitZ: number;
   hitPow: number;
+  /** Launched by a final uppercut (fight/final.ts), 0..1: arched back, arms and legs flung out; and which way they fly (world, horizontal, unit). */
+  launch: number;
+  launchX: number;
+  launchZ: number;
 }
 
 export function fightPose(): FightPose {
-  return { guard: 0, block: 0, act: 'none', actT: 0, body: false, side: 1, aim: new THREE.Vector3(), down: 0, wobble: 0, hitT: 99, hitZone: 'head', hitX: 0, hitZ: 0, hitPow: 0 };
+  return { guard: 0, block: 0, act: 'none', actT: 0, body: false, side: 1, aim: new THREE.Vector3(), down: 0, wobble: 0, hitT: 99, hitZone: 'head', hitX: 0, hitZ: 0, hitPow: 0, launch: 0, launchX: 0, launchZ: 0 };
 }
 
 /** The footwork clips' design speed (m/s at timeScale 1; scripts/build-fight-anims.mjs SHUFFLE.v). */
@@ -315,4 +319,34 @@ export function fightRecoil(p: Fighter, rig: Rig) {
     _rq.setFromAxisAngle(_ax, 0.28 * w);
     turnWorld(head, _rq);
   }
+}
+
+/**
+ * Launched by a final uppercut (fight/final.ts): on top of the knockdown clip,
+ * the body arches back the way they're flying (the torso, more at the neck and
+ * head: the chin took it), the arms fling up and forward, trailing, and the
+ * legs swing up off the floor. `launch` eases it in and out. Call after the mixer.
+ */
+export function fightLaunch(p: Fighter, rig: Rig) {
+  const f = p.fight;
+  if (!f || !(f.launch > 0.01)) return;
+  const w = Math.min(1, f.launch);
+  // Tipping toward where they fly: about the horizontal axis across it (as fightRecoil).
+  _ax.set(f.launchZ, 0, -f.launchX);
+  if (_ax.lengthSq() < 1e-6) return;
+  _ax.normalize();
+  const b = rig.bones;
+  const turn = (bone: THREE.Object3D | undefined, a: number) => {
+    if (!bone) return;
+    _rq.setFromAxisAngle(_ax, a * w);
+    turnWorld(bone, _rq);
+  };
+  turn(b.Torso ?? b.Chest, 0.32);
+  turn(b.Neck, 0.25);
+  turn(b.Head, 0.45);
+  // The limbs trail: they swing the other way (toward whoever hit them).
+  turn(b.UpperArmL, -1.0);
+  turn(b.UpperArmR, -1.1);
+  turn(b.UpperLegL, -0.55);
+  turn(b.UpperLegR, -0.4);
 }

@@ -21,13 +21,15 @@ import { Bars, type OverheadBar } from './bars';
 import { slapSnap, touchLean, type FaceHit } from './slap';
 import { FightMode } from './mode';
 import { HitSparks } from './sparks';
-import { BLOCK_THROUGH, punchImpact, speedOf, type Impact, type Spot } from './impact';
+import { BLOCK_THROUGH, isUppercut, punchImpact, speedOf, UPPERCUT_SPEED, type Impact, type Spot } from './impact';
 import { CREW_FIGHT, CROWD_FIGHT, FIGHTER_LINES, type CrewFight, type FightMoment } from './fightlines';
 import { MATCH_PHASES, type MatchEvent, type MatchPhase, type MatchSnap } from './rounds';
 import { decodeAudio } from '../musicload';
 import { healthWire } from '../net/boxing';
 import { CREW_VOICES } from '../speech';
 import { awayFrom, FINISH_SLOW_S, finisherWire, Flight, isUppercutFinish, readFinisher } from './finisher';
+import { FINAL_CHAIN_M, FINAL_M, FINAL_S, FinalWindows, finalShape, finalWire, readFinal } from './final';
+import { FinalCue } from './finalcue';
 
 /**
  * Fights. Push people around, punch them, slap them, soak them, and they get
@@ -45,7 +47,8 @@ import { awayFrom, FINISH_SLOW_S, finisherWire, Flight, isUppercutFinish, readFi
  * Multiplayer: whoever starts a fight runs it (the guest's moves, their punches
  * at you); friends see it from the state you publish (`fx`: where the guest
  * is, what they're doing, their health) and a few reliable events (`fgs` start,
- * `fgh` hit, `fgk` knockout (`u`: an uppercut finisher, finisher.ts), `fge` end, `fgv` a line said). A friend who hits
+ * `fgh` hit, `fgk` knockout (`u`: an uppercut finisher, finisher.ts), `fgf` the final uppercut on someone going down
+ * (final.ts), `fge` end, `fgv` a line said). A friend who hits
  * a guest you're fighting tells you, and you apply it. Guests are named by
  * their index in the crowd; a friend whose crowd differs picks the nearest
  * guest of that kind and dresses them the same.
@@ -171,6 +174,15 @@ export class Fights {
   private avatarDown = new Map<Person, number>();
   /** Uppercut knockouts in flight (finisher.ts): a guest's real position moves; a friend's avatar is drawn off (flyOff). */
   private flights = new Map<Person, { fl: Flight; avatar: boolean }>();
+  /**
+   * The final uppercut's windows (final.ts): whoever's just been knocked out and
+   * is still going down ('me': you, for a friend's punch in boxing), on real time.
+   */
+  private finals = new FinalWindows<Person | 'me'>();
+  /** Real seconds (the windows and the cue never run slow). */
+  private realT = 0;
+  private cue: FinalCue;
+  private cueOn: Person | null = null;
   /** The uppercut that's about to knock you out, if the hit landing now is one (boxing.ts armFinisher). */
   private finishing: { by: string; x: number; z: number } | null = null;
   /** Your buddy coming over to pull you apart. */
@@ -223,6 +235,7 @@ export class Fights {
     });
     this.mode.onCall = (ph, snap, fighter) => this.onCall(ph, snap, fighter);
     this.sparks = new HitSparks(d.scene);
+    this.cue = new FinalCue(d.scene);
     this.you = new You({
       camera: d.camera,
       listener: d.sound.listener,
@@ -399,6 +412,18 @@ export class Fights {
     this.lastAttack = this.time;
     const lf = this.local.get(p);
     const rf = this.remoteBy.get(p);
+    // The final uppercut (final.ts): knocked out a moment ago, still going down, and this one drives up into the chin.
+    const finalTry = !slap && zone === 'head' && !!(lf || rf) && this.finals.isOpen(p, this.realT) && isUppercut(v, opts.speed ?? speedOf(power), UPPERCUT_SPEED * myFists().uppercutSpeed);
+    if (finalTry && lf) {
+      // Our fight: we decide, now.
+      if (this.finals.take(p, this.realT)) {
+        const me = this.d.player.feet();
+        const dir = awayFrom(me.x, me.z, p.pos.x, p.pos.z, v.x, v.z);
+        const chained = this.launchFinal(p, dir, false, true, '', lf.name);
+        this.session?.emit('fgf', { w: 'n', i: lf.idx, ...finalWire(dir, this.session.selfId, chained) });
+      }
+      return;
+    }
     // Fight mode: before the bell and between rounds, punches don't count.
     if (lf?.match && !this.mode.hostedMatch?.live) {
       this.d.sound.play('block', this.headOf(p, this.v1), { volume: 0.4 });
@@ -408,7 +433,7 @@ export class Fights {
     let imp: Impact | null = null;
     const blow: Blow = { zone, power, slap };
     if (!slap) {
-      const spot: Spot = opts.at && this.onGloves(p, opts.at) ? 'guard' : zone;
+      const spot: Spot = !finalTry && opts.at && this.onGloves(p, opts.at) ? 'guard' : zone;
       // Your drink (buzz.ts fistsFor): weaker, and a big one is harder to land.
       imp = punchImpact({ speed: opts.speed ?? speedOf(power), spot, dir: v, drunk: myFists() });
       blow.power = Math.max(imp.power, 0.1);
@@ -430,7 +455,8 @@ export class Fights {
       this.afterHit(lf, blow, r, finish ? { dir: awayFrom(me.x, me.z, p.pos.x, p.pos.z, v.x, v.z), by: this.session?.selfId ?? '', name: '' } : null);
     } else if (rf) {
       // A friend's fight: we judge the block from what we see, they apply the damage.
-      blocked = rf.puppet.rollBlock(blow, rnd);
+      // (A final uppercut on them going down: theirs to decide (`fgh` with `uc`); its show comes back as `fgf`.)
+      blocked = finalTry ? false : rf.puppet.rollBlock(blow, rnd);
       if (blocked) rf.puppet.blockNow();
     } else {
       // Not fighting (yet).
@@ -645,6 +671,7 @@ export class Fights {
     // You won (a match is decided by its result instead).
     if (!f.match) this.onOutcome?.(p, 'you');
     this.session?.emit('fgk', { i: f.idx, w: 'n', ...(finish ? { ...finisherWire(finish.dir), by: finish.by } : {}) });
+    this.openFinal(p);
   }
 
   /**
@@ -688,8 +715,9 @@ export class Fights {
         const at = { x: p.pos.x + off.x, y: 0, z: p.pos.z + off.z };
         const k = fl.step(rawDt, at, move);
         off.set(at.x - p.pos.x, at.y, at.z - p.pos.z);
-        if (p.fight) this.flyPose(p, k.fall);
+        if (p.fight) this.flyPose(p, k.fall, k.arch, fl);
         if (fl.done) {
+          if (p.fight) p.fight.launch = 0;
           this.flights.delete(p);
           const left = this.avatarDown.get(p)!;
           this.avatarDown.set(p, Math.min(left, KO_SECONDS + AVATAR_GETUP - k.fall * T.fall));
@@ -704,8 +732,13 @@ export class Fights {
       }
       const k = fl.step(rawDt, p.pos, move);
       p.moving = 0;
-      if (b.phase === 'ko') this.flyPose(p, k.fall);
+      if (b.phase === 'ko') {
+        this.flyPose(p, k.fall, k.arch, fl);
+        // (Launched: they don't start getting up mid-air.)
+        if (fl.shape.arch > 0) b.t = Math.min(b.t, T.fall);
+      }
       if (fl.done) {
+        p.fight.launch = 0;
         p.pos.y = fl.baseY;
         this.flights.delete(p);
         // The knockdown carries on from where the flight left it.
@@ -714,14 +747,145 @@ export class Fights {
     }
   }
 
-  /** Mid-flight: the knockdown clip `fall` (0..1) of the way through, gloves down. */
-  private flyPose(p: Person, fall: number) {
+  /** Mid-flight: the knockdown clip `fall` (0..1) of the way through, gloves down (and arched back, `arch`, launched by a final uppercut). */
+  private flyPose(p: Person, fall: number, arch = 0, fl?: Flight) {
     const fp = p.fight!;
     fp.act = 'ko';
     fp.actT = fall * T.fall;
     fp.down = Math.min(1, fall);
     fp.guard = 0;
     fp.block = 0;
+    fp.launch = arch;
+    if (fl) {
+      fp.launchX = fl.dx;
+      fp.launchZ = fl.dz;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // The final uppercut (final.ts)
+  // ---------------------------------------------------------------------------
+
+  /** Someone's just been knocked out: the final uppercut's window opens (and the first couple of times, the cue). */
+  private openFinal(p: Person) {
+    this.finals.open(p, this.realT);
+    const me = this.d.player.feet();
+    // The cue: only if you could be the one to do it (close by), and only the first couple of times.
+    if (Math.hypot(p.pos.x - me.x, p.pos.z - me.z) > 3.5 || this.you.out || !this.cue.show()) return;
+    this.cueOn = p;
+    if (this.d.player.inXR) (this.d.hud as Partial<Hud>).vrInfo?.('Finish them: uppercut while they fall!');
+    else this.d.hud.toast('Finish them: uppercut while they fall! (F)', 'info');
+  }
+
+  /**
+   * The final uppercut lands (on this machine: ours to decide, or the one who
+   * decided told us): the announcer's "Uppercut!" over the hit, a flash at the
+   * chin, and them launched up and back in slow motion (theirs only: never
+   * your view). Already flying (an uppercut finisher): a second, bigger launch
+   * from where they are. `avatar`: a friend's avatar (drawn off where they
+   * are). `mine`: your punch (your ears, your hands). Returns whether it chained.
+   */
+  private launchFinal(p: Person, dir: { x: number; z: number }, avatar: boolean, mine: boolean, byName: string, name: string): boolean {
+    const head = this.headOf(p, this.v2);
+    this.d.sound.play('uppercutFinal', head, { volume: 2, ref: 3.5, rolloff: 0.9 });
+    this.d.sound.play('punch', head, { volume: 1.5, rate: 0.7 });
+    this.d.sound.play('crack', head, { volume: 1.1, rate: 0.55 });
+    if (mine) {
+      this.d.sound.playLocal('uppercutFinal', 1.1);
+      this.d.haptic('left', 1, 450);
+      this.d.haptic('right', 1, 450);
+      this.mode.impact(1);
+    }
+    this.sparks.burst(head.clone().addScaledVector(this.v3.set(-dir.x, -0.6, -dir.z), 0.06), this.v1.set(dir.x * 0.6, 1, dir.z * 0.6), 'final');
+    p.gaspT = Math.max(p.gaspT, 2);
+    p.snapX += 0.7;
+    // The room: a gasp and a roar; your crew are on their feet.
+    this.d.crowd.react(p.pos, 8, 'gasp');
+    this.d.crowd.react(p.pos, 9, 'cheer');
+    if (mine) this.d.crew.react('bigwin', { force: true, cheer: true });
+    // The people right beside them flinch and glare (main.ts: mood witnesses).
+    if (mine && !avatar) this.onLanded?.(p, false, 1);
+    // The launch.
+    const g = this.flights.get(p);
+    const chained = !!g;
+    let baseY: number, h0: number, fall0: number;
+    if (avatar) {
+      p.flyOff ??= new THREE.Vector3();
+      if (!g) p.flyOff.set(0, 0, 0);
+      baseY = 0;
+      h0 = p.flyOff.y;
+      fall0 = g ? g.fl.at.fall : (p.fight?.down ?? 0.3);
+      // They stay down through it (and a while after).
+      this.avatarDown.set(p, Math.max(this.avatarDown.get(p) ?? 0, FINAL_S + KO_SECONDS * 0.5 + AVATAR_GETUP));
+      p.fight ??= fightPose();
+    } else {
+      baseY = g ? g.fl.baseY : p.pos.y;
+      h0 = p.pos.y - baseY;
+      fall0 = g ? g.fl.at.fall : (p.fight?.down ?? 0.3);
+    }
+    this.flights.set(p, { fl: new Flight(dir.x, dir.z, baseY, chained ? FINAL_CHAIN_M : FINAL_M, finalShape(h0, fall0, chained)), avatar });
+    this.finals.close(p);
+    if (this.cueOn === p) {
+      this.cue.hide();
+      this.cueOn = null;
+    }
+    this.d.hud.toast(mine ? `FINAL UPPERCUT! ${name} is sent flying` : `${byName || 'Your friend'} finishes ${name} with an uppercut!`, mine ? 'win' : 'info');
+    return chained;
+  }
+
+  /**
+   * Boxing (net/boxing.ts): a friend's uppercut caught you while you're going
+   * down (knocked out a moment ago). Yours to decide (you own your health):
+   * once, in the window. Everyone else sees your avatar launched (`fgf`); you
+   * hear it and feel it, and your view never moves.
+   */
+  finalOnMe(by: { id: string; name: string; person: Person | null }, dir: { x: number; y: number; z: number }): boolean {
+    if (!this.you.out || !this.finals.take('me', this.realT)) return false;
+    const me = this.d.player.feet();
+    const a = by.person ? awayFrom(by.person.pos.x, by.person.pos.z, me.x, me.z, dir.x, dir.z) : awayFrom(0, 0, dir.x, dir.z);
+    this.session?.emit('fgf', { w: 'p', ...finalWire(a, by.id, false) });
+    this.d.sound.playLocal('uppercutFinal', 1.2);
+    this.d.sound.playLocal('punch', 1, 0.7);
+    this.d.haptic('left', 1, 450);
+    this.d.haptic('right', 1, 450);
+    this.d.hud.toast(`${by.name} finished you with an uppercut!`, 'warn');
+    return true;
+  }
+
+  /** Boxing: is this friend going down right now (their avatar here: the final uppercut's window open)? */
+  finalOpenFor(friendId: string): boolean {
+    const av = this.session?.friendList().find((f) => f.id === friendId)?.person;
+    return !!av && this.finals.isOpen(av, this.realT);
+  }
+
+  /** Someone in front of you going down with the window open (a screen's final uppercut), within `range`. */
+  private finalTarget(range: number): Person | null {
+    const me = this.d.player.feet();
+    const look = this.v3.set(0, 0, -1).applyQuaternion(this.d.camera.getWorldQuaternion(this.q));
+    look.y = 0;
+    look.normalize();
+    let best: Person | null = null,
+      bd = range;
+    for (const k of this.finals.openNow(this.realT)) {
+      if (k === 'me' || !this.fighting(k)) continue;
+      const dx = k.pos.x - me.x,
+        dz = k.pos.z - me.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > bd || dist < 0.05 || (dx * look.x + dz * look.z) / dist < 0.6) continue;
+      best = k;
+      bd = dist;
+    }
+    return best;
+  }
+
+  /** For tests: is the final uppercut's window open on them ('me': you)? */
+  finalOpen(p: Person | 'me'): boolean {
+    return this.finals.isOpen(p, this.realT);
+  }
+
+  /** For tests: the cue's up. */
+  get finalCue(): boolean {
+    return this.cue.showing;
   }
 
   /** The hit landing on you now is an uppercut from this friend (boxing.ts): if it knocks you out, it's the finisher. Null clears it. */
@@ -730,9 +894,9 @@ export class Fights {
   }
 
   /** For tests: who's flying and how far they've gone. */
-  flying(p: Person): { went: number; u: number } | null {
+  flying(p: Person): { went: number; u: number; final: boolean; dist: number } | null {
     const g = this.flights.get(p);
-    return g ? { went: g.fl.went, u: g.fl.u } : null;
+    return g ? { went: g.fl.went, u: g.fl.u, final: g.fl.shape.arch > 0, dist: g.fl.dist } : null;
   }
 
   // ---------------------------------------------------------------------------
@@ -1177,7 +1341,7 @@ export class Fights {
       return;
     }
     // A click while squared up with someone right in front of you is a punch (not a click on the room).
-    if (e.button === 0 && this.active && this.target(1.3)) {
+    if (e.button === 0 && this.active && (this.target(1.3) || this.finalTarget(2.4))) {
       e.stopImmediatePropagation();
       this.deskPunch();
     }
@@ -1221,10 +1385,19 @@ export class Fights {
   deskPunch(heavy = false) {
     if (this.you.out || this.deskCool > 0) return;
     this.deskCool = heavy ? HEAVY_COOL : PUNCH_COOL;
-    const p = this.target(1.25);
+    // Someone going down in front of you (the final uppercut's window): this one's an uppercut into the chin.
+    const fin = this.finalTarget(2.4);
+    const p = fin ?? this.target(1.25);
     this.session?.emit('jab', { s: Math.random() < 0.5 ? 'l' : 'r' });
     if (!p) {
       this.d.sound.playLocal('whoosh', 0.5, 1.1);
+      return;
+    }
+    if (fin) {
+      const me = this.d.player.feet();
+      const l = Math.hypot(fin.pos.x - me.x, fin.pos.z - me.z) || 1;
+      this.v1.set(((fin.pos.x - me.x) / l) * 2.4, 6, ((fin.pos.z - me.z) / l) * 2.4);
+      this.hitPerson(fin, 1, 'head', this.v1, false, undefined, { speed: 6.5 });
       return;
     }
     // They see it coming (and may get their gloves up).
@@ -1283,6 +1456,8 @@ export class Fights {
     const fin = this.finishing;
     this.finishing = null;
     this.session?.emit('fgk', { i: -99, w: 'p', ...(fin ? { ...finisherWire(fin), by: fin.by } : {}) });
+    // Going down: a friend's uppercut can still catch you (boxing.ts; yours to decide: finalOnMe).
+    this.finals.open('me', this.realT);
     // Whoever did it has won: they walk off (in a match, only once the match is theirs).
     for (const f of this.local.values()) {
       if (f.match) {
@@ -1352,6 +1527,8 @@ export class Fights {
     // The fight runs on the people's clock (slow motion on a knockout); the match, HUD and music on real time
     // (last, below: the match and the power bars read everyone's health after this frame's hits).
     this.sparks.update(rawDt);
+    this.realT += rawDt;
+    this.finals.prune(this.realT);
     this.matchTick(rawDt);
     const dt = rawDt * this.mode.timeScale;
     this.time += dt;
@@ -1390,6 +1567,13 @@ export class Fights {
       }
     }
     this.updateFlights(rawDt);
+    // The cue beside whoever's going down, while their window's open.
+    const cp = this.cueOn;
+    if (cp && this.finals.isOpen(cp, this.realT)) this.cue.update(rawDt, this.headOf(cp, this.v2), this.d.camera);
+    else if (cp) {
+      this.cue.hide();
+      this.cueOn = null;
+    }
     this.mode.update(rawDt);
     this.drawBars();
   }
@@ -1753,6 +1937,7 @@ export class Fights {
     });
     session.on('fgh', (f, d) => this.onHit(f, d));
     session.on('fgk', (f, d) => this.onKO(f, d));
+    session.on('fgf', (f, d) => this.onFinal(f, d));
     session.on('fgv', (f, d) => {
       const r = this.remote.get(`${f.id}:${Math.round(Number(d.i))}`);
       if (!r || typeof d.t !== 'string' || typeof d.v !== 'string') return;
@@ -1887,6 +2072,16 @@ export class Fights {
       let lf: Local | undefined;
       for (const f of this.local.values()) if (f.idx === i) lf = f;
       if (!lf) return;
+      // A friend's final uppercut on the guest going down: ours to decide (once, in the window).
+      if (!slap && d.uc && zone === 'head' && this.finals.isOpen(lf.p, this.realT)) {
+        if (this.finals.take(lf.p, this.realT)) {
+          const av = fr.person;
+          const dir = awayFrom(av?.pos.x ?? lf.p.pos.x - v.x, av?.pos.z ?? lf.p.pos.z - v.z, lf.p.pos.x, lf.p.pos.z, v.x, v.z);
+          const chained = this.launchFinal(lf.p, dir, false, false, fr.name, lf.name);
+          s.emit('fgf', { w: 'n', i: lf.idx, ...finalWire(dir, fr.id, chained) });
+        }
+        return;
+      }
       // Fight mode: before the bell and between rounds, nothing counts.
       if (lf.match && !this.mode.hostedMatch?.live) {
         this.hitFx(lf.p, zone, power, v, true, slap, cheek);
@@ -1928,6 +2123,7 @@ export class Fights {
       this.avatarDown.set(av, KO_SECONDS + AVATAR_GETUP);
       this.d.crowd.react(av.pos, 6, 'gasp');
       if (fin) this.finisher(av, fin, true, mine);
+      this.openFinal(av);
       this.d.hud.toast(mine ? `UPPERCUT K.O.! ${fr.name} is out cold` : fin ? `K.O.! ${fr.name} got uppercut out cold` : `${fr.name} got knocked out!`, mine ? 'win' : 'warn');
       return;
     }
@@ -1942,8 +2138,29 @@ export class Fights {
     this.d.crowd.react(r.p.pos, 7, 'gasp');
     if (fin) this.finisher(r.p, fin, false, mine);
     else this.d.sound.play('thunk', r.p.pos, { volume: 1, rate: 0.5 });
+    this.openFinal(r.p);
     if (mine) this.d.hud.toast(`UPPERCUT K.O.! ${r.name} is out cold`, 'win');
     else this.d.hud.toast(fin ? `K.O.! ${fr.name} uppercut ${r.name} out cold` : `${fr.name} knocked ${r.name} out!`, 'info');
+  }
+
+  /** A final uppercut, decided on the machine that owns the one going down: the same launch here. */
+  private onFinal(fr: Friend, d: Record<string, unknown>) {
+    const dir = readFinal(d);
+    if (!dir) return;
+    const s = this.session;
+    const mine = !!s && d.by === s.selfId;
+    const by = typeof d.by === 'string' ? s?.friendList().find((x) => x.id === d.by)?.name ?? '' : '';
+    if (d.w === 'p') {
+      // The friend who sent it was knocked out and caught going down: their avatar's launched.
+      const av = fr.person;
+      if (!av) return;
+      this.launchFinal(av, dir, true, mine, by, fr.name);
+      return;
+    }
+    const r = this.remote.get(`${fr.id}:${Math.round(Number(d.i))}`);
+    if (!r) return;
+    if (r.puppet.phase !== 'ko') r.puppet.show('ko');
+    this.launchFinal(r.p, dir, false, mine, by || fr.name, r.name);
   }
 
   private updateRemote(dt: number) {
@@ -2062,6 +2279,7 @@ export class Fights {
     this.you.dispose();
     this.mode.dispose();
     this.sparks.dispose();
+    this.cue.dispose();
   }
 }
 
