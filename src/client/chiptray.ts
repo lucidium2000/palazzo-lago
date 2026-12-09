@@ -83,6 +83,9 @@ interface Carry {
   fromStack: boolean;
 }
 
+/** A hand letting go faster than this (m/s) throws what it holds. */
+export const THROWN = 1.5;
+
 /** One chip per grab; keep your hand at the stack and another comes every this many seconds. */
 export const SCOOP_EVERY = 0.3;
 
@@ -407,15 +410,17 @@ export class ChipTray {
       else this.welcome(pos, amount, c.key);
       return;
     }
+    // Thrown (a toss at the table: into the middle to call a bet, or onto a spot): they fly from your hand as loose chips.
+    const thrown = this.d.hands.velocity(hand).length() > THROWN;
     // Home: over the wallet, or over your rail at a table.
-    if (this.overWallet(pos) || this.d.overRail(pos)) {
+    if (!thrown && (this.overWallet(pos) || this.d.overRail(pos))) {
       const back = this.d.ledger.returnHand(c.key, amount);
       done();
       this.welcome(pos, back, c.key);
       return;
     }
     // On a betting spot: the bet.
-    if (this.d.ledger.betFromHand(c.key, amount, (a) => this.d.placeAt(pos, a))) {
+    if (!thrown && this.d.ledger.betFromHand(c.key, amount, (a) => this.d.placeAt(pos, a))) {
       done();
       this.d.haptic(c.key, 0.5, 35);
       return;

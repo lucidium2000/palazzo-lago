@@ -32,6 +32,10 @@ import { CHIP_DENOMS, type ChipDenom } from './textures';
 
 export interface Table {
   spotAt?(world: THREE.Vector3): string | null;
+  /** Over the middle of the layout, where a tossed chip waits for its call (craps). */
+  inMiddle?(world: THREE.Vector3): boolean;
+  /** A chip tossed into the middle came to rest (paid from the balance, as a bet would be): true if the table took it. */
+  tossAt?(world: THREE.Vector3, amount: number): boolean;
   betAt(world: THREE.Vector3, amount: number): boolean;
   readonly myStaked: number;
   readonly rail: ChipRail;
@@ -227,8 +231,26 @@ export class ChipSystem {
 
   /** A loose chip came to rest (it was moving because of you): on a spot, it's a bet. */
   chipRest(value: number, at: THREE.Vector3, id: string): boolean {
+    // Tossed into the middle of the craps layout: it waits there for you to call the bet (craps/calldesk.ts).
+    const craps = this.d.tables.craps;
+    if (craps.tossAt && craps.inMiddle?.(at)) return this.ledger.betLoose(this.ledger.loose.has(id) ? id : null, value, (a) => craps.tossAt!(at, a));
     if (!this.onSpot(at)) return false;
     return this.ledger.betLoose(this.ledger.loose.has(id) ? id : null, value, (a) => this.betAt(at, a));
+  }
+
+  /**
+   * Toss chips from your wallet (screens: the craps "Toss" key; VR: rail chips
+   * thrown from your hand): they leave from `from` with velocity `v` as loose
+   * chips of yours, and play where they land. False (nothing changes) if you
+   * can't cover them or there's no room for more loose chips.
+   */
+  toss(chips: ChipDenom[], from: THREE.Vector3, v: THREE.Vector3): boolean {
+    const amount = chips.reduce((s, c) => s + c, 0);
+    if (!this.loose || !this.ledger.take('toss', amount)) return false;
+    const made = this.loose.dropChips(from, v, chips, this.tag);
+    if (made && this.ledger.drop('toss', made)) return true;
+    this.ledger.returnHand('toss', amount);
+    return false;
   }
 
   /** A loose chip let go of from your hand: over your wallet or your rail, it goes in. */

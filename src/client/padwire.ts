@@ -29,6 +29,8 @@ export interface PadWireDeps {
   holding(): boolean;
   canSlap(): boolean;
   bowling(): boolean;
+  /** At craps, hands free: LT tosses a chip into the middle (to call a bet). */
+  toss?(): boolean;
   /** Reply suggestions up (VR answers them with A / B / X); dialogue.ts replyCount. */
   replies(): number;
   /** You're picking a reply on screen (they stay up while you do). */
@@ -176,6 +178,7 @@ export function setupGamepad(w: PadWireDeps) {
         canSlap: w.canSlap(),
         chips: chips.length > 1,
         primary: !!primaryControl(),
+        toss: !!w.toss?.(),
       };
     },
     key: (code, down) => dispatchKey(code, down, window),

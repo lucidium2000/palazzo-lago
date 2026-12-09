@@ -27312,6 +27312,12 @@
   "p": 1
  },
  {
+  "id": "0dca0f07",
+  "voice": "el_stickman",
+  "text": "Place the ten, you got it!",
+  "p": 1
+ },
+ {
   "id": "100a71d4",
   "voice": "el_stickman",
   "text": "Four, easy. Point is 5.",
@@ -27402,6 +27408,12 @@
   "p": 1
  },
  {
+  "id": "2229e19e",
+  "voice": "el_stickman",
+  "text": "Aces, you're on!",
+  "p": 1
+ },
+ {
   "id": "25be252e",
   "voice": "el_stickman",
   "text": "Six, easy. Point is 9.",
@@ -27450,6 +27462,12 @@
   "p": 1
  },
  {
+  "id": "2d415e65",
+  "voice": "el_stickman",
+  "text": "In the field, you got it.",
+  "p": 1
+ },
+ {
   "id": "2dc9e26f",
   "voice": "el_stickman",
   "text": "Exit's down in the lobby, champ!",
@@ -27465,6 +27483,24 @@
   "id": "300a3bd6",
   "voice": "el_stickman",
   "text": "Restrooms are past the slots, on the left.",
+  "p": 1
+ },
+ {
+  "id": "31362bd8",
+  "voice": "el_stickman",
+  "text": "Can't do that one right now, champ. Call something else.",
+  "p": 1
+ },
+ {
+  "id": "32c98c6c",
+  "voice": "el_stickman",
+  "text": "Hard ten, you're on!",
+  "p": 1
+ },
+ {
+  "id": "3363b18c",
+  "voice": "el_stickman",
+  "text": "Place the nine, you got it!",
   "p": 1
  },
  {
@@ -27498,6 +27534,12 @@
   "p": 1
  },
  {
+  "id": "3a38c925",
+  "voice": "el_stickman",
+  "text": "What do you want, champ?",
+  "p": 1
+ },
+ {
   "id": "3a3f9e7a",
   "voice": "el_stickman",
   "text": "Say that again? Actually, never mind. Good luck out there!",
@@ -27507,6 +27549,12 @@
   "id": "3bcabddc",
   "voice": "el_stickman",
   "text": "This table, baby! Always this table!",
+  "p": 1
+ },
+ {
+  "id": "3d521043",
+  "voice": "el_stickman",
+  "text": "Any craps, you're on!",
   "p": 1
  },
  {
@@ -27552,9 +27600,21 @@
   "p": 1
  },
  {
+  "id": "45f02f1c",
+  "voice": "el_stickman",
+  "text": "Place the five, you got it!",
+  "p": 1
+ },
+ {
   "id": "46a488a8",
   "voice": "el_stickman",
   "text": "5! Winner, pay the line!",
+  "p": 1
+ },
+ {
+  "id": "49b52310",
+  "voice": "el_stickman",
+  "text": "What do you want, shooter?",
   "p": 1
  },
  {
@@ -27582,6 +27642,12 @@
   "p": 1
  },
  {
+  "id": "54096ab8",
+  "voice": "el_stickman",
+  "text": "Big eight, you got it.",
+  "p": 1
+ },
+ {
   "id": "565b4d8e",
   "voice": "el_stickman",
   "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
@@ -27600,9 +27666,21 @@
   "p": 1
  },
  {
+  "id": "5704997a",
+  "voice": "el_stickman",
+  "text": "Horn bet, you got it!",
+  "p": 1
+ },
+ {
   "id": "5c8db84d",
   "voice": "el_stickman",
   "text": "That ain't yours, pal!",
+  "p": 1
+ },
+ {
+  "id": "5f1f7d1b",
+  "voice": "el_stickman",
+  "text": "All the hardways, you got it!",
   "p": 1
  },
  {
@@ -27702,6 +27780,12 @@
   "p": 1
  },
  {
+  "id": "735e6620",
+  "voice": "el_stickman",
+  "text": "Come bet, you got it.",
+  "p": 1
+ },
+ {
   "id": "74b814c2",
   "voice": "el_stickman",
   "text": "Six the hard way. Point is 8.",
@@ -27792,6 +27876,12 @@
   "p": 1
  },
  {
+  "id": "8278c291",
+  "voice": "el_stickman",
+  "text": "Big six, you got it.",
+  "p": 1
+ },
+ {
   "id": "845f1879",
   "voice": "el_stickman",
   "text": "The blackjack tables are right in the middle of the pit.",
@@ -27819,6 +27909,12 @@
   "id": "87c0fe0b",
   "voice": "el_stickman",
   "text": "Six, easy. Point is 8.",
+  "p": 1
+ },
+ {
+  "id": "8887c6da",
+  "voice": "el_stickman",
+  "text": "Place the six, you got it!",
   "p": 1
  },
  {
@@ -27900,6 +27996,12 @@
   "p": 1
  },
  {
+  "id": "a1e55e3b",
+  "voice": "el_stickman",
+  "text": "Hard four, you're on!",
+  "p": 1
+ },
+ {
   "id": "a5a0d99a",
   "voice": "el_stickman",
   "text": "Six, easy. Point is 5.",
@@ -27948,6 +28050,12 @@
   "p": 1
  },
  {
+  "id": "a9ce590a",
+  "voice": "el_stickman",
+  "text": "Boxcars, you're on!",
+  "p": 1
+ },
+ {
   "id": "aa3b4ba0",
   "voice": "el_stickman",
   "text": "The arcade's on the Promenade. Take the elevators in the hotel lobby.",
@@ -27966,6 +28074,12 @@
   "p": 1
  },
  {
+  "id": "ad042b64",
+  "voice": "el_stickman",
+  "text": "Yo eleven! You're on, baby!",
+  "p": 1
+ },
+ {
   "id": "af857e7d",
   "voice": "el_stickman",
   "text": "Ask somebody else.",
@@ -27981,6 +28095,12 @@
   "id": "b184f8ad",
   "voice": "el_stickman",
   "text": "Whoa! Easy, champ!",
+  "p": 1
+ },
+ {
+  "id": "b4470048",
+  "voice": "el_stickman",
+  "text": "Place the four, you got it!",
   "p": 1
  },
  {
@@ -28014,9 +28134,21 @@
   "p": 1
  },
  {
+  "id": "bb131c73",
+  "voice": "el_stickman",
+  "text": "C and E, you're on!",
+  "p": 1
+ },
+ {
   "id": "bc2490f4",
   "voice": "el_stickman",
   "text": "What am I, a map?",
+  "p": 1
+ },
+ {
+  "id": "bc2acedb",
+  "voice": "el_stickman",
+  "text": "Place the eight, you got it!",
   "p": 1
  },
  {
@@ -28041,6 +28173,12 @@
   "id": "c16b14af",
   "voice": "el_stickman",
   "text": "Eight, easy. Point is 5.",
+  "p": 1
+ },
+ {
+  "id": "c5a967ac",
+  "voice": "el_stickman",
+  "text": "Ace-deuce, you're on!",
   "p": 1
  },
  {
@@ -28086,9 +28224,21 @@
   "p": 1
  },
  {
+  "id": "ccde514a",
+  "voice": "el_stickman",
+  "text": "Nothing called, champ. Here's your chip back.",
+  "p": 1
+ },
+ {
   "id": "cf0774ee",
   "voice": "el_stickman",
   "text": "Alright! Pass line first, then hit the back wall.",
+  "p": 1
+ },
+ {
+  "id": "cf68d5f7",
+  "voice": "el_stickman",
+  "text": "No come bets on the come-out, champ. Pass line or call something else.",
   "p": 1
  },
  {
@@ -28107,6 +28257,18 @@
   "id": "d23ba188",
   "voice": "el_stickman",
   "text": "[yelling] SECURITY! Pit boss! We got a problem!",
+  "p": 1
+ },
+ {
+  "id": "d39591d3",
+  "voice": "el_stickman",
+  "text": "Don't come, you got it.",
+  "p": 1
+ },
+ {
+  "id": "d3f42c68",
+  "voice": "el_stickman",
+  "text": "Hard eight, you're on!",
   "p": 1
  },
  {
@@ -28137,6 +28299,12 @@
   "id": "df7ff741",
   "voice": "el_stickman",
   "text": "Right on. Right on.",
+  "p": 1
+ },
+ {
+  "id": "e502cc0b",
+  "voice": "el_stickman",
+  "text": "Hard six, you're on!",
   "p": 1
  },
  {
@@ -28197,6 +28365,12 @@
   "id": "f1d2c63d",
   "voice": "el_stickman",
   "text": "Ten the hard way. Point is 8.",
+  "p": 1
+ },
+ {
+  "id": "f2da00c2",
+  "voice": "el_stickman",
+  "text": "Any seven, you got it.",
   "p": 1
  },
  {

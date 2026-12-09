@@ -46,6 +46,11 @@ export interface ChipRailOptions {
   visible(): boolean;
   /** Can chips be picked up now (betting is open)? */
   canGrab(): boolean;
+  /**
+   * Let go of with a throw: toss them (loose chips from the wallet, flying from
+   * `world`). True if they were thrown; false: not a throw, they're placed as usual.
+   */
+  toss?(hand: Hand, world: THREE.Vector3, chips: ChipDenom[]): boolean;
   /** Chips let go of here: place them as a bet if this is a betting spot. True if they were bet. */
   place(world: THREE.Vector3, amount: number, denom: ChipDenom): boolean;
   /** While carrying: where the chips would go (null: not over the layout). */
@@ -360,6 +365,18 @@ export class ChipRail {
       this.dirty = true;
       this.refreshSpots();
       return;
+    }
+    // Thrown (a toss into the middle to call a bet, or onto a spot): they fly from your hand as loose chips.
+    if (this.opts.toss) {
+      this.carries.delete(hand);
+      if (this.opts.toss(hand, pos, c.chips)) {
+        c.mesh.removeFromParent();
+        this.buzz(hand, 0.3, 25);
+        this.dirty = true;
+        this.refreshSpots();
+        return;
+      }
+      this.carries.set(hand, c);
     }
     // Let go over your other hand, open and palm up: they rest in your palm.
     const side = hand.ctrl.userData.handedness as string | undefined;

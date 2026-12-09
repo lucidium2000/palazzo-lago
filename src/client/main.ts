@@ -6,8 +6,12 @@ import { CryptoRng } from '../rules/rng';
 import { Sound } from './audio';
 import { buildCasino, envZoneAt, POSITIONS, registerHall, SLOTS_YAW, type EnvZone } from './casino';
 import { preloadChips } from './chips';
-import { CrapsTable, FELT_Y, makeCrapsStick } from './craps/table';
-import { handTo } from './gestures';
+import { CrapsTable, FELT_Y, makeCrapsStick, STICK_LEN } from './craps/table';
+import { StickHold, STICK_GRIP_AT, stickAim } from './craps/stickgrip';
+import { CALL_MENU, CALL_WORDS, callLabel, parseCrapsCall } from '../rules/crapscalls';
+import { CALL_TIMING } from './craps/calldesk';
+import { CALL_LINES, callAck } from './craps/calllines';
+import { THROWN } from './chiptray';
 import { SuitePerks } from './suiteperks';
 import { npcsRideTo, strangersIn } from './crewlift';
 import { LieTrigger, lieSpot, SUITE_BED } from './bed';
@@ -491,28 +495,39 @@ async function main() {
   const cs = craps.spots();
   const stickman = crowd.add('croupier', staffLook('dealer'), cs.stickman.pos, cs.stickman.yaw);
   const crapsDealers = [cs.boxman, ...cs.dealers].map((d) => crowd.add('croupier', staffLook('dealer'), d.pos, d.yaw));
-  // The stickman works with a real stick: held out over the felt, it sweeps in to the dice on each roll.
+  // The stickman works with a real stick, gripped in his fist (craps/stickgrip.ts): held out over the felt,
+  // it sweeps in to the dice on each roll.
   if (stickman) {
     const stick = makeCrapsStick();
-    scene.add(stick);
-    const toward = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
+    const hold = new StickHold(stick, STICK_LEN - STICK_GRIP_AT);
+    const aim = new THREE.Vector3(),
+      grip = new THREE.Vector3(),
+      toward = new THREE.Vector3(),
+      pole = new THREE.Vector3();
+    (window as unknown as { casino: Record<string, unknown> }).casino.stickHold = hold;
     stickman.onPose = (p) => {
-      const fwd = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw));
-      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-      // Out over the rail at rest; further in (and lower) as he rakes the dice on a roll.
+      const rig = p.rig;
+      if (!rig) {
+        hold.drop();
+        return;
+      }
+      const fx = Math.sin(p.yaw),
+        fz = Math.cos(p.yaw);
+      // His right (the character faces +z with his right to -x at yaw 0).
+      const rx = -fz,
+        rz = fx;
+      // Out over the rail at rest; further in (and a little lower) as he rakes the dice on a roll.
       const act = p.action > 0 && p.actionKind === 'reach' ? Math.sin(Math.min(1, p.action) * Math.PI) : 0;
-      const hand = p.pos.clone().addScaledVector(fwd, 0.36 + act * 0.18).addScaledVector(right, -0.14).setY(p.pos.y + 1.02 - act * 0.06);
-      handTo(p, 'R', hand, 1);
-      const wrist = p.rig?.bones['WristR'];
-      const grip = wrist ? wrist.getWorldPosition(new THREE.Vector3()) : hand;
-      // The hook comes to rest just above the felt toward the middle of the layout.
-      const tip = craps.group.localToWorld(new THREE.Vector3(0, FELT_Y + 0.05, 0.15 - act * 0.35));
-      toward.subVectors(tip, grip).normalize();
-      stick.position.copy(grip);
-      stick.quaternion.setFromUnitVectors(up, toward);
-      // Keep the hook's foot flat on the felt side (turned to the table's side, not up in the air).
-      stick.rotateY(Math.atan2(fwd.x, fwd.z));
+      grip.set(p.pos.x + fx * (0.28 + act * 0.1) + rx * 0.1, p.pos.y + 1.06 - act * 0.05, p.pos.z + fz * (0.28 + act * 0.1) + rz * 0.1);
+      // The hook toward the middle of the layout, just above the felt.
+      craps.group.localToWorld(toward.set(0.05, 0, 0.1 - act * 0.3));
+      stickAim(grip, toward, craps.group.position.y + FELT_Y + 0.055, STICK_LEN - STICK_GRIP_AT, aim);
+      // Elbow down, out to his right and a little behind.
+      const up = rig.bones.UpperArmR;
+      if (up) up.getWorldPosition(pole);
+      else pole.copy(p.pos).setY(p.pos.y + 1.4);
+      pole.set(pole.x + rx * 0.35 - fx * 0.3, pole.y - 0.6, pole.z + rz * 0.35 - fz * 0.3);
+      if (!hold.pose(rig as never, grip, aim, pole)) hold.drop();
     };
   }
   // (The first few take their turn with the dice in a shared room: net/tablesync.ts.)
@@ -1113,13 +1128,16 @@ async function main() {
     interaction,
     feet: () => player.feet(),
     inXR: () => player.inXR,
-    // At a game or a bar, its staff greet you once when you walk up (presence.ts), a nod if you're back soon.
-    ...staffGreeter<Person>(
-      (p) => (p.role === 'croupier' || p.role === 'bartender' ? lounge.presenceOf(p) ?? presence.staffVenue(p.pos.x, p.pos.z) : null),
-      (p) => {
-        p.nodT = Math.max(p.nodT, 0.9);
-        p.attendUntil = Math.max(p.attendUntil, crowd.now + 1.5);
-      },
+    // At a game or a bar, its staff greet you once when you walk up (presence.ts), a nod if you're back soon;
+    // the craps crew don't strike up a chat while your chip waits in the middle for its call (the mic is for the call).
+    ...((g) => ({ ...g, mayGreet: (p: Person) => !(craps.awaitingCall && (p === stickman || crapsDealers.includes(p))) && g.mayGreet(p) }))(
+      staffGreeter<Person>(
+        (p) => (p.role === 'croupier' || p.role === 'bartender' ? lounge.presenceOf(p) ?? presence.staffVenue(p.pos.x, p.pos.z) : null),
+        (p) => {
+          p.nodT = Math.max(p.nodT, 0.9);
+          p.attendUntil = Math.max(p.attendUntil, crowd.now + 1.5);
+        },
+      ),
     ),
     playerFemale: () => {
       const l = avatarLook(me.avatar);
@@ -1725,6 +1743,8 @@ async function main() {
   } catch {
     nearMic.showAll = nearDebug;
   }
+  /** Something said at the craps table that's a bet called into the middle (set up with the chips, below). */
+  let crapsHeard: (heard: string) => boolean = () => false;
   const nearListen = new NearListen({
     listener,
     people: () => crowd.people,
@@ -1746,7 +1766,7 @@ async function main() {
     },
     recentLines: () => voices.recentLines(),
     // An answer to a happy person's offer of a drink goes to them (whoever's nearest); asking to check in, to the desk.
-    intercept: (heard) => dialogue.answerOffer(heard) || deskAsk(heard),
+    intercept: (heard) => crapsHeard(heard) || dialogue.answerOffer(heard) || deskAsk(heard),
     react: (p, hit, heard) => {
       const ok = dialogue.nearReact(p, hit, heard);
       const n = dialogue.lastNear;
@@ -2092,6 +2112,10 @@ async function main() {
           p.actionKind = 'reach';
           p.action = 1.0;
         }
+      },
+      // A friend called a bet into the middle (the runner booked it): you see it go on their layout; a word on screen too.
+      onRoomCall: (name, call, r) => {
+        if (typeof r !== 'string' && near(craps.group.position, 6)) hud.toast(`${name}: ${callLabel(call)}`, 'info');
       },
       onShooter: (name, mine) => {
         if (near(craps.group.position, 7)) stickSays(mine ? 'New shooter! Your dice, shooter: bet the line and let them fly.' : `New shooter coming out: ${name} has the dice!`);
@@ -2465,6 +2489,124 @@ async function main() {
   });
   chips.loose = loose;
   const chipSystem = chips;
+
+  // --- Calling a bet at craps: toss a chip into the middle and call it ("place the six!") ----------
+  // The dealers put it where you called (craps/calldesk.ts, rules/crapscalls.ts). VR: throw it from your
+  // hand and say the bet; screens: toss it (X, a pad's LT, the Toss button), then pick the call.
+  let lastCallToss = -1e9;
+  /** Screens: toss your chip (the table's chip size) from your hand into the middle of the layout. */
+  const tossChip = (): boolean => {
+    if (hud.station !== 'craps' || loose.holding || lounge.holdingDrink) return false;
+    const d = craps.chip;
+    camera.updateMatrixWorld(true);
+    const from = new THREE.Vector3(0.12, -0.22, -0.35).applyMatrix4(camera.matrixWorld);
+    // A soft lob at the middle: it lands a little short of the centre and slides in (a chip skids on felt).
+    const mid = craps.group.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 0.2, FELT_Y + 0.01, 0.1 + (Math.random() - 0.5) * 0.16));
+    const to = mid.clone().lerp(from.clone().setY(mid.y), 0.12);
+    const flat = Math.hypot(to.x - from.x, to.z - from.z);
+    const T = THREE.MathUtils.clamp(flat / 1.5, 0.6, 1.0);
+    const g = 9.81;
+    const v = new THREE.Vector3((to.x - from.x) / T, (to.y - from.y + 0.5 * g * T * T) / T, (to.z - from.z) / T);
+    if (!chipSystem.toss([d], from, v)) {
+      hud.toast(bankroll.balance < d ? 'Not enough chips' : 'No room for another chip', 'warn');
+      return false;
+    }
+    lastCallToss = performance.now() / 1000;
+    sound.play('chip', from, { volume: 0.5, rate: 1.3 });
+    return true;
+  };
+  // VR: rail chips let go of with a throw fly as loose chips (into the middle: a call).
+  craps.railToss = (hand, world, list) => {
+    const v = hands.velocity(hand);
+    if (v.length() < THROWN || !player.inXR) return false;
+    if (!chipSystem.toss(list, world, v.clone().multiplyScalar(1.1))) return false;
+    lastCallToss = performance.now() / 1000;
+    return true;
+  };
+  // (Capture: decided before the held-thing throw (loose.ts) sees the same X, so one press is one throw.)
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (e.code !== 'KeyX' || e.repeat || player.inXR || hud.station !== 'craps' || e.target instanceof HTMLInputElement) return;
+      tossChip();
+    },
+    { capture: true },
+  );
+  {
+    const STICK = elVoice('stickman');
+    /** A dealer's line: the stickman's voice once it's recorded (mouth and all), a caption until then (never the browser's voice). */
+    const dealerLine = (text: string) => {
+      if (!near(craps.group.position, 7)) return;
+      const recorded = voices.has(STICK, text) || voices.has(STAFF.stickman as never, text);
+      const dur = voices.talk({ who: 'Stickman', text, voice: STICK, alt: STAFF.stickman, at: stickman ? mouthOf(stickman) : null, priority: true, group: 'stickman', recordedOnly: true });
+      if (stickman && recorded) crowd.speak(stickman, dur);
+    };
+    /** Who reaches for the chip: the stickman for the middle's bets, the base dealer on that side for the rest. */
+    const reachFor = (center: boolean, at: THREE.Vector3) => {
+      const base = crapsDealers.slice(1).filter((d): d is Person => !!d);
+      const who = center || !base.length ? stickman : base.reduce((a, b) => (a.pos.distanceTo(at) < b.pos.distanceTo(at) ? a : b));
+      if (!who) return;
+      who.actionKind = 'reach';
+      who.action = 1.0;
+      who.attendUntil = Math.max(who.attendUntil, crowd.now + 2);
+    };
+    const shooterIsMe = () => {
+      const sh = casinoNet?.craps.shooter ?? '';
+      return !sh || sh === session?.selfId;
+    };
+    /** VR: the mic listens for your call while a chip waits in the middle. */
+    let callListen = 0;
+    const listenForCall = () => {
+      if (!player.inXR || !listener.enabled || listener.state !== 'idle') return;
+      const id = ++callListen;
+      void listener.listen(CALL_WORDS, 7, { free: true }).then((heard) => {
+        if (id !== callListen || !heard || !craps.awaitingCall) return;
+        const call = parseCrapsCall(heard);
+        if (call) craps.callBet(call);
+      });
+    };
+    craps.onCall = (e) => {
+      switch (e.type) {
+        case 'landed':
+          // (A call already made as you threw books it straight away: no prompt.)
+          if (craps.awaitingCall) {
+            if (player.inXR) listenForCall();
+            else hud.toast(`Call your bet: pick it below, or its key (${money(e.amount)} chip)`, 'info');
+          }
+          break;
+        case 'prompt':
+          dealerLine(shooterIsMe() ? CALL_LINES.prompt : CALL_LINES.promptPlayer);
+          if (stickman) stickman.attendUntil = Math.max(stickman.attendUntil, crowd.now + 2.5);
+          listenForCall();
+          break;
+        case 'booked':
+          dealerLine(callAck(e.call));
+          reachFor(e.center, e.from);
+          break;
+        case 'refused':
+          dealerLine(/come-out|need a point/i.test(e.why) ? CALL_LINES.comeOut : CALL_LINES.refused);
+          hud.toast(e.why, 'warn');
+          listenForCall();
+          break;
+        case 'giveBack':
+          dealerLine(CALL_LINES.giveBack);
+          reachFor(false, e.from);
+          break;
+        case 'held':
+          break;
+      }
+    };
+    crapsHeard = (heard) => {
+      if (hud.station !== 'craps') return false;
+      // Only with a chip on its way (or waiting): otherwise "six!" at the table is just cheering the dice on.
+      const tossing = craps.awaitingCall || performance.now() / 1000 - lastCallToss < CALL_TIMING.before || (chips?.tray.carried ?? 0) > 0 || craps.rail.held > 0;
+      if (!tossing) return false;
+      const call = parseCrapsCall(heard);
+      if (!call) return false;
+      craps.callBet(call);
+      return true;
+    };
+  }
   // Choosing a chip at a table (its rail stacks, the HUD, the number keys) arms your fingertip too.
   for (const t of [craps, roulette]) {
     const choose = t.selectChip.bind(t);
@@ -3152,7 +3294,19 @@ async function main() {
       },
     ];
   };
-  const crapsControls = (): Control[] => [
+  const crapsControls = (): Control[] => {
+    // A chip in the middle waiting for its call: the calls (click, the pad's D-pad, or the key shown).
+    if (craps.awaitingCall) {
+      const waiting = craps.desk.waiting();
+      return [
+        { id: 'callhdr', label: 'Call your bet', sub: waiting ? `${money(waiting.amount)} chip in the middle` : '', disabled: true, onPress: () => {} },
+        ...CALL_MENU.map((m, i) => ({ id: `call${i}`, label: m.label, sub: m.keyLabel, onPress: () => craps.callBet(m.call) })),
+        { id: 'callback', label: 'Back', sub: '⌫ take it back', onPress: () => craps.takeBackCall() },
+      ];
+    }
+    return crapsBetControls();
+  };
+  const crapsBetControls = (): Control[] => [
     ...CHIP_DENOMS.map((d) => ({
       id: `chip${d}`,
       label: chipLabel(d),
@@ -3164,6 +3318,7 @@ async function main() {
     { id: 'undo', label: 'Undo', disabled: !craps.canUndo, onPress: () => craps.undo() },
     { id: 'clear', label: 'Down', sub: 'take bets down', disabled: !craps.canClear, onPress: () => craps.clear() },
     { id: 'odds', label: 'Odds', sub: '3-4-5x', disabled: !craps.canOdds, onPress: () => craps.maxOdds() },
+    { id: 'toss', label: 'Toss', sub: 'X · call a bet', disabled: bankroll.balance < craps.chip, onPress: () => tossChip() },
     {
       id: 'roll',
       label: craps.phase === 'betting' ? 'ROLL' : '…',
@@ -3218,6 +3373,7 @@ async function main() {
     holding: () => loose.holding || lounge.holdingDrink,
     canSlap: () => !!fights.slapTarget() || !!boxing?.canSlap(),
     bowling: () => !!areas.bowling.game.stance,
+    toss: () => hud.station === 'craps' && !loose.holding && !lounge.holdingDrink,
     replies: () => dialogue.replyCount,
     replyEngaged: (on) => (dialogue.replyHover = on),
     goals: () => goalsBoard?.current ?? null,
