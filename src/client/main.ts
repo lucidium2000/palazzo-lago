@@ -146,7 +146,7 @@ import { understand as understandMeaning } from './meaning';
 import { bareLine } from './talklines';
 import { arcadeFacts, blackjackFacts, bowlFacts, Celebrations, crapsFacts, piggyFacts, piggyJackpotFacts, pokerFacts, rouletteFacts, slotFacts, tierRank } from './celebrate';
 import { TOP as BJ_TOP } from './pit';
-import { PK_TOP } from './pokerroom';
+import { OPEN_SEAT as PK_OPEN_SEAT, PK_TOP } from './pokerroom';
 import { Luggage } from './luggage';
 import { BagSync } from './net/bagsync';
 import { padHint, padShared } from './gamepad';
@@ -209,43 +209,16 @@ async function main() {
   document.getElementById('app')!.appendChild(renderer.domElement);
 
   // Photo textures, the HDRI and the people (all CC0). Falls back to procedural art if anything fails.
-  // Loading progress: three steps (assets, building the resort, lighting each area), a bar, time, tips.
+  // Loading progress: three steps (assets, building the resort, lighting each area). The loading screen
+  // (intro.ts) shows the bar, the trip's stage and scene, what's loading, the time and tips.
   showVersion();
-  const loadT0 = performance.now();
-  const loadMeta = document.querySelector('#loading .meta');
-  const loadTip = document.querySelector('#loading .tip');
-  const TIPS = [
-    'Tip: in VR, look at the watch on your left wrist and tap it for the menu.',
-    'Tip: press buttons by touching them with your index finger.',
-    'Tip: answer people out loud: "yes", "no", or a reply\'s words.',
-    'Tip: swing and let go to throw a drink. Glasses break!',
-    'Tip: host a room and up to 7 friends can join with the code.',
-    'Tip: the poker room is through the gilded door on the west side of the casino.',
-    'Tip: the pool party has a DJ. Throw your hands up on the drop.',
-  ];
-  let tipIx = Math.floor(Math.random() * TIPS.length);
-  if (loadTip) loadTip.textContent = TIPS[tipIx];
-  const tipTimer = setInterval(() => {
-    tipIx = (tipIx + 1) % TIPS.length;
-    if (loadTip) loadTip.textContent = TIPS[tipIx];
-  }, 5000);
-  /** Overall progress 0..1 with a step label: shows the bar and %, elapsed and (once it can tell) time left. */
-  const loadStep = { name: '', t: 0, k: 0 };
-  const loadProgress = (k: number, label: string) => {
-    // (The headline is the trip's stage: intro.ts. What's loading goes small, with the time.)
-    const what = label.replace(/^Step \d of \d · /, '');
-    // The bar, the % and the resort drawing itself in (intro.ts, which eases between updates).
-    introProgress(k, label);
-    const t = performance.now() / 1000;
-    const el = t - loadT0 / 1000;
-    // Time left from the pace of the current step (lighting is much slower per % than loading).
-    const step = label.slice(0, 11);
-    if (step !== loadStep.name) Object.assign(loadStep, { name: step, t, k });
-    const dk = k - loadStep.k;
-    const left = k >= 1 ? null : dk > 0.04 ? Math.max(1, Math.round(((t - loadStep.t) / dk) * (1 - k))) : null;
-    if (loadMeta) loadMeta.textContent = `${what} · ${Math.round(el)} s${left !== null ? ` · about ${left} s to go` : k < 1 ? ' · estimating…' : ''}`;
+  const loadProgress = (k: number, label: string) => introProgress(k, label);
+  /** A milestone while the resort is built, and a breath for the loading screen to draw it (a few ms). */
+  const buildStep = (k: number, label: string) => {
+    loadProgress(k, `Step 2 of 3 · ${label}`);
+    return new Promise<void>((r) => setTimeout(r, 0));
   };
-  await assets.load(renderer, (k) => loadProgress(k * 0.35, 'Step 1 of 3 · Opening the doors'));
+  await assets.load(renderer, (k) => loadProgress(k * 0.35, 'Step 1 of 3 · Unpacking the marble, the felt and the guests'));
   loadProgress(0.36, 'Step 2 of 3 · Building the resort');
   await new Promise((r) => setTimeout(r, 30));
 
@@ -259,6 +232,7 @@ async function main() {
   const hands = new Hands(renderer, player.rig, scene);
   hands.onHaptic = (hand, s, ms) => interaction.pulse(hand.ctrl, s, ms);
 
+  await buildStep(0.37, "Pouring the marble floors");
   const casino = buildCasino(scene, renderer, quality);
   registerHall(world, casino);
   registerAreas(world);
@@ -275,6 +249,7 @@ async function main() {
   preloadChips();
 
   const ctx: GameContext = { scene, interaction, sound, bankroll, hud, rng: new CryptoRng(), quality };
+  await buildStep(0.4, "Dressing the guests");
   const crowd = new Crowd(scene, quality, world, assets.people);
   // A line's talking hands only move while its words are heard (voices.ts voiced).
   crowd.voiced = (p) => voices.voiced(p);
@@ -292,6 +267,7 @@ async function main() {
   // Beyond the casino floor: hotel corridor, elevator lobby, pool deck, Suite 3201.
   // Where the players' roller bags stand (luggage.ts; set once they're made): the lobby's guests keep clear of them.
   const bagSpots = { get: (): { x: number; z: number; r: number }[] => [] };
+  await buildStep(0.43, "Building the hotel, the pool deck and the Promenade");
   const areas = buildAreas({ scene, quality, interaction, sound, player, world, hands, dom: renderer.domElement, toast: (t) => hud.toast(t, 'info'), bags: () => bagSpots.get() });
   // The front desk hands you your key card (lobbydesk.ts): into your nearest free hand in VR (close it to hold
   // the card; open it again and it's pocketed), else it goes into your pocket (the key on screen).
@@ -333,6 +309,7 @@ async function main() {
   }
 
   // --- Games -------------------------------------------------------------------
+  await buildStep(0.465, "Spinning up roulette and craps");
   const roulette = new RouletteTable(ctx, POSITIONS.roulette);
   world.addLocalBox(roulette.group, -0.28, -0.02, 2.95, 1.15, 'table');
   world.addLocalBox(roulette.group, WHEEL_CENTER.x - 0.62, -0.25, 0.3, 0.3, 'table');
@@ -430,6 +407,7 @@ async function main() {
     isMine: (id) => !!chips?.ledger.loose.has(id),
     tapChip: (id) => chips?.tapChip(id) ?? false,
   });
+  await buildStep(0.485, "Tuning the slot machines");
   const slotRows = new SlotRows(ctx, crowd, world);
   // The suite's speaker and minibar, and music in the lift cars.
   // Suite 3201's bed: walk onto it (or select it) and you lie down; walk (or select it again) and you get up.
@@ -589,6 +567,7 @@ async function main() {
   }
   // The poker room: a private card salon through the doorway in the west wall,
   // a dealer and six regulars at the Hold'em table (they give up a chair for you).
+  await buildStep(0.5, "Shuffling the poker room's decks");
   const pokerRoom = buildPokerRoom(quality);
   scene.add(pokerRoom.shell);
   pokerRoom.interior.name = 'pokerroom';
@@ -596,7 +575,10 @@ async function main() {
   bakeStatic(pokerRoom.shell, { shadows: quality.shadows });
   bakeStatic(pokerRoom.interior, { shadows: quality.shadows });
   const pokerDealer = crowd.add('croupier', staffLook('dealerF'), pokerRoom.dealer.pos, pokerRoom.dealer.yaw);
-  const pokerGuests = pokerRoom.seats.map((s) => {
+  // One chair (the near side, facing the dealer, the first you reach from the door) is kept open for you:
+  // no regular sits there, so the poker mission can always be played (pokerplay.ts regular).
+  const pokerGuests = pokerRoom.seats.map((s, k) => {
+    if (k === PK_OPEN_SEAT) return { person: null, female: false, open: true };
     const look = randomLook();
     const p = crowd.add('patron', look, s.pos, s.yaw);
     if (p) {
@@ -769,6 +751,7 @@ async function main() {
   // Their trays hold real glasses: reach out and take one.
   const waiterTrays = new WaiterTrays({ crowd, lounge, hands, inXR: () => player.inXR, feet: () => player.feet() }, waiters);
   // Your crew for the night, and the shape of the night.
+  await buildStep(0.515, "Calling in the dealers and the bar staff");
   const crew = new Crew(crowd, world, player, hud, sound, randomLook);
   let npcLifts: NpcLifts | null = null;
   // Elevators: NPCs standing in a cab ride along (never up to your room); your crew, if they're with
@@ -1212,6 +1195,7 @@ async function main() {
     crowd.people.find((p) => p.role === 'bartender' && Math.hypot(p.pos.x - POOL_BAR.x, p.pos.z - POOL_BAR.z) < POOL_BAR.r) ?? null,
   );
   // The DJ's set, the beat, the lights and the dancing (party/index.ts).
+  await buildStep(0.53, "Wiring up the pool party");
   const party = new Party({
     scene,
     renderer,
@@ -2962,7 +2946,7 @@ async function main() {
     const name = surface === 'carpet' ? 'stepCarpet' : surface === 'stone' ? 'stepStone' : 'stepMarble';
     sound.playLocal(name, (surface === 'carpet' ? 0.45 : 0.3) * (run ? 1.2 : 1), 0.9 + Math.random() * 0.2);
   };
-  const fountainVoice = sound.ambientAt('water', casino.fountainAnchor, { volume: 0.6, ref: 30, rolloff: 0.9 });
+  // (The lake's fountain show is silent: its water sound was loud from the start and is gone for good.)
 
   // --- VR -------------------------------------------------------------------
   const vrBtn = document.getElementById('vr') as HTMLButtonElement;
@@ -3368,7 +3352,6 @@ async function main() {
     console.info(`reflections captured in ${Math.round(ms)} ms`);
     zoneCulling(player.feet());
     loadProgress(1, 'Ready');
-    clearInterval(tipTimer);
   }
   const walkCheck = { left: 0, t: 0 };
   renderer.setAnimationLoop(() => {
@@ -3732,7 +3715,7 @@ async function main() {
       }
     }
     waiterTrays.update(dt);
-    // Outside: the room tone fades and the fountains swell with the show.
+    // Outside: the room tone fades.
     // (Only the lakeside terrace counts here; the pool deck has its own party.)
     const outside = Math.abs(feet.x) < 14 ? THREE.MathUtils.clamp((-14 - feet.z) / 2, 0, 1) : 0;
     // Up on the Promenade: its own murmur, grills and arcade (promenadeaudio.ts); the casino's room tone stays downstairs.
@@ -3755,8 +3738,6 @@ async function main() {
         crew.react('finale', { force: true, cheer: true });
       } else if (Math.random() < 0.002) crew.react('terrace', { chance: 0.6 });
     }
-    // The fountains are for out on the terrace: inside you barely hear them (a whisper through open doors).
-    fountainVoice.setVolume((0.2 + casino.fountainLevel() * 0.75) * (outside + (1 - outside) * casino.doorsOpen() * 0.03));
 
     camera.getWorldPosition(eye);
     culler.update(dt, eye, !onPromenade(feet.x) && feet.x < 500, camera);

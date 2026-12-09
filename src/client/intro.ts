@@ -3,11 +3,17 @@
  * CSS, style.css), a wireframe of the resort drawing itself in on a 2D canvas
  * as loading goes (the skyline, the hotel tower, the casino hall under its
  * glass flower ceiling, the pool stage and its truss, palms, the lake and its
- * fountains), the neon progress bar, party captions, and the title song on a
- * tap.
+ * fountains), and the trip as it loads: a little animated scene for each stage
+ * (the flight, the landing, the ride down the Strip, pulling up under the
+ * porte-cochère, your key card: introscenes.ts), lines about each, tips for
+ * your device, what's really loading in small type (the step, the megabytes,
+ * the time, a hopeful time left), and a bar that's optimistic but honest
+ * (introprogress.ts: ahead of the real loading and never still, never back,
+ * full only when the game's ready). And the title song, "No Tomorrow", from
+ * your first tap (introsong.ts), fading out as you arrive at the curb.
  *
  * It costs the game's loading next to nothing: no three.js, no assets, no
- * requests (the song streams only once you ask for sound), at most 30 frames
+ * requests (the song streams only once it may play), at most 30 frames
  * a second at a device pixel ratio of 1.5 at most, paused while the tab is
  * hidden, fewer lines if a frame ever takes more than a couple of
  * milliseconds, and gone (canvas freed) once the loading screen is done.
@@ -16,6 +22,10 @@
  * Loaded as its own tiny entry before main.ts (index.html), so it's up while
  * the game's code is still on its way; main.ts feeds it `introProgress`.
  */
+
+import { EtaSmoother, OptimisticProgress, StagePacer } from './introprogress';
+import { sceneMarkup, STAGE_LINES, tipsFor } from './introscenes';
+import { IntroSong, type SongBackend } from './introsong';
 
 type Stroke = { xy: Float32Array; cum: Float32Array; t0: number; t1: number; col: number; detail: boolean };
 
@@ -49,14 +59,12 @@ export function tripStage(p: number): number {
 }
 
 // "No Tomorrow" (deck_a.mp3, public/audio/index.json): 132.823 bpm, first downbeat at 0.292 s.
-// The title loop: the build (bar 24) into the drop (bar 32), round again after bar 40.
 const BPM = 132.823;
 const BEAT = 60 / BPM;
 const BAR = 4 * BEAT;
 const FIRST = 0.292;
-const SONG_START = FIRST + 24 * BAR;
-const SONG_DROP = FIRST + 32 * BAR;
-const SONG_END = FIRST + 40 * BAR;
+/** Its drops (bars from the first downbeat, from its measured energy): the sign slams on. */
+const DROPS = [32, 42, 66, 94];
 const SOUND_KEY = 'palazzo-lago.introSound';
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -209,12 +217,41 @@ function buildResort(): { groups: Group[]; windows: number[] } {
 // --- The loading screen ----------------------------------------------------------------
 const state = { target: 0, shown: 0, label: '', done: false };
 let started = false;
+/** The bar (optimistic: introprogress.ts), the time left, the stage. */
+const prog = new OptimisticProgress();
+const eta = new EtaSmoother();
+const pacer = new StagePacer(2.2);
+/** The loading screen's clock: wall time in seconds since the page started (a busy main thread doesn't slow it). */
+const clock = () => (typeof performance !== 'undefined' ? performance.now() / 1000 : 0);
+/** The real milestones as they came: [ms since the page started, progress, label] (tests, tuning). */
+const log: [number, number, string][] = [];
 
 /** Overall loading progress 0..1 (main.ts's loadProgress). */
 export function introProgress(k: number, label: string) {
   state.target = Math.max(state.target, Math.min(1, k));
   state.label = label;
+  prog.set(state.target, clock());
+  if (typeof performance !== 'undefined') log.push([Math.round(performance.now()), k, label]);
   if (!started) start();
+}
+
+/** What the game's assets have come to so far (MB), from the browser's resource timing. */
+function loadedMB(): number {
+  try {
+    let b = 0;
+    for (const e of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) if (/\/assets\//.test(e.name)) b += e.transferSize || e.encodedBodySize || e.decodedBodySize || 0;
+    return b / 1048576;
+  } catch {
+    return 0;
+  }
+}
+
+/** The kind of device (for the tips): a headset, a phone or tablet, or a computer. */
+function device(): 'vr' | 'touch' | 'desktop' {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  if (/OculusBrowser|Quest|Pico|Wolvic|XREAL|Android XR/i.test(ua)) return 'vr';
+  if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return 'touch';
+  return 'desktop';
 }
 
 function start() {
@@ -227,7 +264,21 @@ function start() {
   const pct = loading?.querySelector('.pct') as HTMLElement | null;
   const quip = loading?.querySelector('.quip') as HTMLElement | null;
   setupSound();
-  if (!loading || !canvas || loading.classList.contains('done')) return;
+  if (!loading || loading.classList.contains('done')) return;
+  // The trip's scenes (introscenes.ts) and what's said while you wait: these run without the canvas too.
+  const sceneBox = loading.querySelector('.trip-scene') as HTMLElement | null;
+  if (sceneBox && !sceneBox.firstChild) sceneBox.innerHTML = sceneMarkup();
+  const scenes = sceneBox ? ([...sceneBox.querySelectorAll('.scene')] as SVGGElement[]) : [];
+  const meta = loading.querySelector('.meta') as HTMLElement | null;
+  const tipEl = loading.querySelector('.tip') as HTMLElement | null;
+  const tips = tipsFor(device());
+  let tipIx = 0,
+    tipAt = 0,
+    quipIx = 0,
+    quipAt = 0,
+    metaAt = -1;
+  if (tipEl) tipEl.textContent = tips[0];
+  if (!canvas) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
@@ -235,7 +286,7 @@ function start() {
   const calm = reduced();
   const stats = { frames: 0, avgMs: 0, maxMs: 0, over1ms: 0, level: 0, dpr: 1 };
   // What the frames cost (and a handle for tests and screenshots).
-  Object.assign(window, { __introStats: stats, __intro: { progress: introProgress } });
+  Object.assign(window, { __introStats: stats, __intro: { progress: introProgress, log, prog, stage: () => pacer.stage } });
 
   // Screen-space strokes (rebuilt on resize), per colour sorted by when they finish.
   let strokes: Stroke[][] = [];
@@ -344,56 +395,75 @@ function start() {
 
   let raf = 0,
     last = 0,
-    lastT = 0,
-    lastTgt = -1,
     stage = -1,
     slow = 0;
   const sub = loading.querySelector('.sub') as HTMLElement | null;
   const pips = [...loading.querySelectorAll('.trip li')] as HTMLElement[];
-  const tips: number[] = [];
+  const pens: number[] = [];
+  const showQuip = (text: string) => {
+    if (!quip) return;
+    quip.classList.remove('in');
+    void quip.offsetWidth;
+    quip.textContent = text;
+    quip.classList.add('in');
+  };
   const frame = (now: number) => {
     raf = 0;
     if (state.done || !canvas.isConnected) return stop();
     raf = requestAnimationFrame(frame);
     if (now - last < 32) return; // 30 fps at most
-    const dt = Math.min(0.25, (now - (last || now)) / 1000);
     last = now;
     const t0 = performance.now();
     const t = now / 1000;
 
-    // The bar and the drawing ease towards the real progress (never back), creeping a little while it stalls.
-    const tgt = state.target;
-    if (tgt !== lastTgt) {
-      lastTgt = tgt;
-      lastT = t;
-    }
-    const creep = tgt < 1 ? Math.min(0.025, (t - lastT) * 0.002) : 0;
-    const goal = Math.min(1, tgt + creep);
-    state.shown = Math.max(state.shown, state.shown + (goal - state.shown) * (1 - Math.exp(-dt * 3.2)));
-    const p = state.shown;
+    // The bar: ahead of the real loading and always moving, never back, full only once it's ready (introprogress.ts).
+    const p = (state.shown = prog.advance(clock()));
     if (fill) fill.style.width = `${(p * 100).toFixed(2)}%`;
     const pc = Math.floor(p * 100);
     if (pct && pct.textContent !== `${pc}%`) {
       pct.textContent = `${pc}%`;
       bar?.setAttribute('aria-valuenow', String(pc));
     }
-    // The trip's stage (and its line about the night), moving on with the bar.
-    const st = tripStage(state.target >= 1 ? 1 : p);
+    // The trip's stage (its scene, its line about the night), moving on with the bar, each shown a moment at least.
+    const tt = prog.time;
+    const st = pacer.update(tripStage(prog.ready ? 1 : p), tt, prog.ready);
     if (st !== stage) {
       stage = st;
       const T = st < TRIP.length ? TRIP[st] : TRIP_NEXT;
       if (sub) sub.textContent = T.title;
-      if (quip) {
-        quip.classList.remove('in');
-        void quip.offsetWidth;
-        quip.textContent = T.sub;
-        quip.classList.add('in');
-      }
+      quipIx = 0;
+      quipAt = tt;
+      showQuip(st < TRIP.length ? STAGE_LINES[st][0] : T.sub);
       pips.forEach((el, i) => {
         el.classList.toggle('done', i < st);
         el.classList.toggle('on', i === st);
       });
+      for (const sc of scenes) sc.classList.toggle('on', Number(sc.dataset.stage) === st);
       loading.classList.toggle('arrived', st >= TRIP.length);
+    } else if (st < TRIP.length && tt - quipAt > 4.8) {
+      // More of the stage's lines (then what the night holds), one at a time.
+      quipAt = tt;
+      const lines = [...STAGE_LINES[st], TRIP[st].sub];
+      quipIx = (quipIx + 1) % lines.length;
+      showQuip(lines[quipIx]);
+    }
+    if (tipEl && tt - tipAt > 6.5) {
+      tipAt = tt;
+      tipIx = (tipIx + 1) % tips.length;
+      tipEl.textContent = tips[tipIx];
+    }
+    // What's really loading, in small type: the step, the megabytes in, the time, a (hopeful) time left.
+    if (meta && tt - metaAt > 0.5) {
+      metaAt = tt;
+      const what = state.label.replace(/^Step \d of \d · /, '') || 'Getting ready';
+      const mb = loadedMB();
+      const left = eta.update(tt, prog.real);
+      const bits = [what];
+      if (mb > 0.05) bits.push(`${mb.toFixed(1)} MB`);
+      bits.push(`${Math.round(tt)} s`);
+      if (prog.ready) bits.push('ready');
+      else if (left !== null) bits.push(left <= 3 && prog.real >= 0.85 ? 'almost there' : `about ${Math.max(2, left)} s to go`);
+      meta.textContent = bits.join(' · ');
     }
 
     const level = stats.level;
@@ -447,7 +517,7 @@ function start() {
     }
 
     // The resort: finished lines (cached), lines drawing in with a glowing pen.
-    tips.length = 0;
+    pens.length = 0;
     for (let ci = 0; ci < COLS.length; ci++) {
       const list = strokes[ci];
       let n = 0;
@@ -468,7 +538,7 @@ function start() {
         const st = list[k];
         if (st.t0 >= p || (level && st.detail)) continue;
         const tip = partial(st, p, live);
-        if (tip) tips.push(tip[0], tip[1]);
+        if (tip) pens.push(tip[0], tip[1]);
       }
       const glow = 0.85 + 0.15 * Math.sin(t * 2.6 + ci) + slam;
       c.strokeStyle = COLS[ci];
@@ -535,7 +605,7 @@ function start() {
 
     // The pens.
     const r = (calm ? 12 : 10 + 3 * Math.sin(t * 9)) * dpr;
-    for (let i = 0; i < tips.length; i += 2) c.drawImage(sprite, tips[i] - r, tips[i + 1] - r, r * 2, r * 2);
+    for (let i = 0; i < pens.length; i += 2) c.drawImage(sprite, pens[i] - r, pens[i + 1] - r, r * 2, r * 2);
     c.globalCompositeOperation = 'source-over';
 
     // What it cost, and fewer lines if that's too much (loading keeps phones and headsets busy).
@@ -601,29 +671,51 @@ function start() {
 // --- The title song ----------------------------------------------------------------------
 let slamAt = -10;
 let songBeat: () => number = () => -1;
+/** The title song's controller (introsong.ts), for tests and the console. */
+let song: IntroSong | null = null;
+
+/** The Web Audio context the song plays through (made early to ask whether sound may play yet). */
+let songCtx: AudioContext | null = null;
+function audioCtx(): AudioContext | null {
+  if (songCtx) return songCtx;
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    songCtx = new AC();
+  } catch {
+    songCtx = null;
+  }
+  return songCtx;
+}
+
+/** May the page play sound before a gesture (the browser's autoplay policy, or a context that's already running)? */
+function soundAllowed(): boolean {
+  try {
+    const nav = navigator as Navigator & { getAutoplayPolicy?: (t: string) => string; userActivation?: { hasBeenActive: boolean } };
+    if (typeof nav.getAutoplayPolicy === 'function') return nav.getAutoplayPolicy('audiocontext') === 'allowed';
+    if (nav.userActivation?.hasBeenActive) return true;
+    return audioCtx()?.state === 'running';
+  } catch {
+    return false;
+  }
+}
 
 /**
- * "♪ Sound on": the first tap anywhere (or the button) streams the song's
- * build into its drop, quietly, round and round, with a sub-bass hit and the
- * sign slamming on at the drop. Nothing is fetched until then (the <audio>
- * element is made on the tap). It fades out as you go in.
+ * The song through Web Audio (so it fades on every browser, iOS too): the
+ * whole of "No Tomorrow" from the top, round again at the end, with a sub-bass
+ * hit and the sign slamming on at each drop. Nothing is fetched until it plays.
  */
-function setupSound() {
-  const btn = document.getElementById('intro-sound') as HTMLButtonElement | null;
-  const enter = document.getElementById('enter');
-  if (!btn) return;
-  let el: HTMLAudioElement | null = null;
-  let ac: AudioContext | null = null;
-  let gain: GainNode | null = null;
-  let tick = 0;
-  let on = false;
-  let gone = false;
-  const LEVEL = 0.32;
-  const label = () => {
-    btn.innerHTML = on ? '&#9834; Sound off' : '&#9834; Sound on';
-    btn.setAttribute('aria-pressed', String(on));
-    btn.classList.toggle('on', on);
-  };
+function songBackend(): SongBackend {
+  const ac = audioCtx();
+  if (!ac) throw new Error('no Web Audio');
+  const gain = ac.createGain();
+  gain.gain.value = 0;
+  gain.connect(ac.destination);
+  const el = new Audio();
+  el.preload = 'auto';
+  el.crossOrigin = 'anonymous';
+  el.loop = true;
+  el.src = new URL('audio/deck_a.mp3', document.baseURI).href;
+  ac.createMediaElementSource(el).connect(gain);
   const slam = () => {
     slamAt = performance.now() / 1000;
     document.body.classList.remove('neon-slam');
@@ -632,125 +724,127 @@ function setupSound() {
     setTimeout(() => document.body.classList.remove('neon-slam'), 2600);
   };
   const boom = (when: number) => {
-    if (!ac) return;
     const o = ac.createOscillator(),
       v = ac.createGain();
     o.type = 'sine';
     o.frequency.setValueAtTime(92, when);
     o.frequency.exponentialRampToValueAtTime(36, when + 0.45);
     v.gain.setValueAtTime(0.0001, when);
-    v.gain.exponentialRampToValueAtTime(0.9 * LEVEL * 2, when + 0.012);
+    v.gain.exponentialRampToValueAtTime(0.5, when + 0.012);
     v.gain.exponentialRampToValueAtTime(0.0001, when + 1.1);
-    o.connect(v).connect(ac.destination);
+    o.connect(v).connect(gain);
     o.start(when);
     o.stop(when + 1.2);
   };
-  const play = () => {
-    if (gone) return;
-    on = true;
-    label();
-    store(SOUND_KEY, 'on');
-    try {
-      if (!ac) {
-        const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        ac = new AC();
-        gain = ac.createGain();
-        gain.gain.value = 0;
-        gain.connect(ac.destination);
+  let booked = -1;
+  const tick = window.setInterval(() => {
+    if (el.paused) return;
+    const tt = el.currentTime;
+    for (const bar of DROPS) {
+      const at = FIRST + bar * BAR;
+      if (booked !== bar && tt < at && at - tt < 0.35) {
+        booked = bar;
+        boom(ac.currentTime + (at - tt));
+        setTimeout(slam, (at - tt) * 1000);
       }
-      void ac.resume();
-      if (!el) {
-        el = new Audio();
-        el.preload = 'auto';
-        el.crossOrigin = 'anonymous';
-        el.src = `${new URL('audio/deck_a.mp3', document.baseURI).href}#t=${SONG_START.toFixed(3)}`;
-        ac.createMediaElementSource(el).connect(gain!);
-      }
-      const g = gain!.gain,
+    }
+  }, 40);
+  songBeat = () => (!el.paused && el.currentTime > FIRST ? ((el.currentTime - FIRST) / BEAT) % 1 : -1);
+  return {
+    play: async () => {
+      void ac.resume().catch(() => {});
+      await el.play();
+    },
+    pause: () => el.pause(),
+    ramp: (v, sec) => {
+      const g = gain.gain,
         now = ac.currentTime;
       g.cancelScheduledValues(now);
       g.setValueAtTime(g.value, now);
-      g.linearRampToValueAtTime(LEVEL, now + 1.5);
-      void el.play().catch(() => {
-        on = false;
-        label();
-      });
-    } catch {
-      on = false;
-      label();
-      return;
-    }
-    let prev = el.currentTime,
-      booked = false;
-    clearInterval(tick);
-    tick = window.setInterval(() => {
-      if (!el || !ac || el.paused) return;
-      const tt = el.currentTime;
-      if (!booked && tt < SONG_DROP && SONG_DROP - tt < 0.35) {
-        booked = true;
-        boom(ac.currentTime + (SONG_DROP - tt));
-        setTimeout(slam, (SONG_DROP - tt) * 1000);
-      }
-      if (tt >= SONG_END || tt < prev - 1) {
-        if (tt >= SONG_END) el.currentTime = SONG_START;
-        booked = false;
-      }
-      prev = tt;
-    }, 40);
-    songBeat = () => (el && !el.paused && el.currentTime > FIRST ? ((el.currentTime - FIRST) / BEAT) % 1 : -1);
+      if (sec <= 0) g.setValueAtTime(v, now);
+      else g.linearRampToValueAtTime(v, now + sec);
+    },
+    release: () => {
+      clearInterval(tick);
+      songBeat = () => -1;
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+      void ac.close().catch(() => {});
+      songCtx = null;
+    },
   };
-  const pause = (forget = false) => {
-    on = false;
-    label();
-    if (!forget) store(SOUND_KEY, 'off');
-    clearInterval(tick);
-    songBeat = () => -1;
-    if (!el || !ac || !gain) return;
-    const g = gain.gain,
-      now = ac.currentTime;
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(g.value, now);
-    g.linearRampToValueAtTime(0, now + (forget ? 1.6 : 0.4));
-    const a = el;
-    setTimeout(() => {
-      if (!on) a.pause();
-    }, forget ? 1700 : 450);
+}
+
+/**
+ * "No Tomorrow" while the game loads (introsong.ts has the logic): from your
+ * first click, tap or key on the loading or start screen (Play solo and Enter
+ * VR included), or at once when the browser already lets the page play sound;
+ * it fades in, plays on through the trip and the start screen, and fades out
+ * as you arrive at the curb. The button turns it off and on (remembered), and
+ * off carries into the game's Music button.
+ */
+function setupSound() {
+  const btn = document.getElementById('intro-sound') as HTMLButtonElement | null;
+  const enter = document.getElementById('enter');
+  if (!btn) return;
+  const label = (s: IntroSong) => {
+    btn.innerHTML = s.on ? '&#9834; Music on' : s.muted ? '&#9834; Music off' : '&#9834; Play music';
+    btn.setAttribute('aria-pressed', String(s.on));
+    btn.title = s.on ? 'Turn the title song off' : 'Play the title song';
+    btn.classList.toggle('on', s.on);
   };
-  btn.addEventListener('click', () => (on ? pause() : play()));
-  // Any first tap or key on the title or start screen (not the buttons that take you straight in).
-  const skip = '#intro-sound, #enter-btn, #vr-start, #join-go, #vr';
-  const first = (e: Event) => {
-    if ((e.target as Element | null)?.closest?.(skip)) return;
+  const S = new IntroSong(songBackend, {
+    muted: store(SOUND_KEY) === 'off',
+    remember: (on) => store(SOUND_KEY, on ? 'on' : 'off'),
+    onChange: label,
+  });
+  song = S;
+  (window as unknown as { __introSong: IntroSong }).__introSong = S;
+  label(S);
+  btn.addEventListener('click', () => {
+    S.toggle();
     off();
-    if (store(SOUND_KEY) !== 'off' && !on && !gone) play();
+  });
+  // Any first gesture anywhere (the buttons that take you straight in too): the song starts.
+  const first = (e: Event) => {
+    if ((e.target as Element | null)?.closest?.('#intro-sound')) return;
+    off();
+    void songCtx?.resume().catch(() => {});
+    S.gesture();
   };
-  const evs = ['pointerup', 'keydown', 'touchend'];
+  const evs = ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'];
   const off = () => evs.forEach((ev) => removeEventListener(ev, first, true));
   evs.forEach((ev) => addEventListener(ev, first, true));
-  // Going in: fade the song out, let the game's own sound take over.
+  // Sound may already be allowed (a browser that lets this site play): start now.
+  if (soundAllowed()) S.gesture();
+  // Going in: a moment more of the song, then it fades as you arrive at the curb, and the world's sound takes over.
+  let left = false;
   const leave = () => {
-    if (gone || !enter?.classList.contains('done')) return;
-    gone = true;
+    if (left || !enter?.classList.contains('done')) return;
+    left = true;
     off();
-    btn.classList.add('gone');
-    if (on) pause(true);
+    // Turned off here: the game's music starts off too.
+    const music = document.getElementById('music');
+    if (S.muted && music?.textContent === 'Music on') setTimeout(() => music.click(), 50);
     setTimeout(() => {
-      btn.remove();
-      if (el) {
-        el.removeAttribute('src');
-        el.load();
-      }
-      void ac?.close().catch(() => {});
-      el = null;
-      ac = null;
-    }, 1900);
+      S.leave(4);
+      btn.classList.add('gone');
+      setTimeout(() => btn.remove(), 4300);
+    }, 1200);
   };
   if (enter) new MutationObserver(leave).observe(enter, { attributes: true, attributeFilter: ['class'] });
+  // The game's Music button (or its mute) turned off: the song stops too.
+  for (const id of ['music', 'sound'])
+    document.getElementById(id)?.addEventListener('click', (e) => {
+      const t = (e.currentTarget as HTMLElement).textContent ?? '';
+      if (/off/i.test(t)) S.leave(0.4);
+    });
   // Once the loading screen goes, the button moves onto the start screen's card (clear of the game's top bar).
   const loading = document.getElementById('loading');
   const card = enter?.querySelector('.card');
   const dock = () => {
-    if (!loading?.classList.contains('done') || !card || gone) return false;
+    if (!loading?.classList.contains('done') || !card || left) return false;
     btn.classList.add('docked');
     card.prepend(btn);
     return true;
@@ -760,5 +854,8 @@ function setupSound() {
     mo.observe(loading, { attributes: true, attributeFilter: ['class'] });
   }
 }
+
+/** The title song's controller (tests). */
+export const introSong = () => song;
 
 if (typeof document !== 'undefined' && document.getElementById('loading')) start();
