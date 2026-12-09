@@ -71,7 +71,7 @@ describe('walking in place: detection', () => {
     const start = s.first((e) => e.drive > 0);
     expect(start).toBeLessThan(0.95);
     // Up to speed half a second later; then a steady walk between a stroll and WALK.
-    expect(s.speed(1.4)).toBeGreaterThan(0.8);
+    expect(s.speed(1.15)).toBeGreaterThan(0.8);
     for (const t of [2, 3, 3.9]) {
       expect(s.at(t).drive).toBe(1);
       expect(s.speed(t)).toBeGreaterThan(0.9);
@@ -111,12 +111,12 @@ describe('walking in place: detection', () => {
     for (let i = 1; i < s.log.length; i++) if (s.log[i].t > 1.5) expect(Math.abs(s.log[i].level - s.log[i - 1].level)).toBeLessThan(0.05);
   });
 
-  it('stops within half a second of the bob stopping (a slow stroll: 0.6 s), easing down', () => {
+  it('stops within 0.4 s of the bob stopping (a slow stroll: 0.5 s), easing down quickly', () => {
     for (const [f, p2p, within] of [
-      [1.6, 0.02, 0.5],
-      [2.8, 0.04, 0.5],
-      [2, 0.03, 0.5],
-      [1.25, 0.02, 0.6],
+      [1.6, 0.02, 0.4],
+      [2.8, 0.04, 0.4],
+      [2, 0.03, 0.4],
+      [1.25, 0.02, 0.5],
     ]) {
       // Ends after whole cycles, back at the baseline.
       const end = Math.round(3 * f) / f;
@@ -124,7 +124,7 @@ describe('walking in place: detection', () => {
       expect(s.at(end - 0.05).drive).toBe(1);
       expect(s.at(end + within).drive).toBe(0);
       // Eased: never more than a small step per frame.
-      for (let i = 1; i < s.log.length; i++) expect(Math.abs(s.log[i].drive - s.log[i - 1].drive)).toBeLessThan(0.25);
+      for (let i = 1; i < s.log.length; i++) expect(Math.abs(s.log[i].drive - s.log[i - 1].drive)).toBeLessThan(0.35);
     }
   });
 
@@ -243,6 +243,14 @@ describe('walking in place: not walking', () => {
     const s = sim((t) => ({ ...bob(1.8, 0.035)(t), z: -0.8 * Math.min(t, 2) }), 5);
     expect(s.maxDrive(0, 2.2)).toBe(0);
     expect(s.at(4.5).drive).toBe(1);
+  });
+});
+
+describe('walking in place: sensitive', () => {
+  it('a small bob (1 cm) and a slow one (1 step/s) still walk', () => {
+    const small = sim(bob(1.7, 0.01), 4);
+    expect(small.maxDrive(2, 4), small.hw.describe()).toBe(1);
+    expect(sim(bob(1.0, 0.02), 6).maxDrive(3, 6)).toBe(1);
   });
 });
 

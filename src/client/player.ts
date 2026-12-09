@@ -1301,7 +1301,7 @@ export class Player {
     } else this.gate.reset();
     target = this.paced(target * this.waterDrag() * this.crouch.speedFactor);
     // (Walking in place eases itself out already, so the moment you stop stepping you soon stand.)
-    this.speedNow += (target - this.speedNow) * Math.min(1, dt * (target > this.speedNow ? 5 : this.bobDrove ? 20 : 8));
+    this.speedNow += (target - this.speedNow) * Math.min(1, dt * (target > this.speedNow ? (this.bobDrove ? 9 : 5) : this.bobDrove ? 32 : 8));
     let speed = 0;
     if (this.speedNow > 0.03) {
       // From your body, not your head: leaning in over a table and then stepping isn't a push back.

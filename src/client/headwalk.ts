@@ -49,29 +49,29 @@ export interface HeadSample {
 
 export const HW = {
   /** Posture baseline (s): the slow part of your head height. */
-  baseTau: 0.8,
+  baseTau: 0.6,
   /** Jitter filter (s). */
   smoothTau: 0.025,
   /** Head travel over the floor: position filter, velocity average (s). */
   posTau: 0.05,
   velTau: 0.5,
   /** Reversal that confirms a peak or trough (m). */
-  hyst: 0.004,
+  hyst: 0.003,
   /** A half-cycle's peak-to-peak, smallest and largest that are a step (m). */
-  minP2P: 0.009,
+  minP2P: 0.005,
   maxP2P: 0.14,
-  /** A half-cycle's duration (s): 0.13 s is 3.8 steps/s, 0.46 s is 1.1. */
+  /** A half-cycle's duration (s): 0.13 s is 3.8 steps/s, 0.55 s is 0.9. */
   minHalf: 0.13,
-  maxHalf: 0.46,
+  maxHalf: 0.55,
   /** Consecutive half-cycles: duration within this ratio, size within this. */
-  durRatio: 1.5,
-  ampRatio: 2.2,
+  durRatio: 1.8,
+  ampRatio: 3,
   /** To start, each half-cycle's middle within this fraction of its size from the baseline. */
-  center: 0.32,
+  center: 0.42,
   /** Eyes to the neck's pivot (m): how much height a pitch change makes. */
   lever: 0.09,
   /** The bob must be this many times what the pitch change explains... */
-  nodRatio: 1.5,
+  nodRatio: 1.3,
   /** ...and the pitch change under this (radians, ~17 degrees). */
   maxPitch: 0.3,
   /** Head travelling over the floor faster than this (m/s) is real walking: no walking in place. */
@@ -82,13 +82,13 @@ export const HW = {
   startHalves: 2,
   strictHalves: 5,
   /** Stop when no step came for gapK x the half-period + gapAdd, within [gapMin, gapMax] (s). */
-  gapK: 1.15,
-  gapAdd: 0.05,
-  gapMin: 0.22,
-  gapMax: 0.5,
+  gapK: 1.05,
+  gapAdd: 0.03,
+  gapMin: 0.18,
+  gapMax: 0.4,
   /** Drive easing in and out (s). */
-  rampUp: 0.3,
-  rampDown: 0.12,
+  rampUp: 0.15,
+  rampDown: 0.06,
   /** Speed level smoothing (s). */
   levelTau: 0.35,
   /** A frame gap (s) or head jump (m) this big restarts detection. */
