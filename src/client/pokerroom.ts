@@ -30,6 +30,12 @@ export const FELT_A = 1.17,
 export const RAIL_A = 1.33,
   RAIL_B = 0.76;
 export const SEATS = 6;
+/**
+ * The pendant's light (desktop): a warm pool on the felt, soft enough that
+ * the board's cards under it don't wash out (at 5 the cards' whites were
+ * ~1.8, over the bloom threshold, and the rail under it shone).
+ */
+export const PENDANT = { intensity: 3, distance: 3.6, decay: 1.6 } as const;
 /** The chair no regular sits in, kept free for you (the near side from the door, facing the dealer). */
 export const OPEN_SEAT = 3;
 /** Seat angles round the oval (table-local, x/z plane), clockwise from the dealer's left. */
@@ -339,7 +345,8 @@ export function buildPokerRoom(q: Quality): PokerRoom {
       trackGeo.computeVertexNormals();
     }
   }
-  const track = new THREE.Mesh(trackGeo, new THREE.MeshStandardMaterial({ color: 0x4a2414, roughness: 0.25, metalness: 0.1 }));
+  // (Satin rather than glassy: right in front of you it used to mirror the pendant as a hot spot.)
+  const track = new THREE.Mesh(trackGeo, new THREE.MeshStandardMaterial({ color: 0x4a2414, roughness: 0.42, metalness: 0 }));
   track.position.y = PK_TOP + 0.001;
   table.add(track);
   // Padded rail.
@@ -441,7 +448,7 @@ export function buildPokerRoom(q: Quality): PokerRoom {
   cone.userData.dynamic = true;
   table.add(cone);
   if (q.name === 'desktop') {
-    const l = new THREE.PointLight(0xffd2a0, 5, 3.6, 1.6);
+    const l = new THREE.PointLight(0xffd2a0, PENDANT.intensity, PENDANT.distance, PENDANT.decay);
     l.position.set(0, lampY - 0.18, 0);
     table.add(l);
   }

@@ -57,6 +57,62 @@ import { CHIP_COLORS, type ChipDenom } from './textures';
  * and chips slide. All cards are one instanced mesh, all chips another.
  */
 
+/**
+ * Name / stack / last-action labels, one per seat: a place card at the felt's
+ * edge in front of each player, low over the felt. From any chair (on a
+ * screen, or in a headset seated or leaning in) a far player's card is beyond
+ * the board and shows above it, a near one's is below your sight lines to the
+ * board, and yours sits in front of your own cards: none covers the board.
+ * (They used to float 10 cm up, a third of the way to the middle, where
+ * yours and your neighbours' lay right over the flop.) Far ones are drawn a
+ * little larger so they read across the table.
+ */
+export const SEAT_LABEL = {
+  /** In the seat's frame (see spot()): across, toward the player, and the bottom edge over the felt (m). */
+  x: 0.015,
+  z: 0.22,
+  lift: 0.004,
+  /** Size (m): the canvas rows' 7:1. */
+  w: 0.243,
+  h: 0.034,
+  /** Yours (it's close). */
+  own: 1,
+  /** Farther than this (m) they grow with distance, up to `max`. */
+  far: 1.2,
+  max: 1.45,
+};
+/**
+ * The pot's label, low on the felt on the players' side of the pot (it used
+ * to hang 13 cm up, where from the near chairs it lay over the board).
+ * Table-local centre and size.
+ */
+export const POT_LABEL = { at: [0, 0.02, 0.25] as const, w: 0.2, h: 0.028 };
+
+/** A label's scale at a distance (m) from your eyes. */
+export const seatLabelScale = (dist: number) => THREE.MathUtils.clamp(dist / SEAT_LABEL.far, 1, SEAT_LABEL.max);
+
+/** The board's cards (table-local centres). */
+export const boardPos = (i: number) => new THREE.Vector3((i - 2) * 0.075, PK_TOP + 0.0012 + i * 0.0002, -0.05);
+
+/** Seat `k`'s frame at the felt: the spot in front of the chair, out toward the chair (u), across (t). */
+export function seatSpot(k: number): { o: THREE.Vector3; u: THREE.Vector3; t: THREE.Vector3 } {
+  const a = seatAngle(k);
+  const o = new THREE.Vector3(Math.cos(a) * (FELT_A - 0.3), PK_TOP, Math.sin(a) * (FELT_B - 0.21));
+  const chair = new THREE.Vector3(Math.cos(a) * (RAIL_A + 0.4), PK_TOP, Math.sin(a) * (RAIL_B + 0.42));
+  const u = chair.sub(o).setY(0).normalize();
+  return { o, u, t: new THREE.Vector3(-u.z, 0, u.x) };
+}
+
+/** Seat `k`'s label (table-local centre, width, height) seen from `eye` (table-local); `mine`: your own. */
+export function seatLabelQuad(k: number, eye: THREE.Vector3, mine: boolean): { c: THREE.Vector3; w: number; h: number } {
+  const s = seatSpot(k);
+  const L = SEAT_LABEL;
+  const base = s.o.clone().addScaledVector(s.t, L.x).addScaledVector(s.u, L.z);
+  const sc = mine ? L.own : seatLabelScale(Math.hypot(base.x - eye.x, base.y + L.lift - eye.y, base.z - eye.z));
+  const h = L.h * sc;
+  return { c: base.setY(PK_TOP + L.lift + h / 2), w: L.w * sc, h };
+}
+
 export const SB = 5,
   BB = 10;
 export const BUY_IN = 1000;
@@ -474,11 +530,7 @@ export class PokerPlay {
 
   /** A seat's frame (table-local): `o` its cards on the felt, `u` toward the player, `t` across to their left. */
   spot(k: number): { o: THREE.Vector3; u: THREE.Vector3; t: THREE.Vector3 } {
-    const a = seatAngle(k);
-    const o = new THREE.Vector3(Math.cos(a) * (FELT_A - 0.3), PK_TOP, Math.sin(a) * (FELT_B - 0.21));
-    const chair = new THREE.Vector3(Math.cos(a) * (RAIL_A + 0.4), PK_TOP, Math.sin(a) * (RAIL_B + 0.42));
-    const u = chair.sub(o).setY(0).normalize();
-    return { o, u, t: new THREE.Vector3(-u.z, 0, u.x) };
+    return seatSpot(k);
   }
 
   private at(k: number, x: number, z: number, y = 0): THREE.Vector3 {
@@ -489,7 +541,7 @@ export class PokerPlay {
   private stackPos = (k: number) => this.at(k, 0.15, 0.07);
   private betPos = (k: number) => this.at(k, 0, -0.2);
   private potPos = () => new THREE.Vector3(0, PK_TOP, 0.13);
-  private boardPos = (i: number) => new THREE.Vector3((i - 2) * 0.075, PK_TOP + 0.0012 + i * 0.0002, -0.05);
+  private boardPos = boardPos;
 
   /** A world point in your seat's frame (see pokergesture.ts): x across, y up off the felt, z toward you. */
   spotLocal(world: THREE.Vector3, k = this.mySeat ?? 0): { x: number; y: number; z: number } {
@@ -1466,8 +1518,9 @@ export class PokerPlay {
         this.drawRow(k, this.seatName(k), amt, last, turn, !!s?.folded, human);
         dirty = true;
       }
-      const c = this.at(k, 0, -0.36, 0.1);
-      quad(k, c, 0.3, 0.042, playing && this.live);
+      const q = seatLabelQuad(k, camLocal, k === this.mySeat);
+      // (Yours gives way to the rebuy plaque in front of you.)
+      quad(k, q.c, q.w, q.h, playing && this.live && !(k === this.mySeat && this.rebuyPlaque.visible));
     }
     const pot = this.view.pot + [...this.view.seats.values()].reduce((a, x) => a + x.bet, 0) + this.staged;
     const ptext = pot > 0 && !this.view.ended ? `Pot ${money(pot)}` : '';
@@ -1476,7 +1529,7 @@ export class PokerPlay {
       this.drawRow(SEATS, ptext, '', '', false, false, false);
       dirty = true;
     }
-    quad(SEATS, this.potPos().setY(PK_TOP + 0.13), 0.22, 0.031, !!ptext && this.live);
+    quad(SEATS, new THREE.Vector3(POT_LABEL.at[0], PK_TOP + POT_LABEL.at[1], POT_LABEL.at[2]), POT_LABEL.w, POT_LABEL.h, !!ptext && this.live);
     pos.needsUpdate = true;
     if (dirty) L.tex.needsUpdate = true;
   }
