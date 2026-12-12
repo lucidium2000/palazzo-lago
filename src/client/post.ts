@@ -13,6 +13,13 @@ import type { Quality } from './quality';
  *  - bloom so chandeliers, sconces, slot screens and the glass ceiling glow,
  *  - a warm grade and soft vignette.
  */
+/**
+ * Bloom: only what's brighter than `threshold` (linear luminance, before
+ * exposure) glows: lamps, chandeliers, screens. Lit surfaces stay under it
+ * (the playing cards are capped below it: blackjackplay.ts CARD_LOOK).
+ */
+export const BLOOM = { strength: 0.3, lightStrength: 0.22, radius: 0.34, threshold: 1.2 } as const;
+
 export class PostFX {
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
@@ -53,7 +60,7 @@ export class PostFX {
       composer.addPass(ao);
       this.ao = ao;
     }
-    const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), q.post === 'full' ? 0.3 : 0.22, 0.34, 1.2);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), q.post === 'full' ? BLOOM.strength : BLOOM.lightStrength, BLOOM.radius, BLOOM.threshold);
     composer.addPass(bloom);
     this.bloom = bloom;
     this.bloomBase = bloom.strength;

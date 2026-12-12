@@ -106,26 +106,29 @@ function cardAtlas(): THREE.CanvasTexture {
       g.lineWidth = 2;
       g.stroke();
       const red = s === 1 || s === 2;
-      g.fillStyle = red ? '#c4161c' : '#141414';
+      // Deep red and near-black on the cream stock: high contrast at a glance across the felt.
+      g.fillStyle = red ? '#b3000f' : '#0d0d0d';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       const rank = RANKS[r];
-      // Corner index, top left and (upside down) bottom right.
-      g.font = `bold ${rank === '10' ? 24 : 28}px Arial, sans-serif`;
-      g.fillText(rank, x + 17, y + 19);
-      g.font = '24px Arial, sans-serif';
-      g.fillText(SUITS[s], x + 17, y + 43);
+      const ten = rank === '10';
+      // Corner index, top left and (upside down) bottom right: big enough to read at the table.
+      g.font = `bold ${ten ? 27 : 32}px Arial, sans-serif`;
+      g.fillText(rank, x + 17, y + 20);
+      g.font = 'bold 26px Arial, sans-serif';
+      g.fillText(SUITS[s], x + 17, y + 45);
       g.save();
-      g.translate(x + W - 17, y + H - 19);
+      g.translate(x + W - 17, y + H - 20);
       g.rotate(Math.PI);
-      g.font = `bold ${rank === '10' ? 24 : 28}px Arial, sans-serif`;
+      g.font = `bold ${ten ? 27 : 32}px Arial, sans-serif`;
       g.fillText(rank, 0, 0);
       g.restore();
-      // Big rank and suit in the middle: what you read from across the table.
-      g.font = `bold ${rank === '10' ? 46 : 54}px Georgia, serif`;
-      g.fillText(rank, x + W / 2 + 6, y + H / 2 - 14);
-      g.font = '46px Arial, sans-serif';
-      g.fillText(SUITS[s], x + W / 2 + 6, y + H / 2 + 34);
+      // Big rank and suit in the middle: what you read from across the table (a dealt card is seen at a low
+      // angle, squashed top to bottom, so they're as tall as the card allows).
+      g.font = `bold ${ten ? 50 : 62}px Georgia, serif`;
+      g.fillText(rank, x + W / 2 + 6, y + H / 2 - 17);
+      g.font = '50px Arial, sans-serif';
+      g.fillText(SUITS[s], x + W / 2 + 3, y + H / 2 + 31);
     }
   }
   // Back: casino red with a gold border and lattice.
@@ -161,24 +164,114 @@ function cardAtlas(): THREE.CanvasTexture {
   return t;
 }
 
-export function cardMat(): THREE.MeshStandardMaterial {
-  if (cardMaterial) return cardMaterial;
-  const m = new THREE.MeshStandardMaterial({ map: cardAtlas(), roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aCell;')
-      .replace(
-        '#include <uv_vertex>',
-        `#include <uv_vertex>
+/**
+ * How the cards take the light: matte card stock (rough, barely any
+ * reflection of the room), and never brighter than `maxRadiance` (linear),
+ * under the bloom threshold (post.ts BLOOM), so a card under a lamp (the poker
+ * pendant, a win's light swell) stays a white card you can read instead of a
+ * glowing blur. The whites ease into the cap above `knee`.
+ */
+export const CARD_LOOK = { roughness: 0.82, metalness: 0, envMapIntensity: 0.3, knee: 0.7, maxRadiance: 1.0 } as const;
+
+/** The cap (GLSL; `capRadiance` below is the same curve, for tests). */
+export const CARD_CAP_GLSL = `
+  float cardL = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+  if (cardL > ${CARD_LOOK.knee.toFixed(3)}) {
+    float span = ${(CARD_LOOK.maxRadiance - CARD_LOOK.knee).toFixed(3)};
+    outgoingLight *= (${CARD_LOOK.knee.toFixed(3)} + span * (1.0 - exp(-(cardL - ${CARD_LOOK.knee.toFixed(3)}) / span))) / cardL;
+  }`;
+
+/** A card's luminance (linear) after the cap. */
+export function capRadiance(l: number): number {
+  const { knee, maxRadiance } = CARD_LOOK;
+  if (l <= knee) return l;
+  const span = maxRadiance - knee;
+  return knee + span * (1 - Math.exp(-(l - knee) / span));
+}
+
+/** The card shader: each instance picks its atlas cell, and the light is capped (CARD_LOOK). */
+export function cardShader(sh: { vertexShader: string; fragmentShader: string }) {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float aCell;')
+    .replace(
+      '#include <uv_vertex>',
+      `#include <uv_vertex>
         vec2 cellXY = vec2(mod(aCell, ${ATLAS_COLS}.0), floor(aCell / ${ATLAS_COLS}.0));
         vMapUv = vec2((cellXY.x + uv.x) / ${ATLAS_COLS}.0, 1.0 - (cellXY.y + 1.0 - uv.y) / ${ATLAS_ROWS}.0);`,
-      );
-  };
-  m.customProgramCacheKey = () => 'bjCards';
+    );
+  sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `${CARD_CAP_GLSL}\n#include <opaque_fragment>`);
+}
+
+export function cardMat(): THREE.MeshStandardMaterial {
+  if (cardMaterial) return cardMaterial;
+  const m = new THREE.MeshStandardMaterial({
+    map: cardAtlas(),
+    roughness: CARD_LOOK.roughness,
+    metalness: CARD_LOOK.metalness,
+    envMapIntensity: CARD_LOOK.envMapIntensity,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+  });
+  m.onBeforeCompile = cardShader;
+  m.customProgramCacheKey = () => 'bjCards2';
   return (cardMaterial = m);
 }
 
 const cell = (c: Card) => c.suit * 13 + (c.rank - 1);
+
+/** Table-local spot (and turn) of card `j` of hand `h` (of `nh`) at betting spot `k`: fanned toward the player's left and out. */
+export function handSpot(k: number, h: number, j: number, nh: number, sideways = false): [THREE.Vector3, number] {
+  const a = spotAngle(k);
+  const u = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)),
+    t = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+  const base = u.clone().multiplyScalar(0.6);
+  if (nh === 2) base.addScaledVector(t, h === 0 ? 0.06 : -0.06);
+  const step = nh === 2 ? 0.016 : 0.022;
+  base.addScaledVector(t, j * step).addScaledVector(u, j * 0.012);
+  base.y = TOP + 0.0012 + j * 0.0007;
+  return [base, Math.PI / 2 - a + (sideways ? Math.PI / 2 : 0)];
+}
+
+/** Table-local spot of dealt card `j` in the dealer's hand (a row in front of the chip tray). */
+export function dealerSpot(j: number): [THREE.Vector3, number] {
+  return [new THREE.Vector3(-0.05 + j * 0.05, TOP + 0.0012 + j * 0.0007, 0.3), 0];
+}
+
+/**
+ * The little card on the felt that tells you what to do and your total. It
+ * stands just past your own cards, low on the felt: in your view that's in
+ * the band between your cards and the dealer's, below every sight line to
+ * the dealer's cards (seated on a screen, seated in a headset at 1.15–1.3 m,
+ * leaning in, or standing at the rail), so it never covers them, and never
+ * your own. (It used to float 6 cm up, halfway to the dealer: right over the
+ * dealer's cards from nearly every stool.)
+ */
+export const HAND_LABEL = {
+  /** Out from the table's centre toward you (your cards are at 0.6, their far edge 0.556). */
+  r: 0.54,
+  /** Size (m) and its bottom edge over the felt. */
+  w: 0.2,
+  h: 0.042,
+  lift: 0.004,
+  /** Where it faces: a seated eye at your stool. */
+  eyeR: 1.5,
+  eyeY: TOP + 0.5,
+  /** The canvas behind it. */
+  px: [512, 108] as const,
+};
+
+/** Where your hand's label goes at betting spot `k` (table-local): its centre, and the point it faces. */
+export function handLabelPose(k: number): { center: THREE.Vector3; aim: THREE.Vector3 } {
+  const a = spotAngle(k);
+  const ux = Math.cos(a),
+    uz = Math.sin(a);
+  const L = HAND_LABEL;
+  return {
+    center: new THREE.Vector3(ux * L.r, TOP + L.lift + L.h / 2, uz * L.r),
+    aim: new THREE.Vector3(ux * L.eyeR, L.eyeY, uz * L.eyeR),
+  };
+}
 
 const chipHex = (d: ChipDenom) => parseInt(CHIP_COLORS[d][0].slice(1), 16);
 /** Seconds a player has to decide before the dealer nudges, and before the dealer stands them. */
@@ -394,11 +487,12 @@ export class BlackjackPlay {
     table.group.add(this.marker);
     // A little card on the felt that tells you what to do (and your total).
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 112;
+    c.width = HAND_LABEL.px[0];
+    c.height = HAND_LABEL.px[1];
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const lm = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.066), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+    tex.anisotropy = 4;
+    const lm = new THREE.Mesh(new THREE.PlaneGeometry(HAND_LABEL.w, HAND_LABEL.h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
     lm.visible = false;
     lm.raycast = () => {};
     lm.userData.dynamic = true;
@@ -446,17 +540,11 @@ export class BlackjackPlay {
   }
 
   private handSpot(k: number, h: number, j: number, nh: number, sideways = false): [THREE.Vector3, number] {
-    const [u, t] = this.frame(k);
-    const base = u.clone().multiplyScalar(0.6);
-    if (nh === 2) base.addScaledVector(t, h === 0 ? 0.06 : -0.06);
-    const step = nh === 2 ? 0.016 : 0.022;
-    base.addScaledVector(t, j * step).addScaledVector(u, j * 0.012);
-    base.y = TOP + 0.0012 + j * 0.0007;
-    return [base, Math.PI / 2 - spotAngle(k) + (sideways ? Math.PI / 2 : 0)];
+    return handSpot(k, h, j, nh, sideways);
   }
 
   private dealerSpot(j: number): [THREE.Vector3, number] {
-    return [new THREE.Vector3(-0.05 + j * 0.05, TOP + 0.0012 + j * 0.0007, 0.3), 0];
+    return dealerSpot(j);
   }
 
   /** Is a table-local point over your betting circle? */
@@ -1570,24 +1658,29 @@ export class BlackjackPlay {
     L.text = text;
     if (!text || k === null) return;
     const g = L.g;
-    g.clearRect(0, 0, 512, 112);
-    g.fillStyle = 'rgba(10,8,6,0.72)';
+    const [W, H] = HAND_LABEL.px;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(10,8,6,0.78)';
     g.beginPath();
-    g.roundRect(4, 4, 504, 104, 26);
+    g.roundRect(3, 3, W - 6, H - 6, 24);
     g.fill();
-    g.strokeStyle = '#d4a94e';
+    g.strokeStyle = '#c9a04a';
     g.lineWidth = 3;
     g.stroke();
-    g.fillStyle = '#ffe9b8';
-    g.font = `600 ${text.length > 30 ? 34 : 42}px Georgia, serif`;
+    g.fillStyle = '#f4e2b8';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(text, 256, 58);
+    // As big as fits: a short total fills the height, a longer prompt shrinks to the width.
+    let size = 64;
+    g.font = `600 ${size}px Georgia, serif`;
+    const fit = (W - 44) / Math.max(1, g.measureText(text).width);
+    if (fit < 1) size = Math.max(30, Math.floor(size * fit));
+    g.font = `600 ${size}px Georgia, serif`;
+    g.fillText(text, W / 2, H / 2 + 3);
     L.tex.needsUpdate = true;
-    const [u] = this.frame(k);
-    L.mesh.position.set(u.x * 0.43, TOP + 0.06, u.z * 0.43);
-    const eye = this.table.group.localToWorld(new THREE.Vector3(u.x * 1.5, TOP + 0.55, u.z * 1.5));
-    L.mesh.lookAt(eye);
+    const { center, aim } = handLabelPose(k);
+    L.mesh.position.copy(center);
+    L.mesh.lookAt(this.table.group.localToWorld(aim));
   }
 
   update(dt: number, playerPos: THREE.Vector3) {
