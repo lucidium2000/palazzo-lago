@@ -128,7 +128,7 @@ export class RelayHub {
   private sentEv = new Map<string, number>();
   private nearPairs = new Set<string>();
   /** Packets in and out (for tests and the bandwidth estimate). */
-  readonly stats = { in: 0, batches: 0, relayed: 0, coarse: 0, held: 0 };
+  readonly stats = { in: 0, batches: 0, relayed: 0, coarse: 0, held: 0, backedUp: 0 };
 
   constructor(private farInterval = FAR_INTERVAL) {}
 
@@ -172,11 +172,22 @@ export class RelayHub {
     return n;
   }
 
-  /** What each guest gets this tick (guests with nothing due are left out). */
-  tick(now: number): Map<string, Relayed[]> {
+  /** One coarse copy of each packet, shared by every far guest it goes to. */
+  private coarse = new WeakMap<Wire, Wire>();
+
+  /**
+   * What each guest gets this tick (guests with nothing due are left out).
+   * `ready(to)` false: that guest's channel is backed up (scale.ts BACKLOG_MAX);
+   * what's waiting for them stays, superseded by anything newer, until it drains.
+   */
+  tick(now: number, ready?: (to: string) => boolean): Map<string, Relayed[]> {
     const out = new Map<string, Relayed[]>();
     for (const [to, m] of this.waiting) {
       if (!m.size) continue;
+      if (ready && !ready(to)) {
+        this.stats.backedUp++;
+        continue;
+      }
       const batch: Relayed[] = [];
       for (const [from, w] of m) {
         if (w === null) {
@@ -195,7 +206,9 @@ export class RelayHub {
           continue;
         }
         const full = near || show;
-        batch.push({ f: from, w: full ? w : { s: coarseState(w.s), e: w.e } });
+        let c = full ? w : this.coarse.get(w);
+        if (!c) this.coarse.set(w, (c = { s: coarseState(w.s), e: w.e }));
+        batch.push({ f: from, w: c });
         if (!full) this.stats.coarse++;
         this.sentAt.set(key, now);
         this.sentEv.set(key, Math.max(top, this.sentEv.get(key) ?? 0));

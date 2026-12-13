@@ -42,6 +42,46 @@ export class FakeBroker {
   readonly cut = new Map<FakePeer, number>();
   /** Every channel ever opened (debugging). */
   readonly conns: FakeConn[] = [];
+  /** What each peer has sent (by PeerJS id, and per channel as `from>to`): messages and bytes (UTF-8 JSON for objects, a string's UTF-8 length). */
+  readonly sent = new Map<string, { msgs: number; bytes: number }>();
+  /**
+   * Upload capacity per peer (bytes/s), like a phone or headset on busy Wi-Fi: what's sent queues
+   * (the channel's `bufferedAmount`) and drains at this rate, so a flooded link delivers late.
+   * Unset: unlimited.
+   */
+  readonly uplink = new Map<string, number>();
+  /** Bytes still queued per peer, and when that was last worked out (ms). */
+  private queued = new Map<string, { bytes: number; t: number }>();
+  /** The longest any message waited in an upload queue (ms), per peer. */
+  readonly maxQueueMs = new Map<string, number>();
+
+  /** Bytes waiting in `id`'s upload queue now. */
+  backlog(id: string): number {
+    const bps = this.uplink.get(id);
+    const q = this.queued.get(id);
+    if (!bps || !q) return 0;
+    const now = Date.now();
+    q.bytes = Math.max(0, q.bytes - ((now - q.t) / 1000) * bps);
+    q.t = now;
+    return q.bytes;
+  }
+
+  /** Meter a message `id` sends (`size` bytes); returns how long it waits in their upload queue (ms). */
+  meter(id: string, size: number, to?: string): number {
+    for (const k of to ? [id, `${id}>${to}`] : [id]) {
+      const s = this.sent.get(k) ?? this.sent.set(k, { msgs: 0, bytes: 0 }).get(k)!;
+      s.msgs++;
+      s.bytes += size;
+    }
+    const bps = this.uplink.get(id);
+    if (!bps) return 0;
+    const before = this.backlog(id);
+    const q = this.queued.get(id) ?? this.queued.set(id, { bytes: 0, t: Date.now() }).get(id)!;
+    q.bytes = before + size;
+    const wait = (q.bytes / bps) * 1000;
+    this.maxQueueMs.set(id, Math.max(this.maxQueueMs.get(id) ?? 0, wait));
+    return wait;
+  }
 
   readonly factory: PeerFactory = (id?: string) => new FakePeer(this, id ?? `rnd-${++this.n}`) as unknown as PeerLike;
 
@@ -152,16 +192,26 @@ export class FakeConn extends Emitter {
     this.emit('open');
   }
 
+  /** Like an RTCDataChannel's: bytes this peer has queued to send and not yet sent (its whole uplink). */
+  get dataChannel() {
+    const b = this.owner.broker;
+    const id = this.owner.id;
+    return { get bufferedAmount() { return b.backlog(id); } };
+  }
+
   send(d: unknown) {
     if (!this.open || this.closed) return;
     const b = this.owner.broker;
     const o = this.other;
     if (!o || b.isCut(this.owner)) return;
-    const data = JSON.parse(JSON.stringify(d));
+    const text = typeof d === 'string' ? d : JSON.stringify(d);
+    const wait = b.meter(this.owner.id, typeof d === 'string' ? new TextEncoder().encode(d).length : text.length, o.owner.id);
+    const data = typeof d === 'string' ? d : JSON.parse(text);
+    // (In order, like a reliable ordered channel: a queue only ever grows later.)
     b.later(() => {
       if (o.closed || !o.open || b.isCut(o.owner) || b.isCut(this.owner)) return;
       o.emit('data', data);
-    });
+    }, b.latency + wait);
   }
 
   close() {

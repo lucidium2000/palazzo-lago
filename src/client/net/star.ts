@@ -1,6 +1,7 @@
 import { MAX_PLAYERS } from './party';
 import { RELAY_TICK, RelayHub, type Relayed } from './scale';
 import type { HostChange, Transport, Wire } from './transport';
+import { backedUp, DeltaIn, DeltaOut, type Packed } from './wiredelta';
 
 /**
  * The WebRTC room: a star around the host (PeerJS data channels; the host
@@ -27,6 +28,12 @@ import type { HostChange, Transport, Wire } from './transport';
  *    host now and then; the one with more guests (then the lower id) keeps
  *    the room and the other joins it as a guest.
  *
+ * Keeping it light (net/wiredelta.ts): when both ends say so at the door
+ * (`v: 2`), states travel as JSON text and only what changed, a friend's
+ * events go to each guest once, and a channel with a backlog gets no new
+ * state until it drains (the next one carries everything since), so a slow
+ * uplink makes the room a little choppier, never seconds behind.
+ *
  * PeerJS itself is injected (`PeerFactory`) so tests run the real thing on an
  * in-memory broker (tests/helpers/fakepeer.ts).
  */
@@ -35,6 +42,10 @@ export interface ConnLike {
   readonly peer: string;
   readonly open: boolean;
   readonly metadata?: unknown;
+  /** The data channel underneath (its backlog: wiredelta.ts backedUp). */
+  readonly dataChannel?: { readonly bufferedAmount: number } | null;
+  /** PeerJS's own queue of messages held back. */
+  readonly bufferSize?: number;
   on(ev: string, fn: (...a: never[]) => void): unknown;
   send(d: unknown): void;
   close(): void;
@@ -83,6 +94,11 @@ export const STAR = {
   probe: 4000,
 };
 
+/** The wire this build speaks (wiredelta.ts); older builds say nothing and get plain packets. */
+export const WIRE_V = 2;
+/** A backed-up channel tries again this soon (ms). */
+const RETRY_MS = 40;
+
 /** How many ids a room may move through (the first plus successors). */
 export const ROOM_IDS = 8;
 
@@ -111,13 +127,16 @@ export function yieldsTo(mine: { n: number; k: number }, other: { n: number; k: 
 
 /** Host → guest. */
 interface Env {
-  /** The door: you're in. `h`: the host's logical id, `g`: which room id it's on. */
+  /** The door: you're in. `h`: the host's logical id, `g`: which room id it's on, `v`: the wire it speaks. */
   ok?: boolean;
   h?: string;
   g?: number;
+  v?: number;
   full?: boolean;
   /** Relayed packets (one batch per tick); `f`/`w` one packet (older hosts). */
   b?: Relayed[];
+  /** The same on the compact wire (wiredelta.ts): per friend, a Packed (or `w: null`, they left). */
+  z?: (Packed & { f: string; w?: null })[];
   f?: string;
   w?: Wire | null;
   /** Heartbeat. */
@@ -135,7 +154,32 @@ interface Up {
 interface Meta {
   id?: string;
   probe?: boolean;
+  /** The wire the guest speaks (WIRE_V); absent from older builds. */
+  v?: number;
 }
+
+/** A guest, as the host sees them. */
+interface Guest {
+  c: ConnLike;
+  heard: number;
+  sent: number;
+  /** Speaks the compact wire (wiredelta.ts). */
+  v2: boolean;
+  /** Their states coming up. */
+  up: DeltaIn;
+  /** Each friend's states going down to them. */
+  out: Map<string, DeltaOut>;
+}
+
+/** A message on the compact wire is JSON text. */
+const parse = (d: unknown): unknown => {
+  if (typeof d !== 'string') return d;
+  try {
+    return JSON.parse(d);
+  } catch {
+    return null;
+  }
+};
 
 const randomId = () => {
   const a = new Uint32Array(2);
@@ -154,7 +198,7 @@ export class Star implements Transport {
   private hostFns: ((e: HostChange) => void)[] = [];
   // Host
   private hub: RelayHub | null = null;
-  private guests = new Map<string, { c: ConnLike; heard: number; sent: number }>();
+  private guests = new Map<string, Guest>();
   private hadGuests = false;
   private t0 = 0;
   // Guest
@@ -163,6 +207,13 @@ export class Star implements Transport {
   private hostK = 0;
   private heard = 0;
   private sent = 0;
+  /** The host speaks the compact wire: my states going up, friends' coming down. */
+  private upV2 = false;
+  private upOut = new DeltaOut();
+  private downIn = new Map<string, DeltaIn>();
+  /** My latest state hasn't gone up yet (the channel was backed up). */
+  private upPending = false;
+  private upRetry: ReturnType<typeof setTimeout> | null = null;
   /** The host's latest slot table (who takes over). */
   private sl: Record<string, number> = {};
   /** My latest packet (re-sent when I reach a host again: a player standing still sends nothing new). */
@@ -229,10 +280,27 @@ export class Star implements Transport {
   publish(w: Wire) {
     this.lastWire = w;
     if (this.role === 'host') this.hub?.inbound(this.self, w);
-    else if (this.role === 'guest' && this.up?.open) {
-      this.up.send(w);
-      this.sent = this.now();
+    else if (this.role === 'guest') {
+      this.upPending = true;
+      this.sendUp();
     }
+  }
+
+  /** My latest state up to the host, unless the channel is backed up (then again shortly: the latest by then). */
+  private sendUp() {
+    const c = this.up;
+    if (!this.upPending || !this.lastWire || this.role !== 'guest' || !c?.open) return;
+    if (this.upV2 && backedUp(c)) {
+      this.upRetry ??= setTimeout(() => {
+        this.upRetry = null;
+        this.sendUp();
+      }, RETRY_MS);
+      return;
+    }
+    this.upPending = false;
+    const t = this.now();
+    c.send(this.upV2 ? JSON.stringify(this.upOut.encode(this.lastWire, t / 1000)) : this.lastWire);
+    this.sent = t;
   }
 
   onRemote(fn: (id: string, w: Wire | null) => void) {
@@ -255,6 +323,7 @@ export class Star implements Transport {
     this.left = true;
     if (this.role === 'guest' && this.up?.open) this.up.send({ bye: 1 } satisfies Up);
     for (const t of this.timers) clearInterval(t);
+    if (this.upRetry) clearTimeout(this.upRetry);
     const p = this.peer;
     // (A moment for the goodbye to go out.)
     setTimeout(() => p?.destroy(), 100);
@@ -333,7 +402,7 @@ export class Star implements Transport {
     const target = roomPeerId(this.code, k);
     return new Promise((resolve, reject) => {
       let done = false;
-      const c = p.connect(target, { reliable: true, metadata: { id: this.self, probe } satisfies Meta });
+      const c = p.connect(target, { reliable: true, metadata: { id: this.self, probe, v: WIRE_V } satisfies Meta });
       const onErr = (e: PeerError) => {
         // (Exactly this id: `…-abcd` is a prefix of `…-abcd-1`.)
         if (e?.type === 'peer-unavailable' && (e.message ?? '').trim().split(/\s+/).pop() === target) finish(null);
@@ -354,7 +423,8 @@ export class Star implements Transport {
         clearTimeout(timer);
         timer = setTimeout(() => finish(null), timeout);
       });
-      c.on('data', (d: Env) => {
+      c.on('data', (raw: unknown) => {
+        const d = parse(raw) as Env | null;
         if (done || !d || typeof d !== 'object') return;
         if (d.full) finish(null, new Error(ROOM_FULL_MSG));
         else if (d.ok || d.pr) finish({ c, env: d });
@@ -386,10 +456,29 @@ export class Star implements Transport {
       setInterval(() => {
         if (this.role !== 'host' || this.peer !== p || !this.hub) return;
         const t = this.now();
-        for (const [to, b] of this.hub.tick((t - this.t0) / 1000)) {
+        const now = (t - this.t0) / 1000;
+        // (A guest whose channel is backed up waits: their friends' latest states keep, superseded, in the hub.)
+        const ready = (to: string) => {
+          const g = this.guests.get(to);
+          return !g?.v2 || !backedUp(g.c);
+        };
+        for (const [to, b] of this.hub.tick(now, ready)) {
           const g = this.guests.get(to);
           if (!g?.c.open) continue;
-          g.c.send({ b } satisfies Env);
+          if (g.v2) {
+            const z: Env['z'] = [];
+            for (const r of b) {
+              if (!r.w) {
+                g.out.delete(r.f);
+                z.push({ f: r.f, w: null });
+                continue;
+              }
+              let o = g.out.get(r.f);
+              if (!o) g.out.set(r.f, (o = new DeltaOut(true)));
+              z.push({ f: r.f, ...o.encode(r.w, now) });
+            }
+            g.c.send(JSON.stringify({ z } satisfies Env));
+          } else g.c.send({ b } satisfies Env);
           g.sent = t;
         }
       }, RELAY_TICK * 1000),
@@ -418,20 +507,24 @@ export class Star implements Transport {
         return;
       }
       const t = this.now();
-      this.guests.set(id, { c, heard: t, sent: t });
+      const v2 = meta.v === WIRE_V;
+      // (A new channel starts every stream afresh: whole states first.)
+      this.guests.set(id, { c, heard: t, sent: t, v2, up: new DeltaIn(), out: new Map() });
       if (prev && prev.c !== c) prev.c.close();
       this.hadGuests = true;
       this.held.delete(id);
       this.hub!.add(id);
-      c.send({ ok: true, h: this.self, g: this.k } satisfies Env);
-      c.on('data', (d: Wire & Up) => {
+      c.send({ ok: true, h: this.self, g: this.k, ...(v2 ? { v: WIRE_V } : {}) } satisfies Env);
+      c.on('data', (raw: unknown) => {
         const g = this.guests.get(id);
+        const d = parse(raw) as (Wire & Up & Packed) | null;
         if (!g || g.c !== c || !d || typeof d !== 'object') return;
         g.heard = this.now();
         if (d.bye) return this.goodbye(id);
-        if (!d.s) return;
-        this.deliver(id, d);
-        this.hub?.inbound(id, d);
+        const w = typeof raw === 'string' ? g.up.decode(d) : d.s ? d : null;
+        if (!w) return;
+        this.deliver(id, w);
+        this.hub?.inbound(id, w);
       });
       c.on('close', () => {
         if (this.guests.get(id)?.c !== c) return;
@@ -466,9 +559,27 @@ export class Star implements Transport {
     this.hostId = typeof env.h === 'string' ? env.h : c.peer;
     this.hostK = Number.isInteger(env.g) ? (env.g as number) : 0;
     this.heard = this.sent = this.now();
-    c.on('data', (d: Env) => {
+    // A new channel: every stream starts afresh (whole states first), on the wire the host speaks.
+    this.upV2 = env.v === WIRE_V;
+    this.upOut.reset();
+    this.downIn.clear();
+    c.on('data', (raw: unknown) => {
+      const d = parse(raw) as Env | null;
       if (this.up !== c || !d || typeof d !== 'object') return;
       this.heard = this.now();
+      if (Array.isArray(d.z))
+        for (const r of d.z) {
+          if (!r || typeof r.f !== 'string') continue;
+          if (r.w === null) {
+            this.downIn.delete(r.f);
+            this.relayed(r.f, null);
+            continue;
+          }
+          let i = this.downIn.get(r.f);
+          if (!i) this.downIn.set(r.f, (i = new DeltaIn()));
+          const w = i.decode(r);
+          if (w) this.relayed(r.f, w);
+        }
       if (Array.isArray(d.b)) for (const r of d.b) if (r && typeof r.f === 'string' && r.w !== undefined) this.relayed(r.f, r.w);
       if (d.w !== undefined) this.relayed(d.f ?? this.hostId!, d.w);
     });
