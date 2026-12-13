@@ -914,10 +914,41 @@ export class Player {
     }
   }
 
-  /** Head position in the world. three.js copies the XR pose into the camera's local transform each frame. */
+  /** The frame loop counts its frames here (headWorld refreshes the rig once a frame). */
+  frame = 0;
+  private rigFrame = -1;
+  private rigPose = new Float64Array(17);
+  private rigNow = new Float64Array(17);
+
+  /**
+   * Head position in the world. three.js copies the XR pose into the camera's local transform each frame.
+   * The whole rig (hands, controllers, the body's bones: ~110 objects) is brought up to date the first
+   * time in a frame, and again whenever the rig or the head has moved since; asked again (dozens of
+   * times a frame in VR: everything wants your feet) only the head's own chain is worked out.
+   */
   private headWorld(): THREE.Vector3 {
-    this.rig.updateMatrixWorld(true);
+    if (this.rigFrame !== this.frame || this.rigMoved()) {
+      this.rig.updateMatrixWorld(true);
+      this.rigFrame = this.frame;
+      this.rigMoved(true);
+    }
     return this.camera.getWorldPosition(new THREE.Vector3());
+  }
+
+  /** Has the rig or the camera moved since the pose was last kept (`keep`: keep it now)? */
+  private rigMoved(keep = false): boolean {
+    const now = this.rigNow;
+    const r = this.rig,
+      c = this.camera;
+    r.position.toArray(now, 0);
+    r.quaternion.toArray(now, 3);
+    r.scale.toArray(now, 7);
+    c.position.toArray(now, 10);
+    c.quaternion.toArray(now, 13);
+    let moved = false;
+    for (let i = 0; i < 17; i++) if (this.rigPose[i] !== now[i]) moved = true;
+    if (keep) this.rigPose.set(now);
+    return moved;
   }
 
   private headYaw(): number {
