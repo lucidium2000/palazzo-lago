@@ -651,7 +651,8 @@ export class BlackjackPlay {
   /** Can you put chips in your circle right now? (Not while your hand is being played.) */
   canBet(): boolean {
     if (this.mySeat === null) return false;
-    if (this.mirror && !this.owners.has(this.mySeat)) return false;
+    // A friend's table: only once it has you in this seat (not someone else who got there first).
+    if (this.mirror && this.owners.get(this.mySeat)?.token !== this.me) return false;
     return !(this.phase === 'round' && this.myRoundSeat !== null);
   }
 
@@ -725,7 +726,22 @@ export class BlackjackPlay {
   /** The same bet as last round. */
   rebet() {
     if (this.lastBet <= 0 || this.myPending > 0) return;
-    this.addBet(Math.min(this.lastBet, this.max));
+    // Short of last bet: as much of it as you have, if that still makes the table minimum.
+    const have = Math.floor(this.ctx.bankroll?.balance ?? 0);
+    const amount = Math.min(this.lastBet, this.max, have);
+    if (amount < this.min) {
+      this.ctx.toast?.(`Not enough chips · table minimum ${money(this.min)}`, 'warn');
+      return;
+    }
+    if (amount < this.lastBet) this.ctx.toast?.(`Rebet ${money(amount)} · all you have`, 'info');
+    this.addBet(amount);
+  }
+
+  /** What Rebet would put down now (0: it can't). */
+  private rebetAmount(): number {
+    if (this.lastBet <= 0) return 0;
+    const amount = Math.min(this.lastBet, this.max, Math.floor(this.ctx.bankroll?.balance ?? 0));
+    return amount >= this.min ? amount : 0;
   }
 
   /** Ask the dealer to deal now. */
@@ -819,9 +835,10 @@ export class BlackjackPlay {
    * Your real hands over the table (VR), each frame: index fingertip and palm
    * (world), how open the hand is (0 fist .. 1 flat). Reads tap and wave signals on your turn.
    */
-  handInput(side: 'left' | 'right', tip: THREE.Vector3 | null, palm: THREE.Vector3 | null, open: number, t: number): Signal | null {
+  handInput(side: 'left' | 'right', tip: THREE.Vector3 | null, palm: THREE.Vector3 | null, open: number, t: number, aiming = false): Signal | null {
     const reader = this.readers[side];
-    if (!this.isMyTurn || this.mySeat === null) {
+    // `aiming`: this hand is working the table pointer (Interaction.tableAiming), not signalling.
+    if (!this.isMyTurn || this.mySeat === null || aiming) {
       reader.reset();
       return null;
     }
@@ -858,7 +875,7 @@ export class BlackjackPlay {
       ...this.denoms.map((d) => ({ id: `bjchip${d}`, label: chipLabel(d), kind: 'chip' as const, color: CHIP_COLORS[d], active: this.chip === d, onPress: () => (this.chip = d) })),
       { id: 'bjbet', label: 'Bet', sub: money(this.chip), disabled: !betting, onPress: () => this.addBet(this.chip) },
       { id: 'bjclear', label: 'Clear', disabled: !betting || pending <= 0, onPress: () => this.clearBet() },
-      { id: 'bjrebet', label: 'Rebet', disabled: !betting || pending > 0 || this.lastBet <= 0, onPress: () => this.rebet() },
+      { id: 'bjrebet', label: 'Rebet', sub: this.lastBet > 0 ? money(this.rebetAmount() || this.lastBet) : undefined, disabled: !betting || pending > 0 || this.rebetAmount() <= 0, onPress: () => this.rebet() },
       {
         id: 'bjdeal',
         // The dealer deals once the bets are in and settle (a few quiet seconds); this just says you're ready.
@@ -869,6 +886,40 @@ export class BlackjackPlay {
         onPress: () => this.deal(),
       },
     ];
+  }
+
+  /**
+   * One short line on what's happening and what to do now (the table
+   * pointer's panel, the watch): "Your turn: 16 · Hit or Stand".
+   */
+  prompt(): string {
+    const k = this.mySeat;
+    if (k === null) return 'Sit down to play';
+    if (this.isMyTurn && this.waiting) {
+      const l = this.legal();
+      const cards = this.cardsOf.get(`${this.waiting.seat}:${this.waiting.hand}`) ?? [];
+      const v = handValue(cards);
+      const tot = cards.length ? `${v.soft && v.total < 21 ? 'soft ' : ''}${v.total} · ` : '';
+      const split = (this.hands.get(this.waiting.seat)?.length ?? 1) > 1 ? `Hand ${this.waiting.hand + 1}: ` : 'Your turn: ';
+      if (!l.hit) return `${split}${tot}…`;
+      const more = [l.double && 'Double', l.split && 'Split'].filter(Boolean).join(' / ');
+      return `${split}${tot}Hit or Stand${more ? ` (or ${more})` : ''}`;
+    }
+    if (this.phase === 'round' && this.myRoundSeat === k) {
+      if (this.waiting && this.waiting.seat !== k) return this.npcSeats.includes(this.waiting.seat) ? 'Other players are deciding…' : `Waiting for ${this.owners.get(this.waiting.seat)?.name ?? 'another player'}…`;
+      if (this.log.some((st) => st.kind === 'reveal')) return "Dealer's hand…";
+      return 'Dealing…';
+    }
+    if (!this.canBet()) return 'Hand in play · wait for the next one';
+    const pending = this.myPending;
+    const bank = this.ctx.bankroll?.balance ?? 0;
+    if (pending <= 0) {
+      if (bank < this.min) return `Not enough chips · table minimum ${money(this.min)}`;
+      if (this.phase === 'round') return `Hand in play · bet now for the next one (min ${money(this.min)})`;
+      return `Place your bet (min ${money(this.min)})${this.lastBet > 0 ? ' or Rebet' : ''}`;
+    }
+    if (pending < this.min) return `${money(pending)} down · table minimum ${money(this.min)}`;
+    return this.phase === 'round' ? `Bet ${money(pending)} · next hand` : `Bet ${money(pending)} · press Ready to deal`;
   }
 
   /** Which seat you're on (null: not at this table). Called each frame by main. */
@@ -882,8 +933,10 @@ export class BlackjackPlay {
     } else this.refusedSeat = null;
     if (k === this.mySeat) return;
     if (this.mySeat !== null) {
-      // Getting up: your chips that weren't in a round come back to you.
-      const back = this.myPending;
+      // Getting up: your chips that weren't in a round come back to you (all of them, if the
+      // table never booked you into this seat: a friend's host gave it to someone else first).
+      const o = this.owners.get(this.mySeat);
+      const back = o && o.token === this.me ? this.myPending : Math.max(0, this.betTotal - this.creditedRefund);
       if (back > 0) this.ctx.bankroll?.credit(back, 'refund', 'blackjack');
       this.request({ a: 'leave', k: this.mySeat });
       this.betTotal = 0;
@@ -1183,7 +1236,8 @@ export class BlackjackPlay {
 
   private nudge() {
     if (this.waiting?.seat !== this.mySeat) return;
-    this.ctx.toast?.('The dealer is waiting on you · tap for a card, wave to stand', 'info');
+    // (On a screen there's nothing to tap or wave: the buttons.)
+    this.ctx.toast?.(this.vr ? 'The dealer is waiting on you · Hit or Stand on the panel (or tap the felt / wave)' : 'The dealer is waiting on you · Hit or Stand?', 'info');
     this.ctx.haptic?.('left', 0.4, 60);
     this.ctx.haptic?.('right', 0.4, 60);
     this.ctx.sound.play('ding', this.table.group.localToWorld(this.handSpot(this.mySeat!, 0, 0, 1)[0]), { volume: 0.25 });

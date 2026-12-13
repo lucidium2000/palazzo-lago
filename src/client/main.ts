@@ -3759,7 +3759,7 @@ async function main() {
             const open = 1 - (pose[1] + pose[2] + pose[3] + pose[4]) / 4;
             h.grip.updateMatrixWorld(true);
             const palm = h.grip.visible ? new THREE.Vector3().setFromMatrixPosition(h.grip.matrixWorld) : null;
-            b.handInput(side, hands.fingertip(side), palm, open, t);
+            b.handInput(side, hands.fingertip(side), palm, open, t, interaction.tableAiming(side));
           }
         }
       });
@@ -3782,7 +3782,7 @@ async function main() {
           const open = 1 - (pose[1] + pose[2] + pose[3] + pose[4]) / 4;
           h.grip.updateMatrixWorld(true);
           const palm = h.grip.visible ? new THREE.Vector3().setFromMatrixPosition(h.grip.matrixWorld) : null;
-          poker.handInput(side, hands.fingertip(side), palm, open, t, isPointing(pose));
+          poker.handInput(side, hands.fingertip(side), palm, open, t, isPointing(pose), interaction.tableAiming(side));
         }
       }
       poker.update(dt, feet, camera);
@@ -3921,7 +3921,18 @@ async function main() {
       const pianoControls = (): Control[] | null => (player.seated?.id === 'piano' ? piano!.controls() : [{ id: 'psit', label: 'SIT', sub: 'play the piano', kind: 'primary', onPress: () => piano!.sit() }]);
       return station === 'piano' ? pianoControls() : station === 'roulette' ? rouletteControls() : station === 'craps' ? crapsControls() : m ? slotControls(m) : station === piggy.machine.id ? piggyControls(piggy) : bjAt || blackjacks.some((b) => b.mySeat !== null) ? bjControls() : pkAt || poker.mySeat !== null ? pkControls() : null;
     };
-    stationStatus = () => (hud.station === 'craps' ? craps.status() : hud.station === 'roulette' ? roulette.statusLine() : hud.station ? `Betting ${money(betChip)} chips · ${money(bankroll.balance)} in your wallet` : '');
+    stationStatus = () => {
+      const station = hud.station;
+      if (station === 'craps') return craps.status();
+      if (station === 'roulette') return roulette.statusLine();
+      // The card tables say whose turn it is and what to do ("Your turn: 16 · Hit or Stand").
+      const bjMine = blackjacks.find((b) => b.mySeat !== null);
+      if (bjMine) return bjMine.prompt();
+      if (poker.mySeat !== null) return poker.prompt();
+      if (station?.startsWith('bj')) return 'Blackjack · sit down to play';
+      if (station?.startsWith('pk')) return `Hold'em $5/$10 · sit down to play`;
+      return station ? `Betting ${money(betChip)} chips · ${money(bankroll.balance)} in your wallet` : '';
+    };
     if (!player.inXR) {
       hud.setControls(stationControls());
       if (fights.active) touch.setAction('Punch', () => fights.deskPunch());
