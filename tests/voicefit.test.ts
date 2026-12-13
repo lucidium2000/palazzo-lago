@@ -17,6 +17,7 @@ import { LAUGH_LINES } from '../src/client/laughs';
 import { poolLook, randomLook, staffLook } from '../src/client/people';
 import { Voices } from '../src/client/voices';
 import { lineId } from '../src/client/speech';
+import { EGGS, MORE_CREW, MORE_GUEST, MORE_NEAR, MORE_TALK, moreLines } from '../src/client/morelines';
 import { HAIR_GREY, VOICE_PROFILES, bodyOld, bodySex, fitsBody, guestCharacter, staffVoices, voiceProfile, type BodyLook } from '../src/client/voiceprofile';
 
 /**
@@ -228,5 +229,51 @@ describe('the gate (voices.ts): a voice that does not fit its speaker never play
     const v = new Voices();
     for (const voice of new Set(EL_LINES.map((l) => l.voice)))
       for (const b of bodies) expect(v.fits(b, voice), `${voice} from ${b.look.kind}`).toBe(fitsBody(voice, b.look));
+  });
+});
+
+describe('the second helping of lines (morelines.ts)', () => {
+  const pools = (): [string, string][] => {
+    const out: [string, string][] = [];
+    for (const [id, g] of Object.entries(MORE_GUEST)) for (const l of Object.values(g)) for (const t of l) out.push([id, t]);
+    for (const set of [MORE_TALK, MORE_NEAR]) for (const [id, s] of Object.entries(set)) for (const l of Object.values(s) as (string[] | undefined)[]) for (const t of l ?? []) out.push([id, t]);
+    for (const l of Object.values(MORE_CREW)) for (const t of l ?? []) for (const id of ['crew_rocco', 'crew_dev', 'crew_mikey']) out.push([id, t]);
+    return out;
+  };
+
+  it('each line goes to one speaker with a profiled voice, and is listed for recording in that voice', () => {
+    const have = new Set(EL_LINES.map((l) => `${l.voice}/${(l as { id?: string }).id}`));
+    const all = pools();
+    expect(all.length).toBeGreaterThan(450);
+    for (const [id, t] of all) {
+      expect(voiceProfile(elVoice(id)), id).not.toBeNull();
+      expect(have.has(`${elVoice(id)}/${lineId(elVoice(id), t)}`), `${id}: ${t}`).toBe(true);
+      expect(t.length, t).toBeLessThan(130);
+    }
+  });
+
+  it('fits the ElevenLabs budget (about 40,000 characters), and about a tenth are Easter eggs', () => {
+    const all = pools();
+    const chars = all.reduce((n, [, t]) => n + t.length, 0);
+    expect(chars).toBeLessThan(40000);
+    const unique = moreLines();
+    const share = EGGS.size / unique.size;
+    expect(share).toBeGreaterThan(0.07);
+    expect(share).toBeLessThan(0.15);
+  });
+
+  it("nobody talks about a spouse of their own sex's opposite by mistake (a man's wife, a woman's husband)", () => {
+    const sexOf = (id: string) => VOICE_PROFILES[elVoice(id)].sex;
+    for (const [id, t] of pools()) {
+      if (sexOf(id) === 'female') expect(/\bmy wife\b/i.test(t), `${id}: ${t}`).toBe(false);
+      if (sexOf(id) === 'male') expect(/\bmy husband\b/i.test(t), `${id}: ${t}`).toBe(false);
+    }
+  });
+
+  it('a new line still waiting for its take is never picked over a recorded one', () => {
+    const v = new Voices();
+    (v as unknown as { index: Record<string, Record<string, number>> }).index = { el_vinnie: { [lineId('el_vinnie', 'Old')]: 1 } };
+    expect(v.recordedOf(['Old', 'New one'], 'el_vinnie')).toEqual(['Old']);
+    expect(v.recordedOf(['New one'], 'el_vinnie')).toEqual(['New one']);
   });
 });

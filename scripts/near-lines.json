@@ -1,6 +1,6 @@
 {
  "about": "New proximity-listening lines (src/client/nearlines.ts) to record with ElevenLabs (eleven_v3: [tags] are performance directions, not words), grouped by voice. Each take goes to public/voices/<voice>/<id>.mp3 and into public/voices/index.json (tools/voices/render_eleven.py does both; scripts/voice-lines.ts lists these in tools/voices/eleven-lines.json). Until a take is in, the person reacts with an existing recorded line that fits, or body language alone (a wave, a laugh, a nod), never browser TTS.",
- "count": 195,
+ "count": 128,
  "voices": {
   "el_vinnie": {
    "character": "Vinnie",
@@ -8,44 +8,54 @@
    "brief": "middle-aged man, New Jersey / New York Italian-American accent, raspy, big and warm, fast talker",
    "lines": [
     {
-     "id": "0085151a",
+     "id": "151a8249",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "[laughs] You noticed! Italian silk, my friend. Italian silk."
+     "text": "Ha! You got taste, my friend. Real taste."
     },
     {
-     "id": "4cf85eeb",
+     "id": "2ff0483b",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[big laugh] Ha! You're killin' me, my friend!"
+     "text": "[laughs] Okay, okay, you're funny. I'll allow it."
     },
     {
-     "id": "b33471b7",
+     "id": "58390635",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Now you're talkin'! Let it ride, baby!"
+     "text": "Now you're talkin'! Get a drink first. Luck likes a drink."
     },
     {
-     "id": "cfdc767b",
+     "id": "88f57962",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "[laughs] Vinnie's got moves, trust me. Let's go!"
+     "text": "[laughs] Pool party, my friend! Vinnie dances like a tornado!"
     },
     {
-     "id": "d4531faf",
+     "id": "d9921e45",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Easy, easy! I'm spoken for. Mostly."
+     "text": "[laughs] Flattery! It'll get you everywhere. Almost."
     },
     {
-     "id": "ca06aa83",
+     "id": "f3d421d3",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Anytime, my friend. That's what we do."
+     "text": "For you? Anything, my friend."
     },
     {
-     "id": "24b6b03d",
+     "id": "24ffd5dc",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Conference? Ha! The conference is at the craps table, my friend."
+     "text": "The keynote? Fell asleep. Woke up at craps. Best keynote ever."
     },
     {
-     "id": "f0451725",
+     "id": "2b8f4a8a",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Sure, sure, go ahead, my friend."
+     "text": "Pardon me, pardon me! Go ahead."
+    },
+    {
+     "id": "52510ad6",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Hey hey! My friend! Look who's here!"
+    },
+    {
+     "id": "8b8eb41a",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Salute! To luck, my friend!"
     }
    ]
   },
@@ -55,44 +65,54 @@
    "brief": "older man, thick Texas drawl, deep, slow and relaxed, warm and folksy",
    "lines": [
     {
-     "id": "6d16030a",
+     "id": "48977fb0",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "[chuckles] Well, thank you kindly. Wife picked the hat."
+     "text": "Well, shucks. Thank ya."
     },
     {
-     "id": "85199e10",
+     "id": "4d16820f",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[slow chuckle] Now that's a good one, partner."
+     "text": "[chuckles] You're a funny one, partner."
     },
     {
-     "id": "e74853c8",
+     "id": "08d5bc61",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Easy now. Patience wins more hands than luck, son."
+     "text": "Easy, son. A drink's ten percent luck. Patience is the rest."
     },
     {
-     "id": "c1267e47",
+     "id": "975ab643",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "[chuckles] I'll two-step if the band plays slow enough."
+     "text": "Pool party? I'll hold the drinks."
     },
     {
-     "id": "0bc480f0",
+     "id": "44db4d72",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[chuckles] Son, you're barkin' up the wrong cactus."
+     "text": "[chuckles] Son, I'm older than this carpet."
     },
     {
-     "id": "55d784ae",
+     "id": "bfb89b6a",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Don't mention it, partner."
+     "text": "Sure thing, partner."
     },
     {
-     "id": "8981f772",
+     "id": "845c5555",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "I skipped the keynote. Some things matter more. Like whiskey."
+     "text": "Conference. Folks in lanyards learnin' about synergy. I'll take the poker room."
     },
     {
-     "id": "f26a638d",
+     "id": "436d3b81",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Pardon me, partner. Go on through."
+     "text": "Comin' through? Go on, partner."
+    },
+    {
+     "id": "e166ecf5",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Evenin', partner."
+    },
+    {
+     "id": "bd325a52",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Here's to ya, partner."
     }
    ]
   },
@@ -102,44 +122,49 @@
    "brief": "young adult man, Atlanta / Southern American, smooth, energetic, charismatic, laughs a lot",
    "lines": [
     {
-     "id": "62d928ef",
+     "id": "e07062fa",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "[laughs] Appreciate you! I had to look good for the groom."
+     "text": "Ayy, thanks! You look good too, my guy!"
     },
     {
-     "id": "870e33c9",
+     "id": "53b78549",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[laughs] Yo, that's hilarious! Okay, okay!"
+     "text": "[laughs] Yo, I'm crying! That's so good!"
     },
     {
-     "id": "c82821e5",
+     "id": "4f513bf9",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Let's go! Everybody's a winner tonight, I'm calling it!"
+     "text": "Let's get it! Drinks first though, for the luck!"
     },
     {
-     "id": "6a42a81f",
+     "id": "3bcfd489",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Ayyy! Now we're talking! Let's get it!"
+     "text": "Pool party! Nixie Vale! Let's gooo!"
     },
     {
-     "id": "da51be9d",
+     "id": "c06cabea",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Smooth! Real smooth. I respect it."
+     "text": "[laughs] I'm flattered, but I'm on groom duty!"
     },
     {
-     "id": "08fbf07f",
+     "id": "8f7e805e",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "You got it, my guy."
+     "text": "Always, my guy."
     },
     {
-     "id": "50315d83",
+     "id": "18afc943",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Bro, this is a bachelor party. No conferences. No PowerPoints."
+     "text": "Bro, conference? What conference? I don't remember a before. Did we have a before?"
     },
     {
-     "id": "af408041",
+     "id": "e8b5df2f",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "My bad, my bad. Go ahead."
+     "text": "Oh, my bad! Go ahead, go ahead."
+    },
+    {
+     "id": "1d0169d5",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Ayyy! What's good!"
     }
    ]
   },
@@ -149,44 +174,54 @@
    "brief": "middle-aged man, upper-class British (RP) accent, dry, witty, measured, refined",
    "lines": [
     {
-     "id": "59dec9ef",
+     "id": "8a0d4284",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "Oh, how kind. Savile Row, naturally."
+     "text": "How very kind. One does try."
     },
     {
-     "id": "47da1338",
+     "id": "dca3da36",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[dry chuckle] Very droll. I shall steal that."
+     "text": "[chuckles] Oh, very good. Very good indeed."
     },
     {
-     "id": "4091084d",
+     "id": "b784bdda",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Splendid. Do try not to lose the house."
+     "text": "Splendid. Have a drink first. Apparently it's practically scientific."
     },
     {
-     "id": "11547986",
+     "id": "f3069e95",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "I don't dance. Well. Perhaps after one more drink."
+     "text": "I shall attend the pool party. Under protest."
     },
     {
-     "id": "cd422700",
+     "id": "7e7e0631",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[flustered] Good heavens. How forward. I'm rather flattered."
+     "text": "Oh, my. I shall need a moment. And a gin."
     },
     {
-     "id": "83b4981e",
+     "id": "36fc90cd",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Not at all. My pleasure."
+     "text": "Don't mention it."
     },
     {
-     "id": "fefe68ff",
+     "id": "d29371da",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Don't remind me. I'm meant to be at a breakout session. Somewhere."
+     "text": "I'm told there was a conference. I'm told I attended."
     },
     {
-     "id": "6b427e5a",
+     "id": "8a6d0b68",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Oh, terribly sorry. After you."
+     "text": "Do pass, by all means."
+    },
+    {
+     "id": "5adb2a0c",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Ah. Good evening."
+    },
+    {
+     "id": "1bb14dc9",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Cheers. Do pace yourself."
     }
    ]
   },
@@ -196,44 +231,54 @@
    "brief": "young man, Midwestern American, nasal, nervous and fast, earnest, a bit nerdy",
    "lines": [
     {
-     "id": "8b9a3ce7",
+     "id": "f2b863c6",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "Oh! Really? Thanks! It's, uh, it's new. For the trip."
+     "text": "Oh! Thanks! Nobody's ever said that! Ever!"
     },
     {
-     "id": "a9595032",
+     "id": "99d23e8d",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[nervous laugh] Ha! Oh, that's good. That's really good."
+     "text": "[laughs] Oh, that's funny! I'm writing that down!"
     },
     {
-     "id": "2e1ed01f",
+     "id": "8473a3db",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Oh gosh, okay. The odds are bad, but... okay! Let's do it!"
+     "text": "Okay! But drink first! Plus ten percent per drink! I checked!"
     },
     {
-     "id": "35ccd149",
+     "id": "5f3bccdb",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Oh, I can't dance. Okay, maybe a little. Don't look."
+     "text": "The pool party? Okay! I'll dance! Badly!"
     },
     {
-     "id": "512d1e14",
+     "id": "a199e7d8",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[flustered] Oh! Oh, wow. Um. I don't... thank you?"
+     "text": "Oh! Oh, gosh. I'm going to go stand by the slots now."
     },
     {
-     "id": "ca1c1c32",
+     "id": "86f03533",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Oh! No problem! Anytime!"
+     "text": "Oh! You're welcome! Anytime!"
     },
     {
-     "id": "744f20f8",
+     "id": "2514de83",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "I'm here for the accounting conference! The keynote was on depreciation. It was amazing."
+     "text": "The conference! There was a whole panel on spreadsheets! It was beautiful!"
     },
     {
-     "id": "eeb72cc5",
+     "id": "3a9faa9b",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Oh! Sorry! Sorry. Go ahead."
+     "text": "Sorry! Sorry. Yes. Go."
+    },
+    {
+     "id": "49d2bca6",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Oh! Hi! Hello! Hi!"
+    },
+    {
+     "id": "4c933d5e",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Cheers! Ten percent luckier! Woo!"
     }
    ]
   },
@@ -243,44 +288,49 @@
    "brief": "elderly man, classic Vegas crooner, smooth deep baritone, warm, theatrical, old New York",
    "lines": [
     {
-     "id": "88b42346",
+     "id": "761d69b4",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "[chuckles] Thanks, kid. Sinatra gave me this tie. True story."
+     "text": "Thanks, kid. The suit's older than you."
     },
     {
-     "id": "90a2d408",
+     "id": "acb50d4a",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[warm laugh] That's a good one, kid. I'm stealing that for my act."
+     "text": "[laughs] Kid, that's a good one. That's a keeper."
     },
     {
-     "id": "fe3131b4",
+     "id": "9e074c89",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Luck be a lady tonight, kid. Go get 'em."
+     "text": "Go on, kid. Have one drink for luck. Not six."
     },
     {
-     "id": "c6f65bbf",
+     "id": "c84eacde",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "[hums] I could still cut a rug, kid. Back in my day..."
+     "text": "Pool party? Kid, I'll be the one by the bar, humming."
     },
     {
-     "id": "a12e6448",
+     "id": "6ceca510",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Kid, I've been married three times. I'm retired."
+     "text": "[laughs] Kid, my dancing days are behind me. Mostly."
     },
     {
-     "id": "0e579082",
+     "id": "eb4a507e",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Don't mention it, kid."
+     "text": "Anytime, kid."
     },
     {
-     "id": "ae0774f5",
+     "id": "39a4e41f",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Conferences. In my day, this town had class. Now it has lanyards."
+     "text": "Conference? Kid, I've been in this lobby since nineteen seventy-six. I think. Time's funny here."
     },
     {
-     "id": "7c22836f",
+     "id": "1f5b6bd7",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Go ahead, kid. Go ahead."
+     "text": "Go on through, kid."
+    },
+    {
+     "id": "326d642a",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Hey, kid. Good to see ya."
     }
    ]
   },
@@ -290,44 +340,54 @@
    "brief": "older woman, husky smoky voice, sassy, confident, theatrical, classic American",
    "lines": [
     {
-     "id": "87611259",
+     "id": "eedf3e9a",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "[laughs] Oh, darling, I know. But tell me again."
+     "text": "Darling, I know. But keep going."
     },
     {
-     "id": "45bca3df",
+     "id": "5b3954db",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[throaty laugh] Oh, honey, you're a riot."
+     "text": "[laughs] Oh, you're wicked. I like you."
     },
     {
-     "id": "72f8cd22",
+     "id": "5992910d",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "That's the spirit, sugar. Bet like nobody's watching."
+     "text": "Have a drink first, sugar. Luck loves a little gin."
     },
     {
-     "id": "3e9d9ddc",
+     "id": "28318133",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Honey, I danced on this Strip for thirty years. Try and keep up."
+     "text": "Pool party? Honey, I'll show those kids how it's done."
     },
     {
-     "id": "492d2db5",
+     "id": "89772616",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Oh, sweetheart. You couldn't handle me."
+     "text": "[laughs] Easy, sugar. I eat sweet talkers for breakfast."
     },
     {
-     "id": "1beaa399",
+     "id": "ce5dc3b5",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Anytime, darling."
+     "text": "You're welcome, darling."
     },
     {
-     "id": "a89020b8",
+     "id": "12434978",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "A conference? In Vegas? [laughs] Sure, honey. That's what they all say."
+     "text": "Conferences. Darling, the only keynote I attend is the band."
     },
     {
-     "id": "4e9d9557",
+     "id": "26851687",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Go on, sugar. Squeeze by."
+     "text": "Squeeze by, sugar. Mind the sequins."
+    },
+    {
+     "id": "e1223ba6",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Well, hello, gorgeous."
+    },
+    {
+     "id": "60ecff2b",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Cheers, darling. Bottoms up."
     }
    ]
   },
@@ -337,44 +397,49 @@
    "brief": "woman in her thirties, Californian American, crisp, fast, confident, playful",
    "lines": [
     {
-     "id": "994c814d",
+     "id": "d033af7a",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "Oh, thanks! Finally, someone with taste."
+     "text": "Thank you! I'll add it to the dataset."
     },
     {
-     "id": "c7588733",
-     "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[laughs] Okay, that was actually funny."
-    },
-    {
-     "id": "39c906b6",
+     "id": "63a91c36",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Let's go! I've done the math. We're due."
+     "text": "Smart. Drink first though. Each one's a reroll on a loss. That's the edge."
     },
     {
-     "id": "75c1423e",
+     "id": "066fbfe0",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Okay, one song. Then back to the tables."
+     "text": "Pool party? Yes! My friends are definitely there. Somewhere."
     },
     {
-     "id": "2b2a9b0a",
+     "id": "e24073f9",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Nice try. I'm on a girls' trip."
+     "text": "[laughs] Cute! But I'm on a girls' trip."
     },
     {
-     "id": "cfcc116f",
+     "id": "b9d47ad5",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Of course! No problem."
+     "text": "You got it!"
     },
     {
-     "id": "64b3781d",
+     "id": "fe20c855",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Ugh, the keynote ran long. I'm expensing every drink tonight."
+     "text": "Ugh, the conference. My calendar says I'm in a breakout room. My calendar is wrong."
     },
     {
-     "id": "cf43e9ac",
+     "id": "8a5e90df",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Oh, sorry! Go ahead."
+     "text": "Oh! Sorry! Go!"
+    },
+    {
+     "id": "6c332fab",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Hey! Hi!"
+    },
+    {
+     "id": "ecba3473",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Cheers! To the second chance on every loss!"
     }
    ]
   },
@@ -384,44 +449,49 @@
    "brief": "young woman, bubbly, high energy, giggly, Southern Californian, a little tipsy",
    "lines": [
     {
-     "id": "96a49a23",
+     "id": "951e5417",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "[squeals] Oh my gosh, thank you! It's my bachelorette!"
+     "text": "Oh my gosh, thank you! You're so sweet!"
     },
     {
-     "id": "3d315726",
+     "id": "71f35ce2",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[giggles] Oh my gosh, stop! You're so funny!"
+     "text": "[giggles] Stop! You're so funny!"
     },
     {
-     "id": "6731308e",
+     "id": "1f1bbce5",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Woo! Let's go! I'm feeling so lucky tonight!"
+     "text": "Yes! Drinks make you lucky! Let's get drinks!"
     },
     {
-     "id": "e9197d4d",
+     "id": "3dfd567f",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "[squeals] Yes! Let's dance! Bachelorette!"
+     "text": "Woo! Pool party! Nixie! Let's go, let's go!"
     },
     {
-     "id": "b2a74b7b",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[giggles] Oh my gosh! I'm getting married! But thank you!"
-    },
-    {
-     "id": "d58dea70",
+     "id": "dc48ab29",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Aww, you're welcome!"
+     "text": "Aww, of course!"
     },
     {
-     "id": "db60c4c1",
+     "id": "bc4bcb83",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "A conference? Boring! It's my bachelorette!"
+     "text": "What conference? I'm on my bachelorette! Woo!"
     },
     {
-     "id": "4ba4105b",
+     "id": "52747242",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Oops! Sorry! Go ahead!"
+     "text": "Oh! Sorry! Go, go!"
+    },
+    {
+     "id": "f4e34e8f",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Hiii! Oh my gosh, hi!"
+    },
+    {
+     "id": "03dd5638",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Woo! Cheers! [giggles]"
     }
    ]
   },
@@ -431,44 +501,54 @@
    "brief": "older woman, refined British accent, elegant, calm, low, dry humour",
    "lines": [
     {
-     "id": "5a07cc03",
+     "id": "960d0374",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "How very kind. The pearls were my mother's."
+     "text": "Thank you, dear. Pearls are forgiving."
     },
     {
-     "id": "64e37455",
+     "id": "7d431ff2",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[dry chuckle] Oh, you are wicked. I like that."
+     "text": "[soft laugh] How amusing, dear."
     },
     {
-     "id": "183483d1",
+     "id": "b0ff59de",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Mm. Bet with your head, dear, not your heart."
+     "text": "Patience first, dear. And perhaps one drink. It does seem to help."
     },
     {
-     "id": "ee04ffa6",
+     "id": "c8157ec4",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "I shall watch, dear. Someone must."
+     "text": "The pool, dear? I'll watch from a chair."
     },
     {
-     "id": "07a9eba9",
+     "id": "401e6c60",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[amused] Oh, darling. I've buried two husbands. Mind yourself."
+     "text": "[laughs softly] Oh, dear. How sweet. How hopeless."
     },
     {
-     "id": "05f24118",
+     "id": "f5c0f229",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "You're very welcome, dear."
+     "text": "You're most welcome, dear."
     },
     {
-     "id": "3f430883",
+     "id": "a811406a",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "A conference? How dreary. Do sit with me instead."
+     "text": "My husband attended conferences. He called them business. I called them Vegas."
     },
     {
-     "id": "d672a9d7",
+     "id": "5169ee38",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Of course, dear. Do go by."
+     "text": "Of course, dear. After you."
+    },
+    {
+     "id": "c23f4548",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Good evening, dear."
+    },
+    {
+     "id": "254cdc61",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Chin chin, dear."
     }
    ]
   },
@@ -478,44 +558,49 @@
    "brief": "woman in her thirties, Minnesota / Midwestern accent, warm, friendly, cheerful",
    "lines": [
     {
-     "id": "dd36158c",
+     "id": "64f0652a",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "Oh, you're sweet! I never get to dress up back home, ya know?"
+     "text": "Oh, thanks, hon! You're so nice!"
     },
     {
-     "id": "f19eddf2",
+     "id": "25dee971",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[laughs] Oh my gosh, you're a hoot!"
+     "text": "[laughs] Oh, you're a hoot!"
     },
     {
-     "id": "9e1ab666",
+     "id": "d469b6f6",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Oh, why not, hon! You only live once!"
+     "text": "Oh, have a drink first, they say it makes you lucky! Just one or two!"
     },
     {
-     "id": "4c5be70c",
+     "id": "f1dfd8e9",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Oh, I love this! Let's dance, hon!"
+     "text": "The pool party? Oh, ya, I'm in!"
     },
     {
-     "id": "0804e0f3",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Oh, stop it! You're making me blush!"
-    },
-    {
-     "id": "1a59a991",
+     "id": "53ff2b5b",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Oh, you betcha! Anytime, hon."
+     "text": "Oh, you're welcome, hon!"
     },
     {
-     "id": "e15a5d39",
+     "id": "cef9875f",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "A conference? Oh, I'm on vacation, hon. No work talk!"
+     "text": "Oh, I'm not with the conference! I'm just on vacation! My first in forever!"
     },
     {
-     "id": "39ebfbd9",
+     "id": "0a3028b3",
      "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Oh, sorry, hon! Go on ahead."
+     "text": "Oh, sorry, hon! Go right ahead!"
+    },
+    {
+     "id": "97f7dc2b",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Oh, hi there, hon!"
+    },
+    {
+     "id": "05e7ae66",
+     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
+     "text": "Cheers, hon! Oh, this is fun!"
     }
    ]
   },
@@ -525,44 +610,39 @@
    "brief": "woman in her forties, slight Cuban-American Miami accent, low, cool, slow, mysterious",
    "lines": [
     {
-     "id": "8e4ff788",
+     "id": "6f7256fa",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "Mm. I know. Gracias."
+     "text": "Mm. I know."
     },
     {
-     "id": "b2ee8450",
+     "id": "58ecc24b",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[soft laugh] Funny. A little."
+     "text": "[laughs softly] Okay. That was funny."
     },
     {
-     "id": "f5d362be",
+     "id": "38b20a9c",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Careful. The house is listening."
+     "text": "Drink first. It helps the cards. It doesn't help your feet."
     },
     {
-     "id": "aebd8f9c",
+     "id": "38a1333f",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "I don't dance. I watch."
+     "text": "The pool. Maybe. If it's dark enough."
     },
     {
-     "id": "a793f443",
+     "id": "14e85ccb",
      "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[amused] Mm. Cute. No."
+     "text": "[laughs softly] Careful, cariño."
     },
     {
-     "id": "255f9225",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "De nada."
-    },
-    {
-     "id": "bb2dfab1",
+     "id": "87d83b20",
      "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Conference people. They tip well. And they play badly."
+     "text": "I don't do conferences. I do tables."
     },
     {
-     "id": "4843ee16",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Go."
+     "id": "daae159c",
+     "context": "the player just said hello to them in passing: a friendly hello back",
+     "text": "Mm. Hello."
     }
    ]
   },
@@ -572,54 +652,19 @@
    "brief": "woman in her thirties, warm, smooth, friendly, slight Italian-American New York",
    "lines": [
     {
-     "id": "a7bb2cd2",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Hey there! What can I get you?"
-    },
-    {
-     "id": "18713ca4",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "Aw, thank you! Flattery gets you a bigger pour."
-    },
-    {
-     "id": "c728076b",
+     "id": "accb28c3",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[laughs] Good one! I'll tell the regulars."
+     "text": "[laughs] You're trouble. I like trouble."
     },
     {
-     "id": "6b49fa31",
+     "id": "a2e8abc3",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Good luck out there! Come celebrate when you win."
+     "text": "Every drink I pour is ten percent more luck, hon. Up to five. Then you get a water."
     },
     {
-     "id": "905959a2",
-     "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "The pool party's tonight! Grab a drink first."
-    },
-    {
-     "id": "9a272f45",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Smooth. Tips are still appreciated, though."
-    },
-    {
-     "id": "c757d43e",
+     "id": "002663c6",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "You're welcome, hon. Enjoy!"
-    },
-    {
-     "id": "a30f4985",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Conference crowd? First round's on your expense report, right?"
-    },
-    {
-     "id": "9d5c0d0a",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Sure thing, slide on by."
-    },
-    {
-     "id": "7eb736b2",
-     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
-     "text": "Cheers! Salute!"
+     "text": "Anytime, hon. Come back soon."
     }
    ]
   },
@@ -629,54 +674,9 @@
    "brief": "young man, polished, charming, soft British or neutral American",
    "lines": [
     {
-     "id": "002fe99b",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Good evening. Can I bring you anything?"
-    },
-    {
-     "id": "cbc91230",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "Very kind of you. Thank you."
-    },
-    {
-     "id": "222a656a",
-     "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[polite laugh] Very good. Very good indeed."
-    },
-    {
-     "id": "b9e9bf6c",
-     "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Best of luck at the tables."
-    },
-    {
-     "id": "041a4242",
-     "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "The pool party's tonight, out past the lobby. Highly recommended."
-    },
-    {
-     "id": "8e46de65",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[polite laugh] I'm flattered. And on duty, I'm afraid."
-    },
-    {
-     "id": "fa4d6213",
+     "id": "293b656a",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "You're most welcome."
-    },
-    {
-     "id": "95e2dd99",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "The conference guests are in the ballroom upstairs, I believe."
-    },
-    {
-     "id": "c691c44e",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Pardon me. After you."
-    },
-    {
-     "id": "c27510e3",
-     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
-     "text": "Cheers. Enjoy your evening."
+     "text": "My pleasure entirely."
     }
    ]
   },
@@ -686,54 +686,14 @@
    "brief": "woman in her twenties, bright, warm, friendly, upbeat American",
    "lines": [
     {
-     "id": "1415aa8d",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Hi there! Can I get you a drink?"
-    },
-    {
-     "id": "6f400a5f",
+     "id": "2473b32d",
      "context": "the player just complimented their outfit or look: flattered",
-     "text": "Aw, thanks, sweetie! You just made my night."
+     "text": "Aw, thanks! It's the dress!"
     },
     {
-     "id": "c4722ddf",
-     "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[laughs] Oh, you're funny! I like you."
-    },
-    {
-     "id": "a1185860",
-     "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Good luck, sweetie! I'll bring you a lucky drink."
-    },
-    {
-     "id": "21127ed3",
-     "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Ooh, the pool party! Save me a dance!"
-    },
-    {
-     "id": "655f6a72",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Oh, you! I'll be back with your drink, flirt."
-    },
-    {
-     "id": "c3059841",
+     "id": "872bfe6b",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "You're welcome, sweetie!"
-    },
-    {
-     "id": "63de341e",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Oh, the conference people! You guys are so much fun."
-    },
-    {
-     "id": "c0fe4c05",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Oops! Coming through. Sorry, sweetie!"
-    },
-    {
-     "id": "5c523256",
-     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
-     "text": "Cheers, sweetie!"
+     "text": "Aw, you're welcome!"
     }
    ]
   },
@@ -743,54 +703,14 @@
    "brief": "man, refined, calm, slight French accent, crisp announcer",
    "lines": [
     {
-     "id": "b686ad51",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Bonsoir. Welcome to the wheel."
-    },
-    {
-     "id": "0d03e4b5",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "Merci. You are too kind."
-    },
-    {
-     "id": "1769f73f",
-     "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[light laugh] Très drôle."
-    },
-    {
-     "id": "0e36cd81",
+     "id": "6cc42a08",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Then place your bets, s'il vous plaît."
+     "text": "Place your chips, please. The wheel is waiting."
     },
     {
-     "id": "74bf3fba",
-     "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "The party is outside, monsieur. Here, we spin."
-    },
-    {
-     "id": "7f343fe2",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[amused] Ah, the wheel is my only love, I'm afraid."
-    },
-    {
-     "id": "1d1da960",
+     "id": "2b659447",
      "context": "the player just said thank you: \"you're welcome\"",
-     "text": "De rien. My pleasure."
-    },
-    {
-     "id": "10b30fcd",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Ah, a conference. The wheel does not care for expense reports."
-    },
-    {
-     "id": "489fe8ef",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Pardon. Please, go ahead."
-    },
-    {
-     "id": "c3f442f8",
-     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
-     "text": "Santé."
+     "text": "Avec plaisir."
     }
    ]
   },
@@ -800,54 +720,9 @@
    "brief": "man, Brooklyn accent, energetic, fast, rhythmic, carnival barker",
    "lines": [
     {
-     "id": "a999e6c4",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Hey hey! Step right up, baby!"
-    },
-    {
-     "id": "081725d1",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "Ha! Lookin' sharp yourself, champ!"
-    },
-    {
-     "id": "3dbc85f7",
-     "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[laughs] Ha! That's a good one! Hot dice, hot jokes!"
-    },
-    {
-     "id": "283354e8",
+     "id": "c03d2294",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "That's what I like to hear! Get your bets down, baby!"
-    },
-    {
-     "id": "7151a0b4",
-     "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "The party's right here, baby! Craps table! Hot dice!"
-    },
-    {
-     "id": "71a7c055",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "Ha! Sorry, champ, I'm married to the stick!"
-    },
-    {
-     "id": "3d5f5b8f",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "You got it, champ!"
-    },
-    {
-     "id": "619a610d",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Conference crowd! Put it on the company card, baby!"
-    },
-    {
-     "id": "72919c1f",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Comin' through, comin' through! Go ahead, champ!"
-    },
-    {
-     "id": "17cd4c88",
-     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
-     "text": "Cheers, champ! Now roll 'em!"
+     "text": "That's the spirit! Toss a chip in, call it out!"
     }
    ]
   },
@@ -857,54 +732,9 @@
    "brief": "woman, professional, friendly, clear American",
    "lines": [
     {
-     "id": "faf4976b",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Hi there! Welcome. Have a seat anytime."
-    },
-    {
-     "id": "2274ea4a",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "Oh, thank you! That's sweet."
-    },
-    {
-     "id": "395afa73",
-     "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[laughs] That's a good one."
-    },
-    {
-     "id": "083ae361",
+     "id": "a747f60e",
      "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Good luck! The cards are ready when you are."
-    },
-    {
-     "id": "9cf79282",
-     "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "I'll be here dealing, but have fun out there!"
-    },
-    {
-     "id": "451c3285",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Sorry, I'm all business at the table."
-    },
-    {
-     "id": "34da9d04",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "You're welcome! Good luck."
-    },
-    {
-     "id": "2b8b9f9d",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Here for the conference? Blackjack's the best networking in town."
-    },
-    {
-     "id": "e874aa69",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Of course, go ahead."
-    },
-    {
-     "id": "2c3bdf58",
-     "context": "the player just said \"cheers\" / \"let's drink\": a toast back",
-     "text": "Cheers! Good luck tonight."
+     "text": "Have a seat! First card's coming."
     }
    ]
   },
@@ -912,33 +742,7 @@
    "character": "Security",
    "gender": "male",
    "brief": "man in his forties, deep, calm, firm, authoritative, American, a bouncer",
-   "lines": [
-    {
-     "id": "2c0617bb",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Evening. Behave yourself."
-    },
-    {
-     "id": "009c3e9d",
-     "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[deadpan] Funny. Keep moving."
-    },
-    {
-     "id": "f74d071a",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[deadpan] I'm working. Move along."
-    },
-    {
-     "id": "d6d7a681",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Mm-hm. Have a good night."
-    },
-    {
-     "id": "e1c87562",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Go ahead. Watch your step."
-    }
-   ]
+   "lines": []
   },
   "el_crew_rocco": {
    "character": "Rocco",
@@ -946,44 +750,14 @@
    "brief": "man in his thirties, loud, booming, Boston or Chicago, big laugh",
    "lines": [
     {
-     "id": "6868c344",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "[laughs] I know, right? Lookin' like a million bucks!"
-    },
-    {
-     "id": "9740992c",
+     "id": "f682a46c",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[big laugh] HA! You're killin' me!"
+     "text": "[big laugh] That's what I'm talkin' about!"
     },
     {
-     "id": "1ed65d94",
-     "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Let's goooo! Big money tonight, baby!"
-    },
-    {
-     "id": "8dcb34ed",
+     "id": "bc1ca0a7",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Let's party! Turn it up!"
-    },
-    {
-     "id": "378bdc95",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[laughs] Whoa, buddy! Save it for the ladies at the bar!"
-    },
-    {
-     "id": "88095432",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Anytime, brother."
-    },
-    {
-     "id": "3bd0bea8",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Forget the conference! We're in Vegas, baby!"
-    },
-    {
-     "id": "8c07942b",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Yeah, yeah, go ahead, I'm movin'."
+     "text": "Pool party! Let's go, boys!"
     }
    ]
   },
@@ -993,44 +767,14 @@
    "brief": "man in his thirties, dry sarcastic humour, quick, American",
    "lines": [
     {
-     "id": "5e64685e",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "[dry] I know. Somebody had to dress well."
-    },
-    {
-     "id": "561acb46",
+     "id": "7a610ab7",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[dry laugh] Okay, that one was actually good."
+     "text": "[dry laugh] Okay. That was good. Don't let it go to your head."
     },
     {
-     "id": "0085580f",
-     "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Sure. What could possibly go wrong?"
-    },
-    {
-     "id": "2acc4aa7",
+     "id": "1450d886",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Fine. One dance. Ironically."
-    },
-    {
-     "id": "9ea8fd26",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[dry] I'm flattered. And deeply concerned."
-    },
-    {
-     "id": "36a2b604",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Yeah, yeah. You owe me."
-    },
-    {
-     "id": "5cf74397",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Please. Don't say keynote. I'm on vacation."
-    },
-    {
-     "id": "0a165c83",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "[sighs] Fine. Go ahead, your majesty."
+     "text": "Pool party. Fine. I'll pretend to dance."
     }
    ]
   },
@@ -1040,44 +784,14 @@
    "brief": "young man, sweet, excitable, a little high-pitched, goofy, American",
    "lines": [
     {
-     "id": "87e1fdfb",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "Aww, really? You guys are the best! I love you guys!"
-    },
-    {
-     "id": "ee182515",
+     "id": "db7df5ad",
      "context": "the player just laughed or said \"that's funny\": laughing along",
-     "text": "[giggling] Hahaha! Stop! I can't breathe!"
+     "text": "[giggles] Dude! That's so funny!"
     },
     {
-     "id": "f800c347",
-     "context": "the player just said \"let's play\" / \"I'm feeling lucky\" / \"jackpot\": reacting to the gambling talk",
-     "text": "Yes! Yes! I'm feeling it! Let's play!"
-    },
-    {
-     "id": "f05250b2",
+     "id": "a1553b78",
      "context": "the player just said \"let's dance\" / \"turn it up\" / \"Nixie\": up for the party",
-     "text": "Woooo! Dance party! Let's go!"
-    },
-    {
-     "id": "9229e3c7",
-     "context": "the player just flirted with them: a playful brush-off, good-natured",
-     "text": "[giggles] Dude! Stop! You're making me blush!"
-    },
-    {
-     "id": "ceac8715",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "Aww, anytime, man!"
-    },
-    {
-     "id": "b179a67e",
-     "context": "the player just mentioned the conference / keynote / the boss / expense reports (a Vegas conference crowd)",
-     "text": "Wait, are we supposed to be at a conference? Nobody told me!"
-    },
-    {
-     "id": "a9a8b2a1",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Oh! Sorry, sorry! My bad!"
+     "text": "Pool party! I'm gonna dance so hard!"
     }
    ]
   },
@@ -1085,65 +799,13 @@
    "character": "Elena",
    "gender": "female",
    "brief": "woman in her thirties, warm, polished, gracious luxury-hotel front desk, clear and soft, neutral American",
-   "lines": [
-    {
-     "id": "a980a9f3",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Good evening! Welcome to Palazzo Lago."
-    },
-    {
-     "id": "56357e05",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "[laughs softly] Thank you, that's very kind."
-    },
-    {
-     "id": "c3d0adf2",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "My pleasure. Enjoy your stay."
-    },
-    {
-     "id": "7ae0d5f5",
-     "context": "bye",
-     "text": "Good night. Enjoy the evening."
-    },
-    {
-     "id": "a27dd899",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Of course, go right ahead."
-    }
-   ]
+   "lines": []
   },
   "el_desk_marco": {
    "character": "Marco",
    "gender": "male",
    "brief": "young man in his twenties, bright, friendly, upbeat, professional luxury-hotel front desk, light Italian-American, neutral American",
-   "lines": [
-    {
-     "id": "2fa811fa",
-     "context": "the player just said hello to them in passing: a friendly hello back",
-     "text": "Hey, good evening! Welcome in."
-    },
-    {
-     "id": "0e04545c",
-     "context": "the player just complimented their outfit or look: flattered",
-     "text": "[laughs] Thanks! The vest does a lot of the work."
-    },
-    {
-     "id": "b7b22b87",
-     "context": "the player just said thank you: \"you're welcome\"",
-     "text": "You got it! Anytime."
-    },
-    {
-     "id": "84fcbfcc",
-     "context": "bye",
-     "text": "Have a great night!"
-    },
-    {
-     "id": "be65924d",
-     "context": "the player just said \"excuse me\" / \"move\" trying to get past: stepping aside",
-     "text": "Sure thing, go ahead."
-    }
-   ]
+   "lines": []
   }
  }
 }

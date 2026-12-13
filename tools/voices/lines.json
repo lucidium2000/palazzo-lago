@@ -650,6 +650,12 @@
   "speed": 1
  },
  {
+  "id": "03287755",
+  "voice": "af_heart",
+  "text": "I checked in at the front desk and they gave me a key card. You need it for the elevators, hon!",
+  "speed": 1
+ },
+ {
   "id": "04ab2d2f",
   "voice": "af_heart",
   "text": "No way! Drinks are on you, then!",
@@ -747,6 +753,12 @@
   "speed": 1
  },
  {
+  "id": "3126dbac",
+  "voice": "af_heart",
+  "text": "Oh, holy cow! Good for you!",
+  "speed": 1
+ },
+ {
   "id": "31c97fd0",
   "voice": "af_heart",
   "text": "Sorry, it's so loud in here! Anyway.",
@@ -797,6 +809,12 @@
   "speed": 1
  },
  {
+  "id": "38f8685b",
+  "voice": "af_heart",
+  "text": "Oh, sorry, hon, it's so loud! You betcha!",
+  "speed": 1
+ },
+ {
   "id": "3a96ae88",
   "voice": "af_heart",
   "text": "It's Vegas! Late is when it gets good.",
@@ -813,6 +831,12 @@
   "voice": "af_heart",
   "text": "[annoyed] Ugh, seriously?",
   "say": "Ugh, seriously?",
+  "speed": 1
+ },
+ {
+  "id": "4a48fbbd",
+  "voice": "af_heart",
+  "text": "Cheers, hon! To vacations!",
   "speed": 1
  },
  {
@@ -858,6 +882,13 @@
   "speed": 1
  },
  {
+  "id": "586843be",
+  "voice": "af_heart",
+  "text": "[laughs] Ya, sure, I think so!",
+  "say": "Ya, sure, I think so!",
+  "speed": 1
+ },
+ {
   "id": "5cd337f3",
   "voice": "af_heart",
   "text": "Ha! I'll take that as a yes.",
@@ -873,6 +904,12 @@
   "id": "60cc27c1",
   "voice": "af_heart",
   "text": "How are you doing tonight?",
+  "speed": 1
+ },
+ {
+  "id": "653f1adf",
+  "voice": "af_heart",
+  "text": "Okay, is it just me or does that guy over there walk in the exact same circle every time?",
   "speed": 1
  },
  {
@@ -1091,6 +1128,12 @@
   "speed": 1
  },
  {
+  "id": "b5b2d814",
+  "voice": "af_heart",
+  "text": "Oh my goodness, look at that! Yay!",
+  "speed": 1
+ },
+ {
   "id": "bb997fc0",
   "voice": "af_heart",
   "text": "So, down a hundred.",
@@ -1106,6 +1149,12 @@
   "id": "bee9d72c",
   "voice": "af_heart",
   "text": "Oh, hi there!",
+  "speed": 1
+ },
+ {
+  "id": "bef543a7",
+  "voice": "af_heart",
+  "text": "Oh, cheers! To no night shifts!",
   "speed": 1
  },
  {
@@ -1196,6 +1245,12 @@
   "speed": 1
  },
  {
+  "id": "cfc82094",
+  "voice": "af_heart",
+  "text": "Oh, ya, if you get sick from drinking, sit down and grab a water. Nurse's orders!",
+  "speed": 1
+ },
+ {
   "id": "d0039e59",
   "voice": "af_heart",
   "text": "The magician. My cousin saw it, said it's unreal.",
@@ -1218,6 +1273,12 @@
   "voice": "af_heart",
   "text": "[angry] Oh, you're so dead. You're so dead.",
   "say": "Oh, you're so dead. You're so dead.",
+  "speed": 1
+ },
+ {
+  "id": "d45727bb",
+  "voice": "af_heart",
+  "text": "The bowling alley's down on B! I got a spare! Well, almost.",
   "speed": 1
  },
  {
@@ -2284,6 +2345,12 @@
   "speed": 1
  },
  {
+  "id": "0ab86491",
+  "voice": "af_kore",
+  "text": "To quiet money.",
+  "speed": 1
+ },
+ {
   "id": "0ad62631",
   "voice": "af_kore",
   "text": "Respect. Somebody has to remember this night!",
@@ -2370,6 +2437,12 @@
   "speed": 1
  },
  {
+  "id": "36bd1244",
+  "voice": "af_kore",
+  "text": "I've counted. The same six people walk past that slot every eleven minutes.",
+  "speed": 1
+ },
+ {
   "id": "3b0cf81a",
   "voice": "af_kore",
   "text": "Then that's where I'm headed. Good luck!",
@@ -2379,6 +2452,24 @@
   "id": "3b715f34",
   "voice": "af_kore",
   "text": "Not bad.",
+  "speed": 1
+ },
+ {
+  "id": "403e9698",
+  "voice": "af_kore",
+  "text": "Salud. To leaving while ahead.",
+  "speed": 1
+ },
+ {
+  "id": "40fe5649",
+  "voice": "af_kore",
+  "text": "Mm. Nice.",
+  "speed": 1
+ },
+ {
+  "id": "440708aa",
+  "voice": "af_kore",
+  "text": "Drinks make you lucky here. They also make you slow. Choose.",
   "speed": 1
  },
  {
@@ -2517,6 +2608,18 @@
   "speed": 1
  },
  {
+  "id": "7937d6ce",
+  "voice": "af_kore",
+  "text": "Mm. I'll let that one go.",
+  "speed": 1
+ },
+ {
+  "id": "79dc6324",
+  "voice": "af_kore",
+  "text": "Lucky. Don't spend it all.",
+  "speed": 1
+ },
+ {
   "id": "7a47bbc0",
   "voice": "af_kore",
   "text": "[yelling] Security! Ahora! NOW!",
@@ -2590,9 +2693,21 @@
   "speed": 1
  },
  {
+  "id": "9501d262",
+  "voice": "af_kore",
+  "text": "At poker, cup your cards when you peek. Never let them see.",
+  "speed": 1
+ },
+ {
   "id": "96074e3f",
   "voice": "af_kore",
   "text": "Ha! Famous last words. Good luck!",
+  "speed": 1
+ },
+ {
+  "id": "96c52ee8",
+  "voice": "af_kore",
+  "text": "At craps, toss your chip to the middle and say what you want. Loud.",
   "speed": 1
  },
  {
@@ -2697,6 +2812,12 @@
   "id": "b31d04bd",
   "voice": "af_kore",
   "text": "Salud.",
+  "speed": 1
+ },
+ {
+  "id": "b7037002",
+  "voice": "af_kore",
+  "text": "Say it again. Slower.",
   "speed": 1
  },
  {
@@ -3750,6 +3871,12 @@
   "speed": 1
  },
  {
+  "id": "3294615d",
+  "voice": "af_nova",
+  "text": "Ahh! You're so lucky! Marry me! Kidding! I'm taken!",
+  "speed": 1
+ },
+ {
   "id": "39ec1e7d",
   "voice": "af_nova",
   "text": "How much?",
@@ -3784,6 +3911,13 @@
   "id": "44d93427",
   "voice": "af_nova",
   "text": "I'm cutting myself off after this one.",
+  "speed": 1
+ },
+ {
+  "id": "4b1ac404",
+  "voice": "af_nova",
+  "text": "[giggles] I have no idea! But yes!",
+  "say": "I have no idea! But yes!",
   "speed": 1
  },
  {
@@ -3878,6 +4012,12 @@
   "speed": 1
  },
  {
+  "id": "795633de",
+  "voice": "af_nova",
+  "text": "Oh my gosh, the pool party! Nixie Vale! I'm going to cry! I'm crying!",
+  "speed": 1
+ },
+ {
   "id": "7a3f6bfb",
   "voice": "af_nova",
   "text": "To Vegas!",
@@ -3958,9 +4098,21 @@
   "speed": 1
  },
  {
+  "id": "99bcd060",
+  "voice": "af_nova",
+  "text": "To my wedding! You have to come!",
+  "speed": 1
+ },
+ {
   "id": "9e9bbee5",
   "voice": "af_nova",
   "text": "Take a break, get a drink, come back fresh. Works for me every time.",
+  "speed": 1
+ },
+ {
+  "id": "9ec265e1",
+  "voice": "af_nova",
+  "text": "What? Sorry! I love this song!",
   "speed": 1
  },
  {
@@ -4069,6 +4221,12 @@
   "speed": 1
  },
  {
+  "id": "ad9fcfb5",
+  "voice": "af_nova",
+  "text": "Oh my gosh, YES! Woo!",
+  "speed": 1
+ },
+ {
   "id": "ae55bc70",
   "voice": "af_nova",
   "text": "Sorry, it's so loud in here! Anyway.",
@@ -4136,9 +4294,22 @@
   "speed": 1
  },
  {
+  "id": "c4d6ecfd",
+  "voice": "af_nova",
+  "text": "Wait, what if this is all a dream and I wake up and I'm not married? [gasps] No!",
+  "say": "Wait, what if this is all a dream and I wake up and I'm not married? No!",
+  "speed": 1
+ },
+ {
   "id": "c6627155",
   "voice": "af_nova",
   "text": "He's playing all night. Grab a lounger before they're gone!",
+  "speed": 1
+ },
+ {
+  "id": "c664d18c",
+  "voice": "af_nova",
+  "text": "Did you know if you drink more you get luckier? That's literally my whole plan!",
   "speed": 1
  },
  {
@@ -4198,6 +4369,12 @@
   "speed": 1
  },
  {
+  "id": "d89062fe",
+  "voice": "af_nova",
+  "text": "I bought sunglasses at the boutique! Simone said they were very me!",
+  "speed": 1
+ },
+ {
   "id": "dd54febf",
   "voice": "af_nova",
   "text": "[crying out] OW! That really hurt, you jerk!",
@@ -4214,6 +4391,12 @@
   "id": "de85b175",
   "voice": "af_nova",
   "text": "The best! Oh my gosh, I'm so happy. And a little tipsy.",
+  "speed": 1
+ },
+ {
+  "id": "df6f11f9",
+  "voice": "af_nova",
+  "text": "Cheers to us! Woo!",
   "speed": 1
  },
  {
@@ -5071,9 +5254,21 @@
   "speed": 1
  },
  {
+  "id": "26376a76",
+  "voice": "af_sarah",
+  "text": "Okay, that's a statistically significant win!",
+  "speed": 1
+ },
+ {
   "id": "2744a7ac",
   "voice": "af_sarah",
   "text": "Ha! When in Vegas. Cheers!",
+  "speed": 1
+ },
+ {
+  "id": "287debb7",
+  "voice": "af_sarah",
+  "text": "Cheers! To girls' trips and good odds!",
   "speed": 1
  },
  {
@@ -5139,6 +5334,12 @@
   "speed": 1
  },
  {
+  "id": "3707417f",
+  "voice": "af_sarah",
+  "text": "Sorry, what? I was doing math.",
+  "speed": 1
+ },
+ {
   "id": "375c1451",
   "voice": "af_sarah",
   "text": "Data doesn't lie!",
@@ -5173,6 +5374,12 @@
   "id": "42da30a3",
   "voice": "af_sarah",
   "text": "Lost both.",
+  "speed": 1
+ },
+ {
+  "id": "43fbc61e",
+  "voice": "af_sarah",
+  "text": "The claw machine is rigged in your favor if you're tipsy. Allegedly. Okay, actually.",
   "speed": 1
  },
  {
@@ -5215,6 +5422,12 @@
   "id": "542b53e2",
   "voice": "af_sarah",
   "text": "Cheers! To winning.",
+  "speed": 1
+ },
+ {
+  "id": "56ea02f2",
+  "voice": "af_sarah",
+  "text": "To variance! May it love us tonight.",
   "speed": 1
  },
  {
@@ -5332,9 +5545,21 @@
   "speed": 1
  },
  {
+  "id": "8f4306bd",
+  "voice": "af_sarah",
+  "text": "Okay, weird thought. What if we're NPCs and the player is just... standing there?",
+  "speed": 1
+ },
+ {
   "id": "9095adbd",
   "voice": "af_sarah",
   "text": "Hey there! Having a good night?",
+  "speed": 1
+ },
+ {
+  "id": "92c98c0c",
+  "voice": "af_sarah",
+  "text": "Yes! Expected value, baby!",
   "speed": 1
  },
  {
@@ -5492,6 +5717,13 @@
   "speed": 1
  },
  {
+  "id": "cb4146c7",
+  "voice": "af_sarah",
+  "text": "[laughs] I'll assume that was a compliment.",
+  "say": "I'll assume that was a compliment.",
+  "speed": 1
+ },
+ {
   "id": "cdb93b6d",
   "voice": "af_sarah",
   "text": "Salute!",
@@ -5541,6 +5773,12 @@
   "speed": 1
  },
  {
+  "id": "e03f69eb",
+  "voice": "af_sarah",
+  "text": "Blackjack tip: dealer stands on all seventeens. Plan accordingly.",
+  "speed": 1
+ },
+ {
   "id": "e57cd94e",
   "voice": "af_sarah",
   "text": "Ha, totally. Vegas, am I right?",
@@ -5568,6 +5806,12 @@
   "id": "ea2aea71",
   "voice": "af_sarah",
   "text": "Ha! Famous last words. Good luck!",
+  "speed": 1
+ },
+ {
+  "id": "ea93bc46",
+  "voice": "af_sarah",
+  "text": "Luck here is literally a re-roll on a loss. Ten percent a drink. I read the fine print.",
   "speed": 1
  },
  {
@@ -6504,6 +6748,12 @@
   "speed": 1.05
  },
  {
+  "id": "05d96411",
+  "voice": "am_eric",
+  "text": "Have a drink, it's literally luck. Run it back.",
+  "speed": 1.05
+ },
+ {
   "id": "060db03f",
   "voice": "am_eric",
   "text": "Whoa! Hey! [laughs] Careful!",
@@ -6556,6 +6806,12 @@
   "id": "148bbfdd",
   "voice": "am_eric",
   "text": "This place is unreal.",
+  "speed": 1.05
+ },
+ {
+  "id": "168c4e67",
+  "voice": "am_eric",
+  "text": "Pool party's downstairs. Nixie Vale comes on a minute or two after you get there.",
   "speed": 1.05
  },
  {
@@ -6614,6 +6870,12 @@
   "speed": 1.05
  },
  {
+  "id": "23b6dd1d",
+  "voice": "am_eric",
+  "text": "You ever notice nobody in here ever goes to sleep? Like, ever?",
+  "speed": 1.05
+ },
+ {
   "id": "23fb6e95",
   "voice": "am_eric",
   "text": "I'd love one",
@@ -6630,6 +6892,24 @@
   "voice": "am_eric",
   "text": "[whining] Guys! Stop throwing stuff at me!",
   "say": "Guys! Stop throwing stuff at me!",
+  "speed": 1.05
+ },
+ {
+  "id": "25b6b7bd",
+  "voice": "am_eric",
+  "text": "We should get your bag up to the suite. Then we're free.",
+  "speed": 1.05
+ },
+ {
+  "id": "26fc8290",
+  "voice": "am_eric",
+  "text": "Promenade's on M in the elevator. Pizza, burgers, noodles, gelato.",
+  "speed": 1.05
+ },
+ {
+  "id": "27da4f6a",
+  "voice": "am_eric",
+  "text": "Grab a water at the bar if you're wobbly. It's free.",
   "speed": 1.05
  },
  {
@@ -6809,6 +7089,12 @@
   "speed": 1.05
  },
  {
+  "id": "4f7bc602",
+  "voice": "am_eric",
+  "text": "Somebody said they're blowing this place up at first light. Last night, boys.",
+  "speed": 1.05
+ },
+ {
   "id": "5081e230",
   "voice": "am_eric",
   "text": "Three in a row! Who is this guy?",
@@ -6848,6 +7134,12 @@
   "id": "5a893ff6",
   "voice": "am_eric",
   "text": "Now that's a friend!",
+  "speed": 1.05
+ },
+ {
+  "id": "5a8aeb65",
+  "voice": "am_eric",
+  "text": "Every drink's ten percent more luck, up to five. Don't do six. Trust me.",
   "speed": 1.05
  },
  {
@@ -7068,6 +7360,18 @@
   "speed": 1.05
  },
  {
+  "id": "88017f1a",
+  "voice": "am_eric",
+  "text": "Dude. What if we're in a simulation and somebody's playing us in VR right now?",
+  "speed": 1.05
+ },
+ {
+  "id": "8896b22e",
+  "voice": "am_eric",
+  "text": "Did you get the key card yet? Front desk, in the Lobby. Wait in line.",
+  "speed": 1.05
+ },
+ {
   "id": "8a718070",
   "voice": "am_eric",
   "text": "Somebody's feeling good tonight!",
@@ -7096,6 +7400,12 @@
   "id": "919dc32f",
   "voice": "am_eric",
   "text": "I'm in",
+  "speed": 1.05
+ },
+ {
+  "id": "9692ced6",
+  "voice": "am_eric",
+  "text": "Craps trick: toss a chip in the middle and just yell the bet. The stickman handles it.",
   "speed": 1.05
  },
  {
@@ -7201,6 +7511,12 @@
   "speed": 1.05
  },
  {
+  "id": "aa338ad2",
+  "voice": "am_eric",
+  "text": "Variance, man. Water, then again.",
+  "speed": 1.05
+ },
+ {
   "id": "ad1c5373",
   "voice": "am_eric",
   "text": "No, sorry",
@@ -7259,6 +7575,12 @@
   "id": "c30844cb",
   "voice": "am_eric",
   "text": "Make it a double!",
+  "speed": 1.05
+ },
+ {
+  "id": "c3c171f5",
+  "voice": "am_eric",
+  "text": "Poker room's through the west wall. There's always a seat.",
   "speed": 1.05
  },
  {
@@ -7443,6 +7765,12 @@
   "speed": 1.05
  },
  {
+  "id": "febc5ae5",
+  "voice": "am_eric",
+  "text": "The luck is working! Keep 'em coming!",
+  "speed": 1.05
+ },
+ {
   "id": "ff87062e",
   "voice": "am_eric",
   "text": "Just have fun",
@@ -7473,6 +7801,12 @@
   "speed": 1.04
  },
  {
+  "id": "0d0498e0",
+  "voice": "am_fenrir",
+  "text": "The luck is working! Keep 'em coming!",
+  "speed": 1.04
+ },
+ {
   "id": "0dafc0dc",
   "voice": "am_fenrir",
   "text": "[annoyed] You know I'm getting this on camera next time, right?",
@@ -7483,6 +7817,12 @@
   "id": "0defe575",
   "voice": "am_fenrir",
   "text": "Salute!",
+  "speed": 1.04
+ },
+ {
+  "id": "0f94a080",
+  "voice": "am_fenrir",
+  "text": "Have a drink, it's literally luck. Run it back.",
   "speed": 1.04
  },
  {
@@ -7508,6 +7848,18 @@
   "voice": "am_fenrir",
   "text": "[sighs] Classic.",
   "say": "Classic.",
+  "speed": 1.04
+ },
+ {
+  "id": "151583fb",
+  "voice": "am_fenrir",
+  "text": "Did you get the key card yet? Front desk, in the Lobby. Wait in line.",
+  "speed": 1.04
+ },
+ {
+  "id": "1ff676aa",
+  "voice": "am_fenrir",
+  "text": "Poker room's through the west wall. There's always a seat.",
   "speed": 1.04
  },
  {
@@ -7584,9 +7936,27 @@
   "speed": 1.04
  },
  {
+  "id": "475dcb47",
+  "voice": "am_fenrir",
+  "text": "Variance, man. Water, then again.",
+  "speed": 1.04
+ },
+ {
+  "id": "48959a0a",
+  "voice": "am_fenrir",
+  "text": "We should get your bag up to the suite. Then we're free.",
+  "speed": 1.04
+ },
+ {
   "id": "4e5cd1b4",
   "voice": "am_fenrir",
   "text": "Okay, deep breath. We go again.",
+  "speed": 1.04
+ },
+ {
+  "id": "511e0076",
+  "voice": "am_fenrir",
+  "text": "Every drink's ten percent more luck, up to five. Don't do six. Trust me.",
   "speed": 1.04
  },
  {
@@ -7625,6 +7995,18 @@
   "voice": "am_fenrir",
   "text": "[sighs] I'm not even mad. Okay, I'm a little mad.",
   "say": "I'm not even mad. Okay, I'm a little mad.",
+  "speed": 1.04
+ },
+ {
+  "id": "72bfcd4f",
+  "voice": "am_fenrir",
+  "text": "Promenade's on M in the elevator. Pizza, burgers, noodles, gelato.",
+  "speed": 1.04
+ },
+ {
+  "id": "7578c08d",
+  "voice": "am_fenrir",
+  "text": "Grab a water at the bar if you're wobbly. It's free.",
   "speed": 1.04
  },
  {
@@ -7708,6 +8090,12 @@
   "speed": 1.04
  },
  {
+  "id": "9826e00a",
+  "voice": "am_fenrir",
+  "text": "Pool party's downstairs. Nixie Vale comes on a minute or two after you get there.",
+  "speed": 1.04
+ },
+ {
   "id": "993f0f72",
   "voice": "am_fenrir",
   "text": "Have you seen the fountains? We gotta go out on the terrace.",
@@ -7759,6 +8147,12 @@
   "id": "a330e8c5",
   "voice": "am_fenrir",
   "text": "Drinks are on you tonight!",
+  "speed": 1.04
+ },
+ {
+  "id": "a868a4dd",
+  "voice": "am_fenrir",
+  "text": "Dude. What if we're in a simulation and somebody's playing us in VR right now?",
   "speed": 1.04
  },
  {
@@ -7885,6 +8279,12 @@
   "speed": 1.04
  },
  {
+  "id": "e5e4241e",
+  "voice": "am_fenrir",
+  "text": "You ever notice nobody in here ever goes to sleep? Like, ever?",
+  "speed": 1.04
+ },
+ {
   "id": "e71337ce",
   "voice": "am_fenrir",
   "text": "Nobody's gonna believe this back home.",
@@ -7894,6 +8294,18 @@
   "id": "e7ab8bbf",
   "voice": "am_fenrir",
   "text": "Hey! Really?",
+  "speed": 1.04
+ },
+ {
+  "id": "e865e4f1",
+  "voice": "am_fenrir",
+  "text": "Craps trick: toss a chip in the middle and just yell the bet. The stickman handles it.",
+  "speed": 1.04
+ },
+ {
+  "id": "f009d93f",
+  "voice": "am_fenrir",
+  "text": "Somebody said they're blowing this place up at first light. Last night, boys.",
   "speed": 1.04
  },
  {
@@ -8095,6 +8507,12 @@
   "speed": 1
  },
  {
+  "id": "28af80c4",
+  "voice": "am_liam",
+  "text": "Sorry! Sorry, it's so loud. Yes? Yes.",
+  "speed": 1
+ },
+ {
   "id": "2ae0a711",
   "voice": "am_liam",
   "text": "Statistically that shouldn't happen! Amazing!",
@@ -8108,10 +8526,23 @@
   "speed": 1
  },
  {
+  "id": "2d286966",
+  "voice": "am_liam",
+  "text": "If this is a simulation, I'd like to speak to whoever set the odds. Respectfully.",
+  "speed": 1
+ },
+ {
   "id": "2e71bc71",
   "voice": "am_liam",
   "text": "[groans] Oh man, now I smell like a frat house.",
   "say": "Oh man, now I smell like a frat house.",
+  "speed": 1
+ },
+ {
+  "id": "2eca97c0",
+  "voice": "am_liam",
+  "text": "[laughs] Say less. I didn't hear it, but say less.",
+  "say": "Say less. I didn't hear it, but say less.",
   "speed": 1
  },
  {
@@ -8157,6 +8588,12 @@
   "speed": 1
  },
  {
+  "id": "37db1646",
+  "voice": "am_liam",
+  "text": "Yooo! That's a W! Let's go!",
+  "speed": 1
+ },
+ {
   "id": "3963fa4c",
   "voice": "am_liam",
   "text": "Ha! Fair enough. Cheers!",
@@ -8172,6 +8609,12 @@
   "id": "3aac7903",
   "voice": "am_liam",
   "text": "Whoa! Easy, bro!",
+  "speed": 1
+ },
+ {
+  "id": "3bee23fd",
+  "voice": "am_liam",
+  "text": "Fun fact! Every drink gives you a second chance on a losing spin. I checked. I think. I'm tipsy.",
   "speed": 1
  },
  {
@@ -8261,6 +8704,24 @@
   "speed": 1
  },
  {
+  "id": "5c821a39",
+  "voice": "am_liam",
+  "text": "The Porkbelly pigs fatten up and then free spins! I love the pigs. I love them so much.",
+  "speed": 1
+ },
+ {
+  "id": "60f77a2a",
+  "voice": "am_liam",
+  "text": "Bro, the uppercut knockout. Slow motion. Chef's kiss.",
+  "speed": 1
+ },
+ {
+  "id": "6158ec88",
+  "voice": "am_liam",
+  "text": "Cheers, my guy! Tonight's legendary!",
+  "speed": 1
+ },
+ {
   "id": "618e82fe",
   "voice": "am_liam",
   "text": "Say that again? Actually, never mind. Good luck out there!",
@@ -8295,6 +8756,12 @@
   "id": "69d05790",
   "voice": "am_liam",
   "text": "I have no idea what you just said, but I like your energy.",
+  "speed": 1
+ },
+ {
+  "id": "6a23d677",
+  "voice": "am_liam",
+  "text": "To math! And to you!",
   "speed": 1
  },
  {
@@ -8435,6 +8902,12 @@
   "speed": 1
  },
  {
+  "id": "7eaec874",
+  "voice": "am_liam",
+  "text": "Yo, real talk, you ever feel like somebody else is steering you? Like, with a joystick?",
+  "speed": 1
+ },
+ {
   "id": "7fb2f3d4",
   "voice": "am_liam",
   "text": "Ha, sorry, I didn't catch that. It's so loud!",
@@ -8530,6 +9003,12 @@
   "speed": 1
  },
  {
+  "id": "979ed61a",
+  "voice": "am_liam",
+  "text": "If you see a groom, he's mine. Return him to the bar.",
+  "speed": 1
+ },
+ {
   "id": "9b3983c9",
   "voice": "am_liam",
   "text": "Fair.",
@@ -8557,6 +9036,12 @@
   "id": "a0ef2e25",
   "voice": "am_liam",
   "text": "Don't look, but I think that's a basketball player by the bar.",
+  "speed": 1
+ },
+ {
+  "id": "a37d89fa",
+  "voice": "am_liam",
+  "text": "Okay, okay, the house is shaking!",
   "speed": 1
  },
  {
@@ -8625,6 +9110,12 @@
   "voice": "am_liam",
   "text": "[yelling] Security! This guy's assaulting people!",
   "say": "Security! This guy's assaulting people!",
+  "speed": 1
+ },
+ {
+  "id": "bceb2783",
+  "voice": "am_liam",
+  "text": "Five drinks is plus fifty percent. Six and you get sick. Six is bad. Don't do six.",
   "speed": 1
  },
  {
@@ -8702,6 +9193,12 @@
   "speed": 1
  },
  {
+  "id": "cd68afae",
+  "voice": "am_liam",
+  "text": "Oh my gosh! That was like a one in, okay, I don't know, but wow!",
+  "speed": 1
+ },
+ {
   "id": "cd7e9731",
   "voice": "am_liam",
   "text": "Ha, totally. Vegas, am I right?",
@@ -8723,6 +9220,12 @@
   "id": "d0100960",
   "voice": "am_liam",
   "text": "Keep your eyes open, it happens all night.",
+  "speed": 1
+ },
+ {
+  "id": "d1ad4770",
+  "voice": "am_liam",
+  "text": "Pool party's lit. Nixie Vale comes on a minute or two after you get out there.",
   "speed": 1
  },
  {
@@ -8750,9 +9253,21 @@
   "speed": 1
  },
  {
+  "id": "d7b47499",
+  "voice": "am_liam",
+  "text": "I didn't catch that, but I'm sure it was smart!",
+  "speed": 1
+ },
+ {
   "id": "d8783112",
   "voice": "am_liam",
   "text": "Ha! Famous last words. Good luck!",
+  "speed": 1
+ },
+ {
+  "id": "da9b19bc",
+  "voice": "am_liam",
+  "text": "My guy, it's so loud. But I feel you.",
   "speed": 1
  },
  {
@@ -8812,6 +9327,12 @@
   "speed": 1
  },
  {
+  "id": "e244eb40",
+  "voice": "am_liam",
+  "text": "Cheers! Oh, careful, careful, okay, cheers!",
+  "speed": 1
+ },
+ {
   "id": "e31d5e92",
   "voice": "am_liam",
   "text": "This pool party is insane, right?",
@@ -8822,6 +9343,12 @@
   "voice": "am_liam",
   "text": "[angry] Bro, are you serious right now?!",
   "say": "Bro, are you serious right now?!",
+  "speed": 1
+ },
+ {
+  "id": "e4f3daa5",
+  "voice": "am_liam",
+  "text": "To the groom! Wherever he is! Again!",
   "speed": 1
  },
  {
@@ -8872,6 +9399,12 @@
   "id": "f1c69fab",
   "voice": "am_liam",
   "text": "To... to fun!",
+  "speed": 1
+ },
+ {
+  "id": "f466b691",
+  "voice": "am_liam",
+  "text": "Statistically amazing! Wow!",
   "speed": 1
  },
  {
@@ -9011,6 +9544,18 @@
   "speed": 1.03
  },
  {
+  "id": "384ea5c0",
+  "voice": "am_michael",
+  "text": "Somebody said they're blowing this place up at first light. Last night, boys.",
+  "speed": 1.03
+ },
+ {
+  "id": "3b1c8317",
+  "voice": "am_michael",
+  "text": "Have a drink, it's literally luck. Run it back.",
+  "speed": 1.03
+ },
+ {
   "id": "3cfe5875",
   "voice": "am_michael",
   "text": "This is the best spot in Vegas.",
@@ -9020,6 +9565,18 @@
   "id": "3d150f78",
   "voice": "am_michael",
   "text": "That piano guy is smooth.",
+  "speed": 1.03
+ },
+ {
+  "id": "3e4d01df",
+  "voice": "am_michael",
+  "text": "Every drink's ten percent more luck, up to five. Don't do six. Trust me.",
+  "speed": 1.03
+ },
+ {
+  "id": "3f19c028",
+  "voice": "am_michael",
+  "text": "Dude. What if we're in a simulation and somebody's playing us in VR right now?",
   "speed": 1.03
  },
  {
@@ -9103,6 +9660,12 @@
   "speed": 1.03
  },
  {
+  "id": "7918d538",
+  "voice": "am_michael",
+  "text": "Grab a water at the bar if you're wobbly. It's free.",
+  "speed": 1.03
+ },
+ {
   "id": "797c59b3",
   "voice": "am_michael",
   "text": "Whoa!",
@@ -9118,6 +9681,12 @@
   "id": "7b7b533e",
   "voice": "am_michael",
   "text": "Three in a row! Who is this guy?",
+  "speed": 1.03
+ },
+ {
+  "id": "7bcb27da",
+  "voice": "am_michael",
+  "text": "Promenade's on M in the elevator. Pizza, burgers, noodles, gelato.",
   "speed": 1.03
  },
  {
@@ -9176,9 +9745,21 @@
   "speed": 1.03
  },
  {
+  "id": "8cb9d8d0",
+  "voice": "am_michael",
+  "text": "Did you get the key card yet? Front desk, in the Lobby. Wait in line.",
+  "speed": 1.03
+ },
+ {
   "id": "912bf05b",
   "voice": "am_michael",
   "text": "Cheers to that.",
+  "speed": 1.03
+ },
+ {
+  "id": "926cbccf",
+  "voice": "am_michael",
+  "text": "The luck is working! Keep 'em coming!",
   "speed": 1.03
  },
  {
@@ -9212,9 +9793,21 @@
   "speed": 1.03
  },
  {
+  "id": "a05f7f2f",
+  "voice": "am_michael",
+  "text": "You ever notice nobody in here ever goes to sleep? Like, ever?",
+  "speed": 1.03
+ },
+ {
   "id": "a5d94c15",
   "voice": "am_michael",
   "text": "Make it a double!",
+  "speed": 1.03
+ },
+ {
+  "id": "a67c5a7f",
+  "voice": "am_michael",
+  "text": "Poker room's through the west wall. There's always a seat.",
   "speed": 1.03
  },
  {
@@ -9255,9 +9848,21 @@
   "speed": 1.03
  },
  {
+  "id": "c5b1625f",
+  "voice": "am_michael",
+  "text": "We should get your bag up to the suite. Then we're free.",
+  "speed": 1.03
+ },
+ {
   "id": "c9125f00",
   "voice": "am_michael",
   "text": "Alright boys. Vegas, baby!",
+  "speed": 1.03
+ },
+ {
+  "id": "c9e553a0",
+  "voice": "am_michael",
+  "text": "Variance, man. Water, then again.",
   "speed": 1.03
  },
  {
@@ -9277,6 +9882,12 @@
   "id": "d24e6797",
   "voice": "am_michael",
   "text": "There it is!",
+  "speed": 1.03
+ },
+ {
+  "id": "d2f83148",
+  "voice": "am_michael",
+  "text": "Craps trick: toss a chip in the middle and just yell the bet. The stickman handles it.",
   "speed": 1.03
  },
  {
@@ -9372,6 +9983,12 @@
   "speed": 1.03
  },
  {
+  "id": "fbd276a5",
+  "voice": "am_michael",
+  "text": "Pool party's downstairs. Nixie Vale comes on a minute or two after you get there.",
+  "speed": 1.03
+ },
+ {
   "id": "001da1f1",
   "voice": "am_onyx",
   "text": "Hey! Mind the spatula!",
@@ -9394,6 +10011,12 @@
   "id": "0404dbf4",
   "voice": "am_onyx",
   "text": "You play craps? Because I just made the point four times in a row. Four! You believe that?",
+  "speed": 1
+ },
+ {
+  "id": "05e72dba",
+  "voice": "am_onyx",
+  "text": "Eh, the music's loud, my friend. I'm gonna nod.",
   "speed": 1
  },
  {
@@ -9488,6 +10111,12 @@
   "speed": 1
  },
  {
+  "id": "131d95cb",
+  "voice": "am_onyx",
+  "text": "That's what I'm talkin' about! Somebody buy this guy a steak!",
+  "speed": 1
+ },
+ {
   "id": "1428b44e",
   "voice": "am_onyx",
   "text": "Nothing wrong with that. Good luck!",
@@ -9511,6 +10140,12 @@
   "id": "17590834",
   "voice": "am_onyx",
   "text": "Want to get in the water? It is actually warm.",
+  "speed": 1
+ },
+ {
+  "id": "191fba1f",
+  "voice": "am_onyx",
+  "text": "Ha! Whatever it was, you're right. Vinnie agrees.",
   "speed": 1
  },
  {
@@ -9848,6 +10483,12 @@
   "speed": 1
  },
  {
+  "id": "59dfefc9",
+  "voice": "am_onyx",
+  "text": "You toss a chip in the middle of the craps table, you call it out loud. That's how the pros do it.",
+  "speed": 1
+ },
+ {
   "id": "5a797e6e",
   "voice": "am_onyx",
   "text": "Take your time. This place is something else, isn't it?",
@@ -9966,6 +10607,12 @@
   "id": "6ea9ea76",
   "voice": "am_onyx",
   "text": "Are we doing the water show or the magician?",
+  "speed": 1
+ },
+ {
+  "id": "6ecb23a5",
+  "voice": "am_onyx",
+  "text": "Salute! To winners and the people who stand near 'em!",
   "speed": 1
  },
  {
@@ -10097,6 +10744,12 @@
   "speed": 1
  },
  {
+  "id": "8ddae00f",
+  "voice": "am_onyx",
+  "text": "To the Palazzo, God rest her!",
+  "speed": 1
+ },
+ {
   "id": "8fbf3d36",
   "voice": "am_onyx",
   "text": "Whoa, whoa! Easy, my friend!",
@@ -10131,6 +10784,12 @@
   "voice": "am_onyx",
   "text": "[shouting] OW! Hey! What're you, nuts?!",
   "say": "OW! Hey! What're you, nuts?!",
+  "speed": 1
+ },
+ {
+  "id": "97493c91",
+  "voice": "am_onyx",
+  "text": "Every drink in ya, ten percent luckier. Up to five. Science, my friend.",
   "speed": 1
  },
  {
@@ -10240,6 +10899,12 @@
   "speed": 1
  },
  {
+  "id": "af42d13e",
+  "voice": "am_onyx",
+  "text": "Slots are for tourists. Except the pig one. The pig one's got heart.",
+  "speed": 1
+ },
+ {
   "id": "b35f8ede",
   "voice": "am_onyx",
   "text": "Sorry, friend. Chips only, and you're comin' up short.",
@@ -10323,6 +10988,13 @@
   "id": "c1e3abeb",
   "voice": "am_onyx",
   "text": "I bought earplugs.",
+  "speed": 1
+ },
+ {
+  "id": "c2afa134",
+  "voice": "am_onyx",
+  "text": "You ever get the feeling somebody's watchin' us through a headset? [laughs] Nah. Nah. Probably not.",
+  "say": "You ever get the feeling somebody's watchin' us through a headset? Nah. Nah. Probably not.",
   "speed": 1
  },
  {
@@ -10447,6 +11119,12 @@
   "voice": "am_onyx",
   "text": "[shouting] SECURITY! We got a wise guy at the pizza counter!",
   "say": "SECURITY! We got a wise guy at the pizza counter!",
+  "speed": 1
+ },
+ {
+  "id": "e1c6c660",
+  "voice": "am_onyx",
+  "text": "Ha! Ring the bell, we got a live one!",
   "speed": 1
  },
  {
@@ -12172,6 +12850,12 @@
   "speed": 1
  },
  {
+  "id": "0f79c34c",
+  "voice": "bm_daniel",
+  "text": "Forgive me, I caught none of that. Do carry on.",
+  "speed": 1
+ },
+ {
   "id": "0fdfcb6c",
   "voice": "bm_daniel",
   "text": "It's Vegas. Everything's open.",
@@ -12438,6 +13122,12 @@
   "speed": 1
  },
  {
+  "id": "594541ec",
+  "voice": "bm_daniel",
+  "text": "Do you ever suspect, old sport, that this entire evening is being rendered? No? Just me, then.",
+  "speed": 1
+ },
+ {
   "id": "59ef909a",
   "voice": "bm_daniel",
   "text": "Remarkable ceiling. Utterly unnecessary. I love it.",
@@ -12658,9 +13348,21 @@
   "speed": 1
  },
  {
+  "id": "a3f4cf43",
+  "voice": "bm_daniel",
+  "text": "To the demolition crew. Gentle with the chandeliers.",
+  "speed": 1
+ },
+ {
   "id": "a69dd66e",
   "voice": "bm_daniel",
   "text": "I'm holding you to that!",
+  "speed": 1
+ },
+ {
+  "id": "a952070e",
+  "voice": "bm_daniel",
+  "text": "Water at the bar costs nothing. Rather un-American, really.",
   "speed": 1
  },
  {
@@ -12689,6 +13391,12 @@
   "speed": 1
  },
  {
+  "id": "afa8e711",
+  "voice": "bm_daniel",
+  "text": "Hm? Yes. Quite. I expect so.",
+  "speed": 1
+ },
+ {
   "id": "b2a207f8",
   "voice": "bm_daniel",
   "text": "She started it.",
@@ -12699,6 +13407,12 @@
   "voice": "bm_daniel",
   "text": "[chuckles] I shall take that as a yes.",
   "say": "I shall take that as a yes.",
+  "speed": 1
+ },
+ {
+  "id": "b5e826e3",
+  "voice": "bm_daniel",
+  "text": "One gathers there's a key card at the front desk. One queues for it, like a civilised person.",
   "speed": 1
  },
  {
@@ -12798,9 +13512,21 @@
   "speed": 1
  },
  {
+  "id": "d007be50",
+  "voice": "bm_daniel",
+  "text": "Your health, and the health of your chips.",
+  "speed": 1
+ },
+ {
   "id": "d038408c",
   "voice": "bm_daniel",
   "text": "How do they even clean that?",
+  "speed": 1
+ },
+ {
+  "id": "d1c524d3",
+  "voice": "bm_daniel",
+  "text": "Oh, I say! Well done, that man.",
   "speed": 1
  },
  {
@@ -12840,6 +13566,12 @@
   "speed": 1
  },
  {
+  "id": "dcfa4864",
+  "voice": "bm_daniel",
+  "text": "Splendid. Do try to keep it.",
+  "speed": 1
+ },
+ {
   "id": "ddbd9773",
   "voice": "bm_daniel",
   "text": "Sure thing, my friend.",
@@ -12868,6 +13600,12 @@
   "id": "e66e8a33",
   "voice": "bm_daniel",
   "text": "Buffet. Crab legs.",
+  "speed": 1
+ },
+ {
+  "id": "e691007e",
+  "voice": "bm_daniel",
+  "text": "The roulette here is double zero. I've made my peace with it. Barely.",
   "speed": 1
  },
  {

@@ -244,7 +244,7 @@ export class Dialogue {
     const near = this.d.crowd.people.filter((p) => !p.driven && p.role !== 'buddy' && !p.culled && !p.performer && !this.atParty(p) && p.pos.distanceTo(at) < 5 && p !== this.convo?.npc);
     const p = near[Math.floor(Math.random() * near.length)];
     if (!p) return;
-    const lines = this.isGuest(p) && Math.random() < 0.7 ? this.character(p).win : WIN_REACTIONS;
+    const lines = voices.recordedOf(this.isGuest(p) && Math.random() < 0.7 ? this.character(p).win : WIN_REACTIONS, ...this.voicesOf(p));
     this.line(p, lines[Math.floor(Math.random() * lines.length)], { voice: p.pos.distanceTo(this.d.feet()) < 9 });
   }
 
@@ -377,7 +377,7 @@ export class Dialogue {
       if (Math.random() > 0.35) continue;
       // At the party: about the show (she, between sets, says hello).
       const party = this.atParty(p);
-      const q = p.performer === 'singer' ? NIXIE.greet : party ? this.partyOf(p)?.quips ?? [] : this.character(p).quips;
+      const q = voices.recordedOf(p.performer === 'singer' ? NIXIE.greet : party ? this.partyOf(p)?.quips ?? [] : this.character(p).quips, ...this.voicesOf(p));
       if (!q.length) continue;
       p.attendUntil = this.d.crowd.now + 2.5;
       this.line(p, q[Math.floor(Math.random() * q.length)], { voice: true, quiet: party });
@@ -736,7 +736,7 @@ export class Dialogue {
     }
     this.lastHeard = { heard };
     // Didn't catch it: roll with it.
-    const pool = c.party ? [c.npc.performer === 'singer' ? NIXIE.huh : (this.partyOf(c.npc)?.huh ?? HUH_LINES[1])] : this.isGuest(c.npc) && Math.random() < 0.7 ? this.character(c.npc).huh : HUH_LINES;
+    const pool = voices.recordedOf(c.party ? [c.npc.performer === 'singer' ? NIXIE.huh : (this.partyOf(c.npc)?.huh ?? HUH_LINES[1])] : this.isGuest(c.npc) && Math.random() < 0.7 ? this.character(c.npc).huh : HUH_LINES, ...this.voicesOf(c.npc));
     const huh = pool[Math.floor(Math.random() * pool.length)];
     this.hideReplies();
     c.replies = null;

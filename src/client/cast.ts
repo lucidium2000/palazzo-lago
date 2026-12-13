@@ -1,4 +1,5 @@
 import type { Node } from './dialogueLines';
+import { MORE_GUEST } from './morelines';
 
 /** Age bands for voices and the people saying them: young (20s), adult (30s-50s), old (60s and up). */
 export type AgeBand = 'young' | 'adult' | 'old';
@@ -419,6 +420,16 @@ GUESTS.push(
     bye: { walkedOff: 'Ciao.', timedOut: 'Mm. See you around.' },
   },
 );
+
+// A second helping of what they say in passing, to a win, a toast and "didn't catch that" (morelines.ts).
+for (const g of GUESTS) {
+  const m = MORE_GUEST[g.id];
+  if (!m) continue;
+  g.quips.push(...m.quips);
+  g.win.push(...m.win);
+  g.cheers.push(...m.cheers);
+  g.huh.push(...m.huh);
+}
 
 /** Staff and your crew: their voices (their lines are elsewhere: speech.ts). */
 export const SPEAKERS: { id: string; sex: Sex; age: AgeBand; name: string; bio: string; voiceHint: string }[] = [

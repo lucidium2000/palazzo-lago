@@ -1986,7 +1986,7 @@ export class Lounge {
       const ch = guestCharacter(with_);
       // Out at the pool party: a toast to the show (recorded takes only, never the robot voice).
       const party = this.partyToast?.(with_) ?? null;
-      const pool = party ? [party] : Math.random() < 0.7 ? ch.cheers : CHEERS_LINES;
+      const pool = voices.recordedOf(party ? [party] : Math.random() < 0.7 ? ch.cheers : CHEERS_LINES, elVoice(ch.id), ch.fallback);
       const text = pool[Math.floor(Math.random() * pool.length)];
       // Their stand-in: theirs, or a guest voice of their sex, whichever fits their body (voices.ts refuses one that doesn't).
       const alt = voices.pick(text, ...[ch.fallback, guestVoice(with_.seed, female)].filter((v) => voices.fits(with_, v))) ?? elVoice(ch.id);

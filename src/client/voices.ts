@@ -195,6 +195,15 @@ export class Voices {
     return vs.find((v) => this.has(v, text)) ?? vs[0];
   }
 
+  /**
+   * The lines of a pool recorded in any of these voices: a line still waiting for its take is never
+   * picked over one that's recorded (it would only be a caption). The whole pool if none is.
+   */
+  recordedOf(pool: readonly string[], ...vs: (VoiceId | undefined)[]): string[] {
+    const rec = pool.filter((t) => vs.some((v) => !!v && this.has(v, t)));
+    return rec.length ? rec : [...pool];
+  }
+
   /** Lines played lately (what the mic may hear coming back out of the speakers: nearlisten.ts ignores them). */
   private said: { text: string; until: number }[] = [];
 
