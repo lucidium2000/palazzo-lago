@@ -29,8 +29,8 @@ import { backedUp, DeltaIn, DeltaOut, type Packed } from './wiredelta';
  *    the room and the other joins it as a guest.
  *
  * Keeping it light (net/wiredelta.ts): when both ends say so at the door
- * (`v: 2`), states travel as JSON text and only what changed, a friend's
- * events go to each guest once, and a channel with a backlog gets no new
+ * (`v: 2`), states travel as JSON text and only what changed, each event
+ * goes once on a channel, and a channel with a backlog gets no new
  * state until it drains (the next one carries everything since), so a slow
  * uplink makes the room a little choppier, never seconds behind.
  *
@@ -476,7 +476,7 @@ export class Star implements Transport {
                 continue;
               }
               let o = g.out.get(r.f);
-              if (!o) g.out.set(r.f, (o = new DeltaOut(true)));
+              if (!o) g.out.set(r.f, (o = new DeltaOut('new')));
               z.push(`{"f":${f},${o.encode(r.w, now).slice(1)}`);
             }
             g.c.send(`{"z":[${z.join(',')}]}`);
