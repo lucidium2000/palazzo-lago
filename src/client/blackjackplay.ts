@@ -412,6 +412,8 @@ export class BlackjackPlay {
   /** Your chips on the rail in front of your seat. */
   readonly rail: ChipRail;
   private marker: THREE.Mesh;
+  /** Your circle, lit while it's pointed at. */
+  private hoverRing: THREE.Mesh;
   private label: { mesh: THREE.Mesh; g: CanvasRenderingContext2D; tex: THREE.CanvasTexture; text: string };
   private readers = { left: new SignalReader(), right: new SignalReader() };
   /** In VR (hand signals and the rack) rather than on a screen. */
@@ -498,7 +500,16 @@ export class BlackjackPlay {
     lm.userData.dynamic = true;
     table.group.add(lm);
     this.label = { mesh: lm, g: c.getContext('2d')!, tex, text: '' };
-    // Click your circle (screens) or touch it with a fingertip (VR) to bet the selected chip, once per touch.
+    // Pointed at (the table pointer, a mouse): your circle lights up, ready to take a chip.
+    const hr = new THREE.Mesh(new THREE.RingGeometry(0.074, 0.086, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
+    hr.visible = false;
+    hr.raycast = () => {};
+    hr.userData.dynamic = true;
+    hr.name = 'bj-bet-hover';
+    table.group.add(hr);
+    this.hoverRing = hr;
+    // Click your circle (screens), point at it and pinch / pull the trigger (VR table pointer), or touch it
+    // with a fingertip (VR, pointer off) to bet the selected chip, once per press.
     this.target = {
       object: table.group,
       kind: 'surface',
@@ -506,6 +517,12 @@ export class BlackjackPlay {
       felt: true,
       enabled: () => this.mySeat !== null,
       label: (e) => (this.mySeat !== null && this.inCircle(e.local, this.mySeat) && this.canBet() ? `Bet ${money(this.chip)}` : null),
+      onHover: (e) => {
+        const k = this.mySeat;
+        const on = !!e && k !== null && this.inCircle(e.local, k) && this.canBet();
+        hr.visible = on;
+        if (on) hr.position.copy(this.stackAt(k!, 0, 'bet')).setY(TOP + 0.0025);
+      },
       onSelect: (e) => {
         if (this.mySeat !== null && this.inCircle(e.local, this.mySeat)) this.addBet(this.chip);
       },
@@ -872,6 +889,7 @@ export class BlackjackPlay {
       this.betTotal = 0;
     }
     this.mySeat = k;
+    this.hoverRing.visible = false;
     this.clearSide();
     if (k !== null) {
       this.betTotal = 0;

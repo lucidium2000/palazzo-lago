@@ -77,6 +77,9 @@ export class CanvasPanel {
     interaction.register({
       object: this.mesh,
       kind: 'button',
+      // The table pointer reaches menus and panels too (tablepointer.ts), through their empty parts.
+      pointable: true,
+      solidAt: (hit) => this.hasButtonAt(hit),
       onSelect: (e) => this.press(e),
       onHover: (e) => {
         const b = e ? this.buttonAt(e) : null;
@@ -92,6 +95,11 @@ export class CanvasPanel {
   private toCanvas(e: SelectEvent) {
     const uv = e.hit.uv!;
     return { x: uv.x * this.pxW, y: (1 - uv.y) * this.pxH };
+  }
+
+  /** Is there a button at this hit (the table pointer passes through a panel's empty parts)? */
+  hasButtonAt(hit: THREE.Intersection): boolean {
+    return !!this.buttonAt({ hit, source: 'xr', local: new THREE.Vector3() });
   }
 
   private buttonAt(e: SelectEvent) {

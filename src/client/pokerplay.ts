@@ -37,15 +37,16 @@ import { CHIP_COLORS, type ChipDenom } from './textures';
 /**
  * Texas Hold'em at the poker room's table, played with your hands.
  *
- * In VR you sit down and your chips are a stack in front of you with a rack of
- * $5 / $25 / $100 / $500 columns at your right. Lift your cards to look at
+ * In VR you sit down; your stack is on your palm (turn it up: the wallet
+ * tray deals from it) and on your place card, not piled on the felt (the
+ * rack and stack the seat had are gone: only chips in play show). Lift your cards to look at
  * them (cup a hand over them and they tilt up toward you, or pick them up:
  * only you see their faces). On your turn: knock the table twice to check;
  * sweep your cards toward the dealer to fold (or toss them in); bet, call or
- * raise by taking chips from the rack (hold your hand there to scoop more)
- * and letting go of them over the betting line in front of you: what you put
- * out is read as a call when it matches the bet, a raise when it's more, and
- * pushing your whole stack forward is all in. The dealer nods to each action.
+ * raise with the table pointer's buttons (tablepointer.ts), or with the
+ * pointer off by taking chips off your palm and letting go of them over the
+ * betting line in front of you: what you put out is read as a call when it
+ * matches the bet, a raise when it's more. The dealer nods to each action.
  * On a screen: Fold / Check / Call / a raise slider / All in, and your cards
  * stand up facing you.
  *
@@ -472,7 +473,7 @@ export class PokerPlay {
     this.rebuyPlaque.visible = false;
     this.rebuyPlaque.userData.dynamic = true;
     this.table.add(this.rebuyPlaque);
-    this.targets.push({ object: this.rebuyPlaque, label: () => `Rebuy ${money(BUY_IN)}`, enabled: () => this.rebuyPlaque.visible, onSelect: () => this.rebuy() });
+    this.targets.push({ object: this.rebuyPlaque, pointable: true, label: () => `Rebuy ${money(BUY_IN)}`, enabled: () => this.rebuyPlaque.visible, onSelect: () => this.rebuy() });
     // Your betting line as a betting felt (VR): point and press it to push out one chip at a time
     // (the chip you picked on your wallet tray), the same as at the other tables.
     const hit = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.44).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ visible: false }));
@@ -485,6 +486,8 @@ export class PokerPlay {
       kind: 'surface',
       pokeable: true,
       felt: true,
+      // With the table pointer on, poker is played on the panel (Fold / Check / Call / Raise with − / +).
+      pointable: false,
       enabled: () => this.vr && this.mySeat !== null,
       label: () => (this.isMyTurn ? `Bet ${money(this.chip)}${this.staged > 0 ? ` · ${money(this.staged)} out` : ''}` : null),
       onSelect: (e) => {
@@ -1211,7 +1214,8 @@ export class PokerPlay {
     this.grabbables.push({
       at: () => this.table.localToWorld(this.stackPos(this.mySeat ?? 0).setY(PK_TOP + 0.02)),
       radius: 0.05,
-      enabled: () => this.vr && this.inHand && this.available() > 0,
+      // (No stack of yours on the felt to grab: see renderChips.)
+      enabled: () => false,
       grab: (hand) => {
         const amount = this.available();
         if (amount <= 0) return null;
@@ -1397,8 +1401,9 @@ export class PokerPlay {
   /** Show the chip rack (VR only; screens use buttons). */
   showRack(v: boolean) {
     this.vr = v;
-    this.rack.visible = v && this.mySeat !== null;
-    this.betLine.visible = this.rack.visible;
+    // No rack of your own chips at the seat: chips come from your palm (the wallet tray deals from your stack).
+    this.rack.visible = false;
+    this.betLine.visible = v && this.mySeat !== null;
   }
 
   // ===========================================================================
@@ -1843,6 +1848,10 @@ export class PokerPlay {
       // The regular who's standing doesn't leave chips on the felt; an empty human seat shows nothing.
       if (this.standing.has(k) && !this.owners.has(k)) behind = 0;
       if (!this.owners.has(k) && this.standing.has(k)) behind = 0;
+      // A player's own chips behind (yours, a friend's) aren't stacked on the felt: their bank is
+      // on their palm and the place card shows the stack. Only chips in play (bets, the pot) and
+      // the house guests' scenery stacks are.
+      if (this.owners.has(k)) behind = 0;
       stack(behind, this.stackPos(k), sp.t);
       stack(bet, this.betPos(k), sp.t, 3);
     }

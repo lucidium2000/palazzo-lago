@@ -110,6 +110,14 @@ const geo = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT * 0
 const hex = (d: ChipDenom) => new THREE.Color(CHIP_COLORS[d][0]);
 
 export class ChipRail {
+  /**
+   * Show your chips as stacks on the rail (and let them be picked up)? Off:
+   * your bank lives on your palm (the wallet tray, chiptray.ts) and the
+   * screen's HUD; only chips actually in play are on the table. The rail
+   * still keeps the books (what's in flight, what's yours) and marks where
+   * your spot is (payouts slide toward it, then go to your bank).
+   */
+  static stacks = false;
   readonly group = new THREE.Group();
   readonly grabbables: Grabbable[] = [];
   readonly wallet: ChipWallet;
@@ -172,7 +180,7 @@ export class ChipRail {
       hit.position.y = 0.03;
       // Only while the rail is shown (a parent may be an interactable too).
       hit.raycast = (r, out) => {
-        if (g.visible) THREE.Mesh.prototype.raycast.call(hit, r, out);
+        if (g.visible && ChipRail.stacks) THREE.Mesh.prototype.raycast.call(hit, r, out);
       };
       g.add(hit);
       const which = (x: number) => opts.denoms[THREE.MathUtils.clamp(Math.round(x / this.spacing + (n - 1) / 2), 0, n - 1)];
@@ -181,7 +189,7 @@ export class ChipRail {
         kind: 'surface',
         // VR: point at a stack to choose that chip (then point and press a bet to place it).
         pokeable: true,
-        enabled: () => g.visible,
+        enabled: () => g.visible && ChipRail.stacks,
         label: (e) => `Bet ${money(which(e.local.x))} chips`,
         onSelect: (e) => {
           const d = which(e.local.x);
@@ -285,7 +293,7 @@ export class ChipRail {
       at: () => this.stackTop(i),
       // Hands measure from the palm, a few cm behind the pinch: nearest stack wins.
       radius: 0.075,
-      enabled: () => this.group.visible && this.opts.canGrab() && this.wallet.counts[i] > 0,
+      enabled: () => ChipRail.stacks && this.group.visible && this.opts.canGrab() && this.wallet.counts[i] > 0,
       grab: (hand) => {
         if (!this.wallet.take(d)) {
           this.opts.sound.play('denied', this.stackTop(i), { volume: 0.4 });
@@ -304,7 +312,7 @@ export class ChipRail {
     return {
       at: () => this.spotCache[i]?.at ?? new THREE.Vector3(0, -1e6, 0),
       radius: 0.07,
-      enabled: () => this.group.visible && this.opts.canGrab() && i < this.spotCache.length,
+      enabled: () => ChipRail.stacks && this.group.visible && this.opts.canGrab() && i < this.spotCache.length,
       grab: (hand) => {
         const spot = this.spotCache[i];
         if (!spot) return null;
@@ -539,6 +547,8 @@ export class ChipRail {
     this.clock += dt;
     const show = this.opts.visible();
     this.group.visible = show;
+    // No personal stacks: the rail's chips, tray and count stay hidden (the books carry on).
+    for (const c of this.group.children) c.visible = ChipRail.stacks;
     for (const f of [...this.flying]) {
       f.t = Math.min(1, f.t + dt / 0.3);
       f.mesh.position.lerpVectors(f.from, f.to, f.t);
