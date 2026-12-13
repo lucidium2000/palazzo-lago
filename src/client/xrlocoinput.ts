@@ -214,6 +214,8 @@ export class XrLocoInput {
   private pinchEligible(ctrl: THREE.Group, at: V3): boolean {
     if (ctrl.userData.grabbing || ctrl.userData.grabbedBySelect || ctrl.userData.nearGrab || replyPrompt.busy()) return false;
     if (this.d.interaction.pointedKind(ctrl) === 'button') return false;
+    // At a table, a pinch with the table pointer on something presses it; it doesn't walk you.
+    if (this.d.interaction.tableBusy(ctrl)) return false;
     if (this.d.interaction.nearFelt(this.d.rig.localToWorld(new THREE.Vector3(at.x, at.y, at.z)), 0.1)) return false;
     return !this.leftFist();
   }
@@ -255,6 +257,8 @@ export class XrLocoInput {
     // A held transient pointer / screen touch.
     for (const s of this.selects.values()) {
       if (s.src.hand || (s.src.targetRayMode !== 'transient-pointer' && s.src.targetRayMode !== 'screen')) continue;
+      // A gaze-and-pinch on a table's spot or button is a press, not a walk.
+      if (this.d.interaction.tableBusySource(s.src)) continue;
       const [x, y] = s.drag.stick();
       cands.push(['pointer', padToLoco(x, y, this.latch('pointer'))]);
     }

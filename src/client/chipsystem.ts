@@ -10,6 +10,8 @@ import type { Hands } from './hands';
 import type { Interactable, Interaction, Poker } from './interaction';
 import { chipValue, type LooseObjects } from './loose';
 import { palms } from './palm';
+import { makeChipStack } from './chips';
+import { money } from './game';
 import { CHIP_DENOMS, type ChipDenom } from './textures';
 
 /**
@@ -93,6 +95,18 @@ export class ChipSystem {
   loose: LooseObjects | null = null;
   /** Chosen a chip yet (this session)? Until then a pointing finger carries nothing. */
   armed = false;
+  /**
+   * Table pointer mode (tablepointer.ts): at a betting table in VR you bet by
+   * pointing. Your palm is still your bank (turn it up: balance and the
+   * chips; point at one, poke it or pinch toward it to choose what you bet),
+   * but no chip comes out of it into your hand and no chip rides your
+   * fingertip there. Away from the tables it's the wallet it always was.
+   */
+  tableMode = false;
+  /** Winnings on their way into your bank (VR): a little stack flying from your spot to your wrist. */
+  private flights: { g: THREE.Group; from: THREE.Vector3; t: number; wait: number; amount: number }[] = [];
+  /** The tray's hit plate for the table pointer (choose a chip by pointing at it). */
+  readonly trayTarget: Interactable;
   /** Times the money didn't add up (should stay empty). */
   readonly drift: { t: number; amount: number; worth: number; expected: number; note: string }[] = [];
   /** Test hooks: override the finger poses / fingertips (null: read the hands). */
@@ -137,7 +151,36 @@ export class ChipSystem {
       popups: this.popups,
       stack: () => this.trayStack(),
     });
-    for (const g of this.tray.grabbables) d.hands.register(g);
+    // At a table with the pointer on: the tray chooses the chip, it doesn't hand you chips.
+    for (const g of this.tray.grabbables) {
+      const en = g.enabled?.bind(g);
+      g.enabled = () => !this.tableMode && (en?.() ?? true);
+      d.hands.register(g);
+    }
+    // Point at a chip on the tray (the table pointer) to bet with it.
+    // A flat disc at the height of the chips' tops: where a ray crosses it is the chip it's on.
+    const plate = new THREE.Mesh(new THREE.CircleGeometry(0.088, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    plate.position.y = 0.016;
+    plate.name = 'chip-tray-target';
+    this.tray.group.add(plate);
+    this.trayTarget = d.interaction.register({
+      object: plate,
+      kind: 'button',
+      pointable: true,
+      enabled: () => this.tray.open,
+      label: (e) => {
+        const den = this.trayDenomAt(e.hit.point);
+        return den ? `Bet ${money(den)} chips` : null;
+      },
+      onSelect: (e) => {
+        const den = this.trayDenomAt(e.hit.point);
+        if (!den) return;
+        this.pick(den);
+        d.sound.playLocal('click', 0.3, 1.3);
+        d.haptic('left', 0.2, 15);
+      },
+    });
+    d.bankroll.onChange((c) => this.onPayout(c));
     // Rail chips let go of over the wallet go home too.
     for (const r of rails()) {
       r.setAbsorb((w, a) => {
@@ -191,6 +234,70 @@ export class ChipSystem {
     const pk = this.d.tables.poker;
     if (pk && (item === pk.felt || (item === null && pk.seated))) return this.tray.available(this.trayStack());
     return this.ledger.spendable;
+  }
+
+  /** The tray's chip nearest a point on it (a pointer's hit). */
+  trayDenomAt(at: THREE.Vector3): ChipDenom | null {
+    let best: ChipDenom | null = null,
+      bd = 0.045;
+    // In the tray's own frame (it tilts with your palm), on its face.
+    const l = this.tray.group.worldToLocal(at.clone());
+    CHIP_DENOMS.forEach((den, i) => {
+      const p = this.tray.group.worldToLocal(this.tray.slotTop(i));
+      const dd = Math.hypot(p.x - l.x, p.z - l.z);
+      if (dd < bd) {
+        bd = dd;
+        best = den;
+      }
+    });
+    return best;
+  }
+
+  /** Money back from a table (a win, a push, your bet handed back): in VR it flies from your spot into your bank. */
+  private onPayout(c: BankrollChange) {
+    if (!this.d.inXR() || c.delta <= 0 || (c.reason !== 'win' && c.reason !== 'refund')) return;
+    const wait = c.game === 'craps' ? 1.9 : c.game === 'roulette' ? 2.4 : c.game === 'blackjack' ? 0.7 : c.game === 'poker' ? 0.9 : -1;
+    if (wait < 0) return;
+    const t = this.d.tables;
+    const rail = [t.craps.rail, t.roulette.rail, ...t.blackjacks.map((b) => b.rail)].find((r) => r.group.visible);
+    const from = rail ? rail.group.getWorldPosition(new THREE.Vector3()) : this.d.camera.localToWorld(new THREE.Vector3(0, -0.55, -0.45));
+    const g = makeChipStack(Math.min(c.delta, 5000));
+    g.visible = false;
+    g.userData.dynamic = true;
+    g.traverse((o) => (o.raycast = () => {}));
+    this.d.scene.add(g);
+    this.flights.push({ g, from, t: 0, wait, amount: c.delta });
+  }
+
+  /** Winnings flying into your bank (to your left wrist; on a screen nothing flies, the HUD counts up). */
+  private updateFlights(dt: number) {
+    for (let i = this.flights.length - 1; i >= 0; i--) {
+      const f = this.flights[i];
+      if (f.wait > 0) {
+        f.wait -= dt;
+        continue;
+      }
+      f.t += dt / 0.6;
+      const to = this.d.hands.wrist('left') ?? this.d.camera.localToWorld(new THREE.Vector3(-0.15, -0.4, -0.3));
+      const k = Math.min(1, f.t);
+      const e = k * k * (3 - 2 * k);
+      f.g.visible = true;
+      f.g.position.lerpVectors(f.from, to, e);
+      f.g.position.y += Math.sin(k * Math.PI) * 0.08;
+      f.g.scale.setScalar(1 - 0.7 * e);
+      if (k >= 1) {
+        f.g.removeFromParent();
+        this.flights.splice(i, 1);
+        this.popups.add(to, `+${money(f.amount)}`);
+        this.d.sound.play('chips', to, { volume: 0.4, rate: 1.1 });
+        this.d.haptic('left', 0.3, 25);
+      }
+    }
+  }
+
+  /** Bank flights in the air (tests). */
+  get flying(): number {
+    return this.flights.length;
   }
 
   /** This client's tag for the loose chips it makes (unique across a room). */
@@ -311,6 +418,9 @@ export class ChipSystem {
 
   update(dt: number) {
     this.t += dt;
+    this.updateFlights(dt);
+    // Chips in hand when the table pointer comes on go back to the wallet.
+    if (this.tableMode && this.tray.carried > 0) this.tray.returnAll();
     const xr = this.d.inXR() || !!this.tipSource;
     const tips = SIDES.map((side) => {
       const tip = xr ? this.tipOf(side) : null;
@@ -329,7 +439,8 @@ export class ChipSystem {
           side: f.side,
           tip: f.tip,
           // Not while it's reaching into the tray (pointing there picks a chip).
-          pointing: f.pointing && !(this.tray.open && !!f.tip && f.tip.distanceTo(this.tray.group.position) < 0.16),
+          // (Not at a table with the pointer on: there the pointer bets, not your fingertip.)
+          pointing: !this.tableMode && f.pointing && !(this.tray.open && !!f.tip && f.tip.distanceTo(this.tray.group.position) < 0.16),
           near: !!f.tip && this.d.interaction.nearFelt(f.tip),
           denom: this.armed && this.canBet(hover?.item ?? null) >= chip ? chip : null,
           hover,

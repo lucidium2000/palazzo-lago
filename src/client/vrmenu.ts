@@ -220,6 +220,8 @@ export class VrMenu {
         ['walkinplace', () => (d.comfort().walkInPlace ? 'Walk in place: on' : 'Walk in place: off'), () => d.setComfort({ walkInPlace: !d.comfort().walkInPlace })],
         ['vignette', () => (d.comfort().vignette ? 'Comfort vignette: on' : 'Comfort vignette: off'), () => d.setComfort({ vignette: !d.comfort().vignette })],
         ['lasers', () => (d.comfort().lasers ? 'Laser pointers: on' : 'Hands only (no lasers)'), () => d.setComfort({ lasers: !d.comfort().lasers })],
+        // At betting / card tables: point and pinch (or pull the trigger) to bet and play (tablepointer.ts).
+        ['tablepointer', () => `Table pointer: ${d.comfort().tablePointer === 'off' ? 'off' : 'auto'}`, () => d.setComfort({ tablePointer: d.comfort().tablePointer === 'off' ? 'auto' : 'off' })],
         // Drunk visual effects (haze, blur): full, mild or off; the luck, the slower legs and the breather stay.
         ['drunkfx', () => `Drunk effects: ${d.comfort().drunkFx}`, () => d.setComfort({ drunkFx: nextDrunkFx(d.comfort().drunkFx) })],
         ['moodmarks', () => (d.comfort().moodMarks ? 'Show mood changes: on' : 'Show mood changes: off'), () => d.setComfort({ moodMarks: !d.comfort().moodMarks })],

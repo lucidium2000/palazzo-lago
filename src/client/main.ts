@@ -155,6 +155,8 @@ import { Luggage } from './luggage';
 import { BagSync } from './net/bagsync';
 import { padHint, padShared } from './gamepad';
 import { setupGamepad } from './padwire';
+import { ChipRail } from './chiprail';
+import { crapsPanelControls, panelPose, pointerControls, TablePanel, tablePointerActive } from './tablepointer';
 
 // A page left open across an update asks for the old build's code chunks, which are gone after the
 // deploy: load the new build instead (once a minute at most, so a real outage can't loop).
@@ -2933,6 +2935,85 @@ async function main() {
   });
   vrMenu.redraw();
   renderer.xr.addEventListener('sessionend', () => vrMenu.close());
+
+  // --- The table pointer (VR): at blackjack, poker, craps and roulette you point and pinch -----------
+  // (tablepointer.ts). The panel shows the table's own screen controls (so the same rules and booking),
+  // with the chip chosen on your palm, poker's raise as − / +, and craps' calls one press away.
+  ChipRail.stacks = false;
+  let tablePointerOn = false;
+  /** Craps: the call menu is open on the panel (pick a call: your chip is tossed to the middle and booked). */
+  const crapsCallMenu = { open: false };
+  const crapsPointerControls = (): Control[] =>
+    crapsPanelControls(
+      {
+        base: () => crapsBetControls(),
+        awaiting: () => (craps.awaitingCall ? crapsControls() : null),
+        calls: CALL_MENU,
+        toss: () => tossChip(),
+        call: (c) => craps.callBet(c),
+        bet: (id) => void craps.bet(id),
+        chip: () => craps.chip,
+        balance: () => bankroll.balance,
+        betting: () => craps.phase === 'betting',
+        point: () => craps.game.point ?? null,
+      },
+      crapsCallMenu,
+    );
+  const tablePanel = new TablePanel(scene, interaction, {
+    controls: () => {
+      const cs = hud.station === 'craps' ? crapsPointerControls() : stationControls();
+      return cs ? pointerControls(cs) : null;
+    },
+    status: () => {
+      const st = stationStatus();
+      return st || (hud.station?.startsWith('bj') ? 'Sit down to play' : '');
+    },
+    chip: () => (hud.station?.startsWith('pk') ? null : tableChip()),
+    chipColor: (d) => CHIP_COLORS[d],
+    onPress: () => sound.playLocal('click', 0.3, 1.2),
+  });
+  interaction.tableMode = () => tablePointerOn;
+  interaction.onTableSelect = () => sound.playLocal('click', 0.25, 1.4);
+  interaction.surfaceY = () => {
+    const st = hud.station;
+    return st === 'craps' ? craps.group.position.y + FELT_Y : st === 'roulette' ? 0.8 : st?.startsWith('pk') ? PK_TOP : BJ_TOP;
+  };
+  /** Which way the table is from you (floor plane): your seat's facing, the station's, or where you looked when you arrived. */
+  const tableFwd = new THREE.Vector2(0, -1);
+  let tableFwdFor: string | null = null;
+  const updateTablePointer = (dt: number) => {
+    const on = tablePointerActive({ xr: player.inXR, pref: player.comfort.tablePointer, station: hud.station });
+    if (on !== tablePointerOn) crapsCallMenu.open = false;
+    tablePointerOn = on;
+    chipSystem.tableMode = on;
+    if (!on) {
+      tableFwdFor = null;
+      tablePanel.update(dt, false);
+      return;
+    }
+    const st = hud.station!;
+    const e = player.station.engaged;
+    let fx: number, fz: number;
+    if (player.seated) {
+      fx = -Math.sin(player.seated.yaw);
+      fz = -Math.cos(player.seated.yaw);
+    } else if (e && !e.seat && Math.hypot(e.nx, e.nz) > 0.5) {
+      fx = -e.nx;
+      fz = -e.nz;
+    } else {
+      const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+      fx = f.x;
+      fz = f.z;
+      // Latched on arrival: looking round doesn't swing the panel.
+      if (tableFwdFor === st) ({ x: fx, y: fz } = tableFwd);
+    }
+    if (tableFwdFor !== st) tableFwd.set(fx, fz).normalize();
+    else tableFwd.lerp(new THREE.Vector2(fx, fz).normalize(), 1 - Math.exp(-dt * 3)).normalize();
+    tableFwdFor = st;
+    const body = player.standPoint();
+    const headY = camera.getWorldPosition(new THREE.Vector3()).y;
+    tablePanel.update(dt, true, panelPose(body, tableFwd.x, tableFwd.y, headY, interaction.surfaceY()));
+  };
   renderer.domElement.addEventListener('click', () => {
     // Clicking the room in free-cursor mode while standing re-captures the mouse.
     if (!player.seated && !player.pointerLocked && !player.inXR && enter.classList.contains('done') && !interaction.hoverLabel()) lock();
@@ -3576,6 +3657,7 @@ async function main() {
     let at = player.seated?.id ?? nearestSeat(player.inXR ? 1.6 : 1.3, stand)?.vp.id ?? (player.inXR && craps.atRail(stand) ? 'craps' : null);
     if (!at && player.station.engaged && hud.station) at = hud.station;
     if (at !== hud.station) hud.setStation(at);
+    updateTablePointer(dt);
     // Where you are, with some slack (presence.ts): stepping back, leaning, looking round isn't leaving.
     presence.update(dt, stand.x, stand.z, areas.where(stand));
     visit.update(dt, hud.station ?? (player.station.engaged ? player.station.engaged.key : null) ?? presence.hereKey(stand.x, stand.z));
@@ -3822,14 +3904,16 @@ async function main() {
     // (on screen along the bottom; in VR on the watch's Chips page).
     stationControls = (): Control[] | null => {
       const station = hud.station;
+      // VR: you sit by being on the stool, so SIT (the table pointer's panel, the watch) puts you on it.
+      const sitAt = (vp: Viewpoint) => (player.inXR ? player.place(vp) : player.sit(vp));
       const m = machines.find((mm) => mm.machine.id === station);
       const bjAt = station?.startsWith('bj') ? bjSeats.find((s) => s.vp.id === station) : undefined;
       const pkAt = station?.startsWith('pk') ? pkSeats.find((s) => s.vp.id === station) : undefined;
-      const pkControls = (): Control[] | null => (poker.mySeat !== null ? poker.controls() : pkAt ? [{ id: 'pksit', label: 'SIT', sub: `poker · buy in ${money(Math.min(1000, bankroll.balance))}`, kind: 'primary', onPress: () => player.sit(pkAt.vp) }] : null);
+      const pkControls = (): Control[] | null => (poker.mySeat !== null ? poker.controls() : pkAt ? [{ id: 'pksit', label: 'SIT', sub: `poker · buy in ${money(Math.min(1000, bankroll.balance))}`, kind: 'primary', onPress: () => sitAt(pkAt.vp) }] : null);
       const bjControls = (): Control[] | null => {
         const mine = blackjacks.find((b) => b.mySeat !== null);
         if (mine) return mine.controls();
-        return bjAt ? [{ id: 'bjsit', label: 'SIT', sub: 'blackjack', kind: 'primary', onPress: () => player.sit(bjAt.vp) }] : null;
+        return bjAt ? [{ id: 'bjsit', label: 'SIT', sub: 'blackjack', kind: 'primary', onPress: () => sitAt(bjAt.vp) }] : null;
       };
       const pianoControls = (): Control[] | null => (player.seated?.id === 'piano' ? piano!.controls() : [{ id: 'psit', label: 'SIT', sub: 'play the piano', kind: 'primary', onPress: () => piano!.sit() }]);
       return station === 'piano' ? pianoControls() : station === 'roulette' ? rouletteControls() : station === 'craps' ? crapsControls() : m ? slotControls(m) : station === piggy.machine.id ? piggyControls(piggy) : bjAt || blackjacks.some((b) => b.mySeat !== null) ? bjControls() : pkAt || poker.mySeat !== null ? pkControls() : null;
@@ -3926,7 +4010,7 @@ async function main() {
   });
 
   const colliders = new ColliderDebug(scene, world, renderer, [crowd.group, selfBody.root, player.rig]);
-  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, Drink, drunk, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco });
+  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, Drink, drunk, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco, tablePanel });
   (window as unknown as { casino: Record<string, unknown> }).casino.promSound = promSound;
   // The celebrations, and where each game's goes (tests, the console: casino.celebrate.fire('big', 'craps')).
   {

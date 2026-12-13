@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { allLayers } from './cull';
 import { replyPrompt } from './replyhud';
+import { handRaised, Hysteresis, POINTER, RaySmoother } from './tablepointer';
 
 /**
  * One interaction path for every device. Games register Interactables; mouse
@@ -28,6 +29,10 @@ export interface Interactable {
    * fist resting on it does nothing. A pointing finger over it hovers it.
    */
   felt?: boolean;
+  /** The table pointer (tablepointer.ts) can reach it: a panel, the table's own controls. Felts can unless this is false. */
+  pointable?: boolean;
+  /** The table pointer passes through it where this is false (a panel's gaps between buttons). */
+  solidAt?(hit: THREE.Intersection): boolean;
   onSelect?(e: SelectEvent): void;
   onHover?(e: SelectEvent | null): void;
   enabled?(): boolean;
@@ -66,6 +71,32 @@ interface ControllerEntry {
   pointer: Pointer;
   laser: THREE.Line;
   reticle: THREE.Mesh;
+  /** Table pointer (tablepointer.ts): the steadied ray, whether a hand is up and pointing, its gold ray and dot. */
+  tp: {
+    smooth: RaySmoother;
+    raised: Hysteresis;
+    line: THREE.Line;
+    dot: THREE.Mesh;
+    /** What it was on when the pinch / trigger went down (what a select then presses). */
+    pending: { item: Interactable; hit: THREE.Intersection } | null;
+    pressing: boolean;
+    live: boolean;
+  };
+}
+
+/** The table pointer's ray: gold, fading out toward its end (a line with per-vertex alpha). */
+function goldRay(): THREE.Line {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3).setUsage(THREE.DynamicDrawUsage));
+  // Bright at the hand, half way, gone at the end.
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array([1, 0.85, 0.45, 0.75, 1, 0.82, 0.4, 0.4, 1, 0.8, 0.35, 0]), 4));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
+  line.frustumCulled = false;
+  line.raycast = () => {};
+  line.renderOrder = 997;
+  line.visible = false;
+  line.name = 'table-pointer-ray';
+  return line;
 }
 
 export class Interaction {
@@ -140,7 +171,8 @@ export class Interaction {
       this.setHover(this.mouse, null);
     });
 
-    for (let i = 0; i < 2; i++) this.addController(i, rig);
+    // Two controllers or hands, and room for a gaze-and-pinch transient pointer (Android XR) beside them.
+    for (let i = 0; i < 4; i++) this.addController(i, rig);
   }
 
   register(item: Interactable): Interactable {
@@ -217,7 +249,19 @@ export class Interaction {
     reticle.visible = false;
     rig.parent ? rig.parent.add(reticle) : rig.add(reticle);
     const pointer: Pointer = { ray: new THREE.Ray(), hovered: null, lastHit: null };
-    const entry = { ctrl, pointer, laser, reticle };
+    const line = goldRay();
+    const dot = new THREE.Mesh(
+      new THREE.CircleGeometry(0.0055, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }),
+    );
+    dot.renderOrder = 999;
+    dot.visible = false;
+    dot.raycast = () => {};
+    dot.name = 'table-pointer-dot';
+    const world = rig.parent ?? rig;
+    world.add(line, dot);
+    const tp: ControllerEntry['tp'] = { smooth: new RaySmoother(), raised: new Hysteresis(POINTER.raise.on, POINTER.raise.off), line, dot, pending: null, pressing: false, live: false };
+    const entry: ControllerEntry = { ctrl, pointer, laser, reticle, tp };
     this.controllers.push(entry);
     ctrl.addEventListener('connected', (e: any) => {
       const mode = e.data?.targetRayMode;
@@ -233,17 +277,38 @@ export class Interaction {
     // whatever the laser points at, even when it's let go after the prompt has closed.
     ctrl.addEventListener('selectstart', () => {
       if (ctrl.userData.isHand && replyPrompt.busy()) ctrl.userData.suppressSelect = true;
+      // Table pointer: a select presses what the ray was on as the pinch began (the hand moves as it pinches).
+      tp.pressing = true;
+      tp.pending = this.tableMode() && tp.live && pointer.hovered && pointer.lastHit ? { item: pointer.hovered, hit: pointer.lastHit } : null;
     });
+    ctrl.addEventListener('selectend', () => (tp.pressing = false));
     ctrl.addEventListener('disconnected', () => {
       laser.visible = false;
       reticle.visible = false;
       ctrl.userData.connected = false;
       this.setHover(pointer, null);
+      this.hideTable(entry);
+      tp.smooth.reset();
+      tp.raised.reset();
+      tp.pending = null;
+      tp.pressing = false;
     });
     ctrl.addEventListener('select', () => {
       // A pinch/trigger that grabbed something is not also a laser select; nor is one that walked you (xrlocoinput.ts).
+      const pending = tp.pending;
+      tp.pending = null;
       if (ctrl.userData.grabbing || ctrl.userData.suppressSelect || ctrl.userData.locoDrag) {
         ctrl.userData.suppressSelect = false;
+        return;
+      }
+      // At a betting table: the table pointer (it reaches only that table's targets).
+      if (this.tableMode()) {
+        const r = pending ?? (this.updateTableRay(entry, 0) ? this.castTable(pointer) : null);
+        if (r && (r.item.enabled?.() ?? true) && r.item.object.visible) {
+          this.fire(r, 'xr');
+          this.pulse(ctrl, 0.4, 30);
+          this.onTableSelect?.(r.item);
+        }
         return;
       }
       // Hands only: with the lasers off, things are pressed by touch, not pointed at.
@@ -353,7 +418,8 @@ export class Interaction {
       // Buttons and panels near the fingertip only; felts only for a pointing hand.
       const near = this.items.filter((i) => {
         if (!i.object.visible || !(i.enabled?.() ?? true)) return false;
-        if (i.felt) return !!f.pointing;
+        // At a table with the pointer on, touching the felt bets nothing (the pointer does).
+        if (i.felt) return !!f.pointing && !this.tableMode();
         if (i.pokeable) return true;
         if (i.kind === 'surface' || i.kind === 'floor') return false;
         // Big things (a whole counter, a table) aren't buttons to poke.
@@ -393,7 +459,7 @@ export class Interaction {
   /** The felt just under a pointing fingertip (straight down, a few cm), hovered. */
   private updateFeltHover(f: Poker) {
     let next: FeltHover | null = null;
-    if (f.pointing) {
+    if (f.pointing && !this.tableMode()) {
       const felts = this.items.filter((i) => i.felt && i.object.visible && (i.enabled?.() ?? true));
       if (felts.length && this.nearFelt(f.tip, 0.05)) {
         this.pokeRay.set(f.tip.clone().setY(f.tip.y + 0.01), new THREE.Vector3(0, -1, 0));
@@ -478,12 +544,144 @@ export class Interaction {
     return true;
   }
 
+  // --- Table pointer (tablepointer.ts) ------------------------------------------------------------
+
+  /** At a betting / card table in VR: the gold table pointer is on (main.ts decides; off: hands only / lasers). */
+  tableMode: () => boolean = () => false;
+  /** The table top's height there (a hand resting on it isn't pointing). */
+  surfaceY: () => number = () => 0.78;
+  /** Something was pressed with the table pointer (a click for your ears). */
+  onTableSelect: ((item: Interactable) => void) | null = null;
+  private tpClock = -1;
+  private tpHead = new THREE.Vector3();
+  private tpLook = new THREE.Vector3();
+
+  /** Is this controller's table pointer live and on something (a pinch there presses it, it doesn't walk you)? */
+  tableBusy(ctrl: THREE.Group): boolean {
+    const c = this.controllers.find((x) => x.ctrl === ctrl);
+    return !!c && this.tableMode() && c.tp.live && (!!c.pointer.hovered || !!c.tp.pending);
+  }
+
+  /** The same for an XR input source (a transient pointer's press that began on a target). */
+  tableBusySource(src: unknown): boolean {
+    const c = this.controllers.find((x) => x.ctrl.userData.inputSource === src);
+    return !!c && this.tableBusy(c.ctrl);
+  }
+
+  /** The table pointer's rays this frame (tests and the headless check): origin, direction, what it's on. */
+  tableRays(): { handedness: string; origin: THREE.Vector3; dir: THREE.Vector3; on: Interactable | null; point: THREE.Vector3 | null }[] {
+    return this.controllers
+      .filter((c) => c.ctrl.userData.connected && c.tp.live)
+      .map((c) => ({ handedness: c.ctrl.userData.handedness ?? 'none', origin: c.tp.smooth.origin.clone(), dir: c.tp.smooth.dir.clone(), on: c.pointer.hovered, point: c.pointer.lastHit?.point.clone() ?? null }));
+  }
+
+  /** What the table pointer can reach: felts, and things marked pointable (the table panel, menus), within its reach. */
+  private castTable(p: Pointer): { item: Interactable; hit: THREE.Intersection } | null {
+    this.raycaster.ray.copy(p.ray);
+    const far = this.raycaster.far;
+    this.raycaster.far = POINTER.far;
+    const ok = this.items.filter((i) => ((i.felt && i.pointable !== false) || i.pointable) && i.kind !== 'floor' && i.object.visible && (i.enabled?.() ?? true));
+    const hits = this.raycaster.intersectObjects(
+      ok.map((i) => i.object),
+      true,
+    );
+    this.raycaster.far = far;
+    for (const hit of hits) {
+      let o: THREE.Object3D | null = hit.object;
+      while (o && !o.userData.interactable) o = o.parent;
+      const item = o?.userData.interactable as Interactable | undefined;
+      // Through a table group (blackjack's felt is the whole table): only an item the pointer may reach.
+      if (!item || !ok.includes(item)) continue;
+      if (item.solidAt && !item.solidAt(hit)) continue;
+      p.lastHit = hit;
+      return { item, hit };
+    }
+    p.lastHit = null;
+    return null;
+  }
+
+  /**
+   * Aim this controller's table pointer: its target ray (a hand's: the WebXR
+   * target ray, steadied), live while a controller is connected, a hand is up
+   * and pointing forward, or a transient pointer is pressed. False: not live.
+   */
+  private updateTableRay(c: ControllerEntry, dt: number): boolean {
+    const ud = c.ctrl.userData;
+    c.ctrl.updateWorldMatrix(true, false);
+    this.updateControllerRay(c);
+    const transient = ud.inputSource?.targetRayMode === 'transient-pointer';
+    const hand = !!ud.isHand && !transient;
+    c.tp.smooth.update(dt, c.pointer.ray.origin, c.pointer.ray.direction, hand ? POINTER.hand : POINTER.ctrl);
+    if (hand) {
+      if (dt > 0) {
+        this.camera.updateWorldMatrix(true, false);
+        this.tpHead.setFromMatrixPosition(this.camera.matrixWorld);
+        this.tpLook.set(0, 0, -1).transformDirection(this.camera.matrixWorld);
+        c.tp.raised.update(dt, handRaised(c.tp.smooth.origin, c.tp.smooth.dir, this.tpHead, this.tpLook.x, this.tpLook.z, this.surfaceY()));
+      }
+      c.tp.live = c.tp.raised.on;
+    } else c.tp.live = true;
+    c.pointer.ray.origin.copy(c.tp.smooth.origin);
+    c.pointer.ray.direction.copy(c.tp.smooth.dir);
+    return c.tp.live;
+  }
+
+  private hideTable(c: ControllerEntry) {
+    c.tp.live = false;
+    c.tp.line.visible = false;
+    c.tp.dot.visible = false;
+  }
+
+  /** Per frame at a table: aim, hover (highlights before the pinch), draw the gold ray and its dot. */
+  private updateTable(c: ControllerEntry, dt: number) {
+    c.laser.visible = false;
+    c.reticle.visible = false;
+    if (c.ctrl.userData.grabbing || (c.ctrl.userData.nearGrab && !c.tp.pressing) || !this.updateTableRay(c, dt)) {
+      this.hideTable(c);
+      if (c.ctrl.userData.grabbing || !c.tp.pressing) this.setHover(c.pointer, null, 'xr');
+      return;
+    }
+    // While pinched, the hover stays on what the pinch began on (no flicker to the next button).
+    const r = c.tp.pressing && c.tp.pending ? c.tp.pending : this.castTable(c.pointer);
+    if (c.tp.pressing && !c.tp.pending && r) c.tp.pending = r;
+    this.setHover(c.pointer, r, 'xr');
+    const o = c.tp.smooth.origin,
+      d = c.tp.smooth.dir;
+    const len = r ? Math.min(r.hit.distance, POINTER.drawn) : POINTER.idle;
+    const pos = (c.tp.line.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+    pos.set([o.x, o.y, o.z, o.x + d.x * len * 0.5, o.y + d.y * len * 0.5, o.z + d.z * len * 0.5, o.x + d.x * len, o.y + d.y * len, o.z + d.z * len]);
+    c.tp.line.geometry.getAttribute('position').needsUpdate = true;
+    c.tp.line.visible = true;
+    const dot = c.tp.dot;
+    dot.visible = !!r;
+    if (r) {
+      const n = r.hit.face?.normal.clone().transformDirection(r.hit.object.matrixWorld) ?? new THREE.Vector3(0, 1, 0);
+      if (n.dot(d) > 0) n.negate();
+      dot.position.copy(r.hit.point).addScaledVector(n, 0.002);
+      dot.lookAt(r.hit.point.clone().add(n));
+      dot.scale.setScalar(Math.max(1, r.hit.distance * 0.9) * (c.tp.pressing ? 0.7 : 1));
+    }
+  }
+
   /** Per-frame hover update for mouse and VR pointers. */
   update() {
     if (this.renderer.xr.isPresenting) {
       this.updatePokes();
+      const now = performance.now() / 1000;
+      const dt = this.tpClock < 0 ? 0 : Math.min(0.1, now - this.tpClock);
+      this.tpClock = now;
+      const table = this.tableMode();
       for (const c of this.controllers) {
         if (!c.ctrl.userData.connected) continue;
+        if (table) {
+          this.updateTable(c, dt);
+          continue;
+        }
+        if (c.tp.line.visible || c.tp.dot.visible) {
+          this.hideTable(c);
+          this.setHover(c.pointer, null, 'xr');
+        }
+        c.tp.smooth.reset();
         this.updateControllerRay(c);
         if (c.ctrl.userData.grabbing || c.ctrl.userData.nearGrab || !this.lasersOn()) {
           // Hand is busy holding or reaching for something: hide the laser.

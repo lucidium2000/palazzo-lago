@@ -1372,6 +1372,8 @@ export interface Comfort {
   vignette: boolean;
   /** Show laser pointers (off: you do everything with your hands, by touch). */
   lasers: boolean;
+  /** The table pointer at betting and card tables (tablepointer.ts): auto (on while you're at one) or off (hands there too). */
+  tablePointer: 'auto' | 'off';
   /** Drunk visual effects (haze, blur, sway): full, mild or off. The gameplay (luck, slower legs, the breather) stays either way. */
   drunkFx: DrunkFxMode;
   /** Show mood changes: a tiny face over someone's head for a moment when their mood with you changes (moodmark.ts). */
@@ -1383,13 +1385,14 @@ export interface Comfort {
 }
 
 export function loadComfort(): Comfort {
-  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, drunkFx: 'full', moodMarks: true, walkInPlace: true, flashes: 'full' };
+  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, tablePointer: 'auto', drunkFx: 'full', moodMarks: true, walkInPlace: true, flashes: 'full' };
   try {
     const c = { ...d, ...JSON.parse(localStorage.getItem('palazzo-lago.comfort') || '{}') } as Comfort;
     if (!DRUNK_FX_MODES.includes(c.drunkFx)) c.drunkFx = 'full';
     if (typeof c.moodMarks !== 'boolean') c.moodMarks = true;
     if (typeof c.walkInPlace !== 'boolean') c.walkInPlace = true;
     if (!['full', 'gentle', 'off'].includes(c.flashes)) c.flashes = 'full';
+    if (c.tablePointer !== 'off') c.tablePointer = 'auto';
     return c;
   } catch {
     return d;
