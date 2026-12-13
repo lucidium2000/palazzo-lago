@@ -112,9 +112,12 @@ describe('arriving at the Palazzo Lago (ArrivalGuide)', () => {
     // The same win again pays nothing more.
     e.g.event({ kind: 'result', game: 'craps', staked: 10, returned: 20, profit: 10 });
     expect(e.paid.filter(([, id]) => id === 'craps')).toHaveLength(1);
-    // Progress shows on the objective line.
+    // Counts show on the objective line (the $300 running total is the only count).
     e.g.event({ kind: 'result', game: 'blackjack', staked: 10, returned: 20 });
-    expect(e.g.state.progress.blackjack).toBe(1);
+    expect(e.g.state.progress.winnings).toBe(30); // $10 + $10 at craps, $10 here
+    // One winning hand is the whole blackjack mission.
+    expect(e.g.done.has('blackjack')).toBe(true);
+    expect(e.paid.filter(([, id]) => id === 'blackjack')).toHaveLength(1);
     // (The celebrations said what's next: nothing more in the strip.)
     expect(e.vr.length).toBe(1);
   });

@@ -52,9 +52,11 @@ describe('before the Last Night: the missions, then a nudge to start it', () => 
     expect(room.skipped).toBe(true);
     expect(v.current?.id).toBe('a-piggy');
     expect(v.total).toBe(9);
-    const bj = view({ ...ids('checkin', 'craps', 'piggy'), progress: { blackjack: 1 } });
-    expect(bj.current).toMatchObject({ id: 'a-blackjack', progress: '1/2', frac: 0.5, line: 'Win 2 hands of blackjack 1/2' });
-    expect(bj.current?.label).toBe('Blackjack wins 1/2');
+    const bj = view(ids('checkin', 'craps', 'piggy'));
+    expect(bj.current).toMatchObject({ id: 'a-blackjack', line: 'Win a hand of blackjack' });
+    expect(bj.current?.progress).toBeUndefined();
+    const cash = view({ ...ids('checkin', 'craps', 'piggy', 'blackjack', 'roulette', 'poker'), progress: { winnings: 150 } });
+    expect(cash.current).toMatchObject({ id: 'a-winnings', progress: '$150/$300', frac: 0.5, line: 'Win $300 at the games tonight $150/$300' });
     const all = view(ids('checkin', 'craps', 'piggy', 'blackjack', 'roulette', 'poker', 'winnings', 'pool'));
     expect(all.current?.id).toBe('ln-start');
     expect(all.current?.line).toMatch(/Last Night/);
@@ -144,11 +146,12 @@ describe('the nudge', () => {
     expect(n.update(1, v1, true)).toBeNull();
     expect(n.since).toBeLessThan(2);
     expect(n.update(NUDGE_AFTER, v1, true)?.id).toBe('a-room');
-    // Progress on a count (1/2) starts the clock again too.
+    // Progress on a count ($150/$300) starts the clock again too.
     const n2 = new Nudger();
-    const b0 = view(ids('checkin', 'craps', 'piggy'));
+    const six = ids('checkin', 'craps', 'piggy', 'blackjack', 'roulette', 'poker');
+    const b0 = view(six);
     n2.update(NUDGE_AFTER - 10, b0, true);
-    expect(n2.update(1, view({ ...ids('checkin', 'craps', 'piggy'), progress: { blackjack: 1 } }), true)).toBeNull();
+    expect(n2.update(1, view({ ...six, progress: { winnings: 150 } }), true)).toBeNull();
     expect(n2.since).toBeLessThan(2);
   });
 

@@ -78,22 +78,30 @@ describe('win detection, per game', () => {
     expect(missionEvent(relaxed, win('piggy', 6, 9, { bet: 6 })).completed).toEqual(['piggy']);
   });
 
-  it('blackjack: two winning hands (a push or a loss is not one)', () => {
-    let s = ev(freshMissions(), win('blackjack', 10, 10), win('blackjack', 10, 0));
-    expect(s.progress.blackjack ?? 0).toBe(0);
-    s = ev(s, win('blackjack', 10, 20));
-    expect(progressText(MISSIONS.find((m) => m.id === 'blackjack')!, s)).toBe('1/2');
-    const o = missionEvent(s, win('blackjack', 10, 25));
-    expect(o.completed).toEqual(['blackjack']);
+  it('blackjack: one winning hand does it (a push or a loss is not, until relaxed)', () => {
+    const s = ev(freshMissions(), win('blackjack', 10, 10), win('blackjack', 10, 0));
+    expect(s.done).not.toContain('blackjack');
+    expect(progressText(MISSIONS.find((m) => m.id === 'blackjack')!, s)).toBeNull();
+    expect(missionEvent(s, win('blackjack', 10, 20)).completed).toEqual(['blackjack']);
+    // Relaxed: a push counts too.
+    expect(missionEvent({ ...s, relaxed: ['blackjack'] }, win('blackjack', 10, 10)).completed).toEqual(['blackjack']);
+    expect(missionEvent({ ...s, relaxed: ['blackjack'] }, win('blackjack', 10, 0)).completed).toEqual([]);
   });
 
-  it('roulette: two winning spins, or a straight-up number at once', () => {
-    let s = ev(freshMissions(), win('roulette', 10, 20));
-    expect(s.done).not.toContain('roulette');
-    s = ev(s, win('roulette', 30, 20));
+  it('roulette: one winning spin does it (a spin that pays back less than the stake is not, until relaxed)', () => {
+    const s = ev(freshMissions(), win('roulette', 30, 20), win('roulette', 10, 0));
     expect(s.done).not.toContain('roulette');
     expect(missionEvent(s, win('roulette', 10, 20)).completed).toContain('roulette');
     expect(missionEvent(freshMissions(), win('roulette', 1, 36, { straight: true })).completed).toContain('roulette');
+    // A straight-up number hit counts even when the red bet beside it lost more.
+    expect(missionEvent(freshMissions(), win('roulette', 41, 36, { straight: true })).completed).toContain('roulette');
+    // Relaxed: any money back from a spin.
+    expect(missionEvent({ ...s, relaxed: ['roulette'] }, win('roulette', 30, 20)).completed).toContain('roulette');
+  });
+
+  it('one task per mission: no game mission asks for a count (only the $300 running total does)', () => {
+    expect(MISSIONS.filter((m) => m.need).map((m) => m.id)).toEqual(['winnings']);
+    for (const m of MISSIONS) expect(`${m.title} ${m.why} ${m.done} ${m.watch}`, m.id).not.toMatch(/\btwice\b|\b2 (hands|spins|wins)\b|\btwo (hands|spins|wins|pots)\b/i);
   });
 
   it('poker: a pot won (a showdown counts once relaxed)', () => {
@@ -150,10 +158,10 @@ describe('stuck: relax, skip', () => {
   });
 
   it('a count already past the relaxed need completes as it relaxes', () => {
-    const s: MissionState = { ...done('checkin', 'craps', 'piggy'), progress: { blackjack: 1 } };
+    const s: MissionState = { ...done('checkin', 'craps', 'piggy', 'blackjack', 'roulette', 'poker'), progress: { winnings: 160 } };
     const r = tickMissions(s, RELAX_AFTER + 1);
-    expect(r.relaxedNow).toBe('blackjack');
-    expect(r.completed).toEqual(['blackjack']);
+    expect(r.relaxedNow).toBe('winnings');
+    expect(r.completed).toEqual(['winnings']);
   });
 
   it('optional ones can always be skipped', () => {
