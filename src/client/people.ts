@@ -996,7 +996,10 @@ export class Crowd {
       }
 
       if (p.driven) {
-        if (p.rig) this.poseRig(p, i, dt, 0);
+        // A friend (or their crew): animated like anyone else by how far off they are, and not posed
+        // while out of view (poseRig). (They used to be posed in full every frame wherever they were:
+        // with a full room, up to seven friends and their crews across the resort, every frame.)
+        if (p.rig) this.poseRig(p, i, dt, Math.hypot(playerHead.x - p.pos.x, playerHead.z - p.pos.z));
         else this.pose(p, i, time);
         return;
       }

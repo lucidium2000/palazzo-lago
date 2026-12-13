@@ -186,3 +186,34 @@ describe('posing people out of view', () => {
     expect(turned).toBeLessThan(1.3);
   });
 });
+
+describe('friends (driven bodies) get the same level of detail', () => {
+  it('a friend far off is posed one frame in three, one behind you not until seen; close by, every frame, onPose each time', async () => {
+    const { crowd: c } = await crowd();
+    const friend = (x: number, z: number) => {
+      const p = c.add('buddy', look, new THREE.Vector3(x, 0, z))!;
+      p.rig = fakeRig();
+      p.driven = true;
+      let posed = 0;
+      p.onPose = () => posed++;
+      return { p, posed: () => posed };
+    };
+    const far = friend(0, -20),
+      behind = friend(0, 8),
+      near = friend(1, -1);
+    const eye = new THREE.Vector3(0, 1.65, 0);
+    c.view = view(eye, new THREE.Vector3(0, 1.65, -1));
+    const dt = 1 / 60;
+    for (let f = 0; f < 12; f++) c.update(dt, f * dt, new THREE.Vector3(), eye);
+    const steps = (p: PersonT) => (p.rig as never as { steps: number[] }).steps.length;
+    expect(steps(near.p)).toBe(12);
+    expect(near.posed()).toBe(12);
+    expect(steps(far.p)).toBe(4);
+    expect(far.posed()).toBe(4);
+    expect(steps(behind.p)).toBe(1);
+    // Still where they are (and drawn: friends aren't culled).
+    expect(far.p.rig!.root.position.z).toBe(-20);
+    expect(behind.p.rig!.root.position.z).toBe(8);
+    expect(far.p.culled).toBe(false);
+  });
+});
