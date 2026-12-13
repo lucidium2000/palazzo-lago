@@ -3597,6 +3597,7 @@ async function main() {
   const walkCheck = { left: 0, t: 0 };
   renderer.setAnimationLoop(() => {
     timer.update();
+    player.frame++;
     if (lightingBusy) {
       // Behind the menu: keep the last frame. In the game (or VR): the holding room.
       if (enter.classList.contains('done') || renderer.xr.isPresenting) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lazyEuler } from './lazyeuler';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -263,7 +264,11 @@ export function spawnCharacter(lib: PeopleLib, kind: string, paint?: Paint) {
   let mesh: THREE.SkinnedMesh | null = null;
   root.traverse((o) => {
     // three.js strips '.' from node names (UpperLeg.L -> UpperLegL); index both spellings.
-    if ((o as THREE.Bone).isBone) bones[o.name] = bones[o.name.replace(/\./g, '')] = o as THREE.Bone;
+    if ((o as THREE.Bone).isBone) {
+      bones[o.name] = bones[o.name.replace(/\./g, '')] = o as THREE.Bone;
+      // (Bones turn several times a frame and nobody reads their Euler angles: worked out only if asked.)
+      lazyEuler(o);
+    }
     if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh;
     o.raycast = () => {};
   });
