@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { skipHiddenChildren } from './hiddenmatrix';
 import type { Quality } from './quality';
 import type { World } from './world';
 import { spawnCharacter, type PeopleLib } from './assets';
@@ -550,6 +551,8 @@ export class Crowd {
     this.reserve = Crowd.stageShare(q.people);
     this.max = q.people + Crowd.poolShare(q.people) + Crowd.stageShare(q.people) + promenadeShare(q.people) + entranceShare(q.people) + bowlingShare(q.people) + ROOM_SHARE; // your crew, the guards, and seven friends with their crews
     scene.add(this.group);
+    // Bodies out of sight (culled) keep their bones' last world matrices instead of having them worked out again every frame.
+    skipHiddenChildren(this.group);
     const cloth = new THREE.MeshStandardMaterial({ roughness: 0.75, envMapIntensity: 0.6 });
     const satin = new THREE.MeshStandardMaterial({ roughness: 0.35, envMapIntensity: 1.0 });
     const skin = new THREE.MeshStandardMaterial({ roughness: 0.6, map: faceTexture() });
