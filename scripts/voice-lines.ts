@@ -116,7 +116,8 @@ for (const t of callLines()) add(STAFF.stickman, t);
       if (r.next) walkK(r.next, voice);
     }
   };
-  for (const ch of GUESTS) {
+  // (An old regular's stand-in is their own el_ voice: no Kokoro voice is an old one. Nothing to record here.)
+  for (const ch of GUESTS.filter((g) => !g.fallback.startsWith('el_'))) {
     for (const n of ch.openers) walkK(n, ch.fallback);
     for (const t of [...ch.quips, ...ch.win, ...ch.cheers, ...ch.huh, ch.bye.walkedOff, ch.bye.timedOut]) add(ch.fallback, t);
     for (const t of smallTalkLines().guests[ch.id] ?? []) add(ch.fallback, t);
@@ -128,7 +129,7 @@ for (const t of callLines()) add(STAFF.stickman, t);
   const { GUESTS } = await import('../src/client/cast');
   const { STAFF, CREW_VOICES } = await import('../src/client/speech');
   const stand: Record<string, string> = { ...Object.fromEntries(GUESTS.map((g) => [g.id, g.fallback])), ...STAFF, crew_rocco: CREW_VOICES[0], crew_dev: CREW_VOICES[1], crew_mikey: CREW_VOICES[2] };
-  for (const [who, set] of Object.entries(REACTIONS)) if (stand[who]) for (const list of Object.values(set)) for (const t of list) add(stand[who], t);
+  for (const [who, set] of Object.entries(REACTIONS)) if (stand[who] && !stand[who].startsWith('el_')) for (const list of Object.values(set)) for (const t of list) add(stand[who], t);
   for (const [k, pv] of Object.entries(PLAYER_STANDIN)) for (const t of replyLabels()) add(pv, t), void k;
 }
 

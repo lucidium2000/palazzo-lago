@@ -18,6 +18,7 @@ import { blendBag, defaultHand, gripOf, pulledBag, stoodBag, type BagPose } from
 import { eyeY, GAZE, gazeAngles, gazeTarget, turnBone, type Gazer } from './gaze';
 import { applyMoodPose } from './moodbody';
 import { limitTwist, MAX_POSE_STEP, restoreClipPose, saveClipPose } from './clipbase';
+import { HAIR_GREY } from './voiceprofile';
 
 /** Beyond this, people aren't drawn on any tier (the far parts of the resort: the Promenade, the suite). */
 const FAR_CULL = 120;
@@ -310,7 +311,6 @@ export class Person {
 // metallic cocktail dresses, smart-casual and resort wear; no clashing brights.
 const SKIN = [0xf4d8c4, 0xecc4a6, 0xe2b08c, 0xd29b74, 0xc08660, 0xa8714c, 0x8e5a3a, 0x7a4a30, 0x6a3f28, 0x5a3523];
 const HAIR_YOUNG = [0x120d0b, 0x1e1510, 0x2e1f15, 0x45301f, 0x5e3f26, 0x6e3a20, 0x8a6a46, 0xb8955e, 0xd8c49a, 0x3a2416];
-const HAIR_GREY = [0x8a847c, 0xb4aea6, 0xd2cdc4, 0x5e5650];
 const SUITS = [0x0c0c0e, 0x101524, 0x161c30, 0x232428, 0x34363b, 0x1c2235, 0x2b211a, 0x3a3d44];
 const SHIRTS = [0xf4f2ec, 0xf4f2ec, 0xece4d4, 0xd2dde9, 0xe9d7d4, 0x121214];
 const TIES = [0x0e0e10, 0x4e1220, 0x1a2342, 0x7c7e84, 0x2e3a2a, 0x5a4220];
@@ -412,7 +412,10 @@ export function poolLook(): Look {
 }
 
 export function staffLook(kind: 'dealer' | 'dealerF' | 'bar' | 'waiter' | 'pianist'): Look {
-  const base = randomLook();
+  // Never grey: every staff voice is a young or middle-aged one (voiceprofile.ts), and a voice has to fit its body.
+  const drawn = randomLook();
+  const grey = HAIR_GREY.indexOf(drawn.hair);
+  const base = grey < 0 ? drawn : { ...drawn, hair: HAIR_YOUNG[(grey * 3) % HAIR_YOUNG.length] };
   const uniform = { jewel: SILVER, glint: false, shoes: 0x0a0909, shoeSurf: 'leather' as Surface, shirtSurf: 'cotton' as Surface, topSurf: 'wool' as Surface, bottomSurf: 'wool' as Surface };
   const hair = base.hair;
   // Dealers: black waistcoat look, white shirt, the house's burgundy tie.

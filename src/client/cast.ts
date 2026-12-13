@@ -1,5 +1,9 @@
 import type { Node } from './dialogueLines';
 
+/** Age bands for voices and the people saying them: young (20s), adult (30s-50s), old (60s and up). */
+export type AgeBand = 'young' | 'adult' | 'old';
+export type Sex = 'male' | 'female';
+
 /**
  * The regulars: a cast of characters with personalities. Every guest in the
  * casino is played by one of them (by their seed), so the same person always
@@ -15,11 +19,21 @@ export interface Character {
   id: string;
   name: string;
   gender: 'male' | 'female';
+  /**
+   * How old they sound (and look: voiceprofile.ts). 'old' ones are only ever played by a grey-haired body,
+   * the others never by one; their voice (and any stand-in) must be the same sex and age band.
+   */
+  age: AgeBand;
+  /** The bodies (character models, assets.ts) that suit them; none given: any of their sex's. */
+  wears?: readonly string[];
   /** Who they are (also the ElevenLabs direction for their performance). */
   bio: string;
   /** Casting brief for picking an ElevenLabs voice. */
   voiceHint: string;
-  /** Kokoro voice used until their ElevenLabs voice is recorded. */
+  /**
+   * Kokoro voice used until their ElevenLabs voice is recorded (same sex and age band: voiceprofile.ts).
+   * Their own el_ voice when no Kokoro voice fits (no Kokoro voice is an old one).
+   */
   fallback: string;
   openers: Node[];
   /** Said as you pass by. */
@@ -38,6 +52,8 @@ export const GUESTS: Character[] = [
     id: 'vinnie',
     name: 'Vinnie',
     gender: 'male',
+    age: 'adult',
+    wears: ['male_suit', 'male_casual_2'],
     bio: 'A loud, generous high roller from New Jersey in a shiny suit. Calls everyone "my friend", tips big, tells stories with his hands.',
     voiceHint: 'middle-aged man, New Jersey / New York Italian-American accent, raspy, big and warm, fast talker',
     fallback: 'am_onyx',
@@ -67,9 +83,11 @@ export const GUESTS: Character[] = [
     id: 'dale',
     name: 'Dale',
     gender: 'male',
+    age: 'old',
+    wears: ['male_suit', 'male_casual_2', 'male_beach'],
     bio: 'A laid-back Texas oilman in a cowboy hat and boots. Slow drawl, folksy sayings, never in a hurry, quietly a very good poker player.',
     voiceHint: 'older man, thick Texas drawl, deep, slow and relaxed, warm and folksy',
-    fallback: 'am_echo',
+    fallback: 'el_dale',
     openers: [
       {
         say: "Well, howdy. You look about as lost as I was my first time here. Need a hand findin' somethin'?",
@@ -96,6 +114,7 @@ export const GUESTS: Character[] = [
     id: 'marcus',
     name: 'Marcus',
     gender: 'male',
+    age: 'young',
     bio: 'The best man of a bachelor party from Atlanta. Smooth, funny, hyping everyone up, laughs easily, slightly losing track of the groom.',
     voiceHint: 'young adult man, Atlanta / Southern American, smooth, energetic, charismatic, laughs a lot',
     fallback: 'am_liam',
@@ -125,6 +144,8 @@ export const GUESTS: Character[] = [
     id: 'reggie',
     name: 'Reginald',
     gender: 'male',
+    age: 'adult',
+    wears: ['male_suit', 'male_casual_2'],
     bio: 'A posh London banker on a work trip that turned into a holiday. Dry wit, impeccable manners, mildly baffled by everything being so big.',
     voiceHint: 'middle-aged man, upper-class British (RP) accent, dry, witty, measured, refined',
     fallback: 'bm_daniel',
@@ -154,6 +175,7 @@ export const GUESTS: Character[] = [
     id: 'tommy',
     name: 'Tommy',
     gender: 'male',
+    age: 'young',
     bio: 'A nervous first-timer accountant from Ohio. Knows all the odds, is terrified of actually betting, sweetly overexcited about everything.',
     voiceHint: 'young man, Midwestern American, nasal, nervous and fast, earnest, a bit nerdy',
     fallback: 'am_liam',
@@ -183,9 +205,11 @@ export const GUESTS: Character[] = [
     id: 'sal',
     name: 'Sal',
     gender: 'male',
+    age: 'old',
+    wears: ['male_suit', 'male_casual_2'],
     bio: 'A retired lounge singer who has played every room in Vegas since the seventies. Nostalgic, charming, hums between sentences, everyone knows him.',
     voiceHint: 'elderly man, classic Vegas crooner, smooth deep baritone, warm, theatrical, old New York',
-    fallback: 'am_onyx',
+    fallback: 'el_sal',
     openers: [
       {
         say: "[hums] Ah, you should've seen this town in seventy-six, kid. You want to hear a story?",
@@ -215,9 +239,10 @@ GUESTS.push(
     id: 'margo',
     name: 'Margo',
     gender: 'female',
+    age: 'old',
     bio: 'A retired Vegas showgirl, still glamorous in sequins. Sassy, sharp, has seen everything twice, gives blunt advice with a wink.',
     voiceHint: 'older woman, husky smoky voice, sassy, confident, theatrical, classic American',
-    fallback: 'af_nicole',
+    fallback: 'el_margo',
     openers: [
       {
         say: "Honey, I danced on that stage for twenty years. You want some advice about this town?",
@@ -244,6 +269,7 @@ GUESTS.push(
     id: 'priya',
     name: 'Priya',
     gender: 'female',
+    age: 'adult',
     bio: "A tech executive from San Francisco on a girls' trip. Fast, competitive, treats blackjack like a spreadsheet, secretly loves the cheesy slots.",
     voiceHint: 'woman in her thirties, Californian American, crisp, fast, confident, playful',
     fallback: 'af_sarah',
@@ -273,6 +299,8 @@ GUESTS.push(
     id: 'destiny',
     name: 'Destiny',
     gender: 'female',
+    age: 'young',
+    wears: ['female_formal', 'female_casual'],
     bio: 'A bubbly bride-to-be on her bachelorette weekend, wearing a veil and a sash. Tipsy, loving, hugs strangers, squeals a lot.',
     voiceHint: 'young woman, bubbly, high energy, giggly, Southern Californian, a little tipsy',
     fallback: 'af_nova',
@@ -302,9 +330,11 @@ GUESTS.push(
     id: 'eleanor',
     name: 'Eleanor',
     gender: 'female',
+    age: 'old',
+    wears: ['female_formal', 'female_suit'],
     bio: 'An elegant British widow in pearls who plays very high stakes baccarat and never shows her cards. Warm but formidable, wickedly dry.',
     voiceHint: 'older woman, refined British accent, elegant, calm, low, dry humour',
-    fallback: 'bf_emma',
+    fallback: 'el_eleanor',
     openers: [
       {
         say: 'Good evening. Do you play cards, or do you merely watch them, like most people?',
@@ -331,6 +361,7 @@ GUESTS.push(
     id: 'kayla',
     name: 'Kayla',
     gender: 'female',
+    age: 'adult',
     bio: 'A night-shift nurse from Minnesota on her first real vacation in years. Warm, friendly, laughs at her own jokes, a little starstruck by everything.',
     voiceHint: 'woman in her thirties, Minnesota / Midwestern accent, warm, friendly, cheerful',
     fallback: 'af_heart',
@@ -360,6 +391,8 @@ GUESTS.push(
     id: 'rosa',
     name: 'Rosa',
     gender: 'female',
+    age: 'adult',
+    wears: ['female_formal', 'female_suit'],
     bio: 'A cool, unreadable card shark from Miami in a black dress. Speaks little, notices everything, amused by amateurs, never in a hurry.',
     voiceHint: 'woman in her forties, slight Cuban-American Miami accent, low, cool, slow, mysterious',
     fallback: 'af_kore',
@@ -388,39 +421,56 @@ GUESTS.push(
 );
 
 /** Staff and your crew: their voices (their lines are elsewhere: speech.ts). */
-export const SPEAKERS: { id: string; name: string; bio: string; voiceHint: string }[] = [
-  { id: 'bartender', name: 'Gia', bio: "Bar Lago's bartender: warm, quick, witty, remembers every regular's order.", voiceHint: 'woman in her thirties, warm, smooth, friendly, slight Italian-American New York' },
-  { id: 'croupier', name: 'Laurent', bio: 'The roulette croupier: elegant, precise, a touch of Monte Carlo.', voiceHint: 'man, refined, calm, slight French accent, crisp announcer' },
-  { id: 'stickman', name: 'Benny', bio: 'The craps stickman: fast-talking, rhythmic, pure hype.', voiceHint: 'man, Brooklyn accent, energetic, fast, rhythmic, carnival barker' },
-  { id: 'dealer', name: 'Grace', bio: 'Blackjack dealer: friendly, professional, unflappable.', voiceHint: 'woman, professional, friendly, clear American' },
-  { id: 'security', name: 'Security', bio: 'The casino security guards: big, calm, firm, unimpressed.', voiceHint: 'man in his forties, deep, calm, firm, authoritative, American, a bouncer' },
-  { id: 'waitress', name: 'Mia', bio: 'Cocktail waitress: bright, quick, warm, a little flirty with the regulars.', voiceHint: 'woman in her twenties, bright, warm, friendly, upbeat American' },
-  { id: 'waiter', name: 'Theo', bio: 'Cocktail server: polished, charming, discreet.', voiceHint: 'young man, polished, charming, soft British or neutral American' },
-  { id: 'crew_rocco', name: 'Rocco', bio: "Your crew's loud leader: big laugh, big heart, always hyping you up.", voiceHint: 'man in his thirties, loud, booming, Boston or Chicago, big laugh' },
-  { id: 'crew_dev', name: 'Dev', bio: "Your crew's joker: sarcastic, quick, roasts everyone with love.", voiceHint: 'man in his thirties, dry sarcastic humour, quick, American' },
-  { id: 'you_m', name: 'You', bio: 'The player (a man): your replies, out loud.', voiceHint: 'man in his thirties, natural, friendly, relaxed, neutral American' },
-  { id: 'you_f', name: 'You', bio: 'The player (a woman): your replies, out loud.', voiceHint: 'woman in her thirties, natural, friendly, relaxed, neutral American' },
-  { id: 'crew_mikey', name: 'Mikey', bio: "Your crew's lightweight: sweet, excitable, two drinks in and already emotional.", voiceHint: 'young man, sweet, excitable, a little high-pitched, goofy, American' },
+export const SPEAKERS: { id: string; sex: Sex; age: AgeBand; name: string; bio: string; voiceHint: string }[] = [
+  { id: 'bartender', sex: 'female', age: 'adult', name: 'Gia', bio: "Bar Lago's bartender: warm, quick, witty, remembers every regular's order.", voiceHint: 'woman in her thirties, warm, smooth, friendly, slight Italian-American New York' },
+  { id: 'croupier', sex: 'male', age: 'adult', name: 'Laurent', bio: 'The roulette croupier: elegant, precise, a touch of Monte Carlo.', voiceHint: 'man, refined, calm, slight French accent, crisp announcer' },
+  { id: 'stickman', sex: 'male', age: 'adult', name: 'Benny', bio: 'The craps stickman: fast-talking, rhythmic, pure hype.', voiceHint: 'man, Brooklyn accent, energetic, fast, rhythmic, carnival barker' },
+  { id: 'dealer', sex: 'female', age: 'adult', name: 'Grace', bio: 'Blackjack dealer: friendly, professional, unflappable.', voiceHint: 'woman, professional, friendly, clear American' },
+  { id: 'security', sex: 'male', age: 'adult', name: 'Security', bio: 'The casino security guards: big, calm, firm, unimpressed.', voiceHint: 'man in his forties, deep, calm, firm, authoritative, American, a bouncer' },
+  { id: 'waitress', sex: 'female', age: 'young', name: 'Mia', bio: 'Cocktail waitress: bright, quick, warm, a little flirty with the regulars.', voiceHint: 'woman in her twenties, bright, warm, friendly, upbeat American' },
+  { id: 'waiter', sex: 'male', age: 'young', name: 'Theo', bio: 'Cocktail server: polished, charming, discreet.', voiceHint: 'young man, polished, charming, soft British or neutral American' },
+  { id: 'crew_rocco', sex: 'male', age: 'adult', name: 'Rocco', bio: "Your crew's loud leader: big laugh, big heart, always hyping you up.", voiceHint: 'man in his thirties, loud, booming, Boston or Chicago, big laugh' },
+  { id: 'crew_dev', sex: 'male', age: 'adult', name: 'Dev', bio: "Your crew's joker: sarcastic, quick, roasts everyone with love.", voiceHint: 'man in his thirties, dry sarcastic humour, quick, American' },
+  { id: 'you_m', sex: 'male', age: 'adult', name: 'You', bio: 'The player (a man): your replies, out loud.', voiceHint: 'man in his thirties, natural, friendly, relaxed, neutral American' },
+  { id: 'you_f', sex: 'female', age: 'adult', name: 'You', bio: 'The player (a woman): your replies, out loud.', voiceHint: 'woman in her thirties, natural, friendly, relaxed, neutral American' },
+  { id: 'crew_mikey', sex: 'male', age: 'young', name: 'Mikey', bio: "Your crew's lightweight: sweet, excitable, two drinks in and already emotional.", voiceHint: 'young man, sweet, excitable, a little high-pitched, goofy, American' },
   // The Promenade's staff (their lines: promenadelines.ts).
-  { id: 'cook_pizza', name: 'Tony', bio: "Forno Lago's pizza man: a big-hearted New Yorker, proud of his oven, calls everyone pal.", voiceHint: 'man in his fifties, New York Italian-American, warm, gravelly, big-hearted, a pizzeria owner' },
-  { id: 'cook_burger', name: 'Duke', bio: 'High Roller Burgers\' grill man: loud, cheerful, hollers his orders across the food court.', voiceHint: 'man in his forties, loud, booming, Texas drawl, cheerful short-order cook energy' },
-  { id: 'cook_noodles', name: 'Mei', bio: 'Golden Dragon Noodle Bar\'s wok master: calm, precise, dry wit, warm underneath.', voiceHint: 'woman in her thirties, calm, precise, low and dry, quietly funny, neutral American' },
-  { id: 'cook_gelato', name: 'Lucia', bio: 'Dolce Vita Gelateria\'s gelataia from Bologna: sunny, sweet, playful, sprinkles in Italian.', voiceHint: 'young woman, bright, sunny, sweet, playful, light Italian accent' },
-  { id: 'clerk', name: 'Simone', bio: 'The Lago Luxe boutique\'s clerk: polished, elegant, quietly witty, never pushy.', voiceHint: 'woman in her thirties, polished, elegant, smooth and low, quietly witty, refined American' },
+  { id: 'cook_pizza', sex: 'male', age: 'adult', name: 'Tony', bio: "Forno Lago's pizza man: a big-hearted New Yorker, proud of his oven, calls everyone pal.", voiceHint: 'man in his fifties, New York Italian-American, warm, gravelly, big-hearted, a pizzeria owner' },
+  { id: 'cook_burger', sex: 'male', age: 'adult', name: 'Duke', bio: 'High Roller Burgers\' grill man: loud, cheerful, hollers his orders across the food court.', voiceHint: 'man in his forties, loud, booming, Texas drawl, cheerful short-order cook energy' },
+  { id: 'cook_noodles', sex: 'female', age: 'adult', name: 'Mei', bio: 'Golden Dragon Noodle Bar\'s wok master: calm, precise, dry wit, warm underneath.', voiceHint: 'woman in her thirties, calm, precise, low and dry, quietly funny, neutral American' },
+  { id: 'cook_gelato', sex: 'female', age: 'young', name: 'Lucia', bio: 'Dolce Vita Gelateria\'s gelataia from Bologna: sunny, sweet, playful, sprinkles in Italian.', voiceHint: 'young woman, bright, sunny, sweet, playful, light Italian accent' },
+  { id: 'clerk', sex: 'female', age: 'adult', name: 'Simone', bio: 'The Lago Luxe boutique\'s clerk: polished, elegant, quietly witty, never pushy.', voiceHint: 'woman in her thirties, polished, elegant, smooth and low, quietly witty, refined American' },
   // The Lobby's front desk clerks (their lines: frontdesklines.ts).
-  { id: 'desk_elena', name: 'Elena', bio: "Front desk clerk at Palazzo Lago's Lobby, and the Diamond members' host: warm, polished, unhurried, remembers every regular's name.", voiceHint: 'woman in her thirties, warm, polished, gracious luxury-hotel front desk, clear and soft, neutral American' },
-  { id: 'desk_marco', name: 'Marco', bio: "Front desk clerk at Palazzo Lago's Lobby: bright, quick and friendly, a hotel-school smile, never flustered by a long line.", voiceHint: 'young man in his twenties, bright, friendly, upbeat, professional luxury-hotel front desk, light Italian-American, neutral American' },
+  { id: 'desk_elena', sex: 'female', age: 'adult', name: 'Elena', bio: "Front desk clerk at Palazzo Lago's Lobby, and the Diamond members' host: warm, polished, unhurried, remembers every regular's name.", voiceHint: 'woman in her thirties, warm, polished, gracious luxury-hotel front desk, clear and soft, neutral American' },
+  { id: 'desk_marco', sex: 'male', age: 'young', name: 'Marco', bio: "Front desk clerk at Palazzo Lago's Lobby: bright, quick and friendly, a hotel-school smile, never flustered by a long line.", voiceHint: 'young man in his twenties, bright, friendly, upbeat, professional luxury-hotel front desk, light Italian-American, neutral American' },
   // The pool party's DJ on the mic, calling her a minute before her set (party/concertlines.ts MC).
-  { id: 'dj', name: 'DJ', bio: "The pool party's resident DJ, on the mic between records: a hype man's voice, big, rhythmic, all about the show.", voiceHint: 'man, Brooklyn accent, energetic, fast, rhythmic, carnival barker, big hype-man announcer on a club PA' },
+  { id: 'dj', sex: 'male', age: 'adult', name: 'DJ', bio: "The pool party's resident DJ, on the mic between records: a hype man's voice, big, rhythmic, all about the show.", voiceHint: 'man, Brooklyn accent, energetic, fast, rhythmic, carnival barker, big hype-man announcer on a club PA' },
   // Fight mode's announcer (fight/fightlines.ts ANNOUNCER): an original arcade fighting-game announcer.
-  { id: 'announcer', name: 'Announcer', bio: "Fight mode's announcer: an original arcade fighting-game voice (not any game's), calling the rounds, the knockouts and the winner over the power bars.", voiceHint: 'man, deep, booming, larger than life, hype arcade fighting-game announcer, drawn-out vowels, gravelly, American' },
+  { id: 'announcer', sex: 'male', age: 'adult', name: 'Announcer', bio: "Fight mode's announcer: an original arcade fighting-game voice (not any game's), calling the rounds, the knockouts and the winner over the power bars.", voiceHint: 'man, deep, booming, larger than life, hype arcade fighting-game announcer, drawn-out vowels, gravelly, American' },
   // The pool stage's headliner, between her sets (her lines: party/concertlines.ts).
-  { id: 'nixie', name: 'Nixie Vale', bio: "NIXIE VALE, the pool stage's headliner: an electropop star in her late twenties (an original character). Warm, quick, a little breathless between sets, all about the show and the people who came to see it.", voiceHint: 'young woman in her late twenties, bright, warm, a little husky, energetic pop singer, neutral American' },
+  { id: 'nixie', sex: 'female', age: 'young', name: 'Nixie Vale', bio: "NIXIE VALE, the pool stage's headliner: an electropop star in her late twenties (an original character). Warm, quick, a little breathless between sets, all about the show and the people who came to see it.", voiceHint: 'young woman in her late twenties, bright, warm, a little husky, energetic pop singer, neutral American' },
 ];
 
-/** The character a guest is played by (by gender, then their seed). */
-export function characterFor(seed: number, female: boolean): Character {
-  const pool = GUESTS.filter((c) => c.gender === (female ? 'female' : 'male'));
+/** What a guest's body shows (voiceprofile.ts bodyOf): grey hair (an old one), and the character model they wear. */
+export interface BodyHint {
+  old: boolean;
+  kind?: string;
+}
+
+/**
+ * The character a guest is played by: one of their body's sex, of an age their body shows (grey hair:
+ * an old one; otherwise never one), suited to what they wear where one is; then their seed picks.
+ * Without `body`, by sex alone (only for callers with no body to go by).
+ */
+export function characterFor(seed: number, female: boolean, body?: BodyHint): Character {
+  let pool = GUESTS.filter((c) => c.gender === (female ? 'female' : 'male'));
+  if (body) {
+    const aged = pool.filter((c) => (c.age === 'old') === body.old);
+    if (aged.length) pool = aged;
+    const kind = body.kind;
+    const dressed = kind ? pool.filter((c) => !c.wears || c.wears.includes(kind)) : pool;
+    if (dressed.length) pool = dressed;
+  }
   return pool[Math.floor(Math.abs(seed) * 7919) % pool.length];
 }
 

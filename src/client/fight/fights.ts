@@ -30,6 +30,7 @@ import { CREW_VOICES } from '../speech';
 import { awayFrom, FINISH_SLOW_S, finisherWire, Flight, isUppercutFinish, readFinisher } from './finisher';
 import { FINAL_CHAIN_M, FINAL_M, FINAL_S, FinalWindows, finalShape, finalWire, readFinal } from './final';
 import { FinalCue } from './finalcue';
+import { bodySex } from '../voiceprofile';
 
 /**
  * Fights. Push people around, punch them, slap them, soak them, and they get
@@ -1225,7 +1226,7 @@ export class Fights {
 
   /** Higher voices for the women (the effort sounds). */
   private pitchOf(p: Person) {
-    const fem = (p.look.kind ?? '').startsWith('female') || !!p.look.dress;
+    const fem = bodySex(p.look) === 'female';
     return (fem ? 1.45 : 0.95) + Math.random() * 0.1;
   }
 

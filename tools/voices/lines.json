@@ -2925,13 +2925,6 @@
   "speed": 1
  },
  {
-  "id": "03bdc931",
-  "voice": "af_nicole",
-  "text": "Is that what you're wearing tonight? [laughs] Kidding. Mostly. Having fun?",
-  "say": "Is that what you're wearing tonight? Kidding. Mostly. Having fun?",
-  "speed": 1
- },
- {
   "id": "04556eff",
   "voice": "af_nicole",
   "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
@@ -2950,13 +2943,6 @@
   "speed": 1
  },
  {
-  "id": "0a76cb2f",
-  "voice": "af_nicole",
-  "text": "[angry] Oh, you are going to regret that, sweetie.",
-  "say": "Oh, you are going to regret that, sweetie.",
-  "speed": 1
- },
- {
   "id": "0bfb09af",
   "voice": "af_nicole",
   "text": "The poker room is through the west wall, past Bar Lago.",
@@ -2972,12 +2958,6 @@
   "id": "19135203",
   "voice": "af_nicole",
   "text": "Right on. Right on.",
-  "speed": 1
- },
- {
-  "id": "1975fde3",
-  "voice": "af_nicole",
-  "text": "Suit yourself, sugar. Learn the hard way like the rest of us.",
   "speed": 1
  },
  {
@@ -3020,13 +3000,6 @@
   "id": "227e598f",
   "voice": "af_nicole",
   "text": "A regular! What's your game?",
-  "speed": 1
- },
- {
-  "id": "234c36de",
-  "voice": "af_nicole",
-  "text": "[laughs] Speak up, honey, I'm not getting any younger.",
-  "say": "Speak up, honey, I'm not getting any younger.",
   "speed": 1
  },
  {
@@ -3096,12 +3069,6 @@
   "speed": 1
  },
  {
-  "id": "328f94fe",
-  "voice": "af_nicole",
-  "text": "Oh! Excuse you, honey.",
-  "speed": 1
- },
- {
   "id": "332412ad",
   "voice": "af_nicole",
   "text": "A stomach ache from the buffet.",
@@ -3117,12 +3084,6 @@
   "id": "362d4990",
   "voice": "af_nicole",
   "text": "Sure thing, my friend.",
-  "speed": 1
- },
- {
-  "id": "378f75bd",
-  "voice": "af_nicole",
-  "text": "Ta-ta, darling.",
   "speed": 1
  },
  {
@@ -3144,12 +3105,6 @@
   "speed": 1
  },
  {
-  "id": "3da58b3d",
-  "voice": "af_nicole",
-  "text": "Easy, darling!",
-  "speed": 1
- },
- {
   "id": "3f707a41",
   "voice": "af_nicole",
   "text": "They're all tall.",
@@ -3162,35 +3117,9 @@
   "speed": 1
  },
  {
-  "id": "4055664c",
-  "voice": "af_nicole",
-  "text": "Mm. The strong silent type. Bye now.",
-  "speed": 1
- },
- {
-  "id": "405d512c",
-  "voice": "af_nicole",
-  "text": "[shrieks] OW! Did you just HIT me?!",
-  "say": "OW! Did you just HIT me?!",
-  "speed": 1
- },
- {
-  "id": "4088e464",
-  "voice": "af_nicole",
-  "text": "[yelling] Security, darling! NOW!",
-  "say": "Security, darling! NOW!",
-  "speed": 1
- },
- {
   "id": "40c6be23",
   "voice": "af_nicole",
   "text": "Dry heat, though.",
-  "speed": 1
- },
- {
-  "id": "40e2dafa",
-  "voice": "af_nicole",
-  "text": "Then get a drink and get on the dance floor, darling.",
   "speed": 1
  },
  {
@@ -3232,13 +3161,6 @@
   "speed": 1
  },
  {
-  "id": "4a7eb561",
-  "voice": "af_nicole",
-  "text": "[yelling] OUCH! Security! SECURITY!",
-  "say": "OUCH! Security! SECURITY!",
-  "speed": 1
- },
- {
   "id": "4ad0dbe7",
   "voice": "af_nicole",
   "text": "He's playing all night. Grab a lounger before they're gone!",
@@ -3251,13 +3173,6 @@
   "speed": 1
  },
  {
-  "id": "4bdf726a",
-  "voice": "af_nicole",
-  "text": "Never chase your losses, never trust a man in a fedora, and always tip the bartender. [laughs]",
-  "say": "Never chase your losses, never trust a man in a fedora, and always tip the bartender.",
-  "speed": 1
- },
- {
   "id": "4f6952ab",
   "voice": "af_nicole",
   "text": "I'm Grace. Welcome to my table.",
@@ -3267,18 +3182,6 @@
   "id": "4f8c6d53",
   "voice": "af_nicole",
   "text": "The blackjack tables are right in the middle of the pit.",
-  "speed": 1
- },
- {
-  "id": "52007e53",
-  "voice": "af_nicole",
-  "text": "Darling, I'm fabulous. I'm always fabulous.",
-  "speed": 1
- },
- {
-  "id": "531f8f57",
-  "voice": "af_nicole",
-  "text": "Honey, I danced on that stage for twenty years. You want some advice about this town?",
   "speed": 1
  },
  {
@@ -3303,19 +3206,6 @@
   "id": "62fd6b5f",
   "voice": "af_nicole",
   "text": "Ha! When in Vegas. Cheers!",
-  "speed": 1
- },
- {
-  "id": "63252bc3",
-  "voice": "af_nicole",
-  "text": "To bad decisions and good stories.",
-  "speed": 1
- },
- {
-  "id": "633aaf66",
-  "voice": "af_nicole",
-  "text": "[outraged] This is vintage, you animal!",
-  "say": "This is vintage, you animal!",
   "speed": 1
  },
  {
@@ -3345,13 +3235,6 @@
   "speed": 1
  },
  {
-  "id": "6aa8de11",
-  "voice": "af_nicole",
-  "text": "[groans] Ohh! You little... OW!",
-  "say": "Ohh! You little... OW!",
-  "speed": 1
- },
- {
   "id": "6baaa903",
   "voice": "af_nicole",
   "text": "Two hours ago.",
@@ -3367,12 +3250,6 @@
   "id": "6fc222ff",
   "voice": "af_nicole",
   "text": "Which one?",
-  "speed": 1
- },
- {
-  "id": "71a711cb",
-  "voice": "af_nicole",
-  "text": "Encore, darling!",
   "speed": 1
  },
  {
@@ -3392,13 +3269,6 @@
   "voice": "af_nicole",
   "text": "[firm] Next one gets you escorted out.",
   "say": "Next one gets you escorted out.",
-  "speed": 1
- },
- {
-  "id": "75792b3c",
-  "voice": "af_nicole",
-  "text": "[angry] Excuse me?! Did you throw that at me?",
-  "say": "Excuse me?! Did you throw that at me?",
   "speed": 1
  },
  {
@@ -3451,22 +3321,9 @@
   "speed": 1
  },
  {
-  "id": "7e628cff",
-  "voice": "af_nicole",
-  "text": "[annoyed] Honey, aim somewhere else.",
-  "say": "Honey, aim somewhere else.",
-  "speed": 1
- },
- {
   "id": "82602013",
   "voice": "af_nicole",
   "text": "Then that's where I'm headed. Good luck!",
-  "speed": 1
- },
- {
-  "id": "85bd9b92",
-  "voice": "af_nicole",
-  "text": "Sweetheart, I didn't hear a word. Yes, yes, lovely.",
   "speed": 1
  },
  {
@@ -3555,18 +3412,6 @@
   "speed": 1
  },
  {
-  "id": "a982c66a",
-  "voice": "af_nicole",
-  "text": "Now THAT is a showstopper!",
-  "speed": 1
- },
- {
-  "id": "a9babb48",
-  "voice": "af_nicole",
-  "text": "Cheers, darling.",
-  "speed": 1
- },
- {
   "id": "ab726ae6",
   "voice": "af_nicole",
   "text": "Keep your eyes open, it happens all night.",
@@ -3591,13 +3436,6 @@
   "speed": 1
  },
  {
-  "id": "b8e0ad2a",
-  "voice": "af_nicole",
-  "text": "[gasps] Watch it, sweetheart!",
-  "say": "Watch it, sweetheart!",
-  "speed": 1
- },
- {
   "id": "b9438d81",
   "voice": "af_nicole",
   "text": "The slots are on the east side of the floor. You'll hear them.",
@@ -3616,18 +3454,6 @@
   "speed": 1
  },
  {
-  "id": "c0d96434",
-  "voice": "af_nicole",
-  "text": "Sugar, I don't give directions. Ask someone in a uniform.",
-  "speed": 1
- },
- {
-  "id": "c3b89804",
-  "voice": "af_nicole",
-  "text": "Evening, gorgeous.",
-  "speed": 1
- },
- {
   "id": "c40e79cd",
   "voice": "af_nicole",
   "text": "[yelling] OUCH! What is wrong with you?!",
@@ -3638,13 +3464,6 @@
   "id": "c59bf1e4",
   "voice": "af_nicole",
   "text": "Perfect, thank you! Maybe see you down there.",
-  "speed": 1
- },
- {
-  "id": "c62a81ca",
-  "voice": "af_nicole",
-  "text": "[laughs] Look at you.",
-  "say": "Look at you.",
   "speed": 1
  },
  {
@@ -3663,12 +3482,6 @@
   "id": "c835e3c5",
   "voice": "af_nicole",
   "text": "She started it.",
-  "speed": 1
- },
- {
-  "id": "ca7d94fd",
-  "voice": "af_nicole",
-  "text": "In my day, this was all sawdust and cigarettes.",
   "speed": 1
  },
  {
@@ -3709,19 +3522,6 @@
   "speed": 1
  },
  {
-  "id": "d3ae948d",
-  "voice": "af_nicole",
-  "text": "[shrieking] SECURITY! SECURITY! Somebody help me!",
-  "say": "SECURITY! SECURITY! Somebody help me!",
-  "speed": 1
- },
- {
-  "id": "d3f25936",
-  "voice": "af_nicole",
-  "text": "Margo, honey. They used to put it in lights.",
-  "speed": 1
- },
- {
   "id": "d71d5d8a",
   "voice": "af_nicole",
   "text": "Respect. Somebody has to remember this night!",
@@ -3740,13 +3540,6 @@
   "speed": 1
  },
  {
-  "id": "df026853",
-  "voice": "af_nicole",
-  "text": "[shrieks] My HAIR! Do you know how long this took?!",
-  "say": "My HAIR! Do you know how long this took?!",
-  "speed": 1
- },
- {
   "id": "e27be64a",
   "voice": "af_nicole",
   "text": "Forty dollars.",
@@ -3756,12 +3549,6 @@
   "id": "e41f04aa",
   "voice": "af_nicole",
   "text": "Where are you guys from?",
-  "speed": 1
- },
- {
-  "id": "e75f5b1a",
-  "voice": "af_nicole",
-  "text": "Ow! Who raised you?",
   "speed": 1
  },
  {
@@ -3780,12 +3567,6 @@
   "id": "ecad7e2a",
   "voice": "af_nicole",
   "text": "Ow! Please stop.",
-  "speed": 1
- },
- {
-  "id": "eccbde41",
-  "voice": "af_nicole",
-  "text": "Good. That's the only rule that matters.",
   "speed": 1
  },
  {
@@ -3816,12 +3597,6 @@
   "id": "f6429bf0",
   "voice": "af_nicole",
   "text": "No worries. Have a good one!",
-  "speed": 1
- },
- {
-  "id": "fb8e446f",
-  "voice": "af_nicole",
-  "text": "Hey! Who taught you manners?",
   "speed": 1
  },
  {
@@ -6170,35 +5945,9 @@
   "speed": 1
  },
  {
-  "id": "00604130",
-  "voice": "am_echo",
-  "text": "Come again? Ah, never mind. Ain't important.",
-  "speed": 1
- },
- {
-  "id": "029d032d",
-  "voice": "am_echo",
-  "text": "Well, then we oughta play sometime. Bring your wallet. [chuckles]",
-  "say": "Well, then we oughta play sometime. Bring your wallet.",
-  "speed": 1
- },
- {
   "id": "0493a6cf",
   "voice": "am_echo",
   "text": "To Vegas!",
-  "speed": 1
- },
- {
-  "id": "05a84c91",
-  "voice": "am_echo",
-  "text": "Cheers, partner.",
-  "speed": 1
- },
- {
-  "id": "05d318b6",
-  "voice": "am_echo",
-  "text": "[groans loudly] OW! Well, I'll be... that smarts!",
-  "say": "OW! Well, I'll be... that smarts!",
   "speed": 1
  },
  {
@@ -6211,12 +5960,6 @@
   "id": "06d5a1ea",
   "voice": "am_echo",
   "text": "I just watched a lady win twelve grand on a penny slot.",
-  "speed": 1
- },
- {
-  "id": "07f14843",
-  "voice": "am_echo",
-  "text": "Now ain't that somethin'.",
   "speed": 1
  },
  {
@@ -6241,12 +5984,6 @@
   "id": "15e77529",
   "voice": "am_echo",
   "text": "Through the hotel lobby, past the elevators.",
-  "speed": 1
- },
- {
-  "id": "16366399",
-  "voice": "am_echo",
-  "text": "Can't complain. Up a little, and the whiskey's cold.",
   "speed": 1
  },
  {
@@ -6292,12 +6029,6 @@
   "speed": 1
  },
  {
-  "id": "254c3e7f",
-  "voice": "am_echo",
-  "text": "You ever play poker? Real poker, not that machine nonsense.",
-  "speed": 1
- },
- {
   "id": "2796c521",
   "voice": "am_echo",
   "text": "We should go out on the terrace for the fountains.",
@@ -6313,13 +6044,6 @@
   "id": "2db89b1f",
   "voice": "am_echo",
   "text": "Ha! I'll take that as a yes.",
-  "speed": 1
- },
- {
-  "id": "2e126d23",
-  "voice": "am_echo",
-  "text": "[annoyed] Lord have mercy. Quit chuckin' stuff.",
-  "say": "Lord have mercy. Quit chuckin' stuff.",
   "speed": 1
  },
  {
@@ -6365,32 +6089,6 @@
   "speed": 1
  },
  {
-  "id": "475dfbed",
-  "voice": "am_echo",
-  "text": "Evenin'.",
-  "speed": 1
- },
- {
-  "id": "48f48037",
-  "voice": "am_echo",
-  "text": "[shouting] Somebody fetch security, now!",
-  "say": "Somebody fetch security, now!",
-  "speed": 1
- },
- {
-  "id": "4ca184b7",
-  "voice": "am_echo",
-  "text": "[angry] Hey! Who's throwin' things?",
-  "say": "Hey! Who's throwin' things?",
-  "speed": 1
- },
- {
-  "id": "4f9f5c8e",
-  "voice": "am_echo",
-  "text": "Bar's thataway, tables are yonder, pool's out back. Can't miss it.",
-  "speed": 1
- },
- {
   "id": "52e336da",
   "voice": "am_echo",
   "text": "Rough night at the tables? Happens to all of us.",
@@ -6409,21 +6107,9 @@
   "speed": 1
  },
  {
-  "id": "58f0e38d",
-  "voice": "am_echo",
-  "text": "Son, in Texas, that'll get you thrown out of a bar.",
-  "speed": 1
- },
- {
   "id": "59e18c8a",
   "voice": "am_echo",
   "text": "Perfect, thank you! Maybe see you down there.",
-  "speed": 1
- },
- {
-  "id": "59ff6101",
-  "voice": "am_echo",
-  "text": "Couldn't tell ya, partner. I just follow my boots. Ask the staff.",
   "speed": 1
  },
  {
@@ -6436,12 +6122,6 @@
   "id": "5d2a9343",
   "voice": "am_echo",
   "text": "You look like you're on a heater. Up big tonight?",
-  "speed": 1
- },
- {
-  "id": "5d338030",
-  "voice": "am_echo",
-  "text": "Here's mud in your eye.",
   "speed": 1
  },
  {
@@ -6463,12 +6143,6 @@
   "speed": 1
  },
  {
-  "id": "6700b285",
-  "voice": "am_echo",
-  "text": "Alright. Happy trails.",
-  "speed": 1
- },
- {
   "id": "6873cfaa",
   "voice": "am_echo",
   "text": "Steakhouse. I'm not fighting a grandma for crab legs again.",
@@ -6478,12 +6152,6 @@
   "id": "6dbf29c2",
   "voice": "am_echo",
   "text": "Your loss! It's perfect.",
-  "speed": 1
- },
- {
-  "id": "6e23f58d",
-  "voice": "am_echo",
-  "text": "Hey now, ain't no stampede in here.",
   "speed": 1
  },
  {
@@ -6511,13 +6179,6 @@
   "speed": 1
  },
  {
-  "id": "77a618fd",
-  "voice": "am_echo",
-  "text": "[annoyed] Now what in the Sam Hill was that for?",
-  "say": "Now what in the Sam Hill was that for?",
-  "speed": 1
- },
- {
   "id": "78296bf7",
   "voice": "am_echo",
   "text": "Red or black, the classic.",
@@ -6530,21 +6191,9 @@
   "speed": 1
  },
  {
-  "id": "7ef467b0",
-  "voice": "am_echo",
-  "text": "Y'all take care now.",
-  "speed": 1
- },
- {
   "id": "818b62c8",
   "voice": "am_echo",
   "text": "Ha! Fair enough. Cheers!",
-  "speed": 1
- },
- {
-  "id": "878b182d",
-  "voice": "am_echo",
-  "text": "Name's Dale. Pleasure's all mine.",
   "speed": 1
  },
  {
@@ -6596,12 +6245,6 @@
   "speed": 1
  },
  {
-  "id": "97b66999",
-  "voice": "am_echo",
-  "text": "Don't rush, son. Vegas'll wait.",
-  "speed": 1
- },
- {
   "id": "9b82f71d",
   "voice": "am_echo",
   "text": "The bartender here is a legend. Ask for something off menu.",
@@ -6632,21 +6275,9 @@
   "speed": 1
  },
  {
-  "id": "a7f72dea",
-  "voice": "am_echo",
-  "text": "Whoa there, partner.",
-  "speed": 1
- },
- {
   "id": "aa630a87",
   "voice": "am_echo",
   "text": "Max bet. Six bucks a spin.",
-  "speed": 1
- },
- {
-  "id": "aafd7f0a",
-  "voice": "am_echo",
-  "text": "Well, I'll be.",
   "speed": 1
  },
  {
@@ -6659,12 +6290,6 @@
   "id": "afbb102d",
   "voice": "am_echo",
   "text": "I'm telling you, the dealer at table four is cold.",
-  "speed": 1
- },
- {
-  "id": "b17f2b05",
-  "voice": "am_echo",
-  "text": "Hot enough outside to fry an egg on the sidewalk.",
   "speed": 1
  },
  {
@@ -6698,13 +6323,6 @@
   "speed": 1
  },
  {
-  "id": "c1257b82",
-  "voice": "am_echo",
-  "text": "[sighs] Well, that's a perfectly good whiskey wasted.",
-  "say": "Well, that's a perfectly good whiskey wasted.",
-  "speed": 1
- },
- {
   "id": "c1981e4c",
   "voice": "am_echo",
   "text": "Sorry, it's so loud in here! Anyway.",
@@ -6714,18 +6332,6 @@
   "id": "c23fa24a",
   "voice": "am_echo",
   "text": "Even with my snoring?",
-  "speed": 1
- },
- {
-  "id": "c6afeecc",
-  "voice": "am_echo",
-  "text": "Lesson one: never bet more than your boots are worth.",
-  "speed": 1
- },
- {
-  "id": "c7336b77",
-  "voice": "am_echo",
-  "text": "Alright then. Holler if you need anything, partner.",
   "speed": 1
  },
  {
@@ -6753,13 +6359,6 @@
   "speed": 1
  },
  {
-  "id": "cbf87af5",
-  "voice": "am_echo",
-  "text": "[pained] Ow! You best not do that again, son.",
-  "say": "Ow! You best not do that again, son.",
-  "speed": 1
- },
- {
   "id": "cd7a6d2f",
   "voice": "am_echo",
   "text": "A dice man. Respect.",
@@ -6769,12 +6368,6 @@
   "id": "cd9bb947",
   "voice": "am_echo",
   "text": "Take your time. This place is something else, isn't it?",
-  "speed": 1
- },
- {
-  "id": "d7c7a322",
-  "voice": "am_echo",
-  "text": "Mind yourself, son.",
   "speed": 1
  },
  {
@@ -6805,12 +6398,6 @@
   "id": "de2d54a1",
   "voice": "am_echo",
   "text": "How much?",
-  "speed": 1
- },
- {
-  "id": "e1bd2f44",
-  "voice": "am_echo",
-  "text": "Well, howdy. You look about as lost as I was my first time here. Need a hand findin' somethin'?",
   "speed": 1
  },
  {
@@ -6850,20 +6437,6 @@
   "speed": 1
  },
  {
-  "id": "e9430e71",
-  "voice": "am_echo",
-  "text": "[shouting] OUCH! Now that ain't neighbourly!",
-  "say": "OUCH! Now that ain't neighbourly!",
-  "speed": 1
- },
- {
-  "id": "ecbd5f4a",
-  "voice": "am_echo",
-  "text": "[grunts] Easy now.",
-  "say": "Easy now.",
-  "speed": 1
- },
- {
   "id": "eed52090",
   "voice": "am_echo",
   "text": "Hang in there. The night is young!",
@@ -6873,12 +6446,6 @@
   "id": "ef580220",
   "voice": "am_echo",
   "text": "Third. Can't stay away.",
-  "speed": 1
- },
- {
-  "id": "f10e134d",
-  "voice": "am_echo",
-  "text": "Ow! You got a decent arm, I'll give ya that. Now quit it.",
   "speed": 1
  },
  {
@@ -6900,23 +6467,9 @@
   "speed": 1
  },
  {
-  "id": "f9e3ef75",
-  "voice": "am_echo",
-  "text": "[hollering] SECURITY! We got us a troublemaker!",
-  "say": "SECURITY! We got us a troublemaker!",
-  "speed": 1
- },
- {
   "id": "fb04d097",
   "voice": "am_echo",
   "text": "Was it good?",
-  "speed": 1
- },
- {
-  "id": "fdf87bfe",
-  "voice": "am_echo",
-  "text": "[chuckles] Didn't quite catch that, but I reckon you're right.",
-  "say": "Didn't quite catch that, but I reckon you're right.",
   "speed": 1
  },
  {
@@ -9844,12 +9397,6 @@
   "speed": 1
  },
  {
-  "id": "058bce43",
-  "voice": "am_onyx",
-  "text": "Now that's music!",
-  "speed": 1
- },
- {
   "id": "065f1dd4",
   "voice": "am_onyx",
   "text": "Alright, enjoy your night!",
@@ -9904,12 +9451,6 @@
   "speed": 1
  },
  {
-  "id": "0e65ad71",
-  "voice": "am_onyx",
-  "text": "Sal. I sang in every lounge on this Strip, kid.",
-  "speed": 1
- },
- {
   "id": "0f9712f2",
   "voice": "am_onyx",
   "text": "A very famous-looking waiter.",
@@ -9941,9 +9482,29 @@
   "speed": 1
  },
  {
+  "id": "12e33053",
+  "voice": "am_onyx",
+  "text": "Pepperoni? Now we're talkin'. Gimme a minute.",
+  "speed": 1
+ },
+ {
   "id": "1428b44e",
   "voice": "am_onyx",
   "text": "Nothing wrong with that. Good luck!",
+  "speed": 1
+ },
+ {
+  "id": "15f02baf",
+  "voice": "am_onyx",
+  "text": "[annoyed] Aw, come on! On the apron?",
+  "say": "Aw, come on! On the apron?",
+  "speed": 1
+ },
+ {
+  "id": "174797f4",
+  "voice": "am_onyx",
+  "text": "[laughs] Look at you, you look hungry. What'll it be?",
+  "say": "Look at you, you look hungry. What'll it be?",
   "speed": 1
  },
  {
@@ -9972,22 +9533,16 @@
   "speed": 1
  },
  {
-  "id": "1dcefcc0",
-  "voice": "am_onyx",
-  "text": "[growls] This is a forty-year-old suit, kid.",
-  "say": "This is a forty-year-old suit, kid.",
-  "speed": 1
- },
- {
-  "id": "1f66a99c",
-  "voice": "am_onyx",
-  "text": "Now we got a problem, you and me.",
-  "speed": 1
- },
- {
   "id": "2067c171",
   "voice": "am_onyx",
   "text": "That's the point, honey.",
+  "speed": 1
+ },
+ {
+  "id": "21bb3cc4",
+  "voice": "am_onyx",
+  "text": "[angry] Hey! I'm workin' here, ya know!",
+  "say": "Hey! I'm workin' here, ya know!",
   "speed": 1
  },
  {
@@ -10079,12 +9634,6 @@
   "speed": 1
  },
  {
-  "id": "305f0192",
-  "voice": "am_onyx",
-  "text": "Later, sure. I'll be here. I'm always here.",
-  "speed": 1
- },
- {
   "id": "305f0428",
   "voice": "am_onyx",
   "text": "Thanks!",
@@ -10123,6 +9672,13 @@
   "speed": 1
  },
  {
+  "id": "37ccd8ca",
+  "voice": "am_onyx",
+  "text": "[yelling] OUCH! You just lost your slice privileges, pal!",
+  "say": "OUCH! You just lost your slice privileges, pal!",
+  "speed": 1
+ },
+ {
   "id": "38421ba1",
   "voice": "am_onyx",
   "text": "Now that's Vegas spirit!",
@@ -10154,16 +9710,10 @@
   "speed": 1
  },
  {
-  "id": "40be5d4f",
+  "id": "3fb992ec",
   "voice": "am_onyx",
-  "text": "They don't build them like this anymore. Oh wait, they just did.",
-  "speed": 1
- },
- {
-  "id": "427a796b",
-  "voice": "am_onyx",
-  "text": "[groans] Ohh. Oh, that was a mistake. Big mistake.",
-  "say": "Ohh. Oh, that was a mistake. Big mistake.",
+  "text": "[laughs] Hey, no shovin' at the counter!",
+  "say": "Hey, no shovin' at the counter!",
   "speed": 1
  },
  {
@@ -10193,6 +9743,13 @@
   "speed": 1
  },
  {
+  "id": "4906216e",
+  "voice": "am_onyx",
+  "text": "[yelling] Hey, SECURITY! Over here!",
+  "say": "Hey, SECURITY! Over here!",
+  "speed": 1
+ },
+ {
   "id": "49c586ea",
   "voice": "am_onyx",
   "text": "[whistles] Look at this place, huh?",
@@ -10206,16 +9763,27 @@
   "speed": 1
  },
  {
-  "id": "4c8905a3",
-  "voice": "am_onyx",
-  "text": "[laughs] My ears ain't what they used to be. Sure, sure.",
-  "say": "My ears ain't what they used to be. Sure, sure.",
-  "speed": 1
- },
- {
   "id": "4ce42f66",
   "voice": "am_onyx",
   "text": "Take a break, get a drink, come back fresh. Works for me every time.",
+  "speed": 1
+ },
+ {
+  "id": "4ce79952",
+  "voice": "am_onyx",
+  "text": "Real nice. Real nice. You want a slice with that?",
+  "speed": 1
+ },
+ {
+  "id": "4f93d03b",
+  "voice": "am_onyx",
+  "text": "Here ya go, one margherita. Careful, it's hot!",
+  "speed": 1
+ },
+ {
+  "id": "4f9d1d47",
+  "voice": "am_onyx",
+  "text": "Pepperoni, hot outta the oven. Enjoy!",
   "speed": 1
  },
  {
@@ -10246,6 +9814,12 @@
   "id": "51667016",
   "voice": "am_onyx",
   "text": "Then that's where I'm headed. Good luck!",
+  "speed": 1
+ },
+ {
+  "id": "51ba4be3",
+  "voice": "am_onyx",
+  "text": "One margherita, fresh basil and everything.",
   "speed": 1
  },
  {
@@ -10280,6 +9854,19 @@
   "speed": 1
  },
  {
+  "id": "5bae82d8",
+  "voice": "am_onyx",
+  "text": "Margherita! A classic. Comin' up.",
+  "speed": 1
+ },
+ {
+  "id": "5bbdcae9",
+  "voice": "am_onyx",
+  "text": "[groans] Ohh, right in the kisser. Security!",
+  "say": "Ohh, right in the kisser. Security!",
+  "speed": 1
+ },
+ {
   "id": "5be8a3cf",
   "voice": "am_onyx",
   "text": "Hang in there. The night is young!",
@@ -10298,22 +9885,27 @@
   "speed": 1
  },
  {
+  "id": "5f6ec6df",
+  "voice": "am_onyx",
+  "text": "Ah, sorry pal. Chips only, and you're a little short.",
+  "speed": 1
+ },
+ {
   "id": "5fb4cad2",
   "voice": "am_onyx",
   "text": "Did you see that guy win on roulette earlier? Straight up, thirty five to one!",
   "speed": 1
  },
  {
-  "id": "602992d3",
+  "id": "5fc939c8",
   "voice": "am_onyx",
-  "text": "[menacing] Do that again. I dare ya.",
-  "say": "Do that again. I dare ya.",
+  "text": "You got it. One slice of margherita, into the oven.",
   "speed": 1
  },
  {
-  "id": "6137881b",
+  "id": "600554a3",
   "voice": "am_onyx",
-  "text": "They moved everything since my day. Ask the young lady at the bar.",
+  "text": "Here ya go, one pepperoni. Careful, it's hot!",
   "speed": 1
  },
  {
@@ -10335,9 +9927,9 @@
   "speed": 1
  },
  {
-  "id": "66bbc932",
+  "id": "68ceb34b",
   "voice": "am_onyx",
-  "text": "Still kickin', kid. Every night in this town is a good night.",
+  "text": "Margherita, hot outta the oven. Enjoy!",
   "speed": 1
  },
  {
@@ -10356,6 +9948,12 @@
   "id": "6b2ca803",
   "voice": "am_onyx",
   "text": "I swear I saw a famous chef at the steakhouse.",
+  "speed": 1
+ },
+ {
+  "id": "6b4eaf90",
+  "voice": "am_onyx",
+  "text": "Step right up! Best slice west of Brooklyn.",
   "speed": 1
  },
  {
@@ -10402,28 +10000,9 @@
   "speed": 1
  },
  {
-  "id": "73eb3def",
-  "voice": "am_onyx",
-  "text": "[cold, angry] You just made a very bad decision.",
-  "say": "You just made a very bad decision.",
-  "speed": 1
- },
- {
-  "id": "75795ab5",
-  "voice": "am_onyx",
-  "text": "You like the piano player? I taught him that song. Well, I sang it at him once.",
-  "speed": 1
- },
- {
   "id": "75a3e927",
   "voice": "am_onyx",
   "text": "Howdy! Grill's hot. What're we havin'?",
-  "speed": 1
- },
- {
-  "id": "75e4b26f",
-  "voice": "am_onyx",
-  "text": "Salud, kid.",
   "speed": 1
  },
  {
@@ -10439,13 +10018,6 @@
   "speed": 1
  },
  {
-  "id": "7add5524",
-  "voice": "am_onyx",
-  "text": "[yelling] OUCH! You know how many guys tried that?!",
-  "say": "OUCH! You know how many guys tried that?!",
-  "speed": 1
- },
- {
   "id": "7b530003",
   "voice": "am_onyx",
   "text": "Perfect, thank you! Maybe see you down there.",
@@ -10458,9 +10030,27 @@
   "speed": 1
  },
  {
+  "id": "81a1f653",
+  "voice": "am_onyx",
+  "text": "Whoa, one at a time, boss. Yours is in the oven.",
+  "speed": 1
+ },
+ {
   "id": "837e791a",
   "voice": "am_onyx",
   "text": "Hold your horses, I got yours on the grill!",
+  "speed": 1
+ },
+ {
+  "id": "8418498d",
+  "voice": "am_onyx",
+  "text": "Easy, easy! I got yours in already.",
+  "speed": 1
+ },
+ {
+  "id": "8592b381",
+  "voice": "am_onyx",
+  "text": "Whoa, easy, pal!",
   "speed": 1
  },
  {
@@ -10477,12 +10067,6 @@
   "speed": 1
  },
  {
-  "id": "89df629e",
-  "voice": "am_onyx",
-  "text": "Watch it.",
-  "speed": 1
- },
- {
   "id": "8aaa59fe",
   "voice": "am_onyx",
   "text": "Anytime, my friend. Anytime.",
@@ -10492,6 +10076,12 @@
   "id": "8b4142c4",
   "voice": "am_onyx",
   "text": "Bottoms up!",
+  "speed": 1
+ },
+ {
+  "id": "8d6328a1",
+  "voice": "am_onyx",
+  "text": "Hey, how you doin'? Slices are hot, oven's hotter.",
   "speed": 1
  },
  {
@@ -10513,41 +10103,34 @@
   "speed": 1
  },
  {
-  "id": "9008abab",
-  "voice": "am_onyx",
-  "text": "[shouting] Security! Now!",
-  "say": "Security! Now!",
-  "speed": 1
- },
- {
   "id": "9020fb70",
   "voice": "am_onyx",
   "text": "Order up! One Lago double cheeseburger.",
   "speed": 1
  },
  {
-  "id": "90bfd575",
-  "voice": "am_onyx",
-  "text": "[grumbles] Hey. Easy.",
-  "say": "Hey. Easy.",
-  "speed": 1
- },
- {
-  "id": "90d804cd",
-  "voice": "am_onyx",
-  "text": "Ring-a-ding-ding!",
-  "speed": 1
- },
- {
-  "id": "9113376c",
-  "voice": "am_onyx",
-  "text": "Ow. You're lucky I'm in a good mood.",
-  "speed": 1
- },
- {
   "id": "9135c0f6",
   "voice": "am_onyx",
   "text": "Hungry? You came to the right place, friend.",
+  "speed": 1
+ },
+ {
+  "id": "93137cf3",
+  "voice": "am_onyx",
+  "text": "Order up! Your margherita slice.",
+  "speed": 1
+ },
+ {
+  "id": "94b7cbc0",
+  "voice": "am_onyx",
+  "text": "Ow! Throw the dough, not at the guy makin' it!",
+  "speed": 1
+ },
+ {
+  "id": "955727c8",
+  "voice": "am_onyx",
+  "text": "[shouting] OW! Hey! What're you, nuts?!",
+  "say": "OW! Hey! What're you, nuts?!",
   "speed": 1
  },
  {
@@ -10567,12 +10150,6 @@
   "id": "99831377",
   "voice": "am_onyx",
   "text": "You just don't know when to stop.",
-  "speed": 1
- },
- {
-  "id": "99cc03c6",
-  "voice": "am_onyx",
-  "text": "Stay classy, kid.",
   "speed": 1
  },
  {
@@ -10618,17 +10195,16 @@
   "speed": 1
  },
  {
-  "id": "a1718a1d",
-  "voice": "am_onyx",
-  "text": "[roaring] SECURITY! Get over here before I handle it myself!",
-  "say": "SECURITY! Get over here before I handle it myself!",
-  "speed": 1
- },
- {
   "id": "a1c7a32a",
   "voice": "am_onyx",
   "text": "Me? I'm up, I'm down, I'm havin' the time of my life! [laughs]",
   "say": "Me? I'm up, I'm down, I'm havin' the time of my life!",
+  "speed": 1
+ },
+ {
+  "id": "a5dcb025",
+  "voice": "am_onyx",
+  "text": "Order up! Your pepperoni slice.",
   "speed": 1
  },
  {
@@ -10657,16 +10233,10 @@
   "speed": 1
  },
  {
-  "id": "aed6dcd2",
+  "id": "ae8dd1dc",
   "voice": "am_onyx",
-  "text": "You got a problem?",
-  "speed": 1
- },
- {
-  "id": "af1140c8",
-  "voice": "am_onyx",
-  "text": "[hums softly] Fly me to the moon...",
-  "say": "Fly me to the moon...",
+  "text": "[annoyed] Knock it off, pal!",
+  "say": "Knock it off, pal!",
   "speed": 1
  },
  {
@@ -10701,20 +10271,6 @@
   "speed": 1
  },
  {
-  "id": "b5476472",
-  "voice": "am_onyx",
-  "text": "[grunts] Mind the elbows.",
-  "say": "Mind the elbows.",
-  "speed": 1
- },
- {
-  "id": "b6e4ea44",
-  "voice": "am_onyx",
-  "text": "[laughs] An honest one. Don't tell him I agree.",
-  "say": "An honest one. Don't tell him I agree.",
-  "speed": 1
- },
- {
   "id": "b7072b6f",
   "voice": "am_onyx",
   "text": "Did you see that guy at roulette?",
@@ -10724,6 +10280,12 @@
   "id": "b8b00cd9",
   "voice": "am_onyx",
   "text": "Ha! There's a shop in the lobby. Think about it.",
+  "speed": 1
+ },
+ {
+  "id": "b943c744",
+  "voice": "am_onyx",
+  "text": "Watch it, I got a hot oven here!",
   "speed": 1
  },
  {
@@ -10764,12 +10326,6 @@
   "speed": 1
  },
  {
-  "id": "c2b77e62",
-  "voice": "am_onyx",
-  "text": "Good evening, good evening.",
-  "speed": 1
- },
- {
   "id": "c30621b4",
   "voice": "am_onyx",
   "text": "He's playing all night. Grab a lounger before they're gone!",
@@ -10779,13 +10335,6 @@
   "id": "c39a2d9d",
   "voice": "am_onyx",
   "text": "Salute, my friend!",
-  "speed": 1
- },
- {
-  "id": "c3d97717",
-  "voice": "am_onyx",
-  "text": "[angry] You throwin' things at me?",
-  "say": "You throwin' things at me?",
   "speed": 1
  },
  {
@@ -10839,41 +10388,21 @@
   "speed": 1
  },
  {
+  "id": "ced50e7a",
+  "voice": "am_onyx",
+  "text": "You got it, one slice of pepperoni. Into the oven.",
+  "speed": 1
+ },
+ {
   "id": "cfcc3a82",
   "voice": "am_onyx",
   "text": "One smash burger, on the grill!",
   "speed": 1
  },
  {
-  "id": "d000cbcc",
-  "voice": "am_onyx",
-  "text": "He's alright. He's got time to get great.",
-  "speed": 1
- },
- {
   "id": "d094f103",
   "voice": "am_onyx",
   "text": "Sorry, it's so loud in here! Anyway.",
-  "speed": 1
- },
- {
-  "id": "d81d39cf",
-  "voice": "am_onyx",
-  "text": "Sinatra once borrowed my lighter and never gave it back. [laughs] Best night of my life.",
-  "say": "Sinatra once borrowed my lighter and never gave it back. Best night of my life.",
-  "speed": 1
- },
- {
-  "id": "d842267e",
-  "voice": "am_onyx",
-  "text": "[roaring] OW! You got a death wish, kid?!",
-  "say": "OW! You got a death wish, kid?!",
-  "speed": 1
- },
- {
-  "id": "d8b4a8c8",
-  "voice": "am_onyx",
-  "text": "What's that? Eh, beautiful.",
   "speed": 1
  },
  {
@@ -10889,16 +10418,15 @@
   "speed": 1
  },
  {
-  "id": "db255eb0",
-  "voice": "am_onyx",
-  "text": "[hums] Ah, you should've seen this town in seventy-six, kid. You want to hear a story?",
-  "say": "Ah, you should've seen this town in seventy-six, kid. You want to hear a story?",
-  "speed": 1
- },
- {
   "id": "ddd02794",
   "voice": "am_onyx",
   "text": "No way! Drinks are on you, then!",
+  "speed": 1
+ },
+ {
+  "id": "de5ad721",
+  "voice": "am_onyx",
+  "text": "One pepperoni, comin' right up!",
   "speed": 1
  },
  {
@@ -10915,15 +10443,16 @@
   "speed": 1
  },
  {
-  "id": "e43a7cd4",
+  "id": "e1b1dad3",
   "voice": "am_onyx",
-  "text": "Enjoy it, seriously!",
+  "text": "[shouting] SECURITY! We got a wise guy at the pizza counter!",
+  "say": "SECURITY! We got a wise guy at the pizza counter!",
   "speed": 1
  },
  {
-  "id": "e4fad362",
+  "id": "e43a7cd4",
   "voice": "am_onyx",
-  "text": "To the good old days. And these ones.",
+  "text": "Enjoy it, seriously!",
   "speed": 1
  },
  {
@@ -10965,9 +10494,10 @@
   "speed": 1
  },
  {
-  "id": "eb62be81",
+  "id": "ecbad880",
   "voice": "am_onyx",
-  "text": "Alright, off you go. Break a leg.",
+  "text": "[angry] Hey! Who's throwin' stuff at the cook?!",
+  "say": "Hey! Who's throwin' stuff at the cook?!",
   "speed": 1
  },
  {
@@ -11929,209 +11459,6 @@
   "speed": 1.08
  },
  {
-  "id": "10df2c41",
-  "voice": "am_santa",
-  "text": "[laughs] Look at you, you look hungry. What'll it be?",
-  "say": "Look at you, you look hungry. What'll it be?",
-  "speed": 1
- },
- {
-  "id": "15945616",
-  "voice": "am_santa",
-  "text": "Pepperoni? Now we're talkin'. Gimme a minute.",
-  "speed": 1
- },
- {
-  "id": "207bc912",
-  "voice": "am_santa",
-  "text": "Hey, how you doin'? Slices are hot, oven's hotter.",
-  "speed": 1
- },
- {
-  "id": "27f84a25",
-  "voice": "am_santa",
-  "text": "Margherita! A classic. Comin' up.",
-  "speed": 1
- },
- {
-  "id": "2fb332e0",
-  "voice": "am_santa",
-  "text": "Order up! Your pepperoni slice.",
-  "speed": 1
- },
- {
-  "id": "380bf04a",
-  "voice": "am_santa",
-  "text": "Pepperoni, hot outta the oven. Enjoy!",
-  "speed": 1
- },
- {
-  "id": "3fece6e6",
-  "voice": "am_santa",
-  "text": "[groans] Ohh, right in the kisser. Security!",
-  "say": "Ohh, right in the kisser. Security!",
-  "speed": 1
- },
- {
-  "id": "43730c98",
-  "voice": "am_santa",
-  "text": "[annoyed] Aw, come on! On the apron?",
-  "say": "Aw, come on! On the apron?",
-  "speed": 1
- },
- {
-  "id": "4ae56bb1",
-  "voice": "am_santa",
-  "text": "You got it, one slice of pepperoni. Into the oven.",
-  "speed": 1
- },
- {
-  "id": "56b0bdf4",
-  "voice": "am_santa",
-  "text": "Here ya go, one margherita. Careful, it's hot!",
-  "speed": 1
- },
- {
-  "id": "6b279c97",
-  "voice": "am_santa",
-  "text": "Watch it, I got a hot oven here!",
-  "speed": 1
- },
- {
-  "id": "71f7e80a",
-  "voice": "am_santa",
-  "text": "Whoa, easy, pal!",
-  "speed": 1
- },
- {
-  "id": "81e47dfe",
-  "voice": "am_santa",
-  "text": "One margherita, fresh basil and everything.",
-  "speed": 1
- },
- {
-  "id": "8e205ae7",
-  "voice": "am_santa",
-  "text": "[yelling] Hey, SECURITY! Over here!",
-  "say": "Hey, SECURITY! Over here!",
-  "speed": 1
- },
- {
-  "id": "9bb15b79",
-  "voice": "am_santa",
-  "text": "[shouting] OW! Hey! What're you, nuts?!",
-  "say": "OW! Hey! What're you, nuts?!",
-  "speed": 1
- },
- {
-  "id": "9c2080e3",
-  "voice": "am_santa",
-  "text": "Ow! Throw the dough, not at the guy makin' it!",
-  "speed": 1
- },
- {
-  "id": "abbd2b23",
-  "voice": "am_santa",
-  "text": "Real nice. Real nice. You want a slice with that?",
-  "speed": 1
- },
- {
-  "id": "b11e6178",
-  "voice": "am_santa",
-  "text": "Whoa, one at a time, boss. Yours is in the oven.",
-  "speed": 1
- },
- {
-  "id": "b5aa3f5d",
-  "voice": "am_santa",
-  "text": "[angry] Hey! Who's throwin' stuff at the cook?!",
-  "say": "Hey! Who's throwin' stuff at the cook?!",
-  "speed": 1
- },
- {
-  "id": "bd51ad47",
-  "voice": "am_santa",
-  "text": "[laughs] Hey, no shovin' at the counter!",
-  "say": "Hey, no shovin' at the counter!",
-  "speed": 1
- },
- {
-  "id": "bdd80adf",
-  "voice": "am_santa",
-  "text": "[yelling] OUCH! You just lost your slice privileges, pal!",
-  "say": "OUCH! You just lost your slice privileges, pal!",
-  "speed": 1
- },
- {
-  "id": "c4beddb8",
-  "voice": "am_santa",
-  "text": "Margherita, hot outta the oven. Enjoy!",
-  "speed": 1
- },
- {
-  "id": "c5d4c855",
-  "voice": "am_santa",
-  "text": "Step right up! Best slice west of Brooklyn.",
-  "speed": 1
- },
- {
-  "id": "c82ac35b",
-  "voice": "am_santa",
-  "text": "[annoyed] Knock it off, pal!",
-  "say": "Knock it off, pal!",
-  "speed": 1
- },
- {
-  "id": "c8664c8e",
-  "voice": "am_santa",
-  "text": "Ah, sorry pal. Chips only, and you're a little short.",
-  "speed": 1
- },
- {
-  "id": "c950d58a",
-  "voice": "am_santa",
-  "text": "Here ya go, one pepperoni. Careful, it's hot!",
-  "speed": 1
- },
- {
-  "id": "ca621c20",
-  "voice": "am_santa",
-  "text": "Easy, easy! I got yours in already.",
-  "speed": 1
- },
- {
-  "id": "d1100ac4",
-  "voice": "am_santa",
-  "text": "One pepperoni, comin' right up!",
-  "speed": 1
- },
- {
-  "id": "d1b3b6ac",
-  "voice": "am_santa",
-  "text": "Order up! Your margherita slice.",
-  "speed": 1
- },
- {
-  "id": "d2b2f0ad",
-  "voice": "am_santa",
-  "text": "You got it. One slice of margherita, into the oven.",
-  "speed": 1
- },
- {
-  "id": "e18c59e9",
-  "voice": "am_santa",
-  "text": "[angry] Hey! I'm workin' here, ya know!",
-  "say": "Hey! I'm workin' here, ya know!",
-  "speed": 1
- },
- {
-  "id": "f9fbcae8",
-  "voice": "am_santa",
-  "text": "[shouting] SECURITY! We got a wise guy at the pizza counter!",
-  "say": "SECURITY! We got a wise guy at the pizza counter!",
-  "speed": 1
- },
- {
   "id": "0090afc4",
   "voice": "bf_emma",
   "text": "I do love casinos.",
@@ -12147,12 +11474,6 @@
   "id": "0359358c",
   "voice": "bf_emma",
   "text": "Ha! When in Vegas. Cheers!",
-  "speed": 1
- },
- {
-  "id": "0560f46d",
-  "voice": "bf_emma",
-  "text": "Your health, dear.",
   "speed": 1
  },
  {
@@ -12198,13 +11519,6 @@
   "speed": 1
  },
  {
-  "id": "16c1a38f",
-  "voice": "bf_emma",
-  "text": "[crying out] Security! Oh, somebody, SECURITY!",
-  "say": "Security! Oh, somebody, SECURITY!",
-  "speed": 1
- },
- {
   "id": "1ae3e555",
   "voice": "bf_emma",
   "text": "Sorry, it's so loud in here! Anyway.",
@@ -12220,12 +11534,6 @@
   "id": "1d805135",
   "voice": "bf_emma",
   "text": "That's what I like to hear. Where's the action?",
-  "speed": 1
- },
- {
-  "id": "21d25e0d",
-  "voice": "bf_emma",
-  "text": "Tell the bartender it's on Eleanor. She knows.",
   "speed": 1
  },
  {
@@ -12283,13 +11591,6 @@
   "speed": 1
  },
  {
-  "id": "35cb5c9e",
-  "voice": "bf_emma",
-  "text": "[shouting] Help! Security, please!",
-  "say": "Help! Security, please!",
-  "speed": 1
- },
- {
   "id": "384e4871",
   "voice": "bf_emma",
   "text": "I have no idea what you just said, but I like your energy.",
@@ -12302,35 +11603,9 @@
   "speed": 1
  },
  {
-  "id": "39601a28",
-  "voice": "bf_emma",
-  "text": "[disapproving] Such behaviour in a place like this.",
-  "say": "Such behaviour in a place like this.",
-  "speed": 1
- },
- {
   "id": "3a78b122",
   "voice": "bf_emma",
   "text": "Alright, enjoy your night!",
-  "speed": 1
- },
- {
-  "id": "3b3eed04",
-  "voice": "bf_emma",
-  "text": "How marvellous.",
-  "speed": 1
- },
- {
-  "id": "3fecca5e",
-  "voice": "bf_emma",
-  "text": "I never notice where things are, dear. The staff will help you.",
-  "speed": 1
- },
- {
-  "id": "439873ee",
-  "voice": "bf_emma",
-  "text": "[yelling] OUCH! Somebody help!",
-  "say": "OUCH! Somebody help!",
   "speed": 1
  },
  {
@@ -12346,41 +11621,15 @@
   "speed": 1
  },
  {
-  "id": "4e291b6c",
-  "voice": "bf_emma",
-  "text": "[gasps] Goodness! Do watch yourself.",
-  "say": "Goodness! Do watch yourself.",
-  "speed": 1
- },
- {
   "id": "55250fd7",
   "voice": "bf_emma",
   "text": "No worries. Have a good one!",
   "speed": 1
  },
  {
-  "id": "5663b30c",
-  "voice": "bf_emma",
-  "text": "Eleanor. Delighted, I'm sure.",
-  "speed": 1
- },
- {
-  "id": "570579ee",
-  "voice": "bf_emma",
-  "text": "Wise. Watching is free. Playing is educational.",
-  "speed": 1
- },
- {
   "id": "57e4f69d",
   "voice": "bf_emma",
   "text": "Or two.",
-  "speed": 1
- },
- {
-  "id": "5a6fdf0d",
-  "voice": "bf_emma",
-  "text": "[indignant] My good pearls! Shame on you.",
-  "say": "My good pearls! Shame on you.",
   "speed": 1
  },
  {
@@ -12396,40 +11645,15 @@
   "speed": 1
  },
  {
-  "id": "602c9814",
-  "voice": "bf_emma",
-  "text": "[appalled] Well, I never! In all my years!",
-  "say": "Well, I never! In all my years!",
-  "speed": 1
- },
- {
   "id": "6374db54",
   "voice": "bf_emma",
   "text": "A regular! What's your game?",
   "speed": 1
  },
  {
-  "id": "716186d6",
-  "voice": "bf_emma",
-  "text": "Hm. Yes, I expect so.",
-  "speed": 1
- },
- {
   "id": "74965eab",
   "voice": "bf_emma",
   "text": "Cheers!",
-  "speed": 1
- },
- {
-  "id": "778b9424",
-  "voice": "bf_emma",
-  "text": "My late husband loved this place. He was terrible at blackjack. Absolutely hopeless. Would you like a drink?",
-  "speed": 1
- },
- {
-  "id": "7abeefec",
-  "voice": "bf_emma",
-  "text": "Good evening. Do you play cards, or do you merely watch them, like most people?",
   "speed": 1
  },
  {
@@ -12442,12 +11666,6 @@
   "id": "7d205eb2",
   "voice": "bf_emma",
   "text": "You too!",
-  "speed": 1
- },
- {
-  "id": "7ed6471f",
-  "voice": "bf_emma",
-  "text": "I'm sorry, dear, I didn't quite hear. Never mind.",
   "speed": 1
  },
  {
@@ -12499,12 +11717,6 @@
   "speed": 1
  },
  {
-  "id": "8694c189",
-  "voice": "bf_emma",
-  "text": "Very well, thank you, dear. Winning, as it happens. I usually am.",
-  "speed": 1
- },
- {
   "id": "86bd33d6",
   "voice": "bf_emma",
   "text": "Don't say it like that.",
@@ -12514,18 +11726,6 @@
   "id": "8790fc27",
   "voice": "bf_emma",
   "text": "No worries. I'll follow the music.",
-  "speed": 1
- },
- {
-  "id": "88601036",
-  "voice": "bf_emma",
-  "text": "Of course. Sobriety suits some people.",
-  "speed": 1
- },
- {
-  "id": "8a8ed1b4",
-  "voice": "bf_emma",
-  "text": "Never let them see you count, dear.",
   "speed": 1
  },
  {
@@ -12556,31 +11756,6 @@
   "id": "9c8ee334",
   "voice": "bf_emma",
   "text": "You look like you're on a heater. Up big tonight?",
-  "speed": 1
- },
- {
-  "id": "9e30ea6b",
-  "voice": "bf_emma",
-  "text": "Young man, please!",
-  "speed": 1
- },
- {
-  "id": "a0a53558",
-  "voice": "bf_emma",
-  "text": "Then I hope we never sit at the same table. For your sake, dear.",
-  "speed": 1
- },
- {
-  "id": "a1e7d5a5",
-  "voice": "bf_emma",
-  "text": "Ow! Really, now!",
-  "speed": 1
- },
- {
-  "id": "a1e8a0d7",
-  "voice": "bf_emma",
-  "text": "[startled] Oh! Who threw that?",
-  "say": "Oh! Who threw that?",
   "speed": 1
  },
  {
@@ -12620,19 +11795,6 @@
   "speed": 1
  },
  {
-  "id": "b60e60b0",
-  "voice": "bf_emma",
-  "text": "[cries out] OW! Oh, you horrible person!",
-  "say": "OW! Oh, you horrible person!",
-  "speed": 1
- },
- {
-  "id": "b9da08e7",
-  "voice": "bf_emma",
-  "text": "Good evening.",
-  "speed": 1
- },
- {
   "id": "ba53929d",
   "voice": "bf_emma",
   "text": "Hey there! Having a good night?",
@@ -12645,27 +11807,9 @@
   "speed": 1
  },
  {
-  "id": "bdaafcb0",
-  "voice": "bf_emma",
-  "text": "Chin chin.",
-  "speed": 1
- },
- {
   "id": "c010a5de",
   "voice": "bf_emma",
   "text": "Ha! I'll take that as a yes.",
-  "speed": 1
- },
- {
-  "id": "c0a0b1e9",
-  "voice": "bf_emma",
-  "text": "Mm. Rather crowded tonight.",
-  "speed": 1
- },
- {
-  "id": "c1167047",
-  "voice": "bf_emma",
-  "text": "Well. Do enjoy yourself.",
   "speed": 1
  },
  {
@@ -12681,12 +11825,6 @@
   "speed": 1
  },
  {
-  "id": "cc4c236a",
-  "voice": "bf_emma",
-  "text": "Oh my! Careful, dear.",
-  "speed": 1
- },
- {
   "id": "cf99c7ed",
   "voice": "bf_emma",
   "text": "That's the guy from before!",
@@ -12696,12 +11834,6 @@
   "id": "cfdb2364",
   "voice": "bf_emma",
   "text": "And?",
-  "speed": 1
- },
- {
-  "id": "d2c6804d",
-  "voice": "bf_emma",
-  "text": "Well done, you.",
   "speed": 1
  },
  {
@@ -12726,13 +11858,6 @@
   "id": "d6b14594",
   "voice": "bf_emma",
   "text": "Up three hundred on blackjack. Down four on craps.",
-  "speed": 1
- },
- {
-  "id": "d7080b36",
-  "voice": "bf_emma",
-  "text": "[gasps in pain] Oh! At my age!",
-  "say": "Oh! At my age!",
   "speed": 1
  },
  {
@@ -12772,12 +11897,6 @@
   "speed": 1
  },
  {
-  "id": "e60b05c9",
-  "voice": "bf_emma",
-  "text": "Mind your step, dear.",
-  "speed": 1
- },
- {
   "id": "e8d6a9eb",
   "voice": "bf_emma",
   "text": "You know what? Same.",
@@ -12805,18 +11924,6 @@
   "id": "f890085d",
   "voice": "bf_emma",
   "text": "Lucky!",
-  "speed": 1
- },
- {
-  "id": "f9bb6ca5",
-  "voice": "bf_emma",
-  "text": "Your mother would be ashamed of you, dear.",
-  "speed": 1
- },
- {
-  "id": "f9f5c30b",
-  "voice": "bf_emma",
-  "text": "Goodnight, dear.",
   "speed": 1
  },
  {

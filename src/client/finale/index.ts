@@ -37,6 +37,8 @@ export interface Talker {
   talk(o: { who: string; text: string; voice: string; alt?: string; at?: (() => THREE.Vector3 | null) | null; speaker?: object; volume?: number; priority?: boolean; group?: string; captionFallback?: boolean; recordedOnly?: boolean }): number;
   has(voice: string, text: string): boolean;
   prefetch(voice: string, text: string): void;
+  /** Does this voice fit this person's body (voices.ts fits)? Absent: anyone. */
+  fits?(speaker: object, voice: string): boolean;
 }
 
 export interface FinaleDeps {
@@ -487,7 +489,7 @@ export class Finale {
     for (const id of CROWD_VOICES) {
       const v = elVoice(id);
       if (!this.d.voices.has(v, text)) continue;
-      const at = this.outside.voiceAt(k) ?? this.crowdAt(k);
+      const at = this.outside.voiceAt(k, (p) => this.d.voices.fits?.(p, v) ?? true) ?? this.crowdAt(k);
       this.d.voices.talk({ who: '', text, voice: v, at: () => at, group: `evac-crowd-${k++}`, recordedOnly: true, captionFallback: false, volume });
     }
   }
@@ -497,7 +499,7 @@ export class Finale {
     const ids = Object.keys(CROWD_REACT[kind]).filter((id) => this.d.voices.has(elVoice(id), CROWD_REACT[kind][id]));
     for (let k = 0; k < Math.min(n, ids.length); k++) {
       const id = ids[(k * 3 + Math.floor(this.t)) % ids.length];
-      const at = this.outside.voiceAt(k + 2) ?? this.crowdAt(k);
+      const at = this.outside.voiceAt(k + 2, (p) => this.d.voices.fits?.(p, elVoice(id)) ?? true) ?? this.crowdAt(k);
       setTimeout(() => this.d.voices.talk({ who: '', text: CROWD_REACT[kind][id], voice: elVoice(id), at: () => at, group: `evac-react-${k}`, recordedOnly: true, captionFallback: false, volume: 0.6 }), k * 450 + Math.random() * 300);
     }
   }

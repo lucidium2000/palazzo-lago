@@ -418,7 +418,8 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
 
   it('an insult: a frown, and a hot-head gets a little angrier (less than a shove in the face)', async () => {
     const { dlg, p, provoked } = await setup();
-    // Find a seed played by a hot-head (Sal or Vinnie).
+    // Find a seed played by a hot-head (Sal or Vinnie: in a suit, as a regular is played by their body: voiceprofile.ts).
+    (p.look as { kind?: string }).kind = 'male_suit';
     for (let s = 0; s < 400 && !['sal', 'vinnie'].includes(dlg.character(p).id); s++) p.seed = s * 0.37;
     dlg.nearReact(p, { kind: 'insult', text: 'you suck' }, 'you suck');
     expect(p.angry).toBeGreaterThan(0.5);

@@ -24,7 +24,8 @@ import { voiceArbiter } from './dialogue';
 import { BARTENDER_LINES, CHEERS_LINES, STAFF, guestVoice, orderLine } from './speech';
 import { BARTENDER_CUTOFF } from './drunklines';
 import { mouthOf, voices } from './voices';
-import { characterFor, elVoice } from './cast';
+import { elVoice } from './cast';
+import { bodySex, guestCharacter } from './voiceprofile';
 import type { Throwables } from './throwables';
 import { beats, next as nextClaim, readGen, UNCLAIMED, type Claim } from './net/claim';
 import { Buzz } from './buzz';
@@ -1980,13 +1981,15 @@ export class Lounge {
     this.cheersCooldown = 2;
     this.d.sound.play('clink', at, { volume: 1, rate: 1.15 });
     if (with_) {
-      const female = (with_.look.kind ?? '').startsWith('female') || !!with_.look.dress;
-      const ch = characterFor(with_.seed, female);
+      const female = bodySex(with_.look) === 'female';
+      // (The same regular they always are: voiceprofile.ts, as dialogue.ts plays them.)
+      const ch = guestCharacter(with_);
       // Out at the pool party: a toast to the show (recorded takes only, never the robot voice).
       const party = this.partyToast?.(with_) ?? null;
       const pool = party ? [party] : Math.random() < 0.7 ? ch.cheers : CHEERS_LINES;
       const text = pool[Math.floor(Math.random() * pool.length)];
-      const alt = voices.pick(text, ch.fallback, guestVoice(with_.seed, female));
+      // Their stand-in: theirs, or a guest voice of their sex, whichever fits their body (voices.ts refuses one that doesn't).
+      const alt = voices.pick(text, ...[ch.fallback, guestVoice(with_.seed, female)].filter((v) => voices.fits(with_, v))) ?? elVoice(ch.id);
       this.onLine?.(with_, { text, voice: elVoice(ch.id), alt, who: ch.name });
       const dur = voices.talk({ who: ch.name, text, voice: elVoice(ch.id), alt, at: mouthOf(with_), priority: true, recordedOnly: !!party, captionFallback: !party });
       this.d.crowd.speak(with_, dur);

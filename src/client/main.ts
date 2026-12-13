@@ -157,6 +157,7 @@ import { padHint, padShared } from './gamepad';
 import { setupGamepad } from './padwire';
 import { ChipRail } from './chiprail';
 import { crapsPanelControls, panelPose, pointerControls, TablePanel, tablePointerActive } from './tablepointer';
+import { bodySex } from './voiceprofile';
 
 // A page left open across an update asks for the old build's code chunks, which are gone after the
 // deploy: load the new build instead (once a minute at most, so a real outage can't loop).
@@ -1126,7 +1127,7 @@ async function main() {
     ),
     playerFemale: () => {
       const l = avatarLook(me.avatar);
-      return (l.kind ?? '').startsWith('female') || !!l.dress;
+      return bodySex(l) === 'female';
     },
     ctx: () => ({ chips: bankroll.balance, up: bankroll.balance - startChips, drink: lounge.holdingDrink, name: me.name }),
   });
@@ -1295,7 +1296,7 @@ async function main() {
     canvas: renderer.domElement,
     playerFemale: () => {
       const l = avatarLook(me.avatar);
-      return (l.kind ?? '').startsWith('female') || !!l.dress;
+      return bodySex(l) === 'female';
     },
     myName: () => me.name,
   });
@@ -2733,7 +2734,7 @@ async function main() {
       stats: () => ({ chipsWon: night.net(), drinks: lounge.buzz.tonight, fights: fightStats.fights, fightsWon: fightStats.won, missions: arrivalGuide.state.done.length }),
       you: () => {
         const l = avatarLook(me.avatar);
-        return (l.kind ?? '').startsWith('female') || !!l.dress ? 'f' : 'm';
+        return bodySex(l) === 'female' ? 'f' : 'm';
       },
       setDawn: (k) => lastNight.setSky(k),
       dawn: () => lastNight.sky,

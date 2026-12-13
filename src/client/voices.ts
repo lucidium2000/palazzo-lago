@@ -3,6 +3,7 @@ import type { Sound } from './audio';
 import type { Hud } from './hud';
 import { lineId, type VoiceId } from './speech';
 import { Mouths, MOUTH_FADE, type MouthLine } from './mouths';
+import { fitsBody, voiceProfile, type BodyLook } from './voiceprofile';
 
 /**
  * People talking out loud. Every line is a recorded clip (public/voices, made
@@ -89,6 +90,9 @@ export interface TalkLog {
 }
 
 const now = () => performance.now() / 1000;
+
+/** The voice of a line refused for not fitting its speaker: never recorded, so a caption at most, and no mouth. */
+const MISFIT = '(misfit)';
 
 export class Voices {
   private sound: Sound | null = null;
@@ -210,8 +214,11 @@ export class Voices {
       this.said.push({ text, until: now() + (this.duration(o.voice, text) ?? this.duration(o.alt ?? '', text) ?? 3) + 2.5 });
       if (this.said.length > 24) this.said.shift();
     }
+    // The voice has to fit the body it comes out of (voiceprofile.ts): else its stand-in if that fits, else no sound at all.
+    const misfit = speaker ? this.misfit(speaker, o) : null;
+    if (misfit) o = misfit;
     if (o.alt && !this.has(o.voice, text) && this.has(o.alt, text)) o = { ...o, voice: o.alt };
-    const dur = this.duration(o.voice, text);
+    const dur = misfit?.voice === MISFIT ? null : this.duration(o.voice, text);
     const shown = text.replace(/\s*\[[^\]]+\]\s*/g, ' ').replace(/\s+/g, ' ').trim();
     const est = 0.9 + shown.length * 0.06;
     // (In VR only from someone near you or talking with you: Hud.say.)
@@ -284,6 +291,32 @@ export class Voices {
       o.onStart?.(buf.duration);
     });
     return dur;
+  }
+
+  /** Lines refused because their voice didn't fit the speaker's body (voiceprofile.ts): should stay 0. */
+  misfits = 0;
+
+  /**
+   * Does this voice fit whoever says it (a person: their body's sex and age)? Voices with no profile
+   * (tests' made-up ones) and speakers with no body pass.
+   */
+  fits(speaker: object | null | undefined, voice: VoiceId | undefined): boolean {
+    if (!voice) return false;
+    const look = (speaker as { look?: BodyLook } | null | undefined)?.look;
+    // (A look that says nothing of the body, neither its model nor a dress: nothing to judge by.)
+    if (!look || (look.kind === undefined && look.dress === undefined) || !voiceProfile(voice)) return true;
+    return fitsBody(voice, look);
+  }
+
+  /** The line's voices, keeping only ones that fit the speaker (null: both fit, as given). */
+  private misfit(speaker: object, o: TalkOpts): TalkOpts | null {
+    const v = this.fits(speaker, o.voice);
+    const a = !o.alt || this.fits(speaker, o.alt);
+    if (v && a) return null;
+    if (v) return { ...o, alt: undefined };
+    if (o.alt && a && this.has(o.alt, o.text.trim())) return { ...o, voice: o.alt, alt: undefined };
+    this.misfits++;
+    return { ...o, voice: MISFIT, alt: undefined };
   }
 
   private outcome(rec: TalkLog, o: Exclude<TalkLog['outcome'], 'pending'>) {
