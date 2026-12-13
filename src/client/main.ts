@@ -2136,6 +2136,7 @@ async function main() {
     boxing.guardUp = () => fights.guardUp();
     boxing.onImpact = (k) => fights.mode.impact(k);
     boxing.armFinisher = (x) => fights.armFinisher(x);
+    boxing.callUppercut = () => fights.callUppercut(null);
     boxing.finalOpen = (id) => fights.finalOpenFor(id);
     boxing.finalOnMe = (by, dir) => fights.finalOnMe(by, dir);
     (window as unknown as { casino: Record<string, unknown> }).casino.boxing = boxing;

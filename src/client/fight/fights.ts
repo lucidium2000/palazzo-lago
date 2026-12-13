@@ -458,6 +458,7 @@ export class Fights {
       // (A final uppercut on them going down: theirs to decide (`fgh` with `uc`); its show comes back as `fgf`.)
       blocked = finalTry ? false : rf.puppet.rollBlock(blow, rnd);
       if (blocked) rf.puppet.blockNow();
+      else if (imp?.uppercut && !finalTry) this.callUppercut(this.headOf(p, this.v1));
     } else {
       // Not fighting (yet).
       p.gaspT = Math.max(p.gaspT, slap ? 0.8 : 1);
@@ -474,6 +475,7 @@ export class Fights {
         const at = this.headOf(p, this.v1);
         this.d.sound.play('crack', at, { volume: 1.4, rate: 0.9 });
         this.d.sound.play('crack', at, { volume: 1.0, rate: 0.62 });
+        this.callUppercut(at);
         this.d.haptic('left', 1, 140);
         this.d.haptic('right', 1, 140);
         if (lf.match) this.d.hud.toast('UPPERCUT!', 'win');
@@ -681,9 +683,22 @@ export class Fights {
    * `avatar`: a friend's avatar (drawn off where they are; their real self
    * doesn't move).
    */
+  /**
+   * Every landed uppercut gets the announcer's "Uppercut!" (audio.ts 'uppercutFinal'), not only the final one.
+   * Not again within UPPERCUT_CALL_GAP s, so a flurry doesn't pile the clip up.
+   */
+  callUppercut(at: THREE.Vector3 | null) {
+    if (this.realT - this.lastCall < UPPERCUT_CALL_GAP) return;
+    this.lastCall = this.realT;
+    if (at) this.d.sound.play('uppercutFinal', at, { volume: 2, ref: 3.5, rolloff: 0.9 });
+    else this.d.sound.playLocal('uppercutFinal', 1.2);
+  }
+  private lastCall = -1e9;
+
   private finisher(p: Person, dir: { x: number; z: number }, avatar: boolean, mine: boolean) {
     const at = this.headOf(p, this.v2);
     this.d.sound.play('uppercutKO', at, { volume: 1.8, ref: 3, rolloff: 1 });
+    this.callUppercut(at);
     if (mine) {
       this.d.sound.playLocal('uppercutKO', 1.1);
       this.d.haptic('left', 1, 320);
@@ -2293,6 +2308,8 @@ interface Finish {
 }
 /** The people's slow motion for a finisher only this close (m); further off, they just fly. */
 const WATCH_SLOW = 15;
+/** The announcer's "Uppercut!" plays at most once in this many seconds (a flurry). */
+const UPPERCUT_CALL_GAP = 1.2;
 
 function turn(p: Person, yaw: number, k: number) {
   let dy = yaw - p.yaw;

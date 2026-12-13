@@ -102,6 +102,8 @@ export class Boxing {
    * finisher (fight/finisher.ts: your avatar thrown back `x, z` on their
    * screens; your own view never moves).
    */
+  /** A friend's uppercut landed on you: the announcer's "Uppercut!" (fight/fights.ts callUppercut). */
+  callUppercut: (() => void) | null = null;
   armFinisher: ((x: { by: string; x: number; z: number } | null) => void) | null = null;
   /**
    * The final uppercut (fight/final.ts): is this friend going down right now
@@ -408,6 +410,8 @@ export class Boxing {
       this.d.sound.playLocal('crack', 1.4, 0.9);
       this.d.sound.playLocal('crack', 1.0, 0.62);
     }
+    // Every uppercut that lands on you: the announcer's "Uppercut!" too.
+    if (upper && !hurt.blocked) this.callUppercut?.();
     if (slap) {
       // You feel it: a loud smack right at your face, a red flare on that side, your head knocked the way their hand went.
       this.d.sound.playLocal('slap', Math.min(1.6, 0.9 + power * 0.7), 0.9 + power * 0.25);
