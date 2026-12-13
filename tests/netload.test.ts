@@ -152,7 +152,7 @@ export function table(l: Load): string {
 
 const st = (o: Partial<PlayerState> & Record<string, unknown>): PlayerState => ({ name: 'A', host: false, look: 0, x: 0, z: 0, yaw: 0, pitch: 0, moving: 0, seat: null, chips: 100, ...o }) as PlayerState;
 /** Through the wire as text and back (what a channel does to it). */
-const viaText = (p: Packed): Packed => JSON.parse(JSON.stringify(p));
+const viaText = (t: string): Packed => JSON.parse(t);
 
 describe('the compact wire (net/wiredelta.ts)', () => {
   it('decodes to exactly the Wire sent: changes, nulls, fields gone and back, nested values', () => {
@@ -179,26 +179,28 @@ describe('the compact wire (net/wiredelta.ts)', () => {
   it('only what changed goes, and the whole state again every few seconds', () => {
     const out = new DeltaOut();
     const a = st({ x: 1, cw: [1, 2, 3], name: 'Somebody' });
-    expect(out.encode({ s: a, e: [] }, 0).s).toBeDefined();
-    const p = out.encode({ s: { ...a, x: 2 }, e: [] }, 0.1);
+    const enc = (w: Wire, t: number) => viaText(out.encode(w, t));
+    expect(enc({ s: a, e: [] }, 0).s).toBeDefined();
+    const p = enc({ s: { ...a, x: 2 }, e: [] }, 0.1);
     expect(p).toEqual({ d: { x: 2 } });
-    expect(out.encode({ s: { ...a, x: 2 }, e: [] }, 0.2)).toEqual({ d: {} });
-    expect(out.encode({ s: { ...a, x: 2 }, e: [] }, 0.1 + KEYFRAME_S + 0.01).s).toBeDefined();
+    expect(enc({ s: { ...a, x: 2 }, e: [] }, 0.2)).toEqual({ d: {} });
+    expect(enc({ s: { ...a, x: 2 }, e: [] }, 0.1 + KEYFRAME_S + 0.01).s).toBeDefined();
     out.reset();
-    expect(out.encode({ s: a, e: [] }, 5).s).toBeDefined();
+    expect(enc({ s: a, e: [] }, 5).s).toBeDefined();
   });
 
   it('relayed, a friend’s events go once; a keyframe carries all the packet has', () => {
     const out = new DeltaOut(true);
     const e1 = { n: 1, k: 'a' },
       e2 = { n: 2, k: 'b' };
-    expect(out.encode({ s: st({}), e: [e1] }, 0).e).toEqual([e1]);
-    expect(out.encode({ s: st({}), e: [e1] }, 0.1).e).toBeUndefined();
-    expect(out.encode({ s: st({}), e: [e1, e2] }, 0.2).e).toEqual([e2]);
+    const enc = (o: DeltaOut, w: Wire, t: number) => viaText(o.encode(w, t));
+    expect(enc(out, { s: st({}), e: [e1] }, 0).e).toEqual([e1]);
+    expect(enc(out, { s: st({}), e: [e1] }, 0.1).e).toBeUndefined();
+    expect(enc(out, { s: st({}), e: [e1, e2] }, 0.2).e).toEqual([e2]);
     // Going up to the host (not relayed), every packet carries the lot.
     const up = new DeltaOut();
     up.encode({ s: st({}), e: [e1] }, 0);
-    expect(up.encode({ s: st({}), e: [e1, e2] }, 0.1).e).toEqual([e1, e2]);
+    expect(enc(up, { s: st({}), e: [e1, e2] }, 0.1).e).toEqual([e1, e2]);
   });
 
   it('a change with nothing to apply it to waits for the next whole state', () => {

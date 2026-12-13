@@ -72,31 +72,29 @@ export class DeltaOut {
     this.evTop = 0;
   }
 
-  encode(w: Wire, now: number): Packed {
+  /**
+   * The packet for this state as JSON text (the fields as they were when the
+   * state was first encoded for any channel: what's sent is exactly what the
+   * next packet is compared with).
+   */
+  encode(w: Wire, now: number): string {
     const cur = fieldsOf(w.s);
     const events = this.newEventsOnly ? w.e.filter((e) => e.n > this.evTop) : w.e;
     for (const e of events) if (e.n > this.evTop) this.evTop = e.n;
     const base = this.base;
     this.base = cur;
+    const parts: string[] = [];
     if (!base || now - this.lastKey >= KEYFRAME_S) {
       // (Each channel's keyframes fall at their own moment, so a relay's don't all go in one tick.)
       this.lastKey = base ? now : now - KEYFRAME_S * ((DeltaOut.phase = (DeltaOut.phase + 0.381966) % 1));
+      for (const [k, j] of cur) parts.push(`${JSON.stringify(k)}:${j}`);
       // (A keyframe carries every event the packet has: the far end ignores what it has handled.)
-      return { s: w.s, e: w.e };
+      return `{"s":{${parts.join(',')}},"e":${JSON.stringify(w.e)}}`;
     }
-    const p: Packed = {};
-    let d: Record<string, unknown> | null = null;
-    const o = w.s as unknown as Record<string, unknown>;
-    for (const [k, j] of cur) {
-      if (base.get(k) === j) continue;
-      (d ??= {})[k] = o[k];
-    }
+    for (const [k, j] of cur) if (base.get(k) !== j) parts.push(`${JSON.stringify(k)}:${j}`);
     let x: string[] | null = null;
     for (const k of base.keys()) if (!cur.has(k)) (x ??= []).push(k);
-    p.d = d ?? {};
-    if (x) p.x = x;
-    if (events.length) p.e = events;
-    return p;
+    return `{"d":{${parts.join(',')}}${x ? `,"x":${JSON.stringify(x)}` : ''}${events.length ? `,"e":${JSON.stringify(events)}` : ''}}`;
   }
 }
 

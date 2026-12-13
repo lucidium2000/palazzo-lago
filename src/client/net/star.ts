@@ -299,7 +299,7 @@ export class Star implements Transport {
     }
     this.upPending = false;
     const t = this.now();
-    c.send(this.upV2 ? JSON.stringify(this.upOut.encode(this.lastWire, t / 1000)) : this.lastWire);
+    c.send(this.upV2 ? this.upOut.encode(this.lastWire, t / 1000) : this.lastWire);
     this.sent = t;
   }
 
@@ -466,18 +466,20 @@ export class Star implements Transport {
           const g = this.guests.get(to);
           if (!g?.c.open) continue;
           if (g.v2) {
-            const z: Env['z'] = [];
+            // ({"z":[{"f":id, ...packed}, ...]}, the packed parts as the encoder wrote them.)
+            const z: string[] = [];
             for (const r of b) {
+              const f = JSON.stringify(r.f);
               if (!r.w) {
                 g.out.delete(r.f);
-                z.push({ f: r.f, w: null });
+                z.push(`{"f":${f},"w":null}`);
                 continue;
               }
               let o = g.out.get(r.f);
               if (!o) g.out.set(r.f, (o = new DeltaOut(true)));
-              z.push({ f: r.f, ...o.encode(r.w, now) });
+              z.push(`{"f":${f},${o.encode(r.w, now).slice(1)}`);
             }
-            g.c.send(JSON.stringify({ z } satisfies Env));
+            g.c.send(`{"z":[${z.join(',')}]}`);
           } else g.c.send({ b } satisfies Env);
           g.sent = t;
         }
