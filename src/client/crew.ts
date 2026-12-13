@@ -276,13 +276,14 @@ export class Crew {
     if (!opts.force && (voiceArbiter.busy() || voices.priorityBusy)) return;
     const f = this.player.feet();
     const atParty = moment === 'idle' && !!this.party?.at(f.x, f.z);
-    const lines = atParty ? crewPartyLines(this.party!.phase()) : LINES[moment];
-    let line = lines[Math.floor(Math.random() * lines.length)];
-    if (line === this.lastLine) line = lines[(lines.indexOf(line) + 1) % lines.length];
-    this.lastLine = line;
     // Only the boys within earshot say anything.
     const b = this.nearest();
     if (!b) return;
+    // (Of his lines, the recorded ones: a new one waiting for its take is never picked over them.)
+    const lines = voices.recordedOf(atParty ? crewPartyLines(this.party!.phase()) : LINES[moment], elVoice('crew_' + b.name.toLowerCase()), b.voiceId);
+    let line = lines[Math.floor(Math.random() * lines.length)];
+    if (line === this.lastLine) line = lines[(lines.indexOf(line) + 1) % lines.length];
+    this.lastLine = line;
     // At the party: only a recorded take (no robot voice over her show).
     if (atParty && !voices.has(elVoice('crew_' + b.name.toLowerCase()), line) && !voices.has(b.voiceId, line)) {
       this.idleIn = 35 + Math.random() * 30;

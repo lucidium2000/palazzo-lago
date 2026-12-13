@@ -369,8 +369,9 @@ export class Outside {
   }
 
   /** Someone in the crowd near `i` (for a voice to come from). */
-  voiceAt(k: number): THREE.Vector3 | null {
-    const here = this.watchers.filter((w) => !w.p.away && !w.path);
+  voiceAt(k: number, fits: (p: Person) => boolean = () => true): THREE.Vector3 | null {
+    // (Only someone whose body fits the voice: a regular's take never comes out of the wrong person.)
+    const here = this.watchers.filter((w) => !w.p.away && !w.path && fits(w.p));
     if (!here.length) return null;
     const w = here[(k * 7) % here.length];
     return w.p.pos.clone().setY(1.6);

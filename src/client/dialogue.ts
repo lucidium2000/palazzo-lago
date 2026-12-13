@@ -18,7 +18,8 @@ import { CONVO_BYE, HUH_LINES, STAFF, sceneVoice, type VoiceId } from './speech'
 import { stance as stanceOf, understand, vocabulary, type Intent } from './understand';
 import { GUEST_TALK, HOW_RECORDED, RUDE_COMEBACKS, STAFF_TALK, STAFF_WHERE, WHERE_RECORDED, type StaffId } from './smalltalk';
 import { temperament } from './fight/anger';
-import { characterFor, elVoice, SPEAKERS, spoken, type Character } from './cast';
+import { elVoice, SPEAKERS, spoken, type Character } from './cast';
+import { bodySex, guestCharacter, staffVoices } from './voiceprofile';
 import type { Listener } from './listen';
 import { mouthOf, voices } from './voices';
 import { PLAYER_STANDIN, PLAYER_VOICES, REACTIONS, SLAPPED, type ReactKind } from './reactlines';
@@ -243,7 +244,7 @@ export class Dialogue {
     const near = this.d.crowd.people.filter((p) => !p.driven && p.role !== 'buddy' && !p.culled && !p.performer && !this.atParty(p) && p.pos.distanceTo(at) < 5 && p !== this.convo?.npc);
     const p = near[Math.floor(Math.random() * near.length)];
     if (!p) return;
-    const lines = this.isGuest(p) && Math.random() < 0.7 ? this.character(p).win : WIN_REACTIONS;
+    const lines = voices.recordedOf(this.isGuest(p) && Math.random() < 0.7 ? this.character(p).win : WIN_REACTIONS, ...this.voicesOf(p));
     this.line(p, lines[Math.floor(Math.random() * lines.length)], { voice: p.pos.distanceTo(this.d.feet()) < 9 });
   }
 
@@ -331,7 +332,9 @@ export class Dialogue {
       if (!who) return done();
       // Everyone within earshot talks out loud (3D sound does the rest); the
       // crowd quiets under staff, your crew and anyone talking to you.
-      const voice = voices.pick(text, elVoice(this.character(who).id), this.character(who).fallback, sceneVoice(s.key, k, isFemale(who)));
+      // (Only voices that fit their body: their own, its stand-in, the scene's part; none of them recorded: a bubble.)
+      const fit = [elVoice(this.character(who).id), this.character(who).fallback, sceneVoice(s.key, k, isFemale(who))].filter((v) => voices.fits(who, v));
+      const voice = voices.pick(text, ...fit) ?? MISFIT_VOICE;
       const recorded = voices.has(voice, text);
       let dur = voices.duration(voice, text) ?? lineTime(text);
       if (recorded && d < 9) dur = voices.talk({ who: 'Guest', text, voice, at: mouthOf(who), volume: 0.85, captionFallback: false });
@@ -374,7 +377,7 @@ export class Dialogue {
       if (Math.random() > 0.35) continue;
       // At the party: about the show (she, between sets, says hello).
       const party = this.atParty(p);
-      const q = p.performer === 'singer' ? NIXIE.greet : party ? this.partyOf(p)?.quips ?? [] : this.character(p).quips;
+      const q = voices.recordedOf(p.performer === 'singer' ? NIXIE.greet : party ? this.partyOf(p)?.quips ?? [] : this.character(p).quips, ...this.voicesOf(p));
       if (!q.length) continue;
       p.attendUntil = this.d.crowd.now + 2.5;
       this.line(p, q[Math.floor(Math.random() * q.length)], { voice: true, quiet: party });
@@ -733,7 +736,7 @@ export class Dialogue {
     }
     this.lastHeard = { heard };
     // Didn't catch it: roll with it.
-    const pool = c.party ? [c.npc.performer === 'singer' ? NIXIE.huh : (this.partyOf(c.npc)?.huh ?? HUH_LINES[1])] : this.isGuest(c.npc) && Math.random() < 0.7 ? this.character(c.npc).huh : HUH_LINES;
+    const pool = voices.recordedOf(c.party ? [c.npc.performer === 'singer' ? NIXIE.huh : (this.partyOf(c.npc)?.huh ?? HUH_LINES[1])] : this.isGuest(c.npc) && Math.random() < 0.7 ? this.character(c.npc).huh : HUH_LINES, ...this.voicesOf(c.npc));
     const huh = pool[Math.floor(Math.random() * pool.length)];
     this.hideReplies();
     c.replies = null;
@@ -1627,20 +1630,17 @@ export class Dialogue {
   /** A person's voices: their own (ElevenLabs) first, then the stand-in recorded before it. */
   voicesOf(p: Person): [VoiceId, VoiceId] {
     if (p.performer === 'singer') return [elVoice(NIXIE.id), elVoice(NIXIE.id)];
-    if (p.speaker) return [elVoice(p.speaker), (STAFF as Record<string, VoiceId>)[p.speaker] ?? STAFF.bartender];
-    if (p.role === 'bartender') return [elVoice('bartender'), STAFF.bartender];
-    if (p.role === 'waiter') return isFemale(p) ? [elVoice('waitress'), STAFF.waitress] : [elVoice('waiter'), STAFF.waiter];
-    if (p.role === 'croupier') {
-      const a = this.audience(p);
-      return a === 'dealer-roulette' ? [elVoice('croupier'), STAFF.croupier] : a === 'dealer-craps' ? [elVoice('stickman'), STAFF.stickman] : [elVoice('dealer'), STAFF.dealer];
-    }
+    // Staff by job and their body's sex (voiceprofile.ts staffVoices); guests their own character's.
+    const a = p.role === 'croupier' ? this.audience(p) : null;
+    const staff = staffVoices(p, a === 'dealer-roulette' || a === 'dealer-craps' ? a : 'other');
+    if (staff) return staff;
     const ch = this.character(p);
     return [elVoice(ch.id), ch.fallback];
   }
 
   /** The regular a guest is played by (their personality and lines). */
   character(p: Person): Character {
-    return characterFor(p.seed, isFemale(p));
+    return guestCharacter(p);
   }
 
   private isGuest(p: Person) {
@@ -1650,7 +1650,7 @@ export class Dialogue {
   private prefetchScene(s: Scene) {
     for (const [k, text] of s.ex.turns) {
       const who = s.cast[k];
-      if (who) voices.prefetch(s.party ? this.voiceOf(who) : sceneVoice(s.key, k, isFemale(who)), text);
+      if (who) for (const v of s.party ? [this.voiceOf(who)] : [elVoice(this.character(who).id), sceneVoice(s.key, k, isFemale(who))]) if (voices.fits(who, v)) voices.prefetch(v, text);
     }
   }
 
@@ -1900,8 +1900,9 @@ export class Dialogue {
   }
 }
 
+/** Their body's sex (its character model: voiceprofile.ts). */
 function isFemale(p: Person) {
-  return (p.look.kind ?? '').startsWith('female') || !!p.look.dress;
+  return bodySex(p.look) === 'female';
 }
 
 function escapeHtml(s: string) {
@@ -1910,6 +1911,9 @@ function escapeHtml(s: string) {
 
 /** A speech bubble keeps its size in the room from this far (m); nearer it shrinks, to at least BUBBLE_MIN of it. */
 const BUBBLE_FULL = 2;
+
+/** No voice that fits them (never recorded): a scene line they can only show as a bubble. */
+const MISFIT_VOICE = '(none)';
 const BUBBLE_MIN = 0.5;
 const _eye = new THREE.Vector3();
 

@@ -19,6 +19,7 @@ import { CREW_DAP_LINES, CREW_LINES, CONVO_BYE, CHEERS_LINES, BARTENDER_LINES, C
 import { GUEST_TALK, HOW_RECORDED, RUDE_COMEBACKS, STAFF_TALK, STAFF_WHERE, WHERE_RECORDED, type StaffId } from './smalltalk';
 import { REACTIONS } from './reactlines';
 import type { Place } from './understand';
+import { MORE_NEAR } from './morelines';
 
 /** Body language that goes with a response (people.ts: wave clip, laugh, cheer arms, a frown, a nod...). */
 export type NearGesture = 'wave' | 'nod' | 'laugh' | 'frown' | 'toast' | 'cheer' | 'point' | 'gasp' | 'step';
@@ -304,6 +305,12 @@ export const NEAR_LINES: Record<NearSpeaker, Lines> = {
     excuse: ['Sure thing, go ahead.'],
   },
 };
+
+// A second helping (morelines.ts): more comebacks per speaker.
+for (const [id, set] of Object.entries(MORE_NEAR)) {
+  const own = (NEAR_LINES[id] ??= {});
+  for (const [k, list] of Object.entries(set) as [NearKind, string[]][]) (own[k] ??= []).push(...list);
+}
 
 /** Staff ids with conversations (they answer names, directions). */
 const STAFF_IDS = new Set<string>(['bartender', 'waiter', 'waitress', 'croupier', 'stickman', 'dealer']);

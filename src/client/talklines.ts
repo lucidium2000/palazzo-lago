@@ -1,3 +1,4 @@
+import { MORE_TALK } from './morelines';
 /**
  * NEW lines for talking with people (talk.ts picks them; intents.ts reads what
  * you said). Pure data. Each is said in its speaker's own ElevenLabs voice once
@@ -462,6 +463,12 @@ export const TALK_LINES: Record<string, TalkLines> = {
 };
 
 /** Every new line, by speaker id (for recording: scripts/voice-lines.ts), as recorded (`bareLine`). */
+// A second helping (morelines.ts): more answers per speaker, many of them about how the night works.
+for (const [id, set] of Object.entries(MORE_TALK)) {
+  const own = (TALK_LINES[id] ??= {});
+  for (const [k, list] of Object.entries(set) as [LineKey, string[]][]) (own[k] ??= []).push(...list);
+}
+
 export function talkLines(): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const [id, set] of Object.entries(TALK_LINES)) out[id] = [...new Set(Object.values(set).flat().map(bareLine))];

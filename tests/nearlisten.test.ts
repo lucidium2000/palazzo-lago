@@ -402,6 +402,9 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
     const { lineId } = await import('../src/client/speech');
     const { NEAR_LINES } = await import('../src/client/nearlines');
     const { elVoice } = await import('../src/client/cast');
+    // (Lines added since (morelines.ts) wait for their takes: until then, never heard.)
+    const { moreLines } = await import('../src/client/morelines');
+    const waiting = moreLines();
     const index = JSON.parse(new TextDecoder().decode(readFileSync('public/voices/index.json'))).voices as Record<string, Record<string, number>>;
     const missing: string[] = [];
     let n = 0;
@@ -410,7 +413,7 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
         for (const l of lines) {
           n++;
           const v = elVoice(id);
-          if (!index[v]?.[lineId(v, l)]) missing.push(`${id}: ${l}`);
+          if (!index[v]?.[lineId(v, l)] && !waiting.has(l)) missing.push(`${id}: ${l}`);
         }
     expect(n).toBeGreaterThan(150);
     expect(missing).toEqual([]);
@@ -418,7 +421,8 @@ describe('reactions (dialogue.ts nearReact): own voice, body language, never TTS
 
   it('an insult: a frown, and a hot-head gets a little angrier (less than a shove in the face)', async () => {
     const { dlg, p, provoked } = await setup();
-    // Find a seed played by a hot-head (Sal or Vinnie).
+    // Find a seed played by a hot-head (Sal or Vinnie: in a suit, as a regular is played by their body: voiceprofile.ts).
+    (p.look as { kind?: string }).kind = 'male_suit';
     for (let s = 0; s < 400 && !['sal', 'vinnie'].includes(dlg.character(p).id); s++) p.seed = s * 0.37;
     dlg.nearReact(p, { kind: 'insult', text: 'you suck' }, 'you suck');
     expect(p.angry).toBeGreaterThan(0.5);

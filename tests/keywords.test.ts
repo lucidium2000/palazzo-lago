@@ -112,15 +112,19 @@ describe('responses (nearlines.ts)', () => {
 
   it('the new lines are listed for recording in tools/voices/eleven-lines.json, grouped per voice', () => {
     const have = new Set(eleven.map((l) => l.voice + '/' + l.id));
-    let n = 0;
+    let n = 0,
+      waiting = 0;
+    const idx = JSON.parse(voiceIndex).voices as Record<string, Record<string, number>>;
     for (const [id, list] of Object.entries(nearLines()))
       for (const t of list) {
         n++;
+        if (idx[elVoice(id)]?.[lineId(elVoice(id), t)] === undefined) waiting++;
         expect(have.has(elVoice(id) + '/' + lineId(elVoice(id), t)), `${id}: ${t}`).toBe(true);
       }
     expect(n).toBeGreaterThan(150);
     const json = JSON.parse(nearJson);
-    expect(json.count).toBe(n);
+    // (scripts/near-lines.json lists the ones still waiting for their takes.)
+    expect(json.count).toBe(waiting);
     expect(Object.keys(json.voices).length).toBe(Object.keys(NEAR_LINES).length);
   });
 });

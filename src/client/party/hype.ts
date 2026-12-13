@@ -14,6 +14,7 @@ import { anticipation } from './countdown';
 import type { DjPose } from './djcrowd';
 import { onStage, phaseAt } from './partytalk';
 import { OVATION } from './schedule';
+import { bodySex } from '../voiceprofile';
 
 /**
  * The concert's hype: what makes her set feel like a real show around you.
@@ -156,7 +157,7 @@ export class ConcertHype {
     const p = this.audiencePerson();
     const useFan = fan && (!p || Math.random() < 0.6);
     if (useFan) return this.whoop(this.v.set(fan.x, 1.65, fan.z), fan.female, volume);
-    if (p) return this.whoop(this.v.copy(p.pos).setY(p.pos.y + 1.65), (p.look.kind ?? '').startsWith('female') || p.look.dress, volume);
+    if (p) return this.whoop(this.v.copy(p.pos).setY(p.pos.y + 1.65), bodySex(p.look) === 'female', volume);
     return this.whoop(null, Math.random() < 0.5, volume);
   }
 

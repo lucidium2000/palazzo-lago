@@ -1,3 +1,4 @@
+import { MORE_CREW } from './morelines';
 /**
  * Who says what, in which voice. Every spoken line in the game is recorded
  * ahead of time with a neural voice (Kokoro, see tools/voices) and played as
@@ -18,7 +19,7 @@ export const STAFF = {
   waitress: 'af_river',
   security: 'am_adam',
   // The Promenade: a cook at each food counter, the boutique's clerk.
-  cook_pizza: 'am_santa',
+  cook_pizza: 'am_onyx', // (was am_santa: an old man's voice for a man in his fifties)
   cook_burger: 'am_onyx',
   cook_noodles: 'af_aoede',
   cook_gelato: 'af_sky',
@@ -105,6 +106,9 @@ export const CREW_LINES: Record<CrewMoment, string[]> = {
   goal: ["Checking boxes tonight!", "Look at us go."],
   legend: ["Legendary night, boys. Legendary.", "Nobody's gonna believe this back home."],
 };
+
+// A second helping of the crew's chatter (morelines.ts): tips about the night, and the odd strange thought.
+for (const [k, list] of Object.entries(MORE_CREW) as [CrewMoment, string[]][]) CREW_LINES[k].push(...list);
 
 /** Your crew when you dap up a friend (dap.ts): recorded takes only, never a stand-in voice. */
 export const CREW_DAP_LINES = ['Ayyy!', 'My guy!', "Let's gooo!"];
