@@ -65,7 +65,11 @@ import { Drink, Lounge } from './lounge';
 import { WaiterTrays } from './waitertray';
 import { Napkins } from './napkins';
 import { showVersion } from './version';
-import { introProgress } from './intro';
+import { holdSong, introProgress, introSong } from './intro';
+import { Cutscene } from './cutscene';
+import { SPEAKER as OPENING_SPEAKER } from './cutscene/script';
+import { replyPrompt } from './replyhud';
+import { OnboardView } from './onboardview';
 import { BAR as POOL_BAR } from './areas/pool';
 import { Crowd, POSE, randomLook, staffLook, type Person } from './people';
 import { saveComfort, Player, type Viewpoint } from './player';
@@ -194,6 +198,12 @@ async function main() {
   // The quality tier: detected (Quest, other standalone headsets and Android XR glasses, phones, desktop), or picked.
   // The debug handle (tests, the console): there from the start, so a session started early can hang its parts on it.
   (window as unknown as { casino: Record<string, unknown> }).casino ??= {};
+  // The opening (cutscene/): the ride in with the boys. While it runs the game holds (no hints, no goals, no welcome).
+  let cutscene: Cutscene | null = null;
+  const inOpening = () => !!cutscene?.active;
+  let onboard: OnboardView = null as unknown as OnboardView;
+  /** The tables you bet at (the palm's chip tray works there). */
+  const BET_STATION = /^(roulette|craps|bj\d+s\d+|pk\d+)/;
   const tier = await chooseTier();
   const quality = tier.quality;
   const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: 'high-performance' });
@@ -965,6 +975,8 @@ async function main() {
     const v = viewSpot();
     player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(v.x, 0, z ?? v.z), yaw: v.yaw, pitch: pitch ?? v.pitch, eye: 1.65 });
   };
+  /** A goal was just ticked off (the onboarding's moment to point at the watch, once). */
+  let goalJustDone = false;
   // The Last Night (lastnight/): the whole game, from the moment you arrive. One list of goodbyes; each one done
   // hands over its keepsake and pays its chips, once. The sky follows; the ending's out front (finale/).
   const lastNight = new LastNight({
@@ -986,12 +998,15 @@ async function main() {
     concertLive: () => party.onAir === 'live',
     atDecks: () => party.decks.atDecks,
     busy: () => fights.active,
-    started: () => document.getElementById('enter')?.classList.contains('done') ?? true,
+    started: () => (document.getElementById('enter')?.classList.contains('done') ?? true) && !inOpening(),
     refreshGoals: () => {
       night.refresh();
       goalsBoard?.refresh();
     },
-    celebrate: (c) => missionFx.celebrate(c),
+    celebrate: (c) => {
+      if (c.kind === 'keepsake' || c.kind === 'milestone') goalJustDone = true;
+      missionFx.celebrate(c);
+    },
     reward: (amount) => bankroll.credit(amount, 'mission'),
     relaxed: (g) => {
       watch.pulse();
@@ -2219,13 +2234,28 @@ async function main() {
       // The ending, shared (finale/sync.ts): the host's [alarm, fire] times, where everyone is.
       const s = session;
       const prev = s.extraState;
-      s.extraState = () => ({ ...(prev?.() ?? {}), ...(finale?.net.fields(s.host) ?? {}) });
+      s.extraState = () => ({ ...(prev?.() ?? {}), ...(finale?.net.fields(s.host) ?? {}), ...openingState() });
     }
     (window as unknown as { casino: Record<string, unknown> }).casino.drinkSync = drinkSync;
     (window as unknown as { casino: Record<string, unknown> }).casino.looseSync = looseSync;
     vrMenu.redraw();
   };
   let me = { name: 'Guest', avatar: 0 };
+  // The opening (cutscene/): wanted unless the address says not (?opening=off, ?start=casino), or a test
+  // browser drives the page (?opening=on plays it there too).
+  const openingWanted = () => {
+    const q = new URLSearchParams(location.search);
+    const o = q.get('opening');
+    if (o === 'off' || q.get('start') === 'casino') return false;
+    return o === 'on' || !(navigator as Navigator & { webdriver?: boolean }).webdriver;
+  };
+  let openingPending: { joining: boolean } | null = null;
+  /** Joining a friend's room: for the first few seconds, watch for a night already under way (then: straight to the curb). */
+  let joinWatch = 0;
+  let touchTip = false;
+  /** When your opening ended (performance.now() s); -1 while it runs. Friends read it (`pt`). */
+  let playingSince = -1;
+  const openingState = () => ({ pt: cutscene?.active ? -1 : playingSince < 0 ? 0 : Math.round(performance.now() / 1000 - playingSince), ...(cutscene?.inCar ? { cw: null } : {}) });
   areas.bowling.game.name = () => me.name;
   let boardT = 0,
     wristT = 0;
@@ -2238,8 +2268,12 @@ async function main() {
       enter.classList.add('done');
       me = { name: choice.name, avatar: choice.avatar };
       selfBody.setAvatar(choice.avatar);
-      if (!isTouch) lock();
-      else setTimeout(() => hud.toast('Drag to look · left stick to walk · tap to play', 'info'), 1600);
+      // The opening first (unless it's off), then the game: the mouse is caught once it's over.
+      const opening = openingWanted();
+      if (opening) openingPending = { joining: !!choice.net && !choice.net.host };
+      if (!isTouch && !opening) lock();
+      else if (isTouch && !opening) setTimeout(() => hud.toast('Drag to look · left stick to walk · tap to play', 'info'), 1600);
+      else if (isTouch) touchTip = true;
       if (choice.net) startSession(choice.net, choice.name, choice.avatar);
       if (choice.vr) void enterVR();
     },
@@ -2271,7 +2305,7 @@ async function main() {
     keyCard: theKeyCard(),
     feet: () => player.feet(),
     onEntrance,
-    started: () => document.getElementById('enter')?.classList.contains('done') ?? true,
+    started: () => (document.getElementById('enter')?.classList.contains('done') ?? true) && !inOpening(),
     valets: () => areas.entrance.cast?.valets ?? [],
     crowdNow: () => crowd.now,
     speak: (p, sec) => crowd.speak(p as never, sec),
@@ -2308,6 +2342,91 @@ async function main() {
   });
   bagSpots.get = () => [luggage.spot(), ...(bagSync?.spots() ?? [])];
   (window as unknown as { casino: Record<string, unknown> }).casino.luggage = luggage;
+  // The opening (cutscene/): the ride in with the boys, the premise, the essentials on your left hand; then the curb.
+  {
+    // The driver (he says nothing: that's the joke), seated only while it runs.
+    const driver = crowd.add('watch', { ...staffLook('bar'), kind: 'male_suit', dress: false, main: 0x0e0e10, second: 0xf2f0ea, accent: 0x0e0e10, height: 1.8 }, new THREE.Vector3(300, 0, -4000), 0);
+    if (driver) driver.away = true;
+    cutscene = new Cutscene({
+      root: areas.entrance.root,
+      rig: player.rig,
+      camera,
+      listener: sound.listener,
+      inXR: () => player.inXR,
+      crowdNow: () => crowd.now,
+      crew: () => crew.buddies.map((b) => ({ name: b.name, person: b.person })),
+      seatCrew: (fn) => {
+        crew.seat = fn;
+      },
+      settleCrew: () => crew.resettle(),
+      driver,
+      valet: (at) => {
+        let best: Person | null = null,
+          bd = 16;
+        for (const v of areas.entrance.cast?.valets ?? []) {
+          const d = Math.hypot(v.pos.x - at.x, v.pos.z - at.z);
+          if (d < bd) {
+            bd = d;
+            best = v;
+          }
+        }
+        return best;
+      },
+      say: (who, name, p, text) => {
+        const b = crew.buddies.find((x) => x.person === p);
+        const dur = voices.talk({ who: name, text, voice: elVoice(OPENING_SPEAKER[who]), alt: b?.voiceId, at: p ? mouthOf(p) : null, speaker: p ?? undefined, priority: true, group: who === 'Valet' ? 'valet' : 'crew', captionFallback: false });
+        if (p) crowd.speak(p, dur);
+        voiceArbiter.claim(dur);
+        return dur;
+      },
+      take: (who, text) => voices.duration(elVoice(OPENING_SPEAKER[who]), text),
+      caption: (name, text, _s, p) => hud.say(name, text, { direct: true, at: p ? mouthOf(p) : null }),
+      hush: () => {
+        voices.stop('crew');
+        voices.stop('valet');
+      },
+      pulseWatch: () => watch.pulse(),
+      toCurb: () => player.place(arrival),
+      hold: (on) => {
+        player.held = on;
+        luggage.mesh.visible = !on;
+        if (on && document.pointerLockElement) document.exitPointerLock?.();
+      },
+      song: { duck: (level, s) => introSong()?.duck(level, s), leave: () => {} },
+      doorSound: (at, kind) => areas.entrance.sound.door(kind, at),
+      gamepads: () => interaction.gamepads(),
+      onDone: (r) => {
+        playingSince = performance.now() / 1000;
+        // The premise told in the limo: no lobby intro; the valet welcomed you from the curb already.
+        if (r.heard.includes('premise')) lastNight.introSeen();
+        if (r.heard.includes('welcome')) arrivalGuide.welcomed = true;
+        if (touchTip) setTimeout(() => hud.toast('Drag to look · left stick to walk · tap to play', 'info'), 1600);
+      },
+    });
+    holdSong(() => !!cutscene?.inCar);
+    // Your left hand's essentials, taught once each after the opening (onboard.ts, onboardview.ts).
+    const tmpHand = new THREE.Vector3();
+    onboard = new OnboardView({
+      scene,
+      mode: () => (player.inXR ? 'vr' : isTouch ? 'touch' : 'desk'),
+      vrInfo: (text) => hud.vrInfo(text),
+      watchAt: (out) => {
+        if (!watch.group.visible) return false;
+        watch.group.getWorldPosition(out);
+        return true;
+      },
+      pulseWatch: () => watch.pulse(),
+      palmAt: (out) => {
+        const h = hands.handFor('left');
+        if (!h || !hands.palmPos(h, tmpHand)) return false;
+        out.copy(tmpHand);
+        out.y += 0.03;
+        return true;
+      },
+    });
+    (window as unknown as { casino: Record<string, unknown> }).casino.onboard = onboard;
+    (window as unknown as { casino: Record<string, unknown> }).casino.cutscene = cutscene;
+  }
   (window as unknown as { casino: Record<string, unknown> }).casino.keyCard = theKeyCard();
   (window as unknown as { casino: Record<string, unknown> }).casino.bagSync = () => bagSync;
   (window as unknown as { casino: Record<string, unknown> }).casino.missions = {
@@ -2641,7 +2760,7 @@ async function main() {
     hands,
     interaction,
     xr: () => player.inXR,
-    playing: () => enter.classList.contains('done') || player.inXR,
+    playing: () => (enter.classList.contains('done') || player.inXR) && !inOpening(),
     player,
     station: () => hud.station,
     piano: piano ? { position: piano.viewpoint.position, mine: () => !!piano?.mine } : null,
@@ -2678,7 +2797,7 @@ async function main() {
     checkSound: () => sound.play('winSmall', undefined, { volume: 0.4 }),
     vrInfo: (text) => hud.vrInfo(text),
     pulseWatch: () => watch.pulse(),
-    started: () => enter.classList.contains('done') || player.inXR,
+    started: () => (enter.classList.contains('done') || player.inXR) && !inOpening(),
     presenting: () => renderer.xr.isPresenting,
     quiet: () => !hints.queue.current && !hints.queue.waiting && !fights.active && !lastNight.introRunning,
   });
@@ -2980,7 +3099,7 @@ async function main() {
   };
   renderer.domElement.addEventListener('click', () => {
     // Clicking the room in free-cursor mode while standing re-captures the mouse.
-    if (!player.seated && !player.pointerLocked && !player.inXR && enter.classList.contains('done') && !interaction.hoverLabel()) lock();
+    if (!player.seated && !player.pointerLocked && !player.inXR && enter.classList.contains('done') && !inOpening() && !interaction.hoverLabel()) lock();
   });
   const mapBtn = document.getElementById('map-btn')!;
   mapBtn.addEventListener('click', () => hud.toggleMap());
@@ -3583,6 +3702,22 @@ async function main() {
     interaction.update();
     player.frameTime = t;
     player.update(dt, interaction);
+    // The opening (cutscene/): it starts as you step in, and while you're in the limo it places your rig.
+    if (openingPending && cutscene) {
+      const joining = openingPending.joining;
+      openingPending = null;
+      cutscene.start();
+      joinWatch = joining ? 6 : 0;
+    }
+    if (joinWatch > 0) {
+      joinWatch -= dt;
+      // A friend's been playing a while: the night's under way, so no opening for you (straight to the curb).
+      if (session?.friendStates().some((f) => (f.state.pt ?? 0) > 20)) {
+        joinWatch = 0;
+        cutscene?.lateJoin();
+      }
+    }
+    cutscene?.update(dt);
     if (walkCheck.left > 0 && renderer.xr.isPresenting) {
       // Walking in place, live (the VR menu's check): for tuning on a headset.
       walkCheck.left -= dt;
@@ -3611,7 +3746,8 @@ async function main() {
       sampleHands(faceHits, hands, handIsFist);
     }
     // Your bag after your hands (it follows the one on its handle), friends' with theirs.
-    luggage.update(dt);
+    // (In the limo your bag waits at the curb, out of sight: cutscene/.)
+    if (!cutscene?.inCar) luggage.update(dt);
     bagSync?.update(dt);
     crowd.obstacles = bagSpots.get();
     const feet = player.feet();
@@ -3686,6 +3822,8 @@ async function main() {
         selfBody.root.visible = false;
       } else selfBody.update(dt, { on: false, head: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), floorY: 0, hands: { l: null, r: null }, poses: { l: [...OPEN] as FingerPose, r: [...OPEN] as FingerPose }, speed: 0 });
       // The watch after the body: it's worn on the forearm as posed this frame.
+      // In the limo: no body of yours (it would stand through the seat); your hands and the watch stay.
+      if (cutscene?.inCar) selfBody.root.visible = false;
       watch.update(dt, player.inXR);
       // Dabbing on a screen: your view tucks down into the elbow for the beat (never in VR: the headset is your head).
       const dab = selfBody.dabbing;
@@ -3782,6 +3920,16 @@ async function main() {
     napkins ??= new Napkins({ loose, throwables, drinkPhysics, sound, crowd, camera, onDab: (p) => (p.attendUntil = Math.min(p.attendUntil, crowd.now + 0.5)) });
     napkins.update(dt);
     hints.update(dt);
+    // Your left hand's two essentials, taught once each (onboard.ts): the watch's goals, the palm's money.
+    onboard.update(dt, {
+      playing: enter.classList.contains('done') && !inOpening(),
+      busy: fights.active || !!hints.queue.current || replyPrompt.up || !!lastNight.introRunning,
+      usedGoals: player.inXR ? watch.lookedAt : !!goalsBoard?.open,
+      usedMoney: player.inXR ? !!chips?.tray.open : BET_STATION.test(hud.station ?? ''),
+      nearTable: BET_STATION.test(hud.station ?? ''),
+      goalDone: goalJustDone,
+    });
+    goalJustDone = false;
     // Things you throw that hit someone: a thump, and they let you know about it.
     for (const b of loose.sim.bodies) {
       if (!b.awake || !b.mine || b.held || b.v.lengthSq() < 4) continue;
