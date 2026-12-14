@@ -146,7 +146,12 @@ button.primary {
   animation: pop 0.25s ease-out;
   transition: opacity 0.5s, transform 0.5s;
 }
+/* Where the objective line (top left) would be under them: just below it instead. */
+@media (max-width: 1480px) {
+  #toasts { top: 172px; }
+}
 @media (max-width: 640px) {
+  #toasts { top: 150px; }
   .toast { font-size: 15px; padding: 6px 14px; }
 }
 .toast.win {

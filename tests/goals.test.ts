@@ -41,7 +41,8 @@ describe('the one list', () => {
     expect(v.current?.id).toBe('g-piggy');
     expect(v.items.find((x) => x.id === 'g-room')!.done).toBe(false);
     const cash = v.items.find((x) => x.id === 'g-winnings')!;
-    expect(cash).toMatchObject({ progress: '$10/$300', label: 'Win $300 $10/$300' });
+    expect(cash).toMatchObject({ progress: '$10/$300', label: 'Won $10/$300' });
+    expect(view().items.find((x) => x.id === 'g-winnings')!.label).toBe('Win $300');
     expect(cash.frac).toBeCloseTo(10 / 300);
     // A secret shows once found (and the hidden count drops).
     const sw = view(run(s, { kind: 'swim' }));

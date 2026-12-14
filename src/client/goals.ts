@@ -104,7 +104,8 @@ export function goalsView(i: GoalsInput): GoalsView {
     const progress = !done ? (progressText(g, s) ?? undefined) : undefined;
     return {
       id: 'g-' + g.id,
-      label: g.watch + (progress ? ` ${progress}` : ''),
+      // The $300's running total replaces its name once there's some ("Won $120/$300").
+      label: progress && (s.progress[g.id] ?? 0) > 0 ? `Won ${progress}` : g.watch,
       line: goalLine(g, s),
       where: g.where,
       done,
