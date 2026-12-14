@@ -66,7 +66,7 @@ export const LOOK_HEADLINER: Look = {
   lipstick: 0x9e1f4a,
 };
 
-/** Her band (all original looks): keys, drums, bass. */
+/** Her band (all original looks): keys, drums, guitar. */
 export const LOOK_KEYS: Look = {
   kind: 'female_casual',
   dress: false,
@@ -101,21 +101,22 @@ export const LOOK_DRUMS: Look = {
   jewel: 0xc9c9cf,
   glint: false,
 };
+/** The guitarist: a black leather jacket over a wine-red top, black jeans, boots, long dark auburn hair. */
 export const LOOK_BASS: Look = {
-  kind: 'male_casual_2',
+  kind: 'female_casual',
   dress: false,
-  main: 0x2a3c52,
-  second: 0x2a3c52,
-  bottom: 0x101014,
+  main: 0x5a1420,
+  second: 0x5a1420,
+  bottom: 0x111114,
   topSurf: 'cotton',
-  bottomSurf: 'leather',
-  shoes: 0x1a1210,
+  bottomSurf: 'denim',
+  shoes: 0x141012,
   shoeSurf: 'leather',
-  skin: 0xc49070,
-  hair: 0x4a2a16,
-  hairStyle: 'short',
-  height: 1.79,
-  jewel: 0xd8b24a,
+  skin: 0xd9a886,
+  hair: 0x4a1c12,
+  hairStyle: 'long',
+  height: 1.72,
+  jewel: 0xc9c9cf,
   glint: true,
 };
 
@@ -219,7 +220,7 @@ export function dressBelt(rig: { mesh: THREE.SkinnedMesh | null; bones: Record<s
 export interface Performers {
   dj: Person | null;
   singer: Person | null;
-  /** Her band: keys, drums, bass (any may be missing in a tiny crowd). */
+  /** Her band: keys, drums, guitar (any may be missing in a tiny crowd). */
   band: (Person | null)[];
   /** Concert-goers who come in while she's on (away until then: party/audience.ts). */
   extras: Person[];

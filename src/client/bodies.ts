@@ -104,6 +104,8 @@ export interface BodiesDeps {
   onReseat?(p: Person): void;
   /** Is their seat taken by someone the crowd doesn't know about (you, sitting at a game there)? */
   seatTaken?(x: number, z: number): boolean;
+  /** Someone here was shoved or pushed past (along ux, uz; strength 0..1): a performer steps off their spot (party/band.ts). */
+  onShoved?(p: Person, ux: number, uz: number, strength: number): void;
 }
 
 const SHOVE_T = 0.38;
@@ -244,6 +246,7 @@ export class Bodies {
       }
       return;
     }
+    this.d.onShoved?.(p, ux, uz, strength);
     const canMove = movable(p);
     if (canMove) {
       this.chain = 0;
@@ -438,6 +441,12 @@ export class Bodies {
       if (!bump && movable(p)) {
         // Walking into them: they make way (aside, out of your path), and keep doing so while you press on.
         this.makeWay(p, feet.x, feet.z, this.wantX, this.wantZ, squeeze);
+        {
+          const ux = p.pos.x - feet.x,
+            uz = p.pos.z - feet.z,
+            l = Math.hypot(ux, uz) || 1;
+          this.d.onShoved?.(p, ux / l, uz / l, 0.2);
+        }
         s.pushT = 0;
         s.cool = Math.max(s.cool, squeeze > 0.5 ? 0.2 : 0.35);
         continue;

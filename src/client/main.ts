@@ -138,6 +138,8 @@ import { Piano } from './piano';
 import { Hints, type HintArcade } from './hints';
 import { XrLocoInput } from './xrlocoinput';
 import { PianoSync } from './net/pianosync';
+import { BandSync } from './net/bandsync';
+import { BandPlay } from './party/bandplay';
 import { CrewSync } from './net/crewsync';
 import { SuiteSync } from './net/suitesync';
 import { BowlSync } from './net/bowlsync';
@@ -881,7 +883,11 @@ async function main() {
     onUnseat: (p, ux, uz, power) => piano?.knocked(p, ux, uz, power),
     onReseat: (p) => piano?.reseated(p),
     seatTaken: (x, z) => !!piano?.benchTaken(x, z),
+    // A shove into one of her band: they're off their spot (party/band.ts), and it's yours to take.
+    onShoved: (p, ux, uz) => void (p.performer === 'band' && bandPlay?.shoved(p, ux, uz)),
   });
+  // Her band's instruments on the pool stage, playable (party/bandplay.ts: made once the party is).
+  let bandPlay: BandPlay | null = null;
   // The grand piano: 88 keys you can play (fingertips in VR, the keyboard or a tap on a screen).
   let piano: Piano | null = null;
   piano = new Piano({
@@ -1242,6 +1248,25 @@ async function main() {
     status: (text) => hud.setStatus(text),
     listener,
   });
+  if (party.band)
+    bandPlay = new BandPlay({
+      band: party.band,
+      people: areas.performers?.band ?? [],
+      scene,
+      camera,
+      dom: renderer.domElement,
+      player,
+      hands,
+      interaction,
+      listener: sound.listener,
+      muted: () => sound.muted,
+      hud,
+      light: quality.name === 'quest2' || quality.name === 'mobile' || quality.name === 'quest3',
+      haptic: (side, s, ms) => buzz(side, s, ms),
+      fingerPoses: () => fingerPoses(),
+      gamepads: () => interaction.gamepads(),
+      song: () => party.songNow,
+    });
   // Out on the deck everyone talks about the show (and she says nothing while she's on): party/partytalk.ts.
   dialogue.party = party.talk;
   crew.party = party.talk;
@@ -1925,6 +1950,7 @@ async function main() {
   let boxing: Boxing | null = null;
   let npcSync: NpcSync | null = null;
   let pianoSync: PianoSync | null = null;
+  let bandSync: BandSync | null = null;
   let crewSync: CrewSync | null = null;
   let suiteSync: SuiteSync | null = null;
   let bagSync: BagSync | null = null;
@@ -2143,6 +2169,8 @@ async function main() {
     (window as unknown as { casino: Record<string, unknown> }).casino.boxing = boxing;
     pianoSync?.dispose();
     pianoSync = piano ? new PianoSync(session, piano) : null;
+    bandSync?.dispose();
+    bandSync = bandPlay ? new BandSync(session, bandPlay) : null;
     // Everyone's crew on everyone's machine, and one speaker in the suite for the whole room.
     crewSync?.dispose();
     crewSync = new CrewSync(session, crew, crowd);
@@ -2872,6 +2900,8 @@ async function main() {
       fights.disconnect();
       pianoSync?.dispose();
       pianoSync = null;
+      bandSync?.dispose();
+      bandSync = null;
       crewSync?.dispose();
       crewSync = null;
       suiteSync?.dispose();
@@ -3847,6 +3877,8 @@ async function main() {
       dancingAllowed: !player.seated && !player.stool && !player.lying && !player.swimming,
       atConsole: player.station.engaged?.kind === 'dj booth',
     });
+    bandPlay?.update(dt);
+    bandSync?.update(dt);
     {
       const db = party.deskBob();
       player.danceBob = db.bob;
@@ -3918,6 +3950,9 @@ async function main() {
         if (mine) return mine.controls();
         return bjAt ? [{ id: 'bjsit', label: 'SIT', sub: 'blackjack', kind: 'primary', onPress: () => sitAt(bjAt.vp) }] : null;
       };
+      // At one of the band's instruments on the pool stage (a screen): its keys, drums or chords.
+      const bandControls = bandPlay?.controls();
+      if (bandControls) return bandControls;
       const pianoControls = (): Control[] | null => (player.seated?.id === 'piano' ? piano!.controls() : [{ id: 'psit', label: 'SIT', sub: 'play the piano', kind: 'primary', onPress: () => piano!.sit() }]);
       return station === 'piano' ? pianoControls() : station === 'roulette' ? rouletteControls() : station === 'craps' ? crapsControls() : m ? slotControls(m) : station === piggy.machine.id ? piggyControls(piggy) : bjAt || blackjacks.some((b) => b.mySeat !== null) ? bjControls() : pkAt || poker.mySeat !== null ? pkControls() : null;
     };
@@ -4013,7 +4048,7 @@ async function main() {
   });
 
   const colliders = new ColliderDebug(scene, world, renderer, [crowd.group, selfBody.root, player.rig]);
-  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, Drink, drunk, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco, tablePanel });
+  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, bandPlay, Drink, drunk, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco, tablePanel });
   (window as unknown as { casino: Record<string, unknown> }).casino.promSound = promSound;
   // The celebrations, and where each game's goes (tests, the console: casino.celebrate.fire('big', 'craps')).
   {
