@@ -640,8 +640,10 @@ export class PokerPlay {
       // A hand not yet settled back to the seat: the hand's own count. (The table on show can lag
       // a few steps behind it, and once it ends the seat isn't paid until the table settles: going
       // by either, standing up then cashed out the wrong amount, the stack from before the hand.)
-      if (this.authority && this.hand) return this.hand.player(k)?.stack ?? o.stack;
-      if (!this.authority && this.mirror && this.remoteLive) return this.logStack(k) ?? o.stack;
+      // (Plus anything bought since the deal: a rebuy goes to the seat, on top of what the hand leaves.)
+      const bought = o.stack - (this.startStacks.find(([kk]) => kk === k)?.[1] ?? o.stack);
+      if (this.authority && this.hand) return (this.hand.player(k)?.stack ?? o.stack - bought) + bought;
+      if (!this.authority && this.mirror && this.remoteLive) return (this.logStack(k) ?? o.stack - bought) + bought;
     }
     return o.stack;
   }
@@ -728,7 +730,7 @@ export class PokerPlay {
     const k = this.mySeat;
     if (k === null || this.inHand) return false;
     const o = this.owners.get(k);
-    return !!o && o.token === this.me && o.stack < BB * 2 && !!this.ctx.bankroll?.canAfford(MIN_BUY);
+    return !!o && o.token === this.me && this.myStack < BB * 2 && !!this.ctx.bankroll?.canAfford(MIN_BUY);
   }
 
   rebuy() {
@@ -837,7 +839,9 @@ export class PokerPlay {
     for (const [seat, stack] of h.stacks()) {
       const tok = this.humansInHand.get(seat);
       const o = this.owners.get(seat);
-      if (tok && o && o.token === tok) o.stack = stack;
+      // What the hand did to the seat (not a straight overwrite: a rebuy since the deal stays).
+      const start = this.startStacks.find(([kk]) => kk === seat)?.[1];
+      if (tok && o && o.token === tok) o.stack = start === undefined ? stack : Math.max(0, o.stack - start + stack);
       else if (!tok) this.npcStacks[seat] = stack;
     }
     this.hand = null;

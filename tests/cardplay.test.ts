@@ -132,6 +132,43 @@ describe('poker: the books', () => {
   });
 });
 
+describe('poker: rebuy', () => {
+  it('busted at the end of a hand, a rebuy before the table settles is kept (the settle used to overwrite it)', () => {
+    let tried = 0;
+    for (const seed of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
+      const s = pokerSetup({ seed, headsUp: true });
+      const { pk, bank } = s;
+      pk.setLocal(s.me);
+      pk.handle('friend', 'Friend', 'f1', { a: 'sit', k: 0, buy: 1000 });
+      // Both all in: one of you busts.
+      for (let t = 0; t < 200 && !pk.view.ended; t += 0.1) {
+        s.tick(0.1);
+        const h = pk.hand;
+        if (!h || h.done) continue;
+        if (pk.isMyTurn && pk.legal()) pk.decide({ kind: 'allin' });
+        else if (h.waiting === 0 && pk['caughtUp']) pk.handle('friend', 'Friend', 'f1', { a: 'act', k: 0, id: pk.handId, act: h.legal().check ? { kind: 'check' } : { kind: 'call' } });
+      }
+      expect(pk.view.ended).toBe(true);
+      expect(pk.hand?.done).toBe(true);
+      if (pk.myStack > 0) continue;
+      tried++;
+      // Bust: Rebuy is offered at once, and what it buys is still there after the settle.
+      expect(pk.canRebuy()).toBe(true);
+      expect(pk.prompt()).toMatch(/^Out of chips · Rebuy/);
+      const before = bank.balance;
+      pk.rebuy();
+      expect(bank.balance).toBe(before - 1000);
+      expect(pk.myStack).toBe(1000);
+      for (let t = 0; t < 10 && pk.hand; t += 0.1) s.tick(0.1);
+      expect(pk.hand).toBeNull();
+      expect(pk.owners.get(s.me)!.stack).toBe(1000);
+      expect(pk.myStack).toBe(1000);
+      break;
+    }
+    expect(tried).toBe(1);
+  });
+});
+
 describe('poker: sitting down short', () => {
   it('without the buy-in minimum: one toast, not one a frame while you stay on the chair', () => {
     const s = pokerSetup({ balance: 60 });
