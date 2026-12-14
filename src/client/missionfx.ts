@@ -102,7 +102,7 @@ export class MissionFx {
     this.burst(plan.confetti);
     const reward = c.reward > 0 ? ` · +${money(c.reward)}` : '';
     const vr = this.d.presenting();
-    if (vr) this.d.vrLine(`★ ${c.tag} · ${c.name}${reward}`, true);
+    if (vr) this.d.vrLine(`${c.tag} · ${c.name}${reward}`, true);
     else this.card?.show(c, plan.hold);
     if (c.next) {
       const n = c.next;

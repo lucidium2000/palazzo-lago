@@ -441,7 +441,7 @@ describe('the celebration', () => {
     expect(e.out.sounds).toEqual(['winSmall', 'fanfare', 'bonus']);
     expect(e.out.ticks).toBe(1);
     expect(e.out.cheers).toEqual([false]);
-    expect(e.out.vr).toEqual(['★ KEEPSAKE 3/15 · The cancelled dice · +$150', 'Next: Hit 5× your bet on Porkbelly Payday · Porkbelly Payday · Casino floor']);
+    expect(e.out.vr).toEqual(['KEEPSAKE 3/15 · The cancelled dice · +$150', 'Next: Hit 5× your bet on Porkbelly Payday · Porkbelly Payday · Casino floor']);
     const mesh = (e.f as unknown as { confetti: { mesh: THREE.InstancedMesh } }).confetti.mesh;
     e.f.update(0.1);
     expect(mesh.count).toBe(fxPlan('keepsake').confetti);
