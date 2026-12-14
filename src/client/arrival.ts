@@ -1,22 +1,12 @@
 import * as THREE from 'three';
 import { pickRecorded } from './frontdesklines';
-import { claimReward, currentMission, freshMissions, missionEvent, missionLine, mission, NIXIE_DWELL, skip, tickMissions, type Mission, type MissionEvent, type MissionId, type MissionState } from './missions';
 
 /**
- * Your night, as it goes: arriving at the curb (the valet's welcome), then the
- * missions that carry you through it (missions.ts: check in, your room, a win
- * at craps, a big one on the piggy slot, a hand of blackjack, a spin at
- * roulette, a pot at poker, $300 won, Nixie's set), each ticked off by what you really
- * do: your key card's issued, a bet of yours wins, you buy the round.
- *
- * Where it shows: on a screen a small line under "Tonight" in the HUD; in VR
- * once in the info strip ("Mission: …"), then on your watch (persistent
- * status belongs on the body, not in your view); and, until you've checked in,
- * a soft gold marker over the check-in line in the lobby (world-space, never
- * head-locked), visible from the doors. A mission done pays its chips once and
- * celebrates (missionfx.ts), then the next is revealed.
- *
- * Nothing is saved: every load is a fresh night, like the key card.
+ * Arriving: at the curb the nearest valet turns to you, waves and welcomes
+ * you to the Palazzo Lago (pointing you to the front desk if you've still to
+ * check in), and, until you've checked in, a soft gold marker hangs over the
+ * check-in line in the lobby (world-space, never head-locked), visible from
+ * the doors. What you do from there is the night's one list (lastnight/).
  */
 
 /**
@@ -32,9 +22,6 @@ export const VALET_WELCOME: readonly string[] = [
   "Welcome to the Palazzo Lago! Check-in's straight ahead, right through the doors.",
   'Evening, and welcome to the Palazzo Lago! The front desk is just inside, straight ahead.',
 ];
-
-/** Where an earlier build kept the objectives (localStorage): never read back now, only cleared. */
-const STORE = 'palazzo-lago.objectives';
 
 /** Someone the valet's welcome can come from (a crowd person). */
 export interface ValetLike {
@@ -52,16 +39,10 @@ export interface ArrivalDeps {
   keyCard: { readonly has: boolean };
   /** Your feet (VR: your head over the floor). */
   feet(): THREE.Vector3;
-  /** Which area you're in (casino.ts envZoneAt). */
-  zone(f: THREE.Vector3): string;
-  /** Where your bag is (luggage.ts: 'suite' once it's inside Suite 3201); null: no bag. */
-  bagZone?(): string | null;
   /** On the front entrance (the curb, the lobby). */
   onEntrance(x: number): boolean;
   /** The game's started (the start screen's gone). */
   started(): boolean;
-  /** In VR now. */
-  presenting(): boolean;
   /** The valets out front (entrance.ts cast). */
   valets(): ValetLike[];
   /** The crowd's clock (s) and its mouths (speech). */
@@ -71,158 +52,34 @@ export interface ArrivalDeps {
   say(p: ValetLike, text: string): number;
   /** Has the valet's voice recorded this line? */
   recorded(text: string): boolean;
-  /** HUD: the objective line (null: none), the watch's quiet line, a toast, the VR info strip. */
-  setObjective(label: string | null, watch: string | null): void;
-  toast(text: string, kind: 'info' | 'win'): void;
-  vrInfo(text: string): void;
-  /** What comes after the last mission (goals.ts: start the Last Night), for its toast; null: the night's yours. */
-  finalNext?(): string | null;
-  /** Nixie's on stage now (party.onAir === 'live'). */
-  concertLive?(): boolean;
-  /** Pay a mission's chips (bankroll, once per mission). */
-  reward?(amount: number, m: Mission): void;
-  /** The celebration (missionfx.ts): what was done, what it paid, what's next (null: the chain's over). */
-  celebrate?(m: Mission, amount: number, next: Mission | null): void;
-  /** Stuck too long: the mission relaxed (the watch pulses, a line says what counts now). */
-  relaxed?(m: Mission): void;
-  /** The last mission's done (the Last Night's briefing is offered). Once. */
-  chainDone?(): void;
   /** Where the check-in line's sign is (the marker hangs over it). */
   marker: { x: number; z: number };
   scene: THREE.Scene;
 }
 
-/** Your arrival and the night's missions (see the top of this file). */
+/** Your arrival (see the top of this file). */
 export class ArrivalGuide {
-  state: MissionState = freshMissions();
-  private cur: Mission | null = null;
-  private vrShown: MissionId | null = null;
-  private zoneT = 0;
-  private nixieT = 0;
   private sinceStart = -1;
-  private ended = false;
   welcomed = false;
   /** The line the valet said (tests, screenshots). */
   welcome: string | null = null;
-  /** Something changed (the goals list redraws). */
-  onChange: (() => void) | null = null;
   private marker: THREE.Group;
   private markerMats: THREE.Material[] = [];
   private markerA = 0;
   private t = 0;
 
   constructor(private d: ArrivalDeps) {
-    try {
-      // Every load is a fresh night: an earlier build's saved objectives are dropped.
-      localStorage.removeItem(STORE);
-    } catch {
-      /* private mode */
-    }
     this.marker = this.buildMarker();
     d.scene.add(this.marker);
-    this.refresh();
-  }
-
-  /** What to do now (null: all done). */
-  get current(): Mission | null {
-    return this.cur;
-  }
-
-  /** The missions done. */
-  get done(): ReadonlySet<MissionId> {
-    return new Set(this.state.done);
-  }
-
-  /** Something happened that a mission may want (a game settled, a round bought, …). */
-  event(e: MissionEvent) {
-    const o = missionEvent(this.state, e);
-    if (o.state === this.state) return;
-    this.state = o.state;
-    this.finish(o.completed);
-  }
-
-  /** Ticks one off directly (tests, debugging): as if its condition happened. */
-  complete(id: MissionId) {
-    if (this.state.done.includes(id)) return;
-    this.state = { ...this.state, done: [...this.state.done, id] };
-    this.finish([id]);
-  }
-
-  /** Skip the current (or a named) mission, if it may be (optional, or relaxed after being stuck). */
-  skip(id: MissionId | null = this.cur?.id ?? null): boolean {
-    if (!id) return false;
-    const s = skip(this.state, id);
-    if (s === this.state) return false;
-    this.state = s;
-    this.refresh();
-    if (this.cur && this.d.started()) {
-      this.d.toast(`Skipped · Next: ${missionLine(this.cur, this.state)}`, 'info');
-      this.vrShown = this.cur.id;
-    }
-    this.checkEnd();
-    return true;
-  }
-
-  private finish(ids: MissionId[]) {
-    this.refresh();
-    for (const id of ids) {
-      const r = claimReward(this.state, id);
-      this.state = r.state;
-      const m = mission(id);
-      if (r.amount > 0) this.d.reward?.(r.amount, m);
-      if (!this.d.started()) continue;
-      if (this.d.celebrate) this.d.celebrate(m, r.amount, this.cur);
-      else {
-        const after = this.cur ? null : (this.d.finalNext?.() ?? null);
-        this.d.toast(this.cur ? `✓ ${m.done} · Next: ${this.cur.title}` : after ? `✓ ${m.done} · Next: ${after}` : `✓ ${m.done} · The night is yours`, 'win');
-      }
-      // The celebration revealed what's next: no need to show it again in the strip.
-      if (this.cur) this.vrShown = this.cur.id;
-    }
-    this.checkEnd();
-  }
-
-  private checkEnd() {
-    if (this.cur || this.ended || !this.d.started()) return;
-    this.ended = true;
-    this.d.chainDone?.();
   }
 
   update(dt: number) {
     this.t += dt;
-    const started = this.d.started();
-    if (this.d.keyCard.has && !this.state.done.includes('checkin')) this.event({ kind: 'checkin' });
     const f = this.d.feet();
-    if (started && (this.zoneT -= dt) <= 0) {
-      this.zoneT = 0.5;
-      this.event({ kind: 'zone', zone: this.d.zone(f) });
-      const bz = this.d.bagZone?.();
-      if (bz) this.event({ kind: 'bag', zone: bz });
-    }
-    if (started) {
-      // Nixie's set: a few seconds out on the pool deck while she's on.
-      this.nixieT = this.d.concertLive?.() && this.d.zone(f) === 'pool' ? this.nixieT + dt : 0;
-      if (this.nixieT > NIXIE_DWELL) this.event({ kind: 'nixie' });
-      // Stuck on a win mission a long while: it relaxes.
-      const k = tickMissions(this.state, dt);
-      this.state = k.state;
-      if (k.relaxedNow) {
-        const m = mission(k.relaxedNow);
-        if (k.completed.length) this.finish(k.completed);
-        else {
-          this.refresh();
-          this.d.relaxed?.(m);
-        }
-      }
+    if (this.d.started()) {
       if (this.sinceStart < 0) this.sinceStart = 0;
       this.sinceStart += dt;
       this.arrive(f);
-      // VR: the mission once in the info strip (after the valet's welcome), then it lives on the watch.
-      if (this.cur && this.d.presenting() && this.vrShown !== this.cur.id && this.sinceStart > 4.5) {
-        this.vrShown = this.cur.id;
-        this.d.vrInfo(`Mission: ${missionLine(this.cur, this.state)}`);
-      }
-      this.checkEnd();
     }
     this.updateMarker(dt, f);
   }
@@ -257,12 +114,6 @@ export class ArrivalGuide {
     this.welcome = text;
     const dur = this.d.say(best, text);
     this.d.speak(best, dur);
-  }
-
-  private refresh() {
-    this.cur = currentMission(this.state);
-    this.d.setObjective(this.cur ? missionLine(this.cur, this.state) : null, this.cur ? `→ ${this.cur.watch}` : null);
-    this.onChange?.();
   }
 
   /** A soft gold marker over the check-in line's sign, turning and bobbing slowly, with a faint halo: two small draws. */
@@ -306,7 +157,7 @@ export class ArrivalGuide {
 
   /** Shown while you've still to check in and you're out front or in the lobby; fades out once you have. */
   private updateMarker(dt: number, f: THREE.Vector3) {
-    const want = !this.done.has('checkin') && this.d.onEntrance(f.x) ? 1 : 0;
+    const want = !this.d.keyCard.has && this.d.onEntrance(f.x) ? 1 : 0;
     this.markerA += (want - this.markerA) * Math.min(1, dt * (want ? 2.5 : 0.9));
     if (this.markerA < 0.01) {
       this.marker.visible = false;

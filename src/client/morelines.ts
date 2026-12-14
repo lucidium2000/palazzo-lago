@@ -9,7 +9,7 @@ import type { CrewMoment } from './speech';
  * their own voice and personality (so the voice that says it is theirs:
  * voiceprofile.ts, tests/voicefit.test.ts), and most are about the night
  * itself: real tips about how the games and the resort work (checked against
- * the code: rules/luck.ts, missions.ts, keycard.ts, craps/calldesk.ts, palm.ts,
+ * the code: rules/luck.ts, lastnight/story.ts, keycard.ts, craps/calldesk.ts, palm.ts,
  * tablepointer.ts, fight/final.ts, headwalk.ts, lastnight/), and in-character
  * chatter about wins, losses and Vegas. About one in ten is an Easter egg
  * (`egg`): simulation talk, fourth-wall winks, the odd and the uncanny.

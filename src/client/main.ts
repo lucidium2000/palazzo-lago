@@ -86,7 +86,7 @@ import { LiftSync } from './net/liftsync';
 import { PoolSync } from './net/poolsync';
 import { Night } from './night';
 import { LastNight } from './lastnight';
-import { ROOMS, roomsKept } from './lastnight/story';
+import { GOAL_IDS, GOALS, goalsDone } from './lastnight/story';
 import { BrainClient } from './brain/client';
 import { brainMenuLabel, mountBrainSettings } from './brain/ui';
 import { gameOver } from './bowling/score';
@@ -95,11 +95,9 @@ import type { Control } from './hud';
 import { CHIP_COLORS, CHIP_DENOMS, chipLabel, type ChipDenom } from './textures';
 import { CREW_DAP_LINES, CREW_LINES, CROUPIER_LINES, STAFF, rouletteCall } from './speech';
 import { MissionFx } from './missionfx';
-import { canSkip, missionLine, MISSIONS } from './missions';
 import { callSpot } from './areas/liftdispatch';
-import { Briefing } from './lastnight/briefing';
 import { Finale } from './finale';
-import { everythingDone, missionsLeft, viewSpot } from './finale/plan';
+import { everythingDone, viewSpot } from './finale/plan';
 import { Fader } from './net/fade';
 import { mouthOf, voices } from './voices';
 import { Attention, conversational, MicMeter } from './attention';
@@ -558,7 +556,7 @@ async function main() {
         },
         onResult: (staked, returned, natural) => {
           if (session && returned >= Math.max(staked * 2.5, 250)) session.bigWin('blackjack', returned);
-          arrivalGuide.event({ kind: 'result', game: 'blackjack', staked, returned });
+          lastNight.event({ kind: 'result', game: 'blackjack', staked, returned });
           // Your win at this table: the tiered celebration (a paid natural goes big).
           celebrations.report(blackjackFacts(staked, returned, !!natural), t.group.localToWorld(new THREE.Vector3(0, BJ_TOP, 0.15)));
         },
@@ -630,8 +628,7 @@ async function main() {
         celebrations.report(pokerFacts(staked, returned), pokerRoom.table.getWorldPosition(new THREE.Vector3()).setY(PK_TOP));
         // The Last Night: a pot won, or a hand played out to the showdown.
         const seat = poker.mySeat !== null ? poker.view.seats.get(poker.mySeat) : undefined;
-        lastNight.event({ kind: 'pokerHand', won: returned > 0, showdown: !!seat?.shown && !seat.folded });
-        arrivalGuide.event({ kind: 'result', game: 'poker', staked, returned, showdown: !!seat?.shown && !seat.folded });
+        lastNight.event({ kind: 'result', game: 'poker', staked, returned, showdown: !!seat?.shown && !seat.folded });
       },
       leave: () => {
         player.stand();
@@ -680,10 +677,9 @@ async function main() {
     const facts = crapsFacts(r);
     const { staked, returned } = facts;
     night.result('craps', staked, returned, craps.group.position);
-    // A bet of yours won (pass line, a point made, the field, …): the missions' and the Last Night's craps win.
+    // A bet of yours won (pass line, a point made, the field, …): the Last Night's craps win (and toward the $300).
     const profit = r.results.reduce((s, x) => s + (x.outcome === 'win' ? x.won : 0), 0);
-    if (r.results.length) arrivalGuide.event({ kind: 'result', game: 'craps', staked, returned, profit });
-    if (profit > 0) lastNight.event({ kind: 'crapsWin' });
+    if (r.results.length) lastNight.event({ kind: 'result', game: 'craps', staked, returned, profit });
     if (profit > 0) brain.context.happened('the player just won at craps', crowd.now);
     // Your win: the tiered celebration (a point made pays medium, the hard way big). Its crowd replaces the table's.
     const tier = celebrations.report(facts, craps.group.localToWorld(new THREE.Vector3(0, FELT_Y, 0)));
@@ -734,10 +730,9 @@ async function main() {
   }
   roulette.onResult = (pocket, staked, returned) => {
     const straight = staked > 0 && returned > 0 && spinBets.has(`straight:${pocketLabel(pocket)}`);
-    // The Last Night's roulette moment: a spin won (or a number hit).
-    if (straight || (staked > 0 && returned > staked)) lastNight.event({ kind: 'rouletteWin' });
     if (staked > 0 && returned > staked) brain.context.happened('the player just won at roulette', crowd.now);
-    if (staked > 0) arrivalGuide.event({ kind: 'result', game: 'roulette', staked, returned, straight });
+    // The Last Night's roulette moment: a spin won (or a number hit).
+    if (staked > 0) lastNight.event({ kind: 'result', game: 'roulette', staked, returned, straight });
     const call = rouletteCall(pocketLabel(pocket), pocketColor(pocket));
     if (near(roulette.group.position, 6)) croupierSays(call);
     night.result('roulette', staked, returned, roulette.group.position);
@@ -934,15 +929,6 @@ async function main() {
     },
     tickWatch: () => watch.tick(),
   });
-  // The Last Night's briefing (lastnight/briefing.ts): when the missions are done, and once per start.
-  const briefing = new Briefing({
-    scene,
-    camera,
-    interaction,
-    presenting: () => renderer.xr.isPresenting,
-    start: () => lastNight.start({ briefed: true }),
-    click: () => sound.play('ding', undefined, { volume: 0.25 }),
-  });
   // Tiered win celebrations (celebrate.ts): they throw the confetti and bring the crowd now, not Night.
   night.ownFx = false;
   let tableLights: THREE.PointLight[] | null = null;
@@ -979,17 +965,19 @@ async function main() {
     const v = viewSpot();
     player.place({ id: 'finale', label: 'Out front', position: new THREE.Vector3(v.x, 0, z ?? v.z), yaw: v.yaw, pitch: pitch ?? v.pitch, eye: 1.65 });
   };
-  // The Last Night (lastnight/): the resort's farewell, open world until you start it.
+  // The Last Night (lastnight/): the whole game, from the moment you arrive. One list of goodbyes; each one done
+  // hands over its keepsake and pays its chips, once. The sky follows; the ending's out front (finale/).
   const lastNight = new LastNight({
     hud,
     sound,
     crew,
-    scene,
     feet: () => player.feet(),
     inXR: () => player.inXR,
     where: (f) => areas.where(f),
     lightDawn: (k) => casino.setDawn(k),
     hasKey: () => theKeyCard().has,
+    // Your bag in the suite is what counts for your room (luggage.ts).
+    bagZone: () => luggage.zone(),
     // Bought and on (trying them on in the shop doesn't count).
     wearing: () => ({ shades: wardrobe.worn.eyes?.key === 'sunglasses' && !!wardrobe.worn.eyes.paid, hat: wardrobe.worn.head?.key === 'hat' && !!wardrobe.worn.head.paid }),
     pianoNotes: () => piano?.stats.local ?? 0,
@@ -998,16 +986,18 @@ async function main() {
     concertLive: () => party.onAir === 'live',
     atDecks: () => party.decks.atDecks,
     busy: () => fights.active,
-    // Across the drive on the boulevard's sidewalk, looking up past the canopy at the tower. A cut, not a glide: a glide stops at the first nudge from the crowd.
-    viewFinale,
+    started: () => document.getElementById('enter')?.classList.contains('done') ?? true,
     refreshGoals: () => {
       night.refresh();
       goalsBoard?.refresh();
     },
-    // Once per start (not again when the start came from the briefing itself).
-    brief: () => briefing.show('started'),
     celebrate: (c) => missionFx.celebrate(c),
     reward: (amount) => bankroll.credit(amount, 'mission'),
+    relaxed: (g) => {
+      watch.pulse();
+      hud.toast(g.relaxed ? `Tough one? Easier now: ${g.relaxed}. Or skip it (Goals · wrist menu).` : `Not feeling it? Skip "${g.watch}" (Goals · wrist menu).`, 'info');
+    },
+    introDone: () => watch.pulse(),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.lastNight = lastNight;
   // The ending (finale/): the demolition moved up once you've done everything, or "Watch it come down" out front.
@@ -1015,16 +1005,9 @@ async function main() {
   let finaleFrame: ((dt: number) => void) | null = null;
   const fightStats = { fights: 0, won: 0 };
   lastNight.runFinale = () => finale?.request();
-  lastNight.firstLight = () => {
-    const left = missionsLeft(arrivalGuide.state);
-    return left ? `Every room said goodbye. Finish your missions (${left} left) and it comes down.` : 'Every room said goodbye.';
-  };
   night.goalsOverride = () => lastNight.goals();
   night.refresh();
-  craps.onThrow = () => {
-    lastNight.event({ kind: 'shot' });
-    arrivalGuide.event({ kind: 'throw' });
-  };
+  craps.onThrow = () => lastNight.event({ kind: 'throw' });
   // Guests talk among themselves, and to you when you stop and look at them.
   const startChips = bankroll.balance;
   // Answer people out loud (voice replies): browser speech recognition, or offline Vosk on Quest.
@@ -1054,7 +1037,7 @@ async function main() {
   const moods = new MoodSync(() => crowd.now);
   // AI conversations (beta, brain/): off unless turned on with your own endpoint (settings). Only you ask it; friends hear the line.
   const brain = new BrainClient();
-  brain.context.story = () => (lastNight.started ? `the player is on their Last Night: ${roomsKept(lastNight.state)} of ${ROOMS.length} keepsakes found` : null);
+  brain.context.story = () => (lastNight.started ? `the player is on the Palazzo's last night: ${goalsDone(lastNight.state)} of ${GOALS.length} goodbyes done` : null);
   const PLACE_NAMES: Record<string, string> = { casino: 'the casino floor', hotel: 'the hotel', pool: 'the pool deck', suite: 'a hotel suite', promenade: 'the Promenade (food court, shops)', entrance: 'the hotel lobby', bowling: 'the bowling alley' };
   (window as unknown as { casino: Record<string, unknown> }).casino.brain = brain;
   // Its shortlist leans on the local matcher (meaning.ts): the intent with the semantic vote, and their lines that best answer it.
@@ -1158,21 +1141,20 @@ async function main() {
   machines.forEach((m) => {
     m.onResult = (staked, won, feature) => {
       night.result('slots', staked, won, m.group.position);
-      arrivalGuide.event({ kind: 'result', game: 'slots', staked, returned: won });
+      lastNight.event({ kind: 'result', game: 'slots', staked, returned: won });
       {
         const { at, ring } = slotAt(m.group, 2.18);
         celebrations.report(slotFacts(staked, won, m.game.bet), at, { ownJingle: true, ring });
       }
       if (feature) {
         night.complete('bonus');
-        lastNight.event({ kind: 'slotBonus' });
         crew.react('bonus', { force: true, cheer: true });
       }
     };
     m.onPick = (_won, done, total) => {
       if (done) {
         night.result('slots', 0, total, m.group.position);
-        arrivalGuide.event({ kind: 'result', game: 'slots', staked: 0, returned: total });
+        lastNight.event({ kind: 'result', game: 'slots', staked: 0, returned: total });
         const { at, ring } = slotAt(m.group, 2.18);
         celebrations.report(slotFacts(0, total, m.game.bet), at, { ownJingle: true, ring });
       }
@@ -1180,20 +1162,19 @@ async function main() {
   });
   piggy.onResult = (staked, won, feature) => {
     night.result('slots', staked, won, piggy.group.position);
-    arrivalGuide.event({ kind: 'result', game: 'piggy', staked, returned: won, bet: staked, bonus: !!feature });
+    lastNight.event({ kind: 'result', game: 'piggy', staked, returned: won, bet: staked, bonus: !!feature });
     {
       const { at, ring } = slotAt(piggy.group, 2.62);
       celebrations.report(piggyFacts(staked, won, piggy.game.bet), at, { ownJingle: true, ring });
     }
     if (feature) {
       night.complete('bonus');
-      lastNight.event({ kind: 'slotBonus' });
       crew.react('bonus', { force: true, cheer: true });
     }
   };
   piggy.onBonusEnd = (won, features) => {
     night.result('slots', 0, won, piggy.group.position);
-    arrivalGuide.event({ kind: 'result', game: 'piggy', staked: 0, returned: won, bet: piggy.bonusBet });
+    lastNight.event({ kind: 'result', game: 'piggy', staked: 0, returned: won, bet: piggy.bonusBet });
     const { at, ring } = slotAt(piggy.group, 2.62);
     const tier = celebrations.report(piggyFacts(0, won, piggy.bonusBet), at, { ownJingle: true, ring });
     if (tierRank(tier) < 2 && features.length > 1) crowd.react(piggy.group.position, 4, 'cheer');
@@ -1213,7 +1194,6 @@ async function main() {
   // A round for the boys: bought at the bar (the tent card), or a drink you bought handed to one of them (stock.ts give).
   const roundBought = () => {
     night.complete('round');
-    arrivalGuide.event({ kind: 'round' });
     lastNight.event({ kind: 'round' });
     crew.react('round', { force: true });
   };
@@ -2284,48 +2264,21 @@ async function main() {
     forearm: () => selfBody.forearm('l'),
     onTap: () => hud.toggleWrist(),
   });
-  // Arriving and the night's objectives (arrival.ts): the valet welcomes you at the curb; check in, your room,
-  // the casino, the pool party, each ticked off as you get there (the HUD, the watch, once in the VR strip).
+  // Arriving (arrival.ts): the valet welcomes you at the curb, and a marker over the check-in line until you've
+  // checked in. (What you do from there is the Last Night's one list, lastnight/.)
   const valetVoice = elVoice(VALET_SPEAKER);
   const arrivalGuide = new ArrivalGuide({
     keyCard: theKeyCard(),
     feet: () => player.feet(),
-    zone: (f) => envZoneAt(f),
     onEntrance,
     started: () => document.getElementById('enter')?.classList.contains('done') ?? true,
-    presenting: () => renderer.xr.isPresenting,
     valets: () => areas.entrance.cast?.valets ?? [],
     crowdNow: () => crowd.now,
     speak: (p, sec) => crowd.speak(p as never, sec),
     say: (p, text) => voices.talk({ who: 'Valet', text, voice: valetVoice, at: mouthOf(p), speaker: p, priority: true, group: 'valet', recordedOnly: true, captionFallback: true }),
     recorded: (text) => voices.has(valetVoice, text),
-    // (The objective line and the watch's follow the goals list: goalsBoard, below.)
-    setObjective: () => goalsBoard?.refresh(),
-    toast: (text, kind) => hud.toast(text, kind),
-    vrInfo: (text) => hud.vrInfo(text),
-    finalNext: () => (lastNight.started ? null : 'Start The Last Night (the notice at the front desk, or the menu)'),
-    concertLive: () => party.onAir === 'live',
-    reward: (amount) => bankroll.credit(amount, 'mission'),
-    celebrate: (m, amount, next) =>
-      missionFx.celebrate({
-        kind: 'mission',
-        tag: 'MISSION COMPLETE',
-        name: m.done,
-        reward: amount,
-        next: next ? { label: 'Next mission', title: missionLine(next, arrivalGuide.state), why: next.why, where: next.where } : lastNight.started ? null : { label: 'Missions done', title: 'Next: The Last Night', why: 'The Palazzo comes down at first light.' },
-      }),
-    relaxed: (m) => {
-      watch.pulse();
-      hud.toast(`Tough table? Easier now: ${m.relaxed}. Or skip it (Goals panel · wrist menu).`, 'info');
-    },
-    // Every mission done: the Last Night, explained, with a button to start it.
-    chainDone: () => {
-      if (!lastNight.started) setTimeout(() => !lastNight.started && briefing.show('offer'), 4200);
-    },
     marker: SIGNS.checkin,
     scene,
-    // Your bag in the suite is what counts for your room (luggage.ts).
-    bagZone: () => luggage.zone(),
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.arrival = arrivalGuide;
   // The roller bag you arrive with (luggage.ts): in your right hand in VR, rolling along behind you on a screen.
@@ -2346,8 +2299,8 @@ async function main() {
     },
     where: (p) => areas.where(p),
     toast: (t) => hud.toast(t, 'info'),
-    roomWanted: () => !arrivalGuide.state.done.includes('room') && !arrivalGuide.state.skipped.includes('room'),
-    roomDone: () => arrivalGuide.state.done.includes('room'),
+    roomWanted: () => !lastNight.state.done.includes('room') && !lastNight.state.skipped.includes('room'),
+    roomDone: () => lastNight.state.done.includes('room'),
     fighting: () => fights.active,
     haptic: (h, s, ms) => hands.onHaptic?.(h, s, ms),
     vrHint: (t) => hud.vrInfo(t),
@@ -2358,9 +2311,8 @@ async function main() {
   (window as unknown as { casino: Record<string, unknown> }).casino.keyCard = theKeyCard();
   (window as unknown as { casino: Record<string, unknown> }).casino.bagSync = () => bagSync;
   (window as unknown as { casino: Record<string, unknown> }).casino.missions = {
-    guide: arrivalGuide,
+    night: lastNight,
     fx: missionFx,
-    briefing,
     /** The watch's Goals card as an image (screenshots, debugging). */
     card: (stamp = 0) => {
       const c = document.createElement('canvas');
@@ -2714,21 +2666,22 @@ async function main() {
       return crew.buddies.find((b) => b.person === p)?.name ?? null;
     },
   });
-  // Your goals checklist (goals.ts): arrival's objectives, then the Last Night's rooms. On the watch in VR (raise
-  // your wrist: a card beside the dial), N or the objective line (top left) on a screen. Ticks, and a gentle nudge.
+  // The night's one list (goals.ts): on the watch in VR (raise your wrist: a card beside the dial), N or the
+  // objective line (top left) on a screen. The one nudge: the crew's hint, the watch's buzz, a line in the VR strip.
   goalsBoard = new GoalsBoard({
-    input: () => ({ missions: arrivalGuide.state, story: lastNight.state, hinted: lastNight.hinted, finale: finale?.goalState() ?? 'off' }),
+    input: () => ({ night: lastNight.state, finale: finale?.goalState() ?? 'off' }),
     celebrates: true,
-    skip: (id) => arrivalGuide.skip(id as never),
+    skip: (id) => lastNight.skip(id as never),
+    hint: (id) => lastNight.hint(id),
+    finale: { can: () => lastNight.canFinale(), run: () => lastNight.finale() },
     setObjective: (label, w) => hud.setObjective(label, w),
     checkSound: () => sound.play('winSmall', undefined, { volume: 0.4 }),
     vrInfo: (text) => hud.vrInfo(text),
     pulseWatch: () => watch.pulse(),
     started: () => enter.classList.contains('done') || player.inXR,
     presenting: () => renderer.xr.isPresenting,
-    quiet: () => !hints.queue.current && !hints.queue.waiting && !fights.active && !(lastNight.started && lastNight.state.paused),
+    quiet: () => !hints.queue.current && !hints.queue.waiting && !fights.active && !lastNight.introRunning,
   });
-  lastNight.onHint = () => watch.pulse();
   {
     const lifts = areas.elevators;
     const fader = new Fader(camera, 0.45);
@@ -2765,8 +2718,7 @@ async function main() {
       roomNow: () => party.net.now(),
       session: () => (session ? { host: session.host, friendStates: () => session!.friendStates() as never } : null),
       story: () => lastNight.state,
-      missions: () => arrivalGuide.state,
-      stats: () => ({ chipsWon: night.net(), drinks: lounge.buzz.tonight, fights: fightStats.fights, fightsWon: fightStats.won, missions: arrivalGuide.state.done.length }),
+      stats: () => ({ chipsWon: night.net(), drinks: lounge.buzz.tonight, fights: fightStats.fights, fightsWon: fightStats.won }),
       you: () => {
         const l = avatarLook(me.avatar);
         return bodySex(l) === 'female' ? 'f' : 'm';
@@ -2813,18 +2765,15 @@ async function main() {
       fin.update(dt);
     };
     (window as unknown as { casino: Record<string, unknown> }).casino.finale = fin;
-    // Debug (headless checks, ?debug): every mission and every room done, as if you'd played the night through.
+    // Debug (headless checks, ?debug): every goal done, as if you'd played the night through.
     (window as unknown as { casino: Record<string, unknown> }).casino.finaleDebug = {
       allDone: () => {
-        const ms = arrivalGuide.state;
-        for (const m of MISSIONS) if (!ms.done.includes(m.id)) ms.done.push(m.id);
-        if (!lastNight.started) lastNight.start({ briefed: true });
-        lastNight.state = { ...lastNight.state, kept: [...new Set([...lastNight.state.kept, ...ROOMS])] };
+        lastNight.state = { ...lastNight.state, done: [...new Set([...lastNight.state.done, ...GOAL_IDS])], rewarded: [...GOAL_IDS] };
         lastNight.setSky(0.85);
         lastNight.onChange?.();
         night.refresh();
         goalsBoard?.refresh();
-        return everythingDone(ms, lastNight.state);
+        return everythingDone(lastNight.state);
       },
       state: () => fin.debug,
     };
@@ -2852,16 +2801,15 @@ async function main() {
     if (e.code !== 'KeyN' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || player.inXR || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     goalsBoard?.toggle();
   });
-  arrivalGuide.onChange = () => goalsBoard?.refresh();
   const vrMenu = new VrMenu(hud.wrist, {
     hud,
     lastNight,
     mission: {
       skipLabel: () => {
-        const c = arrivalGuide.current;
-        return c && !lastNight.started && canSkip(arrivalGuide.state, c.id) ? `Skip mission: ${c.watch}` : null;
+        const c = lastNight.current;
+        return c && goalsBoard?.current.current?.skippable ? `Skip: ${c.watch}` : null;
       },
-      skip: () => arrivalGuide.skip(),
+      skip: () => lastNight.skip(),
     },
     interaction,
     scene,
@@ -3728,7 +3676,6 @@ async function main() {
     photoSync?.update(dt);
     arrivalGuide.update(dt);
     missionFx.update(dt);
-    briefing.update(dt, player.feet());
     goalsBoard?.update(dt);
     looseSync?.update();
     crewSync?.update(dt);

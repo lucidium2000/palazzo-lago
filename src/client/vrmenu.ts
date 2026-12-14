@@ -76,9 +76,9 @@ export interface VrMenuDeps {
   toggleStageMonitor(): void;
   resetChips(): void;
   exitVR(): void;
-  /** The Last Night: start / pause / resume it, and end it out front (lastnight/). */
-  lastNight?: { menuLabel(): string; toggle(): void; canFinale(): boolean; finale(): void };
-  /** The current mission, when it may be skipped (optional, or relaxed after being stuck): its menu line; null: none. */
+  /** The Last Night (lastnight/): skip its intro while it runs, and end it out front. */
+  lastNight?: { introRunning: boolean; skipIntro(): void; canFinale(): boolean; finale(): void };
+  /** The suggested goal, when it may be skipped (your room, or relaxed after being stuck): its menu line; null: none. */
   mission?: { skipLabel(): string | null; skip(): void };
   helpText(): string[];
   /** The chip you bet with (touch a table to put one down). */
@@ -201,7 +201,7 @@ export class VrMenu {
         ...(ms?.skipLabel() ? ([['skipmission', () => ms.skipLabel() ?? 'Mission skipped', () => ms.skip()]] as [string, () => string, () => void][]) : []),
         ...(ln
           ? ([
-              ['lastnight', () => ln.menuLabel(), () => ln.toggle()],
+              ...(ln.introRunning ? ([['skipintro', () => 'Skip the intro', () => ln.skipIntro()]] as [string, () => string, () => void][]) : []),
               ...(ln.canFinale() ? ([['implode', () => 'Watch it come down', () => ln.finale()]] as [string, () => string, () => void][]) : []),
             ] as [string, () => string, () => void][])
           : []),

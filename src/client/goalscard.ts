@@ -1,19 +1,18 @@
 import { goalsView, newlyChecked, Nudger, type GoalItem, type GoalsInput, type GoalsView } from './goals';
 
 /**
- * Your goals checklist (goals.ts) on show, and what pushes you along it:
+ * The night's one list (goals.ts) on show, and what pushes you along it:
  *
  *  - VR: a card beside your watch while you look at it (watch.ts draws it with
  *    drawGoalsCard), on your body, never in your view.
  *  - A screen: the Goals panel, opened with N or by clicking the objective line
  *    (top left); the objective line itself follows the list's current item.
- *  - Ticking one off: a check sound (unless the mission's own celebration plays,
- *    missionfx.ts; a keepsake has its own moment, lastnight/index.ts).
- *  - Skipping: an optional mission (or one that relaxed after you were stuck)
- *    has a Skip button in the panel (VR: the wrist menu).
- *  - Stuck a while (goals.ts Nudger): your watch buzzes and glows, and in VR
- *    the info strip says what's next, once per goal; on a screen the
- *    objective line pulses.
+ *  - Ticking one off: its keepsake's moment (lastnight/index.ts, missionfx.ts).
+ *  - Skipping: your room (or a goal that relaxed after you were stuck) has a
+ *    Skip button in the panel (VR: the wrist menu).
+ *  - Stuck a while (goals.ts Nudger, the one nudge): one of the crew says the
+ *    goal's hint, your watch buzzes and glows, and in VR the info strip says
+ *    what's next, once per goal; on a screen the objective line pulses.
  *
  * Personal: nothing here goes over the network, nothing is saved.
  */
@@ -33,17 +32,21 @@ export interface GoalsBoardDeps {
   presenting(): boolean;
   /** Nothing else is being said (no first-time hint showing or waiting, not mid-fight). */
   quiet(): boolean;
-  /** Missions celebrate themselves (missionfx.ts): no check sound of our own. */
+  /** Goals celebrate themselves (missionfx.ts, with their keepsake): no check sound of our own. */
   celebrates?: boolean;
-  /** Skip a mission ('a-room' → 'room'), from the panel's Skip button. */
+  /** Skip a goal ('g-room' → 'room'), from the panel's Skip button. */
   skip?(id: string): void;
+  /** The crew's nudge toward a goal ('craps'): one of the boys says its hint. */
+  hint?(id: string): void;
+  /** Out front: "Watch it come down" (a button in the panel). */
+  finale?: { can(): boolean; run(): void };
 }
 
 export class GoalsBoard {
   private view: GoalsView | null = null;
   private nudger = new Nudger();
   private objSig = '';
-  private panel: GoalsPanel | null = typeof document !== 'undefined' && typeof document.createElement === 'function' && !!document.body?.appendChild ? new GoalsPanel((id) => this.skip(id)) : null;
+  private panel: GoalsPanel | null = typeof document !== 'undefined' && typeof document.createElement === 'function' && !!document.body?.appendChild ? new GoalsPanel((id) => this.skip(id), () => this.d.finale?.run()) : null;
   /** The last nudge (tests). */
   lastNudge: string | null = null;
 
@@ -59,7 +62,7 @@ export class GoalsBoard {
   /** Open or close the panel (a screen). */
   toggle(open?: boolean) {
     this.panel?.toggle(open);
-    if (this.panel?.open) this.panel.render(this.current);
+    if (this.panel?.open) this.panel.render(this.current, !!this.d.finale?.can());
   }
 
   get open() {
@@ -71,23 +74,23 @@ export class GoalsBoard {
     const v = goalsView(this.d.input());
     const fresh = newlyChecked(this.view, v);
     this.view = v;
-    if (this.d.started() && !this.d.celebrates && fresh.some((x) => x.id.startsWith('a-'))) this.d.checkSound();
+    if (this.d.started() && !this.d.celebrates && fresh.some((x) => x.id.startsWith('g-'))) this.d.checkSound();
     const cur = v.current;
     const label = cur ? cur.line : null;
-    const watch = cur ? `→ ${cur.label.replace(/ \(optional\)$/, '')}` : null;
+    const watch = cur ? `→ ${cur.label}` : null;
     const sig = `${label}|${watch}`;
     if (sig !== this.objSig) {
       this.objSig = sig;
       this.d.setObjective(label, watch);
     }
-    if (this.panel?.open) this.panel.render(v);
+    if (this.panel?.open) this.panel.render(v, !!this.d.finale?.can());
   }
 
-  /** Skip a mission from the card (an item id: 'a-poker'). */
+  /** Skip a goal from the card (an item id: 'g-poker'). */
   skip(id: string) {
     const it = this.current.items.find((x) => x.id === id);
     if (!it?.skippable) return;
-    this.d.skip?.(id.replace(/^a-/, ''));
+    this.d.skip?.(id.replace(/^g-/, ''));
     this.refresh();
   }
 
@@ -101,6 +104,7 @@ export class GoalsBoard {
   private nudge(g: GoalItem) {
     this.lastNudge = g.id;
     this.d.pulseWatch();
+    this.d.hint?.(g.id.replace(/^g-/, ''));
     if (this.d.presenting()) this.d.vrInfo(`Next: ${g.detail ?? g.label} · ${g.where}`);
     else this.panel?.pulse();
   }
@@ -153,11 +157,6 @@ function fit(g: CanvasRenderingContext2D, t: string, w: number) {
  * rooms), the current one highlighted, and where it is along the bottom.
  */
 export function drawGoalsCard(g: CanvasRenderingContext2D, v: GoalsView, W: number, H: number, glow = 0, stamp = 0) {
-  if (v.kind === 'arrival') {
-    drawMissionCard(g, v, W, H, glow);
-    drawStamp(g, W, stamp);
-    return;
-  }
   drawFrame(g, W, H, glow);
   listCard(g, v, W, H);
   drawStamp(g, W, stamp);
@@ -175,7 +174,7 @@ function drawFrame(g: CanvasRenderingContext2D, W: number, H: number, glow: numb
   g.stroke();
 }
 
-/** A mission just done: a gold check stamp pops in the top-right corner (k: 1 → 0 as it fades). */
+/** A goal just done: a gold check stamp pops in the top-right corner (k: 1 → 0 as it fades). */
 function drawStamp(g: CanvasRenderingContext2D, W: number, k: number) {
   if (k <= 0) return;
   const t = 1 - k;
@@ -205,121 +204,7 @@ function drawStamp(g: CanvasRenderingContext2D, W: number, k: number) {
   g.restore();
 }
 
-/** Word-wrap into at most `max` lines (the last one ellipsed); returns the lines. */
-function lines(g: CanvasRenderingContext2D, t: string, w: number, max: number): string[] {
-  const out: string[] = [];
-  let line = '';
-  const words = t.split(' ');
-  for (let i = 0; i < words.length; i++) {
-    const tryL = line ? `${line} ${words[i]}` : words[i];
-    if (g.measureText(tryL).width > w && line) {
-      out.push(line);
-      line = words[i];
-      if (out.length === max - 1) {
-        line = words.slice(i).join(' ');
-        break;
-      }
-    } else line = tryL;
-  }
-  if (line) out.push(fit(g, line, w));
-  return out.slice(0, max);
-}
-
-/**
- * The missions on the watch: the count, the current mission large (its title,
- * its line of why, a progress bar when it counts, its reward and where), and
- * a row of pips for the whole chain.
- */
-function drawMissionCard(g: CanvasRenderingContext2D, v: GoalsView, W: number, H: number, glow: number) {
-  drawFrame(g, W, H, glow);
-  const pad = 22;
-  g.textBaseline = 'alphabetic';
-  g.textAlign = 'left';
-  g.fillStyle = GOLD;
-  g.font = `700 24px ${FONT}`;
-  g.fillText(v.title.toUpperCase(), pad, 40);
-  g.textAlign = 'right';
-  g.fillStyle = INK;
-  g.font = `700 28px ${FONT}`;
-  g.fillText(`${v.done}/${v.total}`, W - pad, 41);
-  // The chain: a pip each (gold: done; ring: now; dash: passed by).
-  const pips = v.items;
-  const gap = Math.min(34, (W - pad * 2) / pips.length);
-  pips.forEach((it, i) => {
-    const x = pad + 10 + i * gap,
-      y = 64,
-      r = it.current ? 9 : 7;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    if (it.done) {
-      g.fillStyle = GOLD;
-      g.fill();
-    } else if (it.skipped) {
-      g.strokeStyle = DIM;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(x - 6, y);
-      g.lineTo(x + 6, y);
-      g.stroke();
-    } else {
-      g.lineWidth = it.current ? 3.5 : 2;
-      g.strokeStyle = it.current ? '#ffd77a' : '#7d6c4e';
-      g.stroke();
-    }
-  });
-  const c = v.current;
-  if (!c) return;
-  let y = 112;
-  g.textAlign = 'left';
-  g.fillStyle = '#ffd77a';
-  g.font = `700 18px ${FONT}`;
-  g.fillText(c.id === 'ln-start' ? 'FINALLY' : 'NOW', pad, y - 18);
-  if (c.reward) {
-    g.textAlign = 'right';
-    g.fillText(`+$${c.reward}`, W - pad, y - 18);
-    g.textAlign = 'left';
-  }
-  g.fillStyle = '#ffffff';
-  g.font = `700 31px ${FONT}`;
-  for (const l of lines(g, c.detail ?? c.label, W - pad * 2, 2)) {
-    g.fillText(l, pad, y + 12);
-    y += 36;
-  }
-  if (c.frac !== undefined) {
-    const bw = W - pad * 2 - 110;
-    g.fillStyle = 'rgba(255, 255, 255, 0.12)';
-    g.beginPath();
-    g.roundRect(pad, y, bw, 14, 7);
-    g.fill();
-    g.fillStyle = GOLD;
-    g.beginPath();
-    g.roundRect(pad, y, Math.max(14, bw * c.frac), 14, 7);
-    g.fill();
-    g.fillStyle = INK;
-    g.font = `700 22px ${FONT}`;
-    g.fillText(c.progress ?? '', pad + bw + 12, y + 14);
-    y += 30;
-  }
-  if (c.why) {
-    g.fillStyle = '#c9b78e';
-    g.font = `italic 500 21px ${FONT}`;
-    for (const l of lines(g, c.why, W - pad * 2, 3)) {
-      g.fillText(l, pad, y + 14);
-      y += 26;
-    }
-  }
-  const fy = H - 16;
-  g.fillStyle = '#ffd77a';
-  g.font = `700 21px ${FONT}`;
-  const lead = 'Where ▸ ';
-  g.fillText(lead, pad, fy);
-  const lw = g.measureText(lead).width;
-  g.fillStyle = INK;
-  g.font = `600 21px ${FONT}`;
-  g.fillText(fit(g, c.where + (c.skippable ? ' · skip: menu' : ''), W - pad * 2 - lw), pad + lw, fy);
-}
-
-/** The list layout (the Last Night's rooms). */
+/** The list: title, count and sky, the goals in two columns, what's next along the bottom. */
 function listCard(g: CanvasRenderingContext2D, v: GoalsView, W: number, H: number) {
   const pad = 22;
   // Title, count.
@@ -337,13 +222,14 @@ function listCard(g: CanvasRenderingContext2D, v: GoalsView, W: number, H: numbe
     g.textAlign = 'left';
     g.fillStyle = '#c9b78e';
     g.font = `italic 500 21px ${FONT}`;
-    const secrets = v.kind === 'lastnight' ? secretLine(v) : '';
+    const secrets = secretLine(v);
     g.fillText(fit(g, v.sub + secrets, W - pad * 2), pad, 76);
     y = 84;
   }
-  const two = v.items.length > 6;
+  // The goals (the ending's item only once it's under way; the secrets are counted in the sky line).
+  const list = v.items.filter((x) => !x.secret && (x.id !== 'out' || x.current));
+  const two = list.length > 6;
   const foot = v.current ? 48 : 0;
-  const list = v.items.filter((x) => !x.secret);
   const rows = two ? Math.ceil(list.length / 2) : list.length;
   const rh = Math.min(two ? 42 : 52, (H - y - foot - 10) / Math.max(1, rows));
   const cw = two ? (W - pad * 2) / 2 : W - pad * 2;
@@ -358,11 +244,11 @@ function listCard(g: CanvasRenderingContext2D, v: GoalsView, W: number, H: numbe
       g.roundRect(x - 8, ry + 2, cw - (two ? 6 : -4), rh - 4, 8);
       g.fill();
     }
-    const s = Math.min(26, rh - 12);
+    const s = Math.min(26, rh - 8);
     box(g, x, ry + (rh - s) / 2, s, it);
     g.textAlign = 'left';
     g.fillStyle = it.done || it.skipped ? DIM : it.current ? '#ffffff' : INK;
-    g.font = `${it.current ? 700 : 600} ${two ? 25 : 28}px ${FONT}`;
+    g.font = `${it.current ? 700 : 600} ${two ? (rh < 34 ? 21 : 25) : 28}px ${FONT}`;
     g.fillText(fit(g, it.label, cw - s - 22), x + s + 12, ry + rh / 2 + 8);
   });
   // What the current one wants (where is its label).
@@ -376,7 +262,7 @@ function listCard(g: CanvasRenderingContext2D, v: GoalsView, W: number, H: numbe
     const lw = g.measureText(lead).width;
     g.fillStyle = INK;
     g.font = `600 22px ${FONT}`;
-    g.fillText(fit(g, v.current.detail ?? v.current.where, W - pad * 2 - lw), pad + lw, fy);
+    g.fillText(fit(g, (v.current.detail ?? v.current.where) + (v.current.skippable ? ' · skip: menu' : ''), W - pad * 2 - lw), pad + lw, fy);
   }
 }
 
@@ -395,7 +281,10 @@ class GoalsPanel {
   open = false;
   private sig = '';
 
-  constructor(private onSkip: (id: string) => void) {
+  constructor(
+    private onSkip: (id: string) => void,
+    private onFinale: () => void,
+  ) {
     injectStyle();
     this.el = document.createElement('div');
     this.el.id = 'goals-card';
@@ -406,6 +295,12 @@ class GoalsPanel {
       if (b) {
         e.stopPropagation();
         this.onSkip(b.dataset.skip!);
+        return;
+      }
+      if ((e.target as HTMLElement | null)?.closest?.('button[data-finale]')) {
+        e.stopPropagation();
+        this.toggle(false);
+        this.onFinale();
         return;
       }
       this.toggle(false);
@@ -432,27 +327,27 @@ class GoalsPanel {
     o.classList.add('nudge');
   }
 
-  render(v: GoalsView) {
-    const sig = JSON.stringify(v);
+  render(v: GoalsView, canFinale = false) {
+    const sig = JSON.stringify(v) + canFinale;
     if (sig === this.sig) return;
     this.sig = sig;
-    const arrival = v.kind === 'arrival';
     const extra = (it: GoalItem) => {
-      if (!it.current) return !it.done && !it.skipped ? `<small>${esc(arrival ? it.where : (it.detail ?? it.where))}</small>` : '';
+      if (!it.current) return it.done && it.keepsake && !it.secret ? `<small class="kept">${esc(it.keepsake)}</small>` : !it.done && !it.skipped ? `<small>${esc(it.where)}</small>` : '';
       const bar = it.frac !== undefined ? `<span class="bar"><span style="width:${Math.round(it.frac * 100)}%"></span></span>` : '';
       const why = it.why ? `<q>${esc(it.why)}</q>` : '';
       const skip = it.skippable ? `<button data-skip="${esc(it.id)}">Skip</button>` : '';
-      return `${!arrival && it.detail ? `<small class="goal">${esc(it.detail)}</small>` : ''}${bar}${why}<small>${esc(it.where)}${it.reward ? ` · +$${it.reward}` : ''}</small>${skip}`;
+      return `${it.detail ? `<small class="goal">${esc(it.detail)}</small>` : ''}${bar}${why}<small>${esc(it.where)}${it.reward ? ` · +$${it.reward}` : ''}</small>${skip}`;
     };
-    const name = (it: GoalItem) => (arrival && it.current ? (it.detail ?? it.label) : it.label);
+    const name = (it: GoalItem) => it.label;
     const li = (it: GoalItem) =>
       `<li class="${it.done ? 'done' : ''}${it.current ? ' cur' : ''}${it.skipped ? ' skip' : ''}${it.secret ? ' secret' : ''}"><i>${it.done ? '☑' : it.skipped ? '–' : '☐'}</i><span><b>${esc(name(it))}</b>${extra(it)}</span></li>`;
     const hidden = v.hiddenSecrets ? `<p class="secrets">??? ${v.hiddenSecrets} secret${v.hiddenSecrets > 1 ? 's' : ''} hidden</p>` : '';
     this.el.innerHTML =
       `<div class="head"><b>${esc(v.title)}</b><em>${v.done}/${v.total}</em></div>` +
       (v.sub ? `<p class="sub">${esc(v.sub)}</p>` : '') +
-      `<ul class="${!arrival && v.items.length > 6 ? 'two' : ''}">${v.items.map(li).join('')}</ul>` +
+      `<ul>${v.items.map(li).join('')}</ul>` +
       hidden +
+      (canFinale ? `<button data-finale class="finale">Watch it come down</button>` : '') +
       `<p class="foot">N or click to close</p>`;
   }
 }
@@ -484,7 +379,9 @@ function injectStyle() {
 #goals-card li .bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); margin: 4px 0 2px; overflow: hidden; }
 #goals-card li .bar span { display: block; height: 100%; background: #d4a94e; }
 #goals-card li small.goal { color: #fff; opacity: 0.9; }
+#goals-card li small.kept { color: #d4a94e; font-style: italic; }
 #goals-card li button { justify-self: start; margin-top: 4px; font: inherit; font-size: 11.5px; padding: 2px 10px; border-radius: 999px; border: 1px solid #d4a94e; background: transparent; color: #f3e6c4; cursor: pointer; }
+#goals-card button.finale { display: block; margin: 10px auto 0; font: inherit; font-weight: 700; padding: 6px 16px; border-radius: 999px; border: 1px solid #d4a94e; background: #d4a94e; color: #15100c; cursor: pointer; }
 #goals-card .foot { margin: 8px 0 0; font-size: 11px; opacity: 0.55; text-align: right; }
 #objective { pointer-events: auto !important; cursor: pointer; }
 #objective::after { content: 'N ▸'; flex: none; white-space: nowrap; font-size: 10px; color: #d4a94e; opacity: 0.8; margin-left: 4px; }

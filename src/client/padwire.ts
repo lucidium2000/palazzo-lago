@@ -90,7 +90,6 @@ export function setupGamepad(w: PadWireDeps) {
     photos: { name: 'photos', modal: true, items: () => focusables($('#photos'), 'a'), close: () => $('#photos')?.classList.remove('open') },
     bar: { name: 'bar', modal: true, items: () => focusables($('.bar-menu.on')), close: escape, scroll: (dy: number) => $('.bar-menu.on')?.scrollBy(0, dy) },
     brief: { name: 'brief', modal: true, items: () => focusables($('#ln-brief.open')), close: escape },
-    lastnight: { name: 'lastnight', modal: true, items: () => focusables($('#lastnight.open')), close: () => $('#lastnight')?.classList.remove('open') },
     chat: { name: 'chat', modal: true, items: () => focusables($('#chat'), 'button'), close: () => w.closeChat() },
   } satisfies Record<string, PadScope>;
   const replies: PadScope = {
@@ -118,7 +117,6 @@ export function setupGamepad(w: PadWireDeps) {
     if (!w.started() && !enter.classList.contains('gone')) return scopes.entry;
     if (player.inXR) return null;
     if (isOpen('#ln-brief.open')) return scopes.brief;
-    if (isOpen('#lastnight.open')) return scopes.lastnight;
     if ($('.bar-menu.on')) return scopes.bar;
     const chat = $('#chat');
     if (chat && !chat.hidden) return scopes.chat;
