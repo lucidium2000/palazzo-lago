@@ -1,0 +1,90 @@
+/**
+ * Wire format for the band's instruments between players (pure; tests in
+ * tests/bandplay.test.ts): small batches of what was played, each event a
+ * time offset (10 ms steps from the batch's first), the instrument, what and
+ * how hard. Validated on the way in.
+ *
+ *  - keys (1): a = MIDI note (21..108), v = velocity 1..127, 0 to let go;
+ *  - drums (2): a = pad (0..7) + 8 for a rimshot + 16 for a choke (a hand
+ *    stopping a cymbal; v 0), v = velocity;
+ *  - guitar (3): a = (chord × 64 + strings) × 2 + down, where the chord is
+ *    bandchords.ts chordId (0..23) and the strings a bit per string plucked
+ *    (low E = bit 0), v = velocity 1..127.
+ *
+ * Who's at which instrument rides in each player's state (`bi`: instrument
+ * and claim generation), not here.
+ */
+
+export const INST = { keys: 1, drums: 2, guitar: 3 } as const;
+export type InstId = 1 | 2 | 3;
+
+export interface BandEvent {
+  /** Milliseconds (sender's clock). */
+  t: number;
+  inst: InstId;
+  a: number;
+  v: number;
+}
+
+export const BAND_BATCH = 48;
+
+export const drumCode = (pad: number, rim: boolean, choke: boolean) => pad + (rim ? 8 : 0) + (choke ? 16 : 0);
+export const guitarCode = (chord: number, mask: number, down: boolean) => (chord * 64 + mask) * 2 + (down ? 1 : 0);
+export function readGuitar(a: number) {
+  const down = (a & 1) === 1;
+  const x = a >> 1;
+  return { chord: x >> 6, mask: x & 63, down };
+}
+
+/** Packs a batch: { b: [dt, inst, a, v, …] }. */
+export function encodeBand(evs: readonly BandEvent[]): { b: number[] } {
+  const b: number[] = [];
+  if (!evs.length) return { b };
+  const t0 = evs[0].t;
+  for (let i = 0; i < evs.length && i < BAND_BATCH; i++) {
+    const e = evs[i];
+    b.push(Math.max(0, Math.min(255, Math.round((e.t - t0) / 10))), e.inst, e.a, Math.max(0, Math.min(127, Math.round(e.v))));
+  }
+  return { b };
+}
+
+function valid(inst: number, a: number, v: number): boolean {
+  if (inst === INST.keys) return a >= 21 && a <= 108;
+  if (inst === INST.drums) {
+    if (a < 0 || a > 31 || (a & 7) > 7) return false;
+    return a & 16 ? v === 0 : v > 0;
+  }
+  if (inst === INST.guitar) {
+    const g = readGuitar(a);
+    return a >= 0 && g.chord <= 23 && g.mask > 0 && v > 0;
+  }
+  return false;
+}
+
+/** Unpacks a batch (offsets in seconds from its first event); invalid entries are dropped. */
+export function decodeBand(d: unknown): { dt: number; inst: InstId; a: number; v: number }[] {
+  const out: { dt: number; inst: InstId; a: number; v: number }[] = [];
+  if (!d || typeof d !== 'object') return out;
+  const b = (d as { b?: unknown }).b;
+  if (!Array.isArray(b) || b.length > BAND_BATCH * 4) return out;
+  for (let i = 0; i + 3 < b.length; i += 4) {
+    const dt = b[i],
+      inst = b[i + 1],
+      a = b[i + 2],
+      v = b[i + 3];
+    if (![dt, inst, a, v].every(Number.isInteger)) continue;
+    if (dt < 0 || dt > 255 || v < 0 || v > 127) continue;
+    if (!valid(inst, a, v)) continue;
+    out.push({ dt: dt / 100, inst: inst as InstId, a, v });
+  }
+  return out;
+}
+
+/** A player's `bi` state (instrument and generation), or null if it isn't one. */
+export function readSeat(x: unknown): { inst: InstId; g: number } | null {
+  if (!Array.isArray(x) || x.length !== 2) return null;
+  const [inst, g] = x;
+  if (inst !== 1 && inst !== 2 && inst !== 3) return null;
+  if (!Number.isInteger(g) || g < 0 || g > 1e6) return null;
+  return { inst, g };
+}
