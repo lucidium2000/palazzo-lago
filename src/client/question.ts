@@ -54,4 +54,5 @@ export const QUESTION_INTENTS = new Set([
   'how_are_you', 'ask_luck', 'ask_name', 'ask_from', 'ask_fun', 'ask_good_here', 'ask_job', 'ask_first_time', 'ask_remember', 'ask_staying', 'ask_time',
   'what_doing', 'ask_alone', 'ask_opinion', 'ask_story', 'what_song', 'when_nixie', 'who_playing', 'menu', 'how_play', 'whats_hot', 'tips_advice', 'rigged',
   'where', 'lost', 'cash_chips', 'smoke', 'ask_person', 'crew_plan', 'ask_unknown', 'ask_help', 'joke_req', 'lend_money',
+  'ask_luck_drinks', 'ask_implosion', 'ask_keycard', 'ask_bag', 'ask_sim', 'why', 'follow_where', 'what_about', 'tell_more', 'how_much', 'explain',
 ]);

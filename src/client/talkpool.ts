@@ -13,7 +13,7 @@ import { GUEST_TALK, HOW_RECORDED, STAFF_TALK, type StaffId } from './smalltalk'
 import { TALK_LINES, type LineKey } from './talklines';
 
 /** Talk-line keys that answer something (an acknowledgement, a fight or a curse isn't an answer). */
-const ANSWER_KEYS: LineKey[] = ['joke', 'glad', 'sympathy', 'time', 'birthday', 'first_time', 'tired', 'when_show', 'good_here', 'how_play', 'whats_hot', 'tips', 'rigged', 'won', 'lend', 'menu', 'strong', 'tab', 'drunk', 'smoke', 'plan', 'love_nixie', 'help_offer', 'from', 'name', 'how', 'steer', 'all_good', 'recall', 'request_song', 'where_bowling', 'where_exit', 'where_casino'];
+const ANSWER_KEYS: LineKey[] = ['joke', 'glad', 'sympathy', 'time', 'birthday', 'first_time', 'tired', 'when_show', 'good_here', 'how_play', 'whats_hot', 'tips', 'rigged', 'won', 'lend', 'menu', 'strong', 'tab', 'drunk', 'smoke', 'plan', 'love_nixie', 'help_offer', 'from', 'name', 'how', 'steer', 'all_good', 'recall', 'request_song', 'where_bowling', 'where_exit', 'where_casino', 'implosion', 'keycard', 'bag'];
 
 const cache = new Map<string, string[]>();
 

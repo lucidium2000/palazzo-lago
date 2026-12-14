@@ -9,6 +9,7 @@ import type { NearHit } from './nearlisten';
 import { NEAR_GESTURES, type NearGesture } from './nearlines';
 import { asIntent, classify, CONFIDENT } from './intents';
 import { respond, TalkMemory, type TalkMem } from './talk';
+import type { TalkWorld } from './reason';
 import { meaning } from './meaning';
 import { talkPool } from './talkpool';
 import { bareLine } from './talklines';
@@ -152,6 +153,8 @@ export interface DialogueDeps {
   brain?: BrainClient;
   /** Where they are, in a few words (for the brain). */
   place?(p: Person): string;
+  /** What people know of your night (the goals still left: your crew's "what's next?"; reason.ts). */
+  world?(): TalkWorld;
   /** Your VR hands (hand tracking answers replies with a pinch). */
   hands?: {
     tracked(side: 'left' | 'right'): boolean;
@@ -726,7 +729,7 @@ export class Dialogue {
       // (Recorded lines only: one with no take falls through to the nearest that has one.)
       this.d.onMood?.(c.npc, it.id === 'insult' || it.id === 'fight_talk' ? 'insult' : 'nice');
       const mem = this.talkMem.of(c.npc);
-      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem, now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)), mood: this.d.mood?.(c.npc) ?? undefined, ...this.byMeaning(sp.id, heard, mem, c.party) });
+      const out = respond({ id: sp.id, heard, hit: it, addressed: true, party: c.party, phase: this.party?.phase(), mem, now: this.d.crowd.now, has, usable: (l) => has(bareLine(l)), mood: this.d.mood?.(c.npc) ?? undefined, world: this.d.world?.(), ...this.byMeaning(sp.id, heard, mem, c.party) });
       meaning.remember(mem, heard, out?.line);
       if (out?.intent && out.line) {
         this.lastHeard = { heard, talk: out.intent };
@@ -1014,6 +1017,13 @@ export class Dialogue {
     const recorded = voices.has(voice, text);
     let dur = voices.duration(voice, text) ?? lineTime(text);
     if (o.priority && o.voice) this.onSpeak?.({ p, kind: 'line', text, voice, alt: this.voicesOf(p)[1], who: this.title(p), volume: 1 });
+    // Said to you: what they remember saying last (reason.ts reads "yes", "why?", "where is it?" against it).
+    if (o.priority && o.voice) {
+      const m = this.talkMem.of(p);
+      m.lastLine = text;
+      m.lastAt = this.d.crowd.now;
+      m.topics = undefined;
+    }
     if (recorded && o.voice) {
       dur = voices.talk({ who: this.title(p), text, voice, at: mouthOf(p), priority: o.priority, group: o.priority ? 'convo' : undefined, captionFallback: false });
       if (o.priority) voiceArbiter.claim(dur);
@@ -1253,7 +1263,8 @@ export class Dialogue {
       has,
       // Recorded lines only: one with no take falls through to the nearest that has one (talk.ts tiers, then an acknowledgement).
       usable: (l) => has(bareLine(l)),
-      // The line that best answers what you said (meaning.ts), once its model is ready.
+      // What they know of your night (the goals left), and the line that best answers what you said (meaning.ts).
+      world: this.d.world?.(),
       ...this.byMeaning(sp.id, heard, mem, party),
     });
     if (!out) return false;

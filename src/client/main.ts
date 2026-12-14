@@ -1083,6 +1083,8 @@ async function main() {
     brain,
     place: (p) => (p.role === 'bartender' ? 'Bar Lago' : PLACE_NAMES[areas.where(p.pos)] ?? 'the resort'),
     intercept: deskAsk,
+    // What people know of your night: the goals still left (your crew's "what's next?" is the next one; reason.ts).
+    world: () => ({ left: GOALS.filter((g) => !lastNight.state.done.includes(g.id)).map((g) => g.id) }),
     // Your crew react in their own voices; "excuse me" makes someone step out of your way.
     crewOf: (p) => {
       const b = crew.buddies.find((x) => x.person === p);
