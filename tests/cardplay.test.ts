@@ -453,3 +453,53 @@ describe('blackjack: host and guest', () => {
     expect(guest.bank.balance).toBeCloseTo(before - 25 + (guest.results.length > 6 ? guest.results[6][1] : 0), 6);
   });
 });
+
+describe('getting up from the panel', () => {
+  it('poker: Stand up is there whenever it is not your turn, mid-hand too (it folds you), not just the seconds between hands', () => {
+    const s = pokerSetup({ seed: 6 });
+    let left = 0;
+    (s.pk as unknown as { ctx: { leave?: () => void } }).ctx.leave = () => left++;
+    s.pk.setLocal(s.me);
+    let sawMid = false;
+    for (let t = 0; t < 200 && !sawMid; t += 0.1) {
+      s.tick(0.1);
+      const ids = s.pk.controls()!.map((c) => c.id);
+      if (s.pk.isMyTurn && s.pk.legal()) {
+        expect(ids).not.toContain('pkleave');
+        s.pk.decide(s.pk.legal()!.check ? { kind: 'check' } : { kind: 'call' });
+      } else if (s.pk.inHand) {
+        expect(ids).toContain('pkleave');
+        expect(s.pk.controls()!.find((c) => c.id === 'pkleave')!.sub).toMatch(/^fold · cash out/);
+        sawMid = true;
+      }
+    }
+    expect(sawMid).toBe(true);
+  });
+
+  it('blackjack: Leave while betting (your waiting bet comes back with you), not while your hand is played', async () => {
+    const pit = await import('../src/client/pit');
+    const { BlackjackPlay } = await import('../src/client/blackjackplay');
+    const seats = [0, 1, 2, 3, 4, 5, 6].map((k) => ({ pos: new THREE.Vector3(Math.cos(pit.spotAngle(k)) * 1.6, 0, Math.sin(pit.spotAngle(k)) * 1.6), yaw: 0 }));
+    const bank = new Bankroll({ balance: 1000 });
+    let bj!: InstanceType<typeof BlackjackPlay>;
+    bj = new BlackjackPlay({ sound: noSound, rng: new SeededRng(3), bankroll: bank, leave: () => bj.setLocal(null) }, { group: new THREE.Group(), dealer: { pos: new THREE.Vector3(), yaw: 0 }, seats } as never, null, [], 25);
+    bj.setLocal(3);
+    bj.addBet(25);
+    expect(bj.controls()!.find((c) => c.id === 'bjleave')!.sub).toBe('$25 back');
+    bj.deal();
+    let inTurn = false;
+    for (let t = 0; t < 60 && !bj.isMyTurn; t += 0.1) bj.update(0.1, new THREE.Vector3());
+    if (bj.isMyTurn) {
+      inTurn = true;
+      expect(bj.controls()!.map((c) => c.id)).not.toContain('bjleave');
+      bj.decide('stand');
+    }
+    for (let t = 0; t < 60 && bj.phase !== 'betting'; t += 0.1) bj.update(0.1, new THREE.Vector3());
+    expect(inTurn).toBe(true);
+    bj.addBet(50);
+    const before = bank.balance;
+    bj.controls()!.find((c) => c.id === 'bjleave')!.onPress();
+    expect(bj.mySeat).toBeNull();
+    expect(bank.balance).toBe(before + 50);
+  });
+});

@@ -320,6 +320,8 @@ export interface BlackjackCtx {
   interaction?: Interaction;
   /** Your name (shown to your friend). */
   name?(): string;
+  /** Get up from the table (the Leave button: on a screen, or the table pointer's panel in VR, where walking off may not be easy). */
+  leave?(): void;
   /** A round you played is settled: total staked and returned (`natural`: one of your hands was a paid blackjack). */
   onResult?(staked: number, returned: number, natural?: boolean): void;
 }
@@ -885,6 +887,8 @@ export class BlackjackPlay {
         disabled: this.phase === 'round' || pending < this.min,
         onPress: () => this.deal(),
       },
+      // Not while your hand is being played (a bet waiting in the circle comes back with you).
+      ...(this.ctx.leave && betting ? [{ id: 'bjleave', label: 'Leave', sub: pending > 0 ? `${money(pending)} back` : 'stand up', onPress: () => this.ctx.leave?.() }] : []),
     ];
   }
 

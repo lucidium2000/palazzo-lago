@@ -548,6 +548,12 @@ async function main() {
         haptic: (side, s, ms) => buzz(side, s, ms),
         interaction,
         name: () => me.name,
+        leave: () => {
+          // Up off the stool and a step back from the table (a screen's Stand alone leaves you at it).
+          const vp = bjSeats.find((x) => x.table === index && x.k === bj.mySeat)?.vp;
+          player.stand();
+          if (vp) player.place({ ...vp, id: 'bjleave', position: vp.position.clone().add(new THREE.Vector3(Math.sin(vp.yaw), 0, Math.cos(vp.yaw)).multiplyScalar(1.3)), eye: 1.65, pitch: -0.2, portrait: undefined });
+        },
         onResult: (staked, returned, natural) => {
           if (session && returned >= Math.max(staked * 2.5, 250)) session.bigWin('blackjack', returned);
           arrivalGuide.event({ kind: 'result', game: 'blackjack', staked, returned });

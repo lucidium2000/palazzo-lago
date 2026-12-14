@@ -1518,7 +1518,9 @@ export class PokerPlay {
     const status = !o || o.token !== this.me ? 'Sitting down…' : this.inHand ? (this.view.turn !== null && this.view.turn !== k ? `${this.seatName(this.view.turn)}'s turn` : 'Waiting…') : this.view.seats.get(k)?.folded && !this.view.ended ? 'Folded' : 'Next hand soon';
     out.push({ id: 'pkstatus', label: status, sub: `stack ${money(this.myStack)} · pot ${money(this.view.pot + [...this.view.seats.values()].reduce((s, x) => s + x.bet, 0))}`, kind: 'plain', disabled: true, onPress: () => {} });
     if (this.canRebuy()) out.push({ id: 'pkrebuy', label: 'Rebuy', sub: money(Math.min(BUY_IN, this.ctx.bankroll?.balance ?? 0)), kind: 'primary', onPress: () => this.rebuy() });
-    if (this.ctx.leave) out.push({ id: 'pkleave', label: 'Stand up', sub: `cash out ${money(this.myStack)}`, onPress: () => this.ctx.leave?.() });
+    // Always there while you're seated and it isn't your turn (in VR, between hands is only a few
+    // seconds to aim and pinch): mid-hand, getting up folds your hand.
+    if (this.ctx.leave) out.push({ id: 'pkleave', label: 'Stand up', sub: this.inHand ? `fold · cash out ${money(this.myStack)}` : `cash out ${money(this.myStack)}`, onPress: () => this.ctx.leave?.() });
     return out;
   }
 
