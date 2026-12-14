@@ -2538,6 +2538,12 @@
   "p": 1
  },
  {
+  "id": "009857a3",
+  "voice": "el_crew_dev",
+  "text": "My phone was in that jacket.",
+  "p": 1
+ },
+ {
   "id": "01728ea7",
   "voice": "el_crew_dev",
   "text": "[yelling] Jab! Jab! The other jab!",
@@ -2547,6 +2553,12 @@
   "id": "05d87aaa",
   "voice": "el_crew_dev",
   "text": "Easy there, champ!",
+  "p": 1
+ },
+ {
+  "id": "07167ac5",
+  "voice": "el_crew_dev",
+  "text": "Front row. Told you it'd happen.",
   "p": 1
  },
  {
@@ -2730,9 +2742,21 @@
   "p": 1
  },
  {
+  "id": "34e349a2",
+  "voice": "el_crew_dev",
+  "text": "Told you the pig owed us.",
+  "p": 1
+ },
+ {
   "id": "36a2b604",
   "voice": "el_crew_dev",
   "text": "Yeah, yeah. You owe me.",
+  "p": 1
+ },
+ {
+  "id": "3751adee",
+  "voice": "el_crew_dev",
+  "text": "We haven't won a spin at roulette yet. Last chance, wheel's going.",
   "p": 1
  },
  {
@@ -2892,6 +2916,12 @@
   "p": 1
  },
  {
+  "id": "5b04fd28",
+  "voice": "el_crew_dev",
+  "text": "The piggy slot's been eating quarters all night. One good hit on Porkbelly.",
+  "p": 1
+ },
+ {
   "id": "5b282c7a",
   "voice": "el_crew_dev",
   "text": "[sniffing] I'm not crying. It's the dust.",
@@ -2958,6 +2988,12 @@
   "p": 1
  },
  {
+  "id": "663fbe4a",
+  "voice": "el_crew_dev",
+  "text": "Told you. It's always your number.",
+  "p": 1
+ },
+ {
   "id": "67f53d1a",
   "voice": "el_crew_dev",
   "text": "Honestly? Food. Then we'll see.",
@@ -2973,6 +3009,12 @@
   "id": "7324784e",
   "voice": "el_crew_dev",
   "text": "This way! Come on!",
+  "p": 1
+ },
+ {
+  "id": "7733c767",
+  "voice": "el_crew_dev",
+  "text": "Nixie's playing her farewell set out at the pool. Front row or it didn't happen.",
   "p": 1
  },
  {
@@ -3324,6 +3366,12 @@
   "p": 1
  },
  {
+  "id": "c95f9db3",
+  "voice": "el_crew_dev",
+  "text": "The boutique's selling everything off. Shades and a hat, let's go.",
+  "p": 1
+ },
+ {
   "id": "c99d281a",
   "voice": "el_crew_dev",
   "text": "That one hurt to watch.",
@@ -3333,6 +3381,12 @@
   "id": "ca60f500",
   "voice": "el_crew_dev",
   "text": "[shouting] Okay! Okay! I take back everything!",
+  "p": 1
+ },
+ {
+  "id": "cb42ac7d",
+  "voice": "el_crew_dev",
+  "text": "You look like a guy who owns a boat.",
   "p": 1
  },
  {
@@ -3438,6 +3492,12 @@
   "p": 1
  },
  {
+  "id": "df1a7aa8",
+  "voice": "el_crew_dev",
+  "text": "Has anyone said goodbye to the piano man?",
+  "p": 1
+ },
+ {
   "id": "dfe86f50",
   "voice": "el_crew_dev",
   "text": "You ever notice nobody in here ever goes to sleep? Like, ever?",
@@ -3477,6 +3537,12 @@
   "id": "f259c1f9",
   "voice": "el_crew_dev",
   "text": "Somebody's feeling good tonight!",
+  "p": 1
+ },
+ {
+  "id": "f4064902",
+  "voice": "el_crew_dev",
+  "text": "...It's just a building. Shut up. I'm fine.",
   "p": 1
  },
  {
@@ -3654,6 +3720,12 @@
   "p": 1
  },
  {
+  "id": "269ca6e8",
+  "voice": "el_crew_mikey",
+  "text": "All in. It's the last hand, what's it gonna do, keep my money?",
+  "p": 1
+ },
+ {
   "id": "26c4a0a1",
   "voice": "el_crew_mikey",
   "text": "Ayyy!",
@@ -3675,6 +3747,12 @@
   "id": "28a66647",
   "voice": "el_crew_mikey",
   "text": "Me too. Can we sit down for, like, one minute?",
+  "p": 1
+ },
+ {
+  "id": "297dc006",
+  "voice": "el_crew_mikey",
+  "text": "Twelve, hit. Seventeen, stand. I am a genius.",
   "p": 1
  },
  {
@@ -3729,6 +3807,18 @@
   "id": "359a0fb8",
   "voice": "el_crew_mikey",
   "text": "I'll get you a water! Hold on, I'll get you a water!",
+  "p": 1
+ },
+ {
+  "id": "393c7447",
+  "voice": "el_crew_mikey",
+  "text": "Okay. We never speak of this.",
+  "p": 1
+ },
+ {
+  "id": "39df936e",
+  "voice": "el_crew_mikey",
+  "text": "We should see the view from the suite one last time.",
   "p": 1
  },
  {
@@ -3984,6 +4074,12 @@
   "p": 1
  },
  {
+  "id": "791816ce",
+  "voice": "el_crew_mikey",
+  "text": "They said no fixtures. This is a souvenir.",
+  "p": 1
+ },
+ {
   "id": "7b3ae39c",
   "voice": "el_crew_mikey",
   "text": "Whoa! Hey! [laughs] Careful!",
@@ -4020,9 +4116,21 @@
   "p": 1
  },
  {
+  "id": "83e299df",
+  "voice": "el_crew_mikey",
+  "text": "The poker room is dealing its last hands. Sit in for one.",
+  "p": 1
+ },
+ {
   "id": "842762b2",
   "voice": "el_crew_mikey",
   "text": "Okay, that was worth the trip.",
+  "p": 1
+ },
+ {
+  "id": "858e0dc6",
+  "voice": "el_crew_mikey",
+  "text": "Every room in this place gets a proper goodbye. I made a list.",
   "p": 1
  },
  {
@@ -4056,6 +4164,12 @@
   "p": 1
  },
  {
+  "id": "8fdd3e4d",
+  "voice": "el_crew_mikey",
+  "text": "We haven't beaten a blackjack dealer yet. One hand, that's all.",
+  "p": 1
+ },
+ {
   "id": "8fef36db",
   "voice": "el_crew_mikey",
   "text": "Same time next year? ...Oh. Right.",
@@ -4074,9 +4188,21 @@
   "p": 1
  },
  {
+  "id": "93d7b883",
+  "voice": "el_crew_mikey",
+  "text": "Get our initials on an arcade board before they print them.",
+  "p": 1
+ },
+ {
   "id": "95519419",
   "voice": "el_crew_mikey",
   "text": "[yelping] OW! OW! Why?! I thought we were friends!",
+  "p": 1
+ },
+ {
+  "id": "9752b18e",
+  "voice": "el_crew_mikey",
+  "text": "Three letters. Forever.",
   "p": 1
  },
  {
@@ -4149,6 +4275,12 @@
   "id": "ad4e0330",
   "voice": "el_crew_mikey",
   "text": "Boys, she's on any minute. Get to the front!",
+  "p": 1
+ },
+ {
+  "id": "ae839f51",
+  "voice": "el_crew_mikey",
+  "text": "Somebody has to shoot the last dice at craps. Might as well be you.",
   "p": 1
  },
  {
@@ -4305,6 +4437,12 @@
   "id": "d5729e17",
   "voice": "el_crew_mikey",
   "text": "Happy birthday! Wooo! Cake! Is there cake?",
+  "p": 1
+ },
+ {
+  "id": "d64850e5",
+  "voice": "el_crew_mikey",
+  "text": "He rolled the last dice in the Palazzo!",
   "p": 1
  },
  {
@@ -4506,6 +4644,12 @@
   "p": 1
  },
  {
+  "id": "07e3639d",
+  "voice": "el_crew_rocco",
+  "text": "Best free slice I ever had.",
+  "p": 1
+ },
+ {
   "id": "07ec7721",
   "voice": "el_crew_rocco",
   "text": "[laughing] Champ! We got a champ over here!",
@@ -4539,6 +4683,12 @@
   "id": "0bf3d773",
   "voice": "el_crew_rocco",
   "text": "Don't touch him, he's on fire!",
+  "p": 1
+ },
+ {
+  "id": "116f9601",
+  "voice": "el_crew_rocco",
+  "text": "Shoes are rentals. Dignity is not.",
   "p": 1
  },
  {
@@ -4605,6 +4755,12 @@
   "id": "1ed65d94",
   "voice": "el_crew_rocco",
   "text": "Let's goooo! Big money tonight, baby!",
+  "p": 1
+ },
+ {
+  "id": "1f374bb4",
+  "voice": "el_crew_rocco",
+  "text": "Phones on silent. Nobody sleeps. It's the last night, we owe it that.",
   "p": 1
  },
  {
@@ -4698,9 +4854,21 @@
   "p": 1
  },
  {
+  "id": "3173033b",
+  "voice": "el_crew_rocco",
+  "text": "The Lanes, the league's bowling its last game. One strike.",
+  "p": 1
+ },
+ {
   "id": "3443607a",
   "voice": "el_crew_rocco",
   "text": "[stunned] Holy... It is just gone.",
+  "p": 1
+ },
+ {
+  "id": "34c224cc",
+  "voice": "el_crew_rocco",
+  "text": "We are not taking that on the plane. ...We're taking that on the plane.",
   "p": 1
  },
  {
@@ -4791,6 +4959,12 @@
   "id": "453d5f0e",
   "voice": "el_crew_rocco",
   "text": "Nixie's on later at the pool. We're going front row.",
+  "p": 1
+ },
+ {
+  "id": "46a8ab0f",
+  "voice": "el_crew_rocco",
+  "text": "Three hundred! Drinks on us. ...Drinks are free. Still.",
   "p": 1
  },
  {
@@ -4926,6 +5100,12 @@
   "p": 1
  },
  {
+  "id": "707c9315",
+  "voice": "el_crew_rocco",
+  "text": "We never even checked in properly. Front desk, come on.",
+  "p": 1
+ },
+ {
   "id": "759bf50e",
   "voice": "el_crew_rocco",
   "text": "Now that's a view.",
@@ -4935,6 +5115,12 @@
   "id": "782f4d4e",
   "voice": "el_crew_rocco",
   "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
+  "id": "785557bf",
+  "voice": "el_crew_rocco",
+  "text": "We're not three hundred up yet. Any table, any slot, it all counts.",
   "p": 1
  },
  {
@@ -4971,6 +5157,12 @@
   "id": "801b2295",
   "voice": "el_crew_rocco",
   "text": "Easy there, champ!",
+  "p": 1
+ },
+ {
+  "id": "812438e2",
+  "voice": "el_crew_rocco",
+  "text": "To the Palazzo. And to us.",
   "p": 1
  },
  {
@@ -5196,6 +5388,12 @@
   "p": 1
  },
  {
+  "id": "b550676c",
+  "voice": "el_crew_rocco",
+  "text": "Last call at Bar Lago. Get a drink and hand it to one of us.",
+  "p": 1
+ },
+ {
   "id": "b7c16e02",
   "voice": "el_crew_rocco",
   "text": "[laughs] Ha! Exactly!",
@@ -5337,6 +5535,12 @@
   "id": "e2773e88",
   "voice": "el_crew_rocco",
   "text": "Lead the way, brother!",
+  "p": 1
+ },
+ {
+  "id": "e382f060",
+  "voice": "el_crew_rocco",
+  "text": "The kitchens are giving it all away up on the Promenade. Grab a bite.",
   "p": 1
  },
  {

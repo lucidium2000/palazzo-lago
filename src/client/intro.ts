@@ -44,13 +44,13 @@ export interface TripStage {
   pip: string;
 }
 export const TRIP: readonly TripStage[] = [
-  { title: 'Stage 1 · Flying to Vegas ✈', sub: 'Tonight: check in at the Palazzo Lago and get your key card.', pip: 'Flight' },
+  { title: 'Stage 1 · Flying to Vegas ✈', sub: "The Palazzo Lago's last night before it comes down. Check in and get your key card.", pip: 'Flight' },
   { title: 'Stage 2 · Landing at the airport', sub: 'Then drop your bags up in your room.', pip: 'Landing' },
   { title: 'Stage 3 · Getting a ride to the Strip', sub: 'Then hit the casino floor and the pool party.', pip: 'Ride' },
   { title: 'Stage 4 · Pulling up to the Palazzo Lago', sub: "And don't miss Nixie's show at the pool.", pip: 'Arrive' },
 ];
 /** Once it's loaded: what to do first. */
-export const TRIP_NEXT: TripStage = { title: 'Next: check in at the front desk', sub: "You've made it. Check in at the front desk to start the night.", pip: '' };
+export const TRIP_NEXT: TripStage = { title: 'Next: check in at the front desk', sub: "You've made it: the Palazzo's last night. Check in at the front desk.", pip: '' };
 
 /** The trip's stage at loading progress p (0..1): an index into TRIP, TRIP.length once it's all loaded. */
 export function tripStage(p: number): number {

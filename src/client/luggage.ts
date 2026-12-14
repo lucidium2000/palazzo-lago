@@ -26,7 +26,7 @@ import type { World } from './world';
  * fight (on a screen it comes along again when you're up and near it). It
  * rides the lifts with you (in your hand, or standing in the car with you).
  * Left behind, it waits where it is: go up to your suite without it and you're
- * reminded where it is. Up in Suite 3201 (the mission: missions.ts 'room') it
+ * reminded where it is. Up in Suite 3201 (the goal: lastnight/story.ts 'room') it
  * stays, stood by the foot of the bed, for the rest of the night.
  *
  * Friends see it (net/bagsync.ts: `bg` in your state).

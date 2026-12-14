@@ -316,6 +316,17 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     const { finaleLines } = await import('../src/client/finale/lines');
     for (const [id, t] of finaleLines()) addEl(elVoice(id), t);
   }
+  // The Last Night (lastnight/story.ts): each keepsake's line from the crew, their nudges toward a goal, and the
+  // night's intro as you walk in. Priority 1: until recorded they're captions only (crew.say recordedOnly).
+  {
+    const { KEEPSAKES, INTRO } = await import('../src/client/lastnight/story');
+    for (const k of KEEPSAKES) {
+      const v = elVoice('crew_' + k.crew.toLowerCase());
+      addEl(v, k.crewLine);
+      if (k.hint) addEl(v, k.hint);
+    }
+    for (const b of [INTRO.lead, INTRO.list, INTRO.close]) addEl(elVoice('crew_' + b.who.toLowerCase()), b.line);
+  }
   const elLines = [...el.values()].sort((x, y) => (x.voice + x.id).localeCompare(y.voice + y.id));
   writeFileSync('tools/voices/eleven-lines.json', JSON.stringify(elLines, null, 1));
   const chars = elLines.reduce((n, l) => n + l.text.length, 0);

@@ -37,6 +37,14 @@ export interface HeadPerson {
   rig?: { bones: Record<string, THREE.Object3D | undefined> } | null;
 }
 
+/**
+ * Speech bubbles over people's heads right now (sprites with their bottom
+ * centre at `position`, sized by `scale`): the VR info strip up high keeps
+ * clear of them (hudcorner.ts HighAnchor). Whoever shows one adds it and
+ * deletes it when it goes.
+ */
+export const speechBubbles = new Set<THREE.Object3D>();
+
 /** A thing in the stack: its size on your view (m). */
 export interface Slot {
   w: number;

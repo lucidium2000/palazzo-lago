@@ -1,11 +1,10 @@
-import { currentMission, MISSIONS, type MissionState } from '../missions';
-import { ENDINGS, ending, ROOMS, roomsKept, secretsKept, type Ending, type StoryState } from '../lastnight/story';
+import { ENDINGS, ending, everythingDone as listDone, GOALS, goalsDone, secretsFound, type Ending, type NightState } from '../lastnight/story';
 
 /**
  * The ending, as numbers and rules (pure: no scene, no DOM; tests/finale.test.ts).
  *
- * Once you've done everything (every mission in the chain, and every room of
- * the Last Night) the demolition is moved up: the alarm goes, the PA tells
+ * Once you've done everything (every goal on the Last Night's one list, done
+ * or skipped) the demolition is moved up: the alarm goes, the PA tells
  * everyone to get out, your crew find you and lead you to the front doors,
  * and everyone gathers behind the police line across the street to watch it
  * come down. Out front early with fewer keepsakes, "Watch it come down" runs
@@ -46,20 +45,9 @@ export const AFTER = { reflect: 2, reflectGap: 5.5, group: 18, credits: 26 } as 
 
 // ---- the trigger ------------------------------------------------------------------------------
 
-/** Every mission in the chain done (or passed by / skipped): nothing current. */
-export const chainDone = (ms: MissionState) => currentMission(ms) === null;
-
-/** Missions still to do in the chain (not done, skipped or passed by). */
-export function missionsLeft(ms: MissionState): number {
-  if (chainDone(ms)) return 0;
-  let n = 0;
-  for (const m of MISSIONS) if (!ms.done.includes(m.id) && !ms.skipped.includes(m.id) && !m.optional) n++;
-  return Math.max(1, n);
-}
-
-/** "Complete every mission": the whole chain, and every room of the Last Night (the secrets are a bonus). */
-export function everythingDone(ms: MissionState, s: StoryState): boolean {
-  return chainDone(ms) && s.started && !s.ended && roomsKept(s) >= ROOMS.length;
+/** "Complete every goal": the whole list, done or skipped (the secrets are a bonus). */
+export function everythingDone(s: NightState): boolean {
+  return listDone(s);
 }
 
 /**
@@ -341,7 +329,6 @@ export interface FinaleStats {
   drinks: number;
   fights: number;
   fightsWon: number;
-  missions: number;
 }
 
 export interface Credits {
@@ -355,11 +342,11 @@ export interface Credits {
 const money = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 
 /** The end card's credits roll: the ending, your night in numbers, the crew, the thanks. */
-export function credits(s: StoryState, st: FinaleStats, everything: boolean): Credits {
+export function credits(s: NightState, st: FinaleStats, everything: boolean): Credits {
   const e = ending(s);
   const E = ENDINGS[e];
-  const kept = roomsKept(s),
-    secrets = secretsKept(s);
+  const kept = goalsDone(s),
+    secrets = secretsFound(s);
   const sections: Credits['sections'] = [
     { head: 'No Tomorrow', lines: ['Palazzo Lago', '1995 – 2026'] },
     {
@@ -368,8 +355,7 @@ export function credits(s: StoryState, st: FinaleStats, everything: boolean): Cr
         `${st.chipsWon >= 0 ? 'Chips won' : 'Chips lost'}: ${money(Math.abs(st.chipsWon))}`,
         `Drinks: ${Math.round(st.drinks)}`,
         `Fights: ${st.fights}${st.fights ? ` (won ${st.fightsWon})` : ''}`,
-        `Missions: ${st.missions}/${MISSIONS.length}`,
-        `Keepsakes: ${kept}/${ROOMS.length}${secrets ? ` + ${secrets} secret` : ''}`,
+        `Keepsakes: ${kept}/${GOALS.length}${secrets ? ` + ${secrets} secret` : ''}`,
       ],
     },
     { head: 'Your crew', lines: ['Rocco', 'Dev', 'Mikey'] },

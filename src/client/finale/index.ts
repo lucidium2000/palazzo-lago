@@ -3,9 +3,8 @@ import type { Crew } from '../crew';
 import type { Hud } from '../hud';
 import type { Interaction } from '../interaction';
 import type { Crowd, Person } from '../people';
-import type { MissionState } from '../missions';
 import type { World } from '../world';
-import { ending, type Ending, type StoryState } from '../lastnight/story';
+import { ending, type Ending, type NightState } from '../lastnight/story';
 import { countLine } from '../party/concertlines';
 import { elVoice } from '../cast';
 import { Alarm, type Flashes } from './alarm';
@@ -66,8 +65,8 @@ export interface FinaleDeps {
   roomNow(): number;
   /** The shared room, if any. */
   session(): { host: boolean; friendStates(): FriendState[] } | null;
-  story(): StoryState;
-  missions(): MissionState;
+  /** The night's one list (LastNight.state). */
+  story(): NightState;
   stats(): FinaleStats;
   /** Your voice: sir, ma'am, or neither (security's word to you). */
   you(): 'm' | 'f' | 'x';
@@ -226,7 +225,7 @@ export class Finale {
     const s = d.session();
     const host = !s || s.host;
     const friends = s ? s.friendStates() : [];
-    if (!this.net.started && this.auto.update(dt, everythingDone(d.missions(), d.story()), true)) this.request();
+    if (!this.net.started && this.auto.update(dt, everythingDone(d.story()), true)) this.request();
     const f = d.feet();
     // Where you are (before the room hears it).
     if (this.net.started) this.where = this.gather && atSpot(this.gather, f) ? 'gathered' : outFront(f) ? 'outside' : 'inside';
@@ -323,7 +322,7 @@ export class Finale {
     d.streetTraffic?.(false);
     const story = d.story();
     this.tier = ending(story);
-    this.everything = everythingDone(d.missions(), story);
+    this.everything = everythingDone(story);
     this.dawn0 = d.dawn();
     this.alarm.addFixtures(this.fixtures());
     const f = d.feet();

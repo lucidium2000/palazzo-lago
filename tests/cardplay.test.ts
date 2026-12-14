@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { installFakeDom } from './helpers/fakedom';
 import { Bankroll } from '../src/rules/bankroll';
 import { SeededRng } from '../src/rules/rng';
-import { freshMissions, missionEvent } from '../src/client/missions';
+import { freshNight, nightEvent } from '../src/client/lastnight/story';
 import type { PokerPlay as PokerPlayT, PokerNet } from '../src/client/pokerplay';
 
 /**
@@ -87,7 +87,7 @@ describe('poker: the books', () => {
     expect(staked).toBeGreaterThan(0);
     expect(returned).toBeGreaterThan(staked);
     // ...so the poker mission completes.
-    expect(missionEvent(freshMissions(), { kind: 'result', game: 'poker', staked, returned }).completed).toContain('poker');
+    expect(nightEvent(freshNight(), { kind: 'result', game: 'poker', staked, returned }).completed).toContain('poker');
   });
 
   it('standing up as a hand ends (before the table settles) cashes out what you really have', () => {

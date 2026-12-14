@@ -70,7 +70,7 @@ export class Night {
     return (Object.keys(GOALS) as GoalId[]).map((id) => ({ id, label: GOALS[id], done: this.done.has(id) }));
   }
 
-  /** The Last Night takes the list over while it's on (lastnight/). */
+  /** The Last Night's one list takes the HUD's list over (lastnight/): these old goals are then only kept, not shown or announced. */
   goalsOverride: (() => { title: string; goals: Goal[] } | null) | null = null;
 
   /** Redraw the goals list. */
@@ -88,6 +88,8 @@ export class Night {
     if (this.done.has(id)) return;
     this.done.add(id);
     this.render();
+    // One list, one voice: with the Last Night's list showing, no second checklist's toasts and banners.
+    if (this.goalsOverride?.()) return;
     const n = this.done.size,
       total = Object.keys(GOALS).length;
     this.sound.play('bonus', undefined, { volume: 0.5 });

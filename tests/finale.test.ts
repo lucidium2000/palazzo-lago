@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { freshMissions, MISSIONS, type MissionState } from '../src/client/missions';
 import { goalsView } from '../src/client/goals';
-import { freshState, KEEPSAKES, ROOMS, type StoryState } from '../src/client/lastnight/story';
-import { AFTER, AutoTrigger, COUNT, CueRunner, EVAC, TOWER, VIEW_PITCH, atSpot, credits, cueList, everythingDone, gatherPlan, implosionMarks, lineDistance, missionsLeft, phaseAt, timeLeft, viewSpot } from '../src/client/finale/plan';
+import { freshNight, GOAL_IDS, GOALS, KEEPSAKES, type GoalId, type NightState } from '../src/client/lastnight/story';
+import { AFTER, AutoTrigger, COUNT, CueRunner, EVAC, TOWER, VIEW_PITCH, atSpot, credits, cueList, everythingDone, gatherPlan, implosionMarks, lineDistance, phaseAt, timeLeft, viewSpot } from '../src/client/finale/plan';
 import { BLVD } from '../src/client/areas/entranceplan';
 import { leadGoals, RESUME_GAP, WAIT_GAP, SPEED, type LeadState } from '../src/client/finale/crewlead';
 import { along, nextStep, outFront, type Bank } from '../src/client/finale/route';
@@ -26,23 +25,19 @@ import { installRichDom, partyRoom } from './helpers/partynet';
 
 beforeAll(() => installRichDom());
 
-const allMissions = (): MissionState => ({ ...freshMissions(), done: MISSIONS.map((m) => m.id) });
-const allRooms = (): StoryState => ({ ...freshState(), started: true, kept: [...ROOMS] });
+const allDone = (): NightState => ({ ...freshNight(), done: [...GOAL_IDS] });
+const doneWith = (ids: GoalId[]): NightState => ({ ...freshNight(), done: ids });
 const marks = implosionMarks(IMPLOSION_TIMES);
 
 describe('what sets it off', () => {
-  it('every mission in the chain and every room of the Last Night (the secrets optional)', () => {
-    expect(everythingDone(allMissions(), allRooms())).toBe(true);
-    expect(everythingDone(freshMissions(), allRooms())).toBe(false);
-    expect(everythingDone(allMissions(), { ...allRooms(), kept: ROOMS.slice(1) })).toBe(false);
-    expect(everythingDone(allMissions(), freshState())).toBe(false);
-    // An optional mission skipped (or passed by) still counts as the chain done.
-    const ms = { ...freshMissions(), done: MISSIONS.filter((m) => !m.optional).map((m) => m.id) };
-    expect(everythingDone(ms, allRooms())).toBe(true);
-    expect(missionsLeft(ms)).toBe(0);
-    expect(missionsLeft(freshMissions())).toBe(MISSIONS.filter((m) => !m.optional).length);
+  it('every goal on the one list, done or skipped (the secrets optional)', () => {
+    expect(everythingDone(allDone())).toBe(true);
+    expect(everythingDone(freshNight())).toBe(false);
+    expect(everythingDone(doneWith(GOAL_IDS.slice(1)))).toBe(false);
+    // A skipped goal (your room, or one relaxed after you were stuck) counts as closed.
+    expect(everythingDone({ ...doneWith(GOAL_IDS.filter((g) => g !== 'room')), skipped: ['room'] })).toBe(true);
     // Already over: not again.
-    expect(everythingDone(allMissions(), { ...allRooms(), ended: true })).toBe(false);
+    expect(everythingDone({ ...allDone(), ended: true })).toBe(false);
   });
 
   it('waits a short, quiet beat (the twelfth keepsake has its moment), then goes once', () => {
@@ -56,21 +51,19 @@ describe('what sets it off', () => {
   });
 
   it("the Goals card's last item says what it needs, then the way out", () => {
-    const s = { ...allRooms(), kept: ROOMS.slice(0, 10) };
-    let v = goalsView({ missions: freshMissions(), story: s });
+    let v = goalsView({ night: doneWith(GOAL_IDS.slice(0, 13)) });
     const out = v.items[v.items.length - 1];
-    expect(out.id).toBe('ln-out');
-    expect(out.label).toBe("Get out — it's coming down");
-    expect(out.detail).toMatch(/2 rooms and \d+ missions to go/);
-    expect(v.items.some((x) => x.id === 'ln-missions')).toBe(true);
-    v = goalsView({ missions: allMissions(), story: allRooms() });
-    expect(v.items.some((x) => x.id === 'ln-missions')).toBe(false);
-    expect(v.current?.id).toBe('ln-out');
-    v = goalsView({ missions: allMissions(), story: allRooms(), finale: 'evac' });
-    expect(v.current?.id).toBe('ln-out');
+    expect(out.id).toBe('out');
+    expect(out.label).toBe('Watch it come down');
+    expect(out.detail).toMatch(/2 to go/);
+    v = goalsView({ night: allDone() });
+    expect(v.current?.id).toBe('out');
+    v = goalsView({ night: allDone(), finale: 'evac' });
+    expect(v.current?.id).toBe('out');
+    expect(v.current?.label).toBe("Get out: it's coming down");
     expect(v.current?.detail).toMatch(/green arrows/);
-    v = goalsView({ missions: allMissions(), story: allRooms(), finale: 'done' });
-    expect(v.items.find((x) => x.id === 'ln-out')!.done).toBe(true);
+    v = goalsView({ night: allDone(), finale: 'done' });
+    expect(v.items.find((x) => x.id === 'out')!.done).toBe(true);
   });
 });
 
@@ -300,8 +293,8 @@ describe('the way out, and the gathering outside', () => {
 
 describe('the credits', () => {
   it('the ending, your night in numbers, the crew, the thanks', () => {
-    const s: StoryState = { ...allRooms(), kept: [...ROOMS, 'fight'] };
-    const c = credits(s, { chipsWon: 2450, drinks: 4.6, fights: 2, fightsWon: 1, missions: 9 }, true);
+    const s: NightState = { ...allDone(), secrets: ['fight'] };
+    const c = credits(s, { chipsWon: 2450, drinks: 4.6, fights: 2, fightsWon: 1 }, true);
     expect(c.ending).toBe('closed');
     const all = c.sections.flatMap((x) => [x.head, ...x.lines]).join('\n');
     expect(all).toMatch(/No Tomorrow/);
@@ -310,9 +303,10 @@ describe('the credits', () => {
     expect(all).toMatch(/Chips won: \$2,450/);
     expect(all).toMatch(/Drinks: 5/);
     expect(all).toMatch(/Fights: 2 \(won 1\)/);
-    expect(all).toMatch(/Keepsakes: 12\/12 \+ 1 secret/);
+    expect(all).toMatch(/Keepsakes: 15\/15 \+ 1 secret/);
     expect(all).toMatch(/Rocco[\s\S]*Dev[\s\S]*Mikey/);
-    const lost = credits({ ...freshState(), started: true, kept: ['lobby'] }, { chipsWon: -300, drinks: 0, fights: 0, fightsWon: 0, missions: 2 }, false);
+    const lost = credits(doneWith(['checkin']), { chipsWon: -300, drinks: 0, fights: 0, fightsWon: 0 }, false);
+    expect(lost.sections.flatMap((x) => x.lines).join('\n')).not.toMatch(/Missions/);
     expect(lost.ending).toBe('passing');
     expect(lost.sections.flatMap((x) => x.lines).join('\n')).toMatch(/Chips lost: \$300/);
   });
@@ -351,8 +345,7 @@ interface Rig {
   status: (string | null)[];
   ended: number;
   imp: () => StubImplosion | null;
-  missions: MissionState;
-  story: StoryState;
+  story: NightState;
   buddies: { name: string; person: Person }[];
   step(seconds: number, dt?: number): void;
   session: { host: boolean; friendStates(): { id: string; state: Record<string, unknown> }[] } | null;
@@ -372,8 +365,7 @@ function rig(at = new THREE.Vector3(10, 0, 2), opts: { where?: (f: { x: number; 
     return { name, person: p };
   });
   const r = {} as Rig;
-  r.missions = allMissions();
-  r.story = allRooms();
+  r.story = allDone();
   r.session = null;
   const where = opts.where ?? ((f: { x: number; z: number }) => (f.x > 200 ? 'entrance' : 'casino'));
   const deps: FinaleDeps = {
@@ -395,8 +387,7 @@ function rig(at = new THREE.Vector3(10, 0, 2), opts: { where?: (f: { x: number; 
     roomNow: () => t.now,
     session: () => r.session,
     story: () => r.story,
-    missions: () => r.missions,
-    stats: () => ({ chipsWon: 100, drinks: 2, fights: 0, fightsWon: 0, missions: 9 }),
+    stats: () => ({ chipsWon: 100, drinks: 2, fights: 0, fightsWon: 0 }),
     you: () => 'm',
     setDawn: () => {},
     dawn: () => 0.8,
@@ -510,8 +501,7 @@ describe('the ending, played through', () => {
   it('already out front ("Watch it come down", fewer keepsakes): no evacuation, the same gathering and implosion, your ending tier', () => {
     vi.useFakeTimers();
     const r = rig(new THREE.Vector3(300, 0, 5));
-    r.story = { ...freshState(), started: true, kept: ['lobby', 'bar', 'poker', 'pool', 'craps', 'roulette'] };
-    r.missions = freshMissions();
+    r.story = doneWith(['checkin', 'bar', 'poker', 'pool', 'craps', 'roulette']);
     r.f.request();
     r.step(1);
     expect(r.f.started).toBe(true);
@@ -605,7 +595,9 @@ describe('shared: the host decides, everyone on the room clock', () => {
 });
 
 describe('keepsakes still say what they are', () => {
-  it('(sanity) twelve rooms and three secrets', () => {
-    expect(KEEPSAKES.filter((k) => !k.secret).length).toBe(12);
+  it('(sanity) a keepsake for each of the fifteen goals, and three secrets', () => {
+    expect(KEEPSAKES.filter((k) => !k.secret).length).toBe(GOALS.length);
+    expect(GOALS.length).toBe(15);
+    expect(KEEPSAKES.filter((k) => k.secret).length).toBe(3);
   });
 });
