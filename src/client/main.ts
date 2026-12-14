@@ -2945,7 +2945,7 @@ async function main() {
       },
       crapsCallMenu,
     );
-  // The table's options on your palm, under your chips: shown only while your palm is up (tablepointer.ts PalmPanel).
+  // The table's options on your palm, to the right of your chips: shown only while your palm is up (tablepointer.ts PalmPanel).
   const tablePanel = new PalmPanel(scene, interaction, {
     controls: () => {
       const cs = hud.station === 'craps' ? crapsPointerControls() : stationControls();

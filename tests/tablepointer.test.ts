@@ -585,31 +585,41 @@ describe('the panel on your palm', () => {
     }
   });
 
-  it('hidden unless your palm is up with the chips on it; then just under them, facing your eyes, off the chips', () => {
+  it('hidden unless your palm is up with the chips on it; then to the right of them as you see them, level, facing your eyes, off the chips', () => {
     const r = palmRig(() => STATION_SETS[2][1]);
     r.tray.open = false;
     r.tick(0.3);
     expect(r.panel.visible).toBe(false);
     expect(r.panel.buttonAt('bjhit')).toBeNull();
-    // Palm up: the chips, and the pane under them.
+    // Palm up: the chips, and the pane beside them.
     r.tray.open = true;
     r.tick(0.1);
     expect(r.panel.visible).toBe(true);
     expect(r.panel.buttons.map((b) => b.id)).toEqual(['bjdouble', 'bjsplit', 'bjhit', 'bjstand']);
     const head = r.h.camera.getWorldPosition(new THREE.Vector3());
-    const top = r.panel.group.position;
+    const mid = r.panel.group.position;
     const tray = r.tray.position;
-    // Its top edge just off the chips' near edge (toward you), a little lower.
-    const out = Math.hypot(top.x - tray.x, top.z - tray.z);
-    expect(out).toBeGreaterThan(r.tray.radius);
-    expect(out).toBeLessThan(r.tray.radius + 0.04);
-    expect(top.y).toBeLessThan(tray.y);
-    expect(top.y).toBeGreaterThan(tray.y - 0.05);
-    const toEye = new THREE.Vector3(head.x - tray.x, 0, head.z - tray.z).normalize();
-    expect(new THREE.Vector3(top.x - tray.x, 0, top.z - tray.z).normalize().dot(toEye)).toBeGreaterThan(0.99);
-    // Facing your eyes.
-    const mid = new THREE.Vector3(0, -r.panel.size.h / 2, 0).applyQuaternion(r.panel.group.quaternion).add(top);
+    const { w, h } = r.panel.size;
+    // To the right as you look at the chips (toward your middle), a small gap past their edge.
+    const fwd = new THREE.Vector3(tray.x - head.x, 0, tray.z - head.z).normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
+    const side = mid.clone().sub(tray).dot(right);
+    expect(side - w / 2).toBeGreaterThan(r.tray.radius + 0.01);
+    expect(side - w / 2).toBeLessThan(r.tray.radius + 0.04);
+    // Toward your middle and the right hand (the left palm's held left of centre).
+    expect(mid.clone().sub(head).dot(r.right)).toBeGreaterThan(tray.clone().sub(head).dot(r.right) + 0.15);
+    // Level with the chips (vertically centred on them), in the plane through them that faces you.
+    expect(Math.abs(mid.y - tray.y)).toBeLessThan(0.005);
+    const toEye = head.clone().sub(tray).normalize();
+    expect(Math.abs(mid.clone().sub(tray).dot(toEye))).toBeLessThan(0.01);
+    // Facing your eyes, upright.
     expect(r.panel.normal().dot(head.clone().sub(mid).normalize())).toBeGreaterThan(0.97);
+    expect(new THREE.Vector3(0, 1, 0).applyQuaternion(r.panel.group.quaternion).y).toBeGreaterThan(0.7);
+    // Within easy reach of the right hand, and clear of where it rests pointing (not in the pane's poke depth).
+    const quad = paneQuad(r.panel);
+    for (const c of quad) expect(c.distanceTo(r.handAt)).toBeLessThan(0.4);
+    expect(r.handAt.clone().sub(mid).dot(r.panel.normal())).toBeGreaterThan(0.06);
+    expect(h).toBeLessThan(w);
     // From your eyes it doesn't cover the chips.
     const disc = Array.from({ length: 16 }, (_, i) => new THREE.Vector3(Math.cos((i / 16) * Math.PI * 2) * r.tray.radius, 0.02, Math.sin((i / 16) * Math.PI * 2) * r.tray.radius).add(tray));
     expect(covers(head, tray, paneQuad(r.panel), disc)).toBe(false);
@@ -758,17 +768,17 @@ function palmRig(controls: () => Control[] | null, at?: { eye: THREE.Vector3; fw
     tip = null;
     tick(0.5);
   };
-  return { h, panel, tray, tick, point, rayPress, poke, cues, extra, setTurn: (v: boolean) => (turn = v), eye, fwd, right };
+  return { h, panel, tray, tick, point, rayPress, poke, cues, extra, setTurn: (v: boolean) => (turn = v), eye, fwd, right, handAt };
 }
 
 function paneQuad(p: InstanceType<typeof TP.PalmPanel>) {
   const { w, h } = p.size;
   p.group.updateMatrixWorld(true);
   return [
-    [-w / 2, 0],
-    [w / 2, 0],
-    [-w / 2, -h],
-    [w / 2, -h],
+    [-w / 2, h / 2],
+    [w / 2, h / 2],
+    [-w / 2, -h / 2],
+    [w / 2, -h / 2],
   ].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(p.group.matrixWorld));
 }
 
