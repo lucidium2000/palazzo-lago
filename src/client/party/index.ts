@@ -251,6 +251,8 @@ export class Party {
   readonly doors: PartyDoors;
   countdown: Countdown = { on: false, secs: 0, label: '', big: null, now: false };
   private statusText: string | null = null;
+  /** Her song now (seconds in, -1 between songs) and its maps (or the last song's: the guitar's key): party/bandplay.ts. */
+  readonly songNow: { t: number; maps: SongMaps | null } = { t: -1, maps: null };
   /** Each of her songs' maps (songmaps.ts), once they're worked out (kept: they're small). */
   readonly maps: (SongMaps | null)[] = [];
 
@@ -861,7 +863,9 @@ export class Party {
     const show: ShowState = { ready: this.liveReady, live, song, songBeat, toLive, bar: 240 / this.clock.bpm, t: songT };
     // (Her stage every frame, near or far: when she's out decides the board's LIVE NOW, on your watch too.)
     this.stage.update(dt, b, show, scale);
-    if (tick) this.band?.update(sdt, b, live || (this.liveReady && toLive < 4 * this.house.bar), live && song >= 0 ? songT : -1, live && song >= 0 ? (this.maps[song] ?? null) : null);
+    this.songNow.t = live && song >= 0 ? songT : -1;
+    this.songNow.maps = song >= 0 ? (this.maps[song] ?? null) : (this.maps.find(Boolean) ?? null);
+    if (tick) this.band?.update(sdt, b, live || (this.liveReady && toLive < 4 * this.house.bar), this.songNow.t, live && song >= 0 ? (this.maps[song] ?? null) : null);
     if (this.audience && tick) {
       // Her crowd gathers from just after the DJ's call (unless her music's just failed to load: the DJ plays on).
       const show = this.liveReady || this.time - this.concertFailedAt > 60;
