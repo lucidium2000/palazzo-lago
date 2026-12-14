@@ -279,9 +279,10 @@ export class ThumbClick {
 /**
  * The pane under the chips on your palm: its canvas width, size in the world,
  * and rows. Buttons 150 px tall (3.8 cm), never narrower than 3.8 cm; the
- * prompt on top in 54 px type (over a degree at arm's length).
+ * prompt on top in 54 px type (50 if it's long: still over a degree at arm's
+ * length).
  */
-export const PANE = { pxW: 1024, widthM: 0.26, gap: 12, pad: 16, status: 80, row: 150, font: 54 } as const;
+export const PANE = { pxW: 1024, widthM: 0.26, gap: 12, pad: 16, status: 80, row: 150, font: 54, fontMin: 50 } as const;
 /** Metres per canvas pixel. */
 export const PANE_MPP = PANE.widthM / PANE.pxW;
 /** Kept this far (m) from the chips' near edge, and dropped this far under them. */
@@ -568,7 +569,10 @@ export class PalmPanel {
       ctx.fillStyle = '#f6e7c3';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `italic 600 ${PANE.font}px ${SERIF}`;
+      // The prompt: a little smaller if it's long (never under a degree at arm's length), then cut short.
+      let px = PANE.font;
+      ctx.font = `italic 600 ${px}px ${SERIF}`;
+      while (px > PANE.fontMin && ctx.measureText(this.status).width > p.pxW - 60) ctx.font = `italic 600 ${--px}px ${SERIF}`;
       ctx.fillText(fit(ctx, this.status, p.pxW - 60), p.pxW / 2, PANE.pad + PANE.status / 2);
     };
     for (const s of lay.slots) {

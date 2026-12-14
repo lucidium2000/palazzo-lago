@@ -563,7 +563,7 @@ describe('the panel on your palm', () => {
   it('every button is at least 3.8 cm and its text a degree or more at arm’s length; the prompt too; the main actions at the bottom', () => {
     const deg = (m: number, at = 0.5) => THREE.MathUtils.radToDeg(Math.atan(m / at));
     // The prompt's type (x-height about 0.7 of it).
-    expect(deg(tp.PANE.font * 0.7 * tp.PANE_MPP)).toBeGreaterThan(1);
+    expect(deg(tp.PANE.fontMin * 0.7 * tp.PANE_MPP)).toBeGreaterThan(1);
     for (const [name, cs] of STATION_SETS) {
       const { slots, pxH, rows } = tp.layoutPane(cs);
       expect(slots, name).toHaveLength(cs.length);
