@@ -5,8 +5,12 @@
  * how hard. Validated on the way in.
  *
  *  - keys (1): a = MIDI note (21..108), v = velocity 1..127, 0 to let go;
- *  - drums (2): a = pad (0..7) + 8 for a rimshot + 16 for a choke (a hand
- *    stopping a cymbal; v 0), v = velocity;
+ *  - drums (2): a = pad (0..7) + 8 for a rimshot (on the hi-hat: open; on
+ *    the ride: its bell) + 16 for a choke (a hand stopping a cymbal; v 0),
+ *    v = velocity; v2 adds + 24 (both bits, v > 0) for the other stroke: the
+ *    snare's sidestick, the hi-hat's pedal closing it. (A v1 client drops
+ *    those as malformed and still plays everything else: the pad ids and
+ *    the rest are unchanged.)
  *  - guitar (3): a = (chord × 64 + strings) × 2 + down, where the chord is
  *    bandchords.ts chordId (0..23) and the strings a bit per string plucked
  *    (low E = bit 0), v = velocity 1..127.
@@ -28,7 +32,12 @@ export interface BandEvent {
 
 export const BAND_BATCH = 48;
 
-export const drumCode = (pad: number, rim: boolean, choke: boolean) => pad + (rim ? 8 : 0) + (choke ? 16 : 0);
+export const drumCode = (pad: number, rim: boolean, choke: boolean, alt = false) => pad + (alt ? 24 : (rim ? 8 : 0) + (choke ? 16 : 0));
+/** A drum event's parts. */
+export function readDrum(a: number) {
+  const alt = (a & 24) === 24;
+  return { pad: a & 7, rim: !alt && (a & 8) !== 0, choke: !alt && (a & 16) !== 0, alt };
+}
 export const guitarCode = (chord: number, mask: number, down: boolean) => (chord * 64 + mask) * 2 + (down ? 1 : 0);
 export function readGuitar(a: number) {
   const down = (a & 1) === 1;
@@ -52,6 +61,7 @@ function valid(inst: number, a: number, v: number): boolean {
   if (inst === INST.keys) return a >= 21 && a <= 108;
   if (inst === INST.drums) {
     if (a < 0 || a > 31 || (a & 7) > 7) return false;
+    if ((a & 24) === 24) return v > 0;
     return a & 16 ? v === 0 : v > 0;
   }
   if (inst === INST.guitar) {

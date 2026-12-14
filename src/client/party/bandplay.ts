@@ -13,7 +13,7 @@ import { chordFromId, chordId, chordName, chordOn, neckChord, songKey, voicing, 
 import { GUITAR, PAD, PADS, heightOver, newHit, newPick, newStriker, newStrum, neckPlace, radialOver, rebound, strike, strumStep, type Hit, type Strum } from './bandhit';
 import { spotOpen, atSpot } from './bandspot';
 import { BandSynth } from './bandsynth';
-import { INST, drumCode, guitarCode, readGuitar, type InstId } from '../net/bandwire';
+import { INST, drumCode, guitarCode, readDrum, readGuitar, type InstId } from '../net/bandwire';
 import type { SongMaps } from './songmaps';
 import { keyAt } from '../pianokeys';
 
@@ -29,14 +29,18 @@ import { keyAt } from '../pianokeys';
  *    W E T Y U… black, Z / X octave, or click and tap the keys.
  *  - Drums. VR controllers: a stick in each hand (along the controller, the
  *    way you'd hold one), the trigger is the kick pedal, B / Y held opens the
- *    hi-hat, a buzz in the hand on each hit; hand tracking: your hands hit the
- *    drums (index finger and palm), a pinch of the left hand kicks. Hits are
- *    swept (a fast stick can't pass through a drum between frames), as loud
- *    and bright as the tip was fast into the head, a rimshot at the edge of a
- *    drum; the stick bounces off the head, the cymbals swing, the heads
- *    shiver; a hand on a cymbal chokes it. Screen: Space kick, F hi-hat (Shift
- *    open), J snare (Shift rimshot), H and G toms, K floor tom, U crash, I
- *    ride, or tap the drums.
+ *    hi-hat (letting go closes it with the pedal's chick), a buzz in the hand
+ *    on each hit; hand tracking: your hands hit the drums (index finger and
+ *    palm), a pinch of the left hand kicks. A right-handed kit (bandhit.ts):
+ *    the hi-hat and snare on your left, toms over the kick, floor tom and
+ *    ride on your right. Hits are swept (a fast stick can't pass through a
+ *    drum between frames), as loud and bright as the tip was fast into the
+ *    head, a rimshot at the edge of a drum (a soft one a cross-stick click),
+ *    the bell in the middle of the ride; the stick bounces off the head, the
+ *    cymbals swing, the heads shiver; a hand on a cymbal chokes it. Screen,
+ *    laid out as the kit is from the throne: Space kick, A hi-hat pedal, S
+ *    hi-hat (Shift open), D snare (Shift rimshot), C sidestick, J K toms, L
+ *    floor tom, E crash, O ride (Shift bell), or tap the drums.
  *  - Guitar. Push her aside and her guitar goes straight onto you, on its
  *    strap, as you take her spot: strum with your right hand across the
  *    strings over its body, your left hand's place on the neck picks the
@@ -76,6 +80,35 @@ export interface BandPlayDeps {
 }
 
 const NAMES = ['keys', 'drums', 'guitar'] as const;
+
+/**
+ * The drums on a keyboard, laid out as the kit is from the throne: the
+ * hi-hat (A its pedal, S the cymbals) and snare (D; C a sidestick) under the
+ * left hand, the toms (J, K) and floor tom (L) under the right, the crash
+ * (E) above the hat and the ride (O) above the floor tom, Space the kick.
+ */
+export const DRUM_KEYMAP: Record<string, { pad: number; alt?: boolean }> = {
+  Space: { pad: PAD.kick },
+  KeyA: { pad: PAD.hat, alt: true },
+  KeyS: { pad: PAD.hat },
+  KeyD: { pad: PAD.snare },
+  KeyC: { pad: PAD.snare, alt: true },
+  KeyJ: { pad: PAD.tom1 },
+  KeyK: { pad: PAD.tom2 },
+  KeyL: { pad: PAD.floor },
+  KeyE: { pad: PAD.crash },
+  KeyO: { pad: PAD.ride },
+};
+/** The on-screen drum buttons, left to right as the kit is from the throne. */
+export const DRUM_BUTTONS = [
+  { id: 'bdcrash', label: 'Crash', pad: PAD.crash, vel: 0.85 },
+  { id: 'bdhat', label: 'Hi-hat', pad: PAD.hat, vel: 0.7 },
+  { id: 'bdsnare', label: 'Snare', pad: PAD.snare, vel: 0.8 },
+  { id: 'bdtom', label: 'Tom', pad: PAD.tom1, vel: 0.8 },
+  { id: 'bdkick', label: 'Kick', pad: PAD.kick, vel: 0.85 },
+  { id: 'bdfloor', label: 'Floor', pad: PAD.floor, vel: 0.8 },
+  { id: 'bdride', label: 'Ride', pad: PAD.ride, vel: 0.75 },
+] as const;
 const WHO = ['the keys player', 'the drummer', 'the guitarist'];
 const SIDES = ['left', 'right'] as const;
 /** Swept tests and fingertips only this close to an instrument (m, from your head). */
@@ -349,7 +382,7 @@ export class BandPlay {
       this.d.hud.toast(
         [
           'Keys: A S D F G H J K L white · W E T Y U O P black · Z / X octave · or click the keys · Esc to step away',
-          'Drums: Space kick · F hi-hat (Shift open) · J snare (Shift rimshot) · H G toms · K floor · U crash · I ride · or tap the drums · Esc to step away',
+          'Drums: Space kick · A hat pedal · S hi-hat (Shift open) · D snare (Shift rimshot) · C sidestick · J K toms · L floor · E crash · O ride (Shift bell) · or tap the drums · Esc to step away',
           'Guitar: 1-6 pick a chord (0 follows the band) · Space or J strums down, K up · or click across the strings · Esc to step away',
         ][this.inst],
         'info',
@@ -490,6 +523,8 @@ export class BandPlay {
       this.trig[s] = v;
       if (!replyPrompt.busy() && g.gamepad.buttons[5]?.pressed) open = true;
     }
+    // Letting the hi-hat close (it was open): the pedal's chick, and the open hat stops.
+    if (this.hatOpen && !open) this.hatPedal(0.5);
     this.hatOpen = open;
     if (this.d.hands.tracked('left') && this.d.hands.fingertips('left', this.tips[0], this.has[0]) && this.has[0][0] && this.has[0][1]) {
       const pinch = this.tips[0][0].distanceTo(this.tips[0][1]) < 0.025;
@@ -555,6 +590,22 @@ export class BandPlay {
     this.stats.lastVel = h.vel;
     this.stats.lastPad = h.pad;
     this.onEvent?.(INST.drums, drumCode(h.pad, rim, false), Math.max(1, Math.round(h.vel * 127)));
+  }
+
+  /** The hi-hat pedal pressed down: the cymbals close with a chick (an open hat stops ringing). */
+  hatPedal(vel: number) {
+    this.synth.drum(PAD.hat, vel, false, 0, true);
+    this.d.band.hitPad(PAD.hat, vel * 0.4);
+    this.stats.hits++;
+    this.onEvent?.(INST.drums, drumCode(PAD.hat, false, false, true), Math.max(1, Math.round(vel * 127)));
+  }
+
+  /** A sidestick: the stick laid across the snare, its butt clicking on the rim. */
+  sidestick(vel: number) {
+    this.synth.drum(PAD.snare, vel, false, 0, true);
+    this.d.band.hitPad(PAD.snare, vel * 0.3);
+    this.stats.hits++;
+    this.onEvent?.(INST.drums, drumCode(PAD.snare, false, false, true), Math.max(1, Math.round(vel * 127)));
   }
 
   private kick(vel: number, side: 'left' | 'right' | null) {
@@ -856,10 +907,10 @@ export class BandPlay {
         if (this.d.band.holdKey(a, -1) === 0) this.synth.keyOff(a, delay);
       }
     } else if (inst === INST.drums) {
-      const pad = a & 7;
-      if (a & 16) return this.synth.choke(pad, delay);
-      this.synth.drum(pad, v / 127, (a & 8) !== 0, delay);
-      this.d.band.hitPad(pad, v / 127);
+      const d = readDrum(a);
+      if (d.choke) return this.synth.choke(d.pad, delay);
+      this.synth.drum(d.pad, v / 127, d.rim, delay, d.alt);
+      this.d.band.hitPad(d.pad, (v / 127) * (d.alt ? 0.4 : 1));
     } else if (inst === INST.guitar) {
       const g = readGuitar(a);
       let n = 0;
@@ -902,7 +953,7 @@ export class BandPlay {
       const t = e.target as HTMLElement | null;
       return !(t instanceof HTMLInputElement) && !(t instanceof HTMLTextAreaElement) && !this.d.player.inXR && this.screenSpot >= 0 && this.inst === this.screenSpot;
     };
-    const DRUM_KEYS: Record<string, number> = { Space: PAD.kick, KeyF: PAD.hat, KeyJ: PAD.snare, KeyH: PAD.tom1, KeyG: PAD.tom2, KeyK: PAD.floor, KeyU: PAD.crash, KeyI: PAD.ride };
+    const DRUM_KEYS = DRUM_KEYMAP;
     addEventListener(
       'keydown',
       (e) => {
@@ -919,9 +970,14 @@ export class BandPlay {
             else if (!e.repeat && !this.typed.has(code) && this.keyDown(midi, e.shiftKey ? 0.95 : 0.7)) this.typed.set(code, midi);
           }
         } else if (this.inst === 1) {
-          const pad = DRUM_KEYS[code];
-          if (pad === undefined) used = false;
-          else if (!e.repeat) this.playDrum(pad, e.shiftKey ? 0.95 : 0.78, e.shiftKey && (pad === PAD.snare || pad === PAD.hat));
+          const k = DRUM_KEYS[code];
+          if (k === undefined) used = false;
+          else if (!e.repeat) {
+            const vel = e.shiftKey ? 0.95 : 0.78;
+            if (k.alt && k.pad === PAD.hat) this.hatPedal(e.shiftKey ? 0.8 : 0.55);
+            else if (k.alt) this.sidestick(e.shiftKey ? 0.85 : 0.65);
+            else this.playDrum(k.pad, vel, e.shiftKey && (k.pad === PAD.snare || k.pad === PAD.hat || k.pad === PAD.ride));
+          }
         } else if (this.inst === 2) {
           if (/^Digit[0-6]$/.test(code)) this.pickChord(code === 'Digit0' ? -1 : Number(code.slice(5)) - 1);
           else if (code === 'Space' || code === 'KeyJ') {
@@ -1083,12 +1139,8 @@ export class BandPlay {
         ];
       else if (k === 1)
         this.ctrls[1] = [
-          { id: 'bdkick', label: 'Kick', kind: 'plain', onPress: () => this.playDrum(PAD.kick, 0.85) },
-          { id: 'bdsnare', label: 'Snare', kind: 'plain', onPress: () => this.playDrum(PAD.snare, 0.8) },
-          { id: 'bdhat', label: 'Hi-hat', kind: 'plain', onPress: () => this.playDrum(PAD.hat, 0.7) },
-          { id: 'bdtom', label: 'Tom', kind: 'plain', onPress: () => this.playDrum(PAD.tom1, 0.8) },
-          { id: 'bdfloor', label: 'Floor', kind: 'plain', onPress: () => this.playDrum(PAD.floor, 0.8) },
-          { id: 'bdcrash', label: 'Crash', kind: 'plain', onPress: () => this.playDrum(PAD.crash, 0.85) },
+          // As the kit is from the throne, left to right.
+          ...DRUM_BUTTONS.map((b): Control => ({ id: b.id, label: b.label, kind: 'plain', onPress: () => this.playDrum(b.pad, b.vel) })),
           stand,
         ];
       else {

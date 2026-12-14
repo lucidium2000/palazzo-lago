@@ -14,8 +14,12 @@ const crash = PADS[PAD.crash];
 
 /** A point `h` m above pad p's centre (along its normal), `r` m out along its surface. */
 function over(p: (typeof PADS)[number], h: number, r = 0) {
-  // A direction in the surface: x (the pads tilt about x, so x stays in their plane).
-  return { x: p.c.x + r + p.n.x * h, y: p.c.y + p.n.y * h, z: p.c.z + p.n.z * h };
+  // A direction in the surface: x, less its part along the normal (the pads tilt toward the throne).
+  const tx = 1 - p.n.x * p.n.x,
+    ty = -p.n.x * p.n.y,
+    tz = -p.n.x * p.n.z;
+  const tl = Math.hypot(tx, ty, tz);
+  return { x: p.c.x + (r * tx) / tl + p.n.x * h, y: p.c.y + (r * ty) / tl + p.n.y * h, z: p.c.z + (r * tz) / tl + p.n.z * h };
 }
 
 describe('drum hits: velocity from the speed into the head', () => {
