@@ -96,6 +96,9 @@ export interface LastNightDeps {
 /** What a keepsake's celebration shows. */
 export interface KeepsakeMoment {
   kind: 'keepsake' | 'milestone';
+  /** Which goal or secret (celebrated once each). */
+  id: KeepId;
+  secret?: boolean;
   tag: string;
   name: string;
   reward: number;
@@ -393,6 +396,8 @@ export class LastNight {
     const cur = this.current;
     const moment: KeepsakeMoment = {
       kind: mile ? 'milestone' : 'keepsake',
+      id: a.id,
+      secret: !!k.secret,
       tag: mile ?? (k.secret ? 'SECRET KEEPSAKE' : `KEEPSAKE ${this.state.done.indexOf(a.id as GoalId) + 1}/${GOALS.length}`),
       name: k.name,
       reward: a.amount,

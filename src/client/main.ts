@@ -914,20 +914,21 @@ async function main() {
   });
   const night = new Night(scene, hud, sound, crew, crowd, bankroll);
   // A mission (or a keepsake) done (missionfx.ts): a chime and fanfare, a small gold card / the VR strip, confetti
-  // from your watch hand, a haptic double pulse, the watch's card ticking, the boys cheering (recorded lines only).
+  // VR: the watch celebrates (a left-controller buzz, a chime from the wrist, the face and a sparkle puff), the boys cheer (recorded lines only).
   const missionFx = new MissionFx({
     scene,
     camera,
     presenting: () => renderer.xr.isPresenting,
-    wrist: () => hands.wristPose('left')?.p ?? null,
+    wrist: () => (watch.group.visible ? watch.group.position.clone() : (hands.wristPose('left')?.p ?? null)),
     play: (name, volume) => sound.play(name as never, undefined, { volume }),
+    playAt: (name, at, volume, rate) => sound.play(name as never, at, { volume, rate, ref: 0.4 }),
     haptic: (side, s, ms) => buzz(side, s, ms),
     vrLine: (text, win) => (win ? hud.toast(text, 'win') : hud.vrInfo(text)),
     cheer: (line) => {
       if (line) crew.hypeRecorded([...CREW_LINES.goal, ...CREW_LINES.win]);
       else for (const b of crew.buddies) b.person.cheer = 1.4 + Math.random() * 0.5;
     },
-    tickWatch: () => watch.tick(),
+    tickWatch: (c) => watch.celebrate(c),
   });
   // Tiered win celebrations (celebrate.ts): they throw the confetti and bring the crowd now, not Night.
   night.ownFx = false;

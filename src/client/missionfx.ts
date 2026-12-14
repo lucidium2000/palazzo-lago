@@ -9,10 +9,17 @@ import * as THREE from 'three';
  *  - a small gold "MISSION COMPLETE · +$150" in the lower centre (a screen: a
  *    card that pops and fades; VR: the info strip, the same place as every
  *    other message), then the next mission with its line of why;
- *  - confetti bursting up from your watch hand (VR) or low in front of you (a
- *    screen), never in your face, with a gold ring;
- *  - a double haptic pulse, the watch's card ticking, the boys cheering (only
- *    a recorded line: mouths never move without one).
+ *  - confetti bursting up low in front of you (a screen), never in your face,
+ *    with a gold ring; in VR a small sparkle puff from the watch instead;
+ *  - VR: the watch celebrates like a smartwatch notification: the left
+ *    controller buzzes twice (WATCH_BUZZ; nothing with hand tracking: no
+ *    haptics), a little two-note chime from your wrist, and for a few seconds
+ *    the face bursts gold (watch.ts celebrate: rings, sparkles, the keepsake's
+ *    star, its name and "+$X" sliding in) while the watch glows and its goals
+ *    card ticks;
+ *  - the boys cheering (only a recorded line: mouths never move without one).
+ *
+ * Once per goal (or secret): the same `id` again does nothing.
  *
  * The camera is never touched. Non-blocking: nothing waits on it, nothing
  * takes input. Its own module, apart from the games' win celebrations.
@@ -28,15 +35,35 @@ export interface Celebration {
   name: string;
   /** Chips paid (0: none shown). */
   reward: number;
+  /** Which goal or secret (lastnight/story.ts KeepId): celebrated once. */
+  id?: string;
+  secret?: boolean;
   /** What's next, revealed after the moment (null: nothing). */
   next?: { label: string; title: string; why?: string; where?: string } | null;
 }
 
-/** How big each kind is: sounds (name, volume, delay ms), confetti, haptic pulses, how long the card stays. */
+/**
+ * A smartwatch notification on the left controller: two short pulses
+ * (strength 0..1, ms, starting at ms): 60 ms at 0.6, a 90 ms gap, 120 ms at 0.9.
+ */
+export const WATCH_BUZZ: readonly [number, number, number][] = [
+  [0.6, 60, 0],
+  [0.9, 120, 150],
+];
+
+/** The chime from your wrist (VR): two quick high notes (sample, volume, rate, delay ms). */
+export const WRIST_CHIME: readonly [string, number, number, number][] = [
+  ['ding', 0.5, 1.5, 0],
+  ['ding', 0.55, 2, 150],
+];
+
+/** How big each kind is: sounds (name, volume, delay ms), confetti (a screen) and the watch's puff (VR), haptic pulses (left), how long the card stays. */
 export interface FxPlan {
   sounds: [string, number, number][];
   confetti: number;
-  haptics: [number, number, number][];
+  /** VR: sparkles puffing from the watch. */
+  puff: number;
+  haptics: readonly [number, number, number][];
   /** Seconds the "complete" card shows before the next one is revealed. */
   hold: number;
 }
@@ -44,11 +71,11 @@ export interface FxPlan {
 export function fxPlan(kind: FxKind): FxPlan {
   switch (kind) {
     case 'mission':
-      return { sounds: [['winSmall', 0.6, 0], ['fanfare', 0.32, 220]], confetti: 70, haptics: [[0.5, 70, 0], [0.9, 120, 160]], hold: 2.6 };
+      return { sounds: [['winSmall', 0.6, 0], ['fanfare', 0.32, 220]], confetti: 70, puff: 28, haptics: WATCH_BUZZ, hold: 2.6 };
     case 'keepsake':
-      return { sounds: [['winSmall', 0.55, 0], ['fanfare', 0.45, 180], ['bonus', 0.35, 900]], confetti: 120, haptics: [[0.6, 80, 0], [1, 140, 170]], hold: 3 };
+      return { sounds: [['winSmall', 0.55, 0], ['fanfare', 0.45, 180], ['bonus', 0.35, 900]], confetti: 120, puff: 36, haptics: WATCH_BUZZ, hold: 3 };
     case 'milestone':
-      return { sounds: [['jackpot', 0.6, 0], ['fanfare', 0.5, 250], ['crowdCheer', 0.5, 600]], confetti: 220, haptics: [[0.7, 90, 0], [1, 160, 180], [1, 220, 520]], hold: 3.6 };
+      return { sounds: [['jackpot', 0.6, 0], ['fanfare', 0.5, 250], ['crowdCheer', 0.5, 600]], confetti: 220, puff: 60, haptics: WATCH_BUZZ, hold: 3.6 };
   }
 }
 
@@ -56,16 +83,18 @@ export interface MissionFxDeps {
   scene: THREE.Scene;
   camera: THREE.Camera;
   presenting(): boolean;
-  /** Your watch hand's wrist (VR), null on a screen or without hands. */
+  /** Your watch (VR: where it's worn, else the left wrist), null on a screen or without hands. */
   wrist(): THREE.Vector3 | null;
   play(name: string, volume: number): void;
+  /** A sound from a point in the world (the chime from your wrist). */
+  playAt?(name: string, at: THREE.Vector3, volume: number, rate: number): void;
   haptic(side: 'left' | 'right', strength: number, ms: number): void;
   /** A line in the VR info strip (win-coloured or plain). */
   vrLine(text: string, win: boolean): void;
   /** The boys cheer (bodies), and the nearest says a recorded line if `line`. */
   cheer(line: boolean): void;
-  /** The watch's card ticks (a glow, a stamp). */
-  tickWatch(): void;
+  /** The watch celebrates it (watch.ts celebrate: the face bursts gold, it glows, the goals card ticks). */
+  tickWatch(c: Celebration): void;
   /** Wait (setTimeout; tests run it straight away). */
   later?(ms: number, fn: () => void): void;
 }
@@ -78,6 +107,8 @@ export class MissionFx {
   /** The last one (tests, screenshots). */
   last: Celebration | null = null;
   private confetti: Confetti;
+  /** Goals and secrets celebrated already (each once). */
+  private seen = new Set<string>();
   private card: FxCard | null = typeof document !== 'undefined' && typeof document.createElement === 'function' && !!document.body?.appendChild ? new FxCard() : null;
 
   constructor(private d: MissionFxDeps) {
@@ -91,17 +122,24 @@ export class MissionFx {
   }
 
   celebrate(c: Celebration) {
+    if (c.id) {
+      if (this.seen.has(c.id)) return;
+      this.seen.add(c.id);
+    }
     this.count++;
     this.last = c;
     const plan = fxPlan(c.kind);
+    const vr = this.d.presenting();
     for (const [name, vol, at] of plan.sounds) this.later(at, () => this.d.play(name, vol));
-    for (const [s, ms, at] of plan.haptics) this.later(at, () => (['left', 'right'] as const).forEach((side) => this.d.haptic(side, s, ms)));
-    this.d.tickWatch();
+    // The watch's buzz: the left controller only (the watch is on that wrist); a hand has none.
+    for (const [s, ms, at] of plan.haptics) this.later(at, () => this.d.haptic('left', s, ms));
+    const wrist = vr ? this.d.wrist() : null;
+    if (wrist && this.d.playAt) for (const [name, vol, rate, at] of WRIST_CHIME) this.later(at, () => this.d.playAt!(name, wrist, vol, rate));
+    this.d.tickWatch(c);
     // Keepsakes have their own staff and crew lines (lastnight/index.ts): the boys only cheer.
     this.d.cheer(c.kind === 'mission');
-    this.burst(plan.confetti);
+    this.burst(vr && wrist ? plan.puff : plan.confetti, wrist);
     const reward = c.reward > 0 ? ` · +${money(c.reward)}` : '';
-    const vr = this.d.presenting();
     if (vr) this.d.vrLine(`${c.tag} · ${c.name}${reward}`, true);
     else this.card?.show(c, plan.hold);
     if (c.next) {
@@ -112,8 +150,8 @@ export class MissionFx {
     }
   }
 
-  /** Confetti from your wrist (VR) or low in front of you (a screen): never at your eyes. */
-  private burst(n: number) {
+  /** A sparkle puff from the watch (VR) or confetti low in front of you (a screen): never at your eyes. */
+  private burst(n: number, w: THREE.Vector3 | null) {
     const cam = this.d.camera;
     cam.updateWorldMatrix(true, false);
     const eye = cam.getWorldPosition(new THREE.Vector3());
@@ -121,9 +159,9 @@ export class MissionFx {
     fwd.y = 0;
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
-    const w = this.d.presenting() ? this.d.wrist() : null;
-    const at = w ? w.clone().add(new THREE.Vector3(0, 0.1, 0)).addScaledVector(fwd, 0.05) : eye.clone().addScaledVector(fwd, 0.9).add(new THREE.Vector3(0, -0.42, 0));
-    this.confetti.burst(at, n, eye);
+    const at = w ? w.clone().add(new THREE.Vector3(0, 0.02, 0)) : eye.clone().addScaledVector(fwd, 0.9).add(new THREE.Vector3(0, -0.42, 0));
+    // From the watch: a small, slow puff (it hangs round your wrist, never up at your face), the ring small.
+    this.confetti.burst(at, n, eye, w ? 0.32 : 1);
   }
 
   update(dt: number) {
@@ -147,10 +185,13 @@ interface Bit {
 class Confetti {
   private mesh: THREE.InstancedMesh;
   private bits: Bit[] = [];
+  /** Spent bits, reused (no garbage per burst). */
+  private pool: Bit[] = [];
   private tmp = new THREE.Object3D();
   private max = 260;
   private ring: THREE.Mesh;
   private ringT = -1;
+  private ringScale = 1;
 
   constructor(scene: THREE.Scene) {
     this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.016, 0.01), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), this.max);
@@ -168,22 +209,24 @@ class Confetti {
     scene.add(this.ring);
   }
 
-  burst(at: THREE.Vector3, n: number, eye: THREE.Vector3) {
+  /** `speed`: 1 a full burst; less, a small puff that stays close (the ring smaller too). */
+  burst(at: THREE.Vector3, n: number, eye: THREE.Vector3, speed = 1) {
+    const sz = 0.03 * (1 - speed);
     for (let i = 0; i < n; i++) {
-      if (this.bits.length >= this.max) this.bits.shift();
+      if (this.bits.length >= this.max) this.pool.push(this.bits.shift()!);
       const a = Math.random() * Math.PI * 2;
-      const up = 0.9 + Math.random() * 1.1;
-      const out = 0.25 + Math.random() * 0.55;
-      const max = 1.3 + Math.random() * 0.9;
-      this.bits.push({
-        p: at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.04, 0, (Math.random() - 0.5) * 0.04)),
-        v: new THREE.Vector3(Math.cos(a) * out, up, Math.sin(a) * out),
-        r: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
-        w: new THREE.Vector3((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18),
-        life: 0,
-        max,
-      });
+      const up = (0.9 + Math.random() * 1.1) * speed;
+      const out = (0.25 + Math.random() * 0.55) * speed;
+      const b = this.pool.pop() ?? { p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), life: 0, max: 0 };
+      b.p.copy(at).add(this.tmp.position.set((Math.random() - 0.5) * (0.04 + sz), 0, (Math.random() - 0.5) * (0.04 + sz)));
+      b.v.set(Math.cos(a) * out, up, Math.sin(a) * out);
+      b.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      b.w.set((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18);
+      b.life = 0;
+      b.max = (1.3 + Math.random() * 0.9) * (speed < 1 ? 0.75 : 1);
+      this.bits.push(b);
     }
+    this.ringScale = speed < 1 ? 0.45 : 1;
     this.ring.position.copy(at);
     this.ring.lookAt(eye);
     this.ring.visible = true;
@@ -194,7 +237,7 @@ class Confetti {
     if (this.ringT >= 0) {
       this.ringT += dt;
       const k = this.ringT / 0.55;
-      this.ring.scale.setScalar(1 + k * 3.2);
+      this.ring.scale.setScalar((1 + k * 3.2) * this.ringScale);
       (this.ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 * (1 - k));
       if (k >= 1) {
         this.ringT = -1;
@@ -205,7 +248,12 @@ class Confetti {
       this.mesh.count = 0;
       return;
     }
-    this.bits = this.bits.filter((b) => (b.life += dt) < b.max);
+    let live = 0;
+    for (const b of this.bits) {
+      if ((b.life += dt) < b.max) this.bits[live++] = b;
+      else this.pool.push(b);
+    }
+    this.bits.length = live;
     this.bits.forEach((b, i) => {
       // Floaty: light gravity and a lot of drag, so it hangs a moment around your hand.
       b.v.y -= 2.2 * dt;

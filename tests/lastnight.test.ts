@@ -28,7 +28,7 @@ import {
   type NightEvent,
   type NightState,
 } from '../src/client/lastnight/story';
-import { fxPlan, MissionFx, type Celebration } from '../src/client/missionfx';
+import { fxPlan, WATCH_BUZZ, WRIST_CHIME, MissionFx, type Celebration } from '../src/client/missionfx';
 import { INTRO_BEATS, INTRO_MAX, LastNight, type KeepsakeMoment } from '../src/client/lastnight';
 import { anything, installFakeDom } from './helpers/fakedom';
 
@@ -417,7 +417,8 @@ describe('LastNight: the night as it runs', () => {
 // ---- the celebration (missionfx.ts) ------------------------------------------------------------
 
 function fx() {
-  const out = { sounds: [] as string[], haptics: 0, vr: [] as string[], cheers: [] as boolean[], ticks: 0 };
+  const out = { sounds: [] as string[], haptics: 0, buzz: [] as [string, number, number, number][], chimes: [] as [string, number, number][], vr: [] as string[], cheers: [] as boolean[], ticks: 0, watched: [] as Celebration[] };
+  let clock = 0;
   let vr = false;
   const f = new MissionFx({
     scene: new THREE.Scene(),
@@ -425,11 +426,23 @@ function fx() {
     presenting: () => vr,
     wrist: () => new THREE.Vector3(0, 1.1, -0.3),
     play: (n) => out.sounds.push(n),
-    haptic: () => out.haptics++,
+    haptic: (side, s, ms) => {
+      out.haptics++;
+      out.buzz.push([side, s, ms, clock]);
+    },
+    playAt: (n, at, _v, rate) => out.chimes.push([n, rate, at.y]),
     vrLine: (t) => out.vr.push(t),
     cheer: (l) => out.cheers.push(l),
-    tickWatch: () => out.ticks++,
-    later: (_ms, fn) => fn(),
+    tickWatch: (c) => {
+      out.ticks++;
+      out.watched.push(c);
+    },
+    // Runs each straight away, with the clock at its delay (to read the pattern's timing).
+    later: (ms, fn) => {
+      clock = ms;
+      fn();
+      clock = 0;
+    },
   });
   return { f, out, vrOn: () => (vr = true) };
 }
@@ -447,14 +460,72 @@ describe('the celebration', () => {
     expect(e.out.vr).toEqual(['KEEPSAKE 3/14 · The cancelled dice · +$150', 'Next: Hit 5× your bet on Porkbelly Payday · Porkbelly Payday · Casino floor']);
     const mesh = (e.f as unknown as { confetti: { mesh: THREE.InstancedMesh } }).confetti.mesh;
     e.f.update(0.1);
-    expect(mesh.count).toBe(fxPlan('keepsake').confetti);
+    // VR: a small sparkle puff from the watch (not the screen's confetti burst).
+    expect(mesh.count).toBe(fxPlan('keepsake').puff);
     for (let i = 0; i < 40; i++) e.f.update(0.1);
     expect(mesh.count).toBe(0);
   });
 
   it('scales up for a milestone, and stays short', () => {
     expect(fxPlan('milestone').confetti).toBeGreaterThan(fxPlan('keepsake').confetti);
+    expect(fxPlan('milestone').puff).toBeGreaterThan(fxPlan('keepsake').puff);
     expect(fxPlan('milestone').sounds.map((s) => s[0])).toContain('jackpot');
     for (const k of ['mission', 'keepsake', 'milestone'] as const) expect(fxPlan(k).hold).toBeLessThanOrEqual(3.6);
+  });
+
+  it('the watch buzz: two short pulses on the left controller only (60 ms at 0.6, a 90 ms gap, 120 ms at 0.9)', () => {
+    expect(WATCH_BUZZ).toEqual([
+      [0.6, 60, 0],
+      [0.9, 120, 150],
+    ]);
+    const e = fx();
+    e.vrOn();
+    e.f.celebrate({ kind: 'keepsake', id: 'craps', tag: 'KEEPSAKE 1/14', name: 'The cancelled dice', reward: 150 });
+    expect(e.out.buzz).toEqual([
+      ['left', 0.6, 60, 0],
+      ['left', 0.9, 120, 150],
+    ]);
+    // The gap between them: 90 ms.
+    expect(e.out.buzz[1][3] - (e.out.buzz[0][3] + e.out.buzz[0][2])).toBe(90);
+    // Every kind buzzes the same way (a milestone too), only on the left.
+    for (const k of ['mission', 'keepsake', 'milestone'] as const) expect(fxPlan(k).haptics).toBe(WATCH_BUZZ);
+    // A chime from the wrist (VR): two quick high notes from where the watch is.
+    expect(e.out.chimes).toEqual(WRIST_CHIME.map(([n, , rate]) => [n, rate, 1.1]));
+    // The watch celebrates it, with what to show.
+    expect(e.out.watched.map((c) => c.name)).toEqual(['The cancelled dice']);
+  });
+
+  it('once per goal (or secret): the same one again does nothing; a secret keepsake celebrates too; no chime on a screen', () => {
+    const e = fx();
+    e.vrOn();
+    const c: Celebration = { kind: 'keepsake', id: 'piano', tag: 'KEEPSAKE 2/14', name: 'His sheet music', reward: 100 };
+    e.f.celebrate(c);
+    e.f.celebrate({ ...c });
+    expect(e.f.count).toBe(1);
+    expect(e.out.haptics).toBe(2);
+    expect(e.out.ticks).toBe(1);
+    e.f.celebrate({ kind: 'keepsake', id: 'swim', secret: true, tag: 'SECRET KEEPSAKE', name: 'A life ring', reward: 100 });
+    expect(e.f.count).toBe(2);
+    expect(e.out.buzz.filter(([s]) => s !== 'left')).toEqual([]);
+    expect(e.out.haptics).toBe(4);
+    expect(e.out.watched.at(-1)).toMatchObject({ secret: true, name: 'A life ring' });
+    // On a screen: the card, no wrist chime (no watch).
+    const s = fx();
+    s.f.celebrate({ kind: 'keepsake', id: 'food', tag: 'KEEPSAKE 3/14', name: 'The last order ticket', reward: 100 });
+    expect(s.out.chimes).toEqual([]);
+  });
+
+  it('LastNight hands each keepsake (and secret) to the celebration once, with its id', () => {
+    const r = rig();
+    r.run(INTRO_MAX + 15);
+    r.ln.event(DOES.craps);
+    r.ln.event(DOES.craps);
+    r.ln.event({ kind: 'swim' });
+    r.ln.event({ kind: 'swim' });
+    r.run(25);
+    expect(r.out.moments.map((m) => [m.id, !!m.secret])).toEqual([
+      ['craps', false],
+      ['swim', true],
+    ]);
   });
 });
