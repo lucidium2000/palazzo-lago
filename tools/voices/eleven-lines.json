@@ -5232,12 +5232,6 @@
   "p": 1
  },
  {
-  "id": "812438e2",
-  "voice": "el_crew_rocco",
-  "text": "To the Palazzo. And to us.",
-  "p": 1
- },
- {
   "id": "81353a2d",
   "voice": "el_crew_rocco",
   "text": "This is the best spot in Vegas.",
@@ -5457,12 +5451,6 @@
   "id": "b42fd7c0",
   "voice": "el_crew_rocco",
   "text": "Grab a water at the bar if you're wobbly. It's free.",
-  "p": 1
- },
- {
-  "id": "b550676c",
-  "voice": "el_crew_rocco",
-  "text": "Last call at Bar Lago. Get a drink and hand it to one of us.",
   "p": 1
  },
  {
