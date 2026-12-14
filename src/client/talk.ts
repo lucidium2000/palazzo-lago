@@ -28,6 +28,15 @@
  * two, a "sorry, it's loud in here" or a line that steers the talk (their
  * job, the party) for a long one. Never silence.
  *
+ * Reasoning (reason.ts): what you meant given what was just said (your
+ * answer to their question, "why?", "where is it?", "what about roulette?"),
+ * what it's about (a game, the key card, the implosion...), and which of
+ * their recorded lines answers that: never one about another game or
+ * subject, an Easter egg only for simulation talk, a recorded line of theirs
+ * about it before a stock answer that isn't, the least said first, a nod
+ * instead of the same "right?" again, "sorry, say again?" for something cut
+ * off or not caught, and your crew's "what's next?" from the goals left.
+ *
  * Memory, per person: whether you've said hello (the next hello is "back
  * again, Chris?"), your name if you told them ("I'm Chris"), where you're
  * from, what you ordered (so "another one" knows), and the last lines they
@@ -52,6 +61,8 @@ import { isQuestion, QUESTION_INTENTS } from './question';
 import { REACTIONS } from './reactlines';
 import { RUDE_COMEBACKS } from './smalltalk';
 import { toneOf, toneOk, type Tone } from './tones';
+import type { Place } from './understand';
+import { cutOff, INFO_INTENTS, knowledge, nextGoalLines, rankLine, reinterpret, sharpen, specific, topicsFor, topicsOf, wantOf, type TalkWorld, type Topic } from './reason';
 
 // ---------------------------------------------------------------------------
 // Who they are
@@ -95,6 +106,12 @@ export interface TalkMem {
   recent: string[];
   /** How many times you've talked. */
   talks: number;
+  /** What the last exchange was about (reason.ts: "why?", "where is it?", "what about roulette?"). */
+  topics?: Topic[];
+  /** The intent they last answered. */
+  lastIntent?: string;
+  /** How often they've said each line to you (the least said first). */
+  said?: Record<string, number>;
 }
 
 export const newMem = (): TalkMem => ({ greetedAt: -Infinity, lastAt: -Infinity, recent: [], talks: 0 });
@@ -117,7 +134,7 @@ export const GREET_AGAIN_AFTER = 45;
 /** "What?" this soon after their line: they say it again (s). */
 export const REPEAT_WITHIN = 30;
 /** Lines remembered for not repeating. */
-const RECENT = 4;
+const RECENT = 6;
 
 // ---------------------------------------------------------------------------
 // Responding
@@ -159,6 +176,8 @@ export interface TalkIn {
   fit?(line: string): number | undefined;
   /** Their lines that answer what was heard by meaning (meaning.ts `answersFor`): tried first when no intent fit. */
   answers?: string[];
+  /** What they know of your night (the goals left: your crew's "what's next?"). */
+  world?: TalkWorld;
 }
 
 export interface TalkOut {
@@ -224,12 +243,19 @@ function ackTiers(id: string, role: TalkRole, words: number, party: boolean, r: 
     ...(role === 'nixie' ? NIXIE.greet : []),
   ];
   if (words <= 2) return { tiers: [short, own(id, 'ack'), loud], gesture: r() < 0.5 ? 'nod' : 'laugh' };
-  if (words <= 7) return { tiers: [[...short, ...huhs], loud, steer], gesture: 'nod' };
-  return { tiers: r() < 0.5 ? [loud, steer, short] : [steer, loud, short], gesture: 'nod' };
+  // Something longer they didn't follow: "sorry, it's loud, say again?" (not a confident answer to something you didn't
+  // say, nor a tip out of the blue), then an easy "right?", and only then a line that steers the talk.
+  return { tiers: [loud, [...short, ...huhs], steer], gesture: 'nod' };
 }
 
 /** Their answer to one intent: tiers of lines, best first (empty tiers are skipped). */
-function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]; act?: TalkAction; drink?: string; gesture?: NearGesture } {
+/** What reason.ts adds to an answer: their recorded lines about what was asked (`known`), and whether a line may be said. */
+interface Know {
+  known(cue?: string, want?: Set<Topic>): string[];
+  ok(l: string): boolean;
+}
+
+function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole, x: Know): { tiers: string[][]; act?: TalkAction; drink?: string; gesture?: NearGesture } {
   const id = t.id;
   const g = GUESTS.find((c) => c.id === id);
   const crew = role === 'crew';
@@ -269,7 +295,8 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
     case 'ask_story':
       return { tiers: [g && GUEST_TALK[id] ? [GUEST_TALK[id].name] : [], HOW_RECORDED[id] ?? [], staffTalk ? [staffTalk.how] : [], own(id, 'ack')] };
     case 'ask_good_here':
-      return { tiers: [own(id, 'good_here'), crew ? CREW_LINES.idle : [], g ? [GUEST_TALK[id]?.where ?? ''] : [], own(id, 'steer'), own(id, 'dunno')] };
+      // (A regular recommends what they'd do: one of their passing remarks that's about something.)
+      return { tiers: [crew ? nextGoalLines(id, t.world, x.ok) : [], own(id, 'good_here'), crew ? CREW_LINES.idle : [], g ? g.quips.filter((l) => topicsOf(l).size > 0) : [], g ? [GUEST_TALK[id]?.where ?? ''] : [], own(id, 'steer'), own(id, 'dunno')] };
     case 'tell_first_time':
       return { tiers: [own(id, 'first_time'), crew ? CREW_LINES.arrive : [], own(id, 'glad'), own(id, 'ack')] };
     case 'tell_birthday':
@@ -287,7 +314,7 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
     case 'tell_bad':
       return { tiers: [own(id, 'sympathy'), crew ? CREW_LINES.loss : []] };
     case 'tell_bored':
-      return { tiers: [own(id, 'steer'), crew ? (t.party ? CREW_PARTY.dj : CREW_LINES.idle) : [], own(id, 'plan'), own(id, 'good_here'), own(id, 'ack')] };
+      return { tiers: [crew ? nextGoalLines(id, t.world, x.ok) : [], own(id, 'steer'), crew ? (t.party ? CREW_PARTY.dj : CREW_LINES.idle) : [], own(id, 'plan'), own(id, 'good_here'), own(id, 'ack')] };
     case 'disagree':
       return { tiers: [own(id, 'all_good'), own(id, 'ack')] };
     case 'repeat':
@@ -301,13 +328,43 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
     case 'lets_go':
       return { tiers: [own(id, 'lets_go'), own(id, 'ack')] };
     case 'crew_plan':
-      return { tiers: [own(id, 'plan'), crew ? (t.party ? CREW_PARTY[t.phase ?? 'dj'] : CREW_LINES.idle) : [], own(id, 'good_here'), own(id, 'dunno')] };
+      // Your crew know the list: the next goal still left, in their own nudge for it.
+      return { tiers: [crew ? nextGoalLines(id, t.world, x.ok) : [], own(id, 'plan'), crew ? (t.party ? CREW_PARTY[t.phase ?? 'dj'] : CREW_LINES.idle) : [], own(id, 'good_here'), own(id, 'dunno')] };
     case 'ask_person':
       return { tiers: [own(id, 'ask_person'), own(id, 'dunno')], gesture: 'nod' };
     case 'curse':
       return { tiers: [own(id, 'curse')], gesture: r0(t) < 0.5 ? 'laugh' : 'gasp' };
     case 'ask_unknown':
       return { tiers: [own(id, 'dunno'), own(id, 'ack')] };
+    // --- the night itself (reason.ts: their recorded lines about it) ---
+    case 'ask_luck_drinks':
+      return { tiers: [x.known('ask_luck_drinks'), role === 'bartender' ? own(id, 'menu') : [], own(id, 'dunno')] };
+    case 'ask_implosion':
+      return { tiers: [own(id, 'implosion'), x.known('ask_implosion'), own(id, 'dunno')] };
+    case 'ask_keycard':
+      return {
+        tiers: [role === 'desk' ? own(id, 'check_in') : [], own(id, 'keycard'), x.known(), role === 'security' ? own(id, 'help_offer') : [], role === 'security' || role === 'desk' ? [STAFF_WHERE.elevator] : [], own(id, 'dunno')],
+      };
+    case 'ask_bag':
+      return { tiers: [own(id, 'bag'), x.known(), role === 'desk' ? own(id, 'help_offer') : [], own(id, 'dunno')] };
+    case 'ask_sim':
+      return { tiers: [x.known(), own(id, 'dunno'), own(id, 'ack')], gesture: 'laugh' };
+    case 'explain':
+      // "Why?", "tell me more": something more about what was just talked about.
+      return { tiers: [x.known(), own(id, 'dunno')] };
+    case 'how_much':
+      return { tiers: [x.known('how_much'), role === 'bartender' ? own(id, 'tab') : [], own(id, 'dunno')] };
+    case 'tell_drinks': {
+      // Their "how many drinks have you had?", answered.
+      const n = it.slots.number ?? 0;
+      const luck = x.known('ask_luck_drinks', new Set<Topic>(['luck', 'drinks']));
+      if (n >= 5) return { tiers: [own(id, 'drunk'), crew ? CREW_DRUNK[id]?.drunk ?? [] : [], crew ? TIPSY_LINES.filter(Boolean) : [], luck], gesture: 'laugh' };
+      if (n === 0) return { tiers: [crew ? [...CREW_LINES.order, ...CREW_LINES.loss.filter((l) => topicsOf(l).has('drinks'))] : [], luck, own(id, 'ack')], gesture: 'laugh' };
+      return { tiers: [luck, crew ? CREW_LINES.round : [], own(id, 'glad')], gesture: 'nod' };
+    }
+    case 'decline':
+      // "Nothing, thanks" to what they offered.
+      return { tiers: [own(id, 'all_good'), role === 'bartender' ? ["No rush. I'm here all night."] : [], lg('thanks'), own(id, 'ack')], gesture: 'nod' };
     case 'ask_help':
       return { tiers: [own(id, 'help_offer'), role === 'regular' ? [GUEST_TALK[id]?.where ?? ''] : [], [STAFF_WHERE.unknown].filter(() => staffTalk !== null)] };
     // --- the party ---
@@ -353,7 +410,10 @@ function tiersFor(it: IntentHit, t: TalkIn, role: TalkRole): { tiers: string[][]
     case 'whats_hot':
     case 'rigged': {
       const k: LineKey = it.id === 'how_play' ? 'how_play' : it.id === 'tips_advice' ? 'tips' : it.id === 'whats_hot' ? 'whats_hot' : 'rigged';
-      return { tiers: [own(id, k), crew && it.id === 'whats_hot' ? CREW_LINES.idle.filter((l) => /Roulette|Red is due/.test(l)) : [], it.id === 'tips_advice' ? lg('gamble') : [], own(id, 'dunno')] };
+      // (Another game than theirs: "not my game, ask that dealer", and the way to it from anyone who works here.)
+      const game = it.slots.game as Place | undefined;
+      const way = game && STAFF_WHERE[game] && (staffTalk || role === 'security' || role === 'desk') ? [STAFF_WHERE[game]] : [];
+      return { tiers: [own(id, k), crew && it.id === 'whats_hot' ? CREW_LINES.idle.filter((l) => /Roulette|Red is due/.test(l)) : [], it.id === 'tips_advice' ? lg('gamble') : [], game ? own(id, 'redirect') : [], way, own(id, 'dunno')] };
     }
     case 'i_won':
       return { tiers: [own(id, 'won'), crew ? [...CREW_LINES.win, ...CREW_LINES.bigwin] : [], g ? g.win : [], own(id, 'glad')], gesture: 'cheer' };
@@ -444,6 +504,10 @@ const r0 = (t: TalkIn) => (t.rand ?? Math.random)();
 
 /** Things you say that may get a sharp answer from anyone, whatever their mood (a comeback to an insult). */
 const HOSTILE_INTENTS = new Set(['insult', 'fight_talk', 'security', 'help']);
+/** A line that gives the way somewhere. */
+const WAY_RE = /\b(past|through|floor|floors|up on|downstairs|upstairs|by the|next to|east|west|far end|take the|elevators?|lifts?|lobby|left|right)\b/i;
+/** Little things said back and forth: a nod will do once they've run out of fresh answers. */
+const EASY = new Set(['agree', 'disagree', 'tell_good', 'laugh', 'surprise', 'tease', 'compliment', 'thanks', 'wait', 'sorry', 'curse', 'greet', 'tell_about_self']);
 /** Favours nobody does for someone they're fed up with. */
 const FAVOURS = new Set<TalkAction>(['order', 'another', 'water', 'toast', 'selfie', 'highfive', 'dance', 'point']);
 
@@ -454,7 +518,7 @@ function unhappyRecorded(id: string): string[] {
 
 /** What suits an intent they have no answer for: a question gets "no idea", bad news sympathy, good news "glad". */
 const SAY_INSTEAD: Record<string, LineKey> = Object.fromEntries([
-  ...['ask_name', 'ask_from', 'ask_staying', 'ask_job', 'ask_first_time', 'ask_alone', 'ask_story', 'ask_good_here', 'ask_time', 'ask_opinion', 'how_play', 'tips_advice', 'whats_hot', 'rigged', 'what_song', 'who_playing', 'when_nixie', 'menu', 'ask_person', 'ask_unknown', 'crew_plan', 'where', 'lost', 'need_bathroom', 'hungry', 'check_in', 'cash_chips', 'smoke', 'joke_req', 'request_song', 'another', 'order_drink', 'order_generic', 'lend_money'].map((k) => [k, 'dunno'] as const),
+  ...['ask_name', 'ask_from', 'ask_staying', 'ask_job', 'ask_first_time', 'ask_alone', 'ask_story', 'ask_good_here', 'ask_time', 'ask_opinion', 'how_play', 'tips_advice', 'whats_hot', 'rigged', 'what_song', 'who_playing', 'when_nixie', 'menu', 'ask_person', 'ask_unknown', 'crew_plan', 'where', 'lost', 'need_bathroom', 'hungry', 'check_in', 'cash_chips', 'smoke', 'joke_req', 'request_song', 'another', 'order_drink', 'order_generic', 'lend_money', 'ask_luck_drinks', 'ask_implosion', 'ask_keycard', 'ask_bag', 'ask_sim', 'explain', 'how_much'].map((k) => [k, 'dunno'] as const),
   ...['i_lost', 'tell_bad', 'sick', 'drunk', 'tell_tired', 'tell_bored'].map((k) => [k, 'sympathy'] as const),
   ...['i_won', 'tell_good', 'tell_birthday', 'tell_bachelor', 'tell_first_time', 'love_song', 'great_party', 'love_nixie', 'tell_from', 'tell_about_self', 'compliment', 'compliment_person'].map((k) => [k, 'glad'] as const),
 ]);
@@ -494,9 +558,27 @@ export function respond(t: TalkIn): TalkOut | null {
   const r = t.rand ?? Math.random;
   const role = roleOf(t.id);
   // (The little words, "yeah", "wait", only count when plainly said to them.)
-  const it = t.hit && t.hit.conf >= CONFIDENT && (!t.hit.def.weak || t.addressed) ? t.hit : null;
-  if (!it && !t.addressed) return null;
+  // (A middling match on something cut off mid-sentence is a guess: not an answer to what you didn't say. reason.ts)
+  const heard = t.hit && t.hit.conf >= CONFIDENT && (!t.hit.def.weak || t.addressed) && !cutOff(t.heard, t.hit.conf) ? t.hit : null;
+  if (!heard && !t.addressed) return null;
   const mem = t.mem;
+  // What you meant, given what was just said (reason.ts): an answer to their question, a follow-up ("why?", "where is
+  // it?", "what about roulette?"); and what it's about (the topics a good answer shares).
+  const re = reinterpret(heard, t.heard, mem, t.now, t.id === 'bartender' ? 'bartender' : role);
+  const it = re.hit;
+  const want = wantOf(t.heard, it, t.id);
+  for (const c of re.carried) want.add(c);
+  const info = it ? INFO_INTENTS.has(it.id) || (QUESTION_INTENTS.has(it.id) && it.id !== 'how_are_you') : isQuestion(t.heard);
+  // Their mood (mood.ts): what they'll say, and whether they'll do you any favours.
+  const band = t.mood === undefined ? undefined : moodBand(t.mood);
+  const hostile = !!it && HOSTILE_INTENTS.has(it.id);
+  const toneFits = (l: string) => band === undefined || (band === 'unhappy' ? toneOk('unhappy', l) : hostile ? toneOf(l) !== 'happy' : toneOk(band, l));
+  // (Nothing about the games at the party.)
+  const ok = (l: string) => !!l && (!t.party || !GAMBLING.test(l)) && (t.usable?.(l) ?? true) && toneFits(l);
+  const know: Know = {
+    ok,
+    known: (cue, w) => knowledge(t.id, w ?? want, { party: !!t.party, ok, skip: it?.id === 'explain' ? mem.recent.slice(-1) : mem.recent, cue: cue ?? it?.id, heard: t.heard }),
+  };
   let tiers: string[][];
   let gesture: NearGesture;
   let act: TalkAction | undefined;
@@ -506,7 +588,7 @@ export function respond(t: TalkIn): TalkOut | null {
     // Remember what you told them.
     if (it.slots.name && it.id === 'tell_name') mem.name = it.slots.name;
     if (it.slots.from && it.id === 'tell_from') mem.from = it.slots.from;
-    const res = tiersFor(it, t, role);
+    const res = tiersFor(it, t, role, know);
     tiers = res.tiers;
     act = res.act;
     drink = res.drink;
@@ -514,20 +596,27 @@ export function respond(t: TalkIn): TalkOut | null {
     gesture = res.gesture ?? it.def.gesture ?? (it.def.kind ? NEAR_GESTURE[it.def.kind] : 'nod');
     if (it.id === 'greet' || it.id === 'nice_to_meet' || it.id === 'tell_name') mem.greetedAt = t.now;
   } else {
-    const words = t.hit?.words ?? t.heard.split(/\s+/).filter(Boolean).length;
+    // (Words the recognizer couldn't make out count: "[unk] [unk] the" was something said, just not caught.)
+    const words = Math.max(t.hit?.words ?? 0, t.heard.split('|')[0].split(/\s+/).filter(Boolean).length);
     const res = ackTiers(t.id, role, words, !!t.party, r);
     tiers = t.answers?.length ? [t.answers, ...res.tiers] : res.tiers;
     gesture = res.gesture;
   }
+  // Sharpened for what was asked (reason.ts): nothing about another game or subject, Easter eggs only for simulation
+  // talk, and a recorded line of theirs about it before a stock answer that isn't.
+  const asked = wantOf(t.heard, it, t.id, true);
+  for (const c of re.carried) asked.add(c);
+  tiers = sharpen(
+    tiers.map((x) => x.filter(ok)),
+    want,
+    { info, intent: it?.id ?? null, asked, known: () => know.known(), topics: (l) => topicsFor(t.id, l) },
+  );
   // A question: one they understood is answered (above); one they didn't gets "I don't know, maybe ask someone else".
   const question = it ? QUESTION_INTENTS.has(it.id) || (it.def.weak === true && isQuestion(t.heard)) : isQuestion(t.heard);
   if ((!it && question) || it?.id === 'ask_unknown') {
     tiers = [[...moodOwn(t.id, 'dunno'), ...own(t.id, 'dunno')], ...tiers];
     gesture = 'nod';
   } else if (question && it && SAY_INSTEAD[it.id] === 'dunno') tiers = [...tiers, moodOwn(t.id, 'dunno')];
-  // Their mood (mood.ts): what they'll say, and whether they'll do you any favours.
-  const band = t.mood === undefined ? undefined : moodBand(t.mood);
-  const hostile = !!it && HOSTILE_INTENTS.has(it.id);
   let turnAway = false;
   if (band === 'unhappy') {
     // Fed up: "Get away from me." (a question: "Ask someone else."), then any unhappy line they have recorded.
@@ -543,13 +632,13 @@ export function respond(t: TalkIn): TalkOut | null {
     tiers = [moodOwn(t.id, 'happy'), ...tiers];
     if (gesture === 'nod') gesture = 'wave';
   }
-  const toneFits = (l: string) => band === undefined || (band === 'unhappy' ? toneOk('unhappy', l) : hostile ? toneOf(l) !== 'happy' : toneOk(band, l));
   // The drink they're pouring is remembered (for "another one").
   if ((act === 'order' || act === 'another') && drink) mem.drink = drink;
-  // (Nothing about the games at the party.)
-  const ok = (l: string) => !!l && (!t.party || !GAMBLING.test(l)) && (t.usable?.(l) ?? true) && toneFits(l);
   const prefer = band === 'happy' ? (l: string) => toneOf(l) === 'happy' : undefined;
-  let line = choose(tiers.map((x) => x.filter(ok)), t, it?.id === 'repeat', r, prefer);
+  const rank = (l: string) => rankLine(l, want, info, (x) => topicsFor(t.id, x));
+  // ("How do I get there?" right after they told you about it: what they said, again.)
+  const sameWay = heard?.id === 'follow_where' && !!mem.lastLine && t.now - mem.lastAt < REPEAT_WITHIN && ok(mem.lastLine) && WAY_RE.test(mem.lastLine) && [...topicsOf(mem.lastLine)].some((x) => want.has(x));
+  let line = sameWay ? mem.lastLine! : choose(tiers.map((x) => x.filter(ok)), t, it?.id === 'repeat', r, prefer, rank);
   // Never silent when you're talking to them: if nothing fit, something that suits it (a question: "no idea";
   // bad news: sympathy; good news: "glad to hear it"), else an acknowledgement.
   if (!line && t.addressed && !act && band !== 'unhappy') {
@@ -558,8 +647,10 @@ export function respond(t: TalkIn): TalkOut | null {
     const suits = cat ? [own(t.id, cat), cat === 'sympathy' && role === 'crew' ? CREW_LINES.loss : cat === 'glad' && role === 'crew' ? CREW_LINES.win : []] : [];
     // (Bad news with nothing kind left to say: a nod, not a cheerful "totally!".)
     const acks = cat === 'sympathy' ? [] : ackTiers(t.id, role, words, !!t.party, r).tiers;
-    line = choose([...suits, ...acks].map((x) => x.filter(ok)), t, false, r);
+    line = choose(sharpen([...suits, ...acks].map((x) => x.filter(ok)), want, { info: false, intent: it?.id ?? null, known: () => [], topics: (l) => topicsFor(t.id, l) }), t, false, r, undefined, rank);
   }
+  // An easy word ("cool", "yeah", a laugh) whose every answer they've said lately: a nod, not the same "Right?" again.
+  if (line && it && EASY.has(it.id) && (mem.recent.includes(line) || (mem.said?.[line] ?? 0) > 0) && !act) line = null;
   const filled = line ? fill(line, mem) : null;
   const bare = line ? bareLine(line) : null;
   const take = bare && t.has(bare) ? bare : null;
@@ -567,6 +658,14 @@ export function respond(t: TalkIn): TalkOut | null {
     mem.lastLine = line!;
     mem.lastAt = t.now;
     mem.recent = [...mem.recent.filter((l) => l !== line), line!].slice(-RECENT);
+    (mem.said ??= {})[line!] = (mem.said[line!] ?? 0) + 1;
+  }
+  // What this exchange was about, for a follow-up ("why?", "where is it?"): what you asked, else what they said.
+  if (it?.id !== 'repeat') {
+    const about = new Set<Topic>([...want].filter((x) => x !== 'time'));
+    if (!specific(about) && line) for (const x of topicsOf(line)) if (x !== 'sim' && x !== 'time') about.add(x);
+    mem.topics = [...about].slice(0, 8);
+    mem.lastIntent = it?.id;
   }
   mem.talks++;
   return { intent: it?.id ?? null, kind, line: take ?? filled, take, gesture, ...(question ? { question } : {}), ...(band ? { band } : {}), ...(line ? { tone: toneOf(line) } : {}), ...(turnAway ? { turnAway } : {}), ...(act ? { act } : {}), ...(it?.slots.place ? { place: it.slots.place } : {}), ...(drink ? { drink } : act === 'order' && it?.slots.drink ? { drink: it.slots.drink } : {}) };
@@ -582,7 +681,7 @@ export function fill(line: string, mem: TalkMem): string {
  * ones (a caption until recorded), never one of their last few lines (unless
  * `again`: "what?"), and never the very last one when there's any other.
  */
-function choose(tiers: string[][], t: TalkIn, again: boolean, r: () => number, prefer?: (l: string) => boolean): string | null {
+function choose(tiers: string[][], t: TalkIn, again: boolean, r: () => number, prefer?: (l: string) => boolean, rank?: (l: string) => number): string | null {
   const mem = t.mem;
   if (again && tiers[0]?.length) return tiers[0][0];
   let fallback: string | null = null;
@@ -595,13 +694,30 @@ function choose(tiers: string[][], t: TalkIn, again: boolean, r: () => number, p
     }
     if (!list.length) continue;
     const fresh = list.filter((l) => !mem.recent.includes(l));
-    const rec = fresh.filter((l) => t.has(bareLine(l)));
-    if (rec.length) return (t.fit && byFit(rec, t.fit, r)) || pick(rec, r);
-    if (fresh.length) return pick(fresh, r);
+    let rec = fresh.filter((l) => t.has(bareLine(l)));
+    if (rec.length) {
+      // The ones that answer it best (reason.ts: what they share with what was asked), then the ones said least.
+      if (rank && rec.length > 1) rec = best(rec, rank);
+      if (mem.said && rec.length > 1) rec = best(rec, (l) => -(mem.said![l] ?? 0));
+      return (t.fit && byFit(rec, t.fit, r)) || pick(rec, r);
+    }
+    if (fresh.length) return pick(rank ? best(fresh, rank) : fresh, r);
     // Only lines they've said lately: one that isn't the very last, if this tier has one.
     fallback ??= list.find((l) => l !== mem.lastLine) ?? null;
   }
   return fallback;
+}
+
+/** The lines with the highest score. */
+function best(lines: string[], score: (l: string) => number): string[] {
+  let top = -Infinity;
+  let out: string[] = [];
+  for (const l of lines) {
+    const s = score(l);
+    if (s > top) (top = s), (out = [l]);
+    else if (s === top) out.push(l);
+  }
+  return out;
 }
 
 /**

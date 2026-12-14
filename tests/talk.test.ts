@@ -207,13 +207,13 @@ describe('memory: your name, your hello, your drink', () => {
 });
 
 describe('the new lines (talklines.ts)', () => {
-  it('about 600 lines (doubled: morelines.ts), under 28,000 characters, short, spread across the voices', () => {
+  it('about 650 lines (doubled: morelines.ts; what reasoning found missing: reasonlines.ts), under 32,000 characters, short, spread across the voices', () => {
     const all = Object.entries(talkLines()).flatMap(([id, l]) => l.map((t) => ({ id, t })));
     const chars = all.reduce((n, l) => n + l.t.length, 0);
     console.log(`talk lines: ${all.length} lines, ${chars} characters, ${Object.keys(TALK_LINES).length} voices`);
     expect(all.length).toBeGreaterThan(200);
-    expect(all.length).toBeLessThanOrEqual(650);
-    expect(chars).toBeLessThan(28000);
+    expect(all.length).toBeLessThanOrEqual(700);
+    expect(chars).toBeLessThan(32000);
     for (const l of all) expect(l.t.length, l.t).toBeLessThan(130);
     expect(Object.keys(TALK_LINES).length).toBeGreaterThan(20);
   });

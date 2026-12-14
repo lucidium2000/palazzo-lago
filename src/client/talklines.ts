@@ -1,4 +1,5 @@
 import { MORE_TALK } from './morelines';
+import { REASON_LINES } from './reasonlines';
 /**
  * NEW lines for talking with people (talk.ts picks them; intents.ts reads what
  * you said). Pure data. Each is said in its speaker's own ElevenLabs voice once
@@ -70,7 +71,11 @@ export type LineKey =
   | 'help_offer'
   | 'from'
   | 'name'
-  | 'how';
+  | 'how'
+  | 'implosion'
+  | 'keycard'
+  | 'bag'
+  | 'redirect';
 
 export type TalkLines = Partial<Record<LineKey, string[]>>;
 
@@ -464,7 +469,8 @@ export const TALK_LINES: Record<string, TalkLines> = {
 
 /** Every new line, by speaker id (for recording: scripts/voice-lines.ts), as recorded (`bareLine`). */
 // A second helping (morelines.ts): more answers per speaker, many of them about how the night works.
-for (const [id, set] of Object.entries(MORE_TALK)) {
+// What reasoning found missing (reasonlines.ts): "say again?", the implosion, the key card, the bag, "not my game".
+for (const [id, set] of [...Object.entries(MORE_TALK), ...Object.entries(REASON_LINES)]) {
   const own = (TALK_LINES[id] ??= {});
   for (const [k, list] of Object.entries(set) as [LineKey, string[]][]) (own[k] ??= []).push(...list);
 }

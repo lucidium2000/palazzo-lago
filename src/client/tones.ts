@@ -84,6 +84,10 @@ export const TALK_KEY_TONE: Record<LineKey, PoolTone> = {
   from: 'neutral',
   name: 'neutral',
   how: 'neutral',
+  implosion: 'neutral',
+  keycard: 'neutral',
+  bag: 'neutral',
+  redirect: 'neutral',
 };
 
 export const NEAR_KIND_TONE: Record<NearKind, PoolTone> = {

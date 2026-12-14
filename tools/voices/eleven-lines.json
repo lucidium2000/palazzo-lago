@@ -174,6 +174,12 @@
   "p": 1
  },
  {
+  "id": "0a0409fa",
+  "voice": "el_bartender",
+  "text": "Not my game, hon. Ask the dealer at that table. They love explaining.",
+  "p": 1
+ },
+ {
   "id": "0a512c3b",
   "voice": "el_bartender",
   "text": "[groans] Oh, you did not just hit the bartender.",
@@ -183,6 +189,12 @@
   "id": "0a68ec6a",
   "voice": "el_bartender",
   "text": "Aw. This one should help.",
+  "p": 1
+ },
+ {
+  "id": "0bd76f09",
+  "voice": "el_bartender",
+  "text": "They bring her down at first light, hon. Last call's really last call tonight.",
   "p": 1
  },
  {
@@ -762,6 +774,12 @@
   "p": 1
  },
  {
+  "id": "b3516136",
+  "voice": "el_bartender",
+  "text": "Key card's at the front desk, hon. No card, no lifts.",
+  "p": 1
+ },
+ {
   "id": "b3f276b9",
   "voice": "el_bartender",
   "text": "Hazy IPA, fresh off the tap.",
@@ -939,6 +957,12 @@
   "id": "f622b47e",
   "voice": "el_bartender",
   "text": "The blackjack tables are right in the middle of the pit.",
+  "p": 1
+ },
+ {
+  "id": "f69577d1",
+  "voice": "el_bartender",
+  "text": "Bag goes up to your suite, hon. Front desk, key card, then the lifts.",
   "p": 1
  },
  {
@@ -2748,6 +2772,12 @@
   "p": 1
  },
  {
+  "id": "35d86a5a",
+  "voice": "el_crew_dev",
+  "text": "[dry] I don't play that one. Ask the dealer. It's literally their job.",
+  "p": 1
+ },
+ {
   "id": "36a2b604",
   "voice": "el_crew_dev",
   "text": "Yeah, yeah. You owe me.",
@@ -2859,6 +2889,12 @@
   "id": "4f0b2d2f",
   "voice": "el_crew_dev",
   "text": "[sarcastic] Oh, great. Throwing things. That's new.",
+  "p": 1
+ },
+ {
+  "id": "4f4640fb",
+  "voice": "el_crew_dev",
+  "text": "Bowling's on three. Lifts are in the Lobby. Try to keep up.",
   "p": 1
  },
  {
@@ -3453,6 +3489,12 @@
   "id": "d555725a",
   "voice": "el_crew_dev",
   "text": "[dry] Wow. Very mature.",
+  "p": 1
+ },
+ {
+  "id": "dac3fff1",
+  "voice": "el_crew_dev",
+  "text": "[dry] I didn't catch a word of that. Again?",
   "p": 1
  },
  {
@@ -4326,9 +4368,21 @@
   "p": 1
  },
  {
+  "id": "b5c1125e",
+  "voice": "el_crew_mikey",
+  "text": "I don't know that one! Ask the dealer, they're super nice!",
+  "p": 1
+ },
+ {
   "id": "b73decd0",
   "voice": "el_crew_mikey",
   "text": "[yelping] Ow! You slapped me! Why?!",
+  "p": 1
+ },
+ {
+  "id": "b76d0df2",
+  "voice": "el_crew_mikey",
+  "text": "Wait, what? Say that again, it's so loud!",
   "p": 1
  },
  {
@@ -4515,6 +4569,12 @@
   "id": "df7840b7",
   "voice": "el_crew_mikey",
   "text": "[whining] Guys! Stop throwing stuff at me!",
+  "p": 1
+ },
+ {
+  "id": "e0ca9b5b",
+  "voice": "el_crew_mikey",
+  "text": "Bowling's up on three! Take the elevator! Race you!",
   "p": 1
  },
  {
@@ -4761,6 +4821,12 @@
   "id": "1f374bb4",
   "voice": "el_crew_rocco",
   "text": "Phones on silent. Nobody sleeps. It's the last night, we owe it that.",
+  "p": 1
+ },
+ {
+  "id": "207a962a",
+  "voice": "el_crew_rocco",
+  "text": "No clue, brother. Ask the dealer, that's what they're there for.",
   "p": 1
  },
  {
@@ -5109,6 +5175,12 @@
   "id": "759bf50e",
   "voice": "el_crew_rocco",
   "text": "Now that's a view.",
+  "p": 1
+ },
+ {
+  "id": "7818a6e0",
+  "voice": "el_crew_rocco",
+  "text": "What? Say it again, brother, I can't hear a thing!",
   "p": 1
  },
  {
@@ -5628,6 +5700,12 @@
   "p": 1
  },
  {
+  "id": "f5605dd3",
+  "voice": "el_crew_rocco",
+  "text": "Palazzo Lanes, up on three. Take the lifts, brother.",
+  "p": 1
+ },
+ {
   "id": "f5771896",
   "voice": "el_crew_rocco",
   "text": "[laughs] Hey! You wanna go, huh?",
@@ -5721,6 +5799,12 @@
   "id": "0755788d",
   "voice": "el_croupier",
   "text": "The arcade's on the Promenade. Take the elevators in the hotel lobby.",
+  "p": 1
+ },
+ {
+  "id": "08024a34",
+  "voice": "el_croupier",
+  "text": "Not my game, monsieur. Ask at that table. Here, only the wheel.",
   "p": 1
  },
  {
@@ -6120,6 +6204,12 @@
   "p": 1
  },
  {
+  "id": "76681607",
+  "voice": "el_croupier",
+  "text": "The front desk, monsieur, in the Lobby. They give the key cards.",
+  "p": 1
+ },
+ {
   "id": "786af21c",
   "voice": "el_croupier",
   "text": "A drink for you, monsieur? On the house.",
@@ -6408,6 +6498,12 @@
   "p": 1
  },
  {
+  "id": "cc81093b",
+  "voice": "el_croupier",
+  "text": "At first light, they bring her down. Tonight, the wheel spins for the last time.",
+  "p": 1
+ },
+ {
   "id": "cedcabfd",
   "voice": "el_croupier",
   "text": "Place your chips on a number or a colour. A single number pays thirty-five to one. Then the ball decides.",
@@ -6471,6 +6567,12 @@
   "id": "e90b3b1f",
   "voice": "el_croupier",
   "text": "I have no idea what you just said, but I like your energy.",
+  "p": 1
+ },
+ {
+  "id": "e927777f",
+  "voice": "el_croupier",
+  "text": "Pardon, monsieur? Once more, please.",
   "p": 1
  },
  {
@@ -8724,6 +8826,12 @@
   "p": 1
  },
  {
+  "id": "27001a3e",
+  "voice": "el_dealer",
+  "text": "They implode the building at first light. Last shoe I'll ever deal in here.",
+  "p": 1
+ },
+ {
   "id": "28a24e2a",
   "voice": "el_dealer",
   "text": "I'd appreciate some space.",
@@ -9066,6 +9174,12 @@
   "p": 1
  },
  {
+  "id": "a01b3309",
+  "voice": "el_dealer",
+  "text": "That's not my table, but the dealer there will walk you through it.",
+  "p": 1
+ },
+ {
   "id": "a68a9e48",
   "voice": "el_dealer",
   "text": "Nice to meet you.",
@@ -9132,6 +9246,12 @@
   "p": 1
  },
  {
+  "id": "c89cd672",
+  "voice": "el_dealer",
+  "text": "Key cards are at the front desk, in the Lobby.",
+  "p": 1
+ },
+ {
   "id": "cf0e7ede",
   "voice": "el_dealer",
   "text": "Congratulations! Nicely done.",
@@ -9159,6 +9279,12 @@
   "id": "db1d5450",
   "voice": "el_dealer",
   "text": "[firm, loud] Security, please! Right now!",
+  "p": 1
+ },
+ {
+  "id": "db382e08",
+  "voice": "el_dealer",
+  "text": "Sorry, I didn't catch that. Say again?",
   "p": 1
  },
  {
@@ -9339,6 +9465,12 @@
   "id": "2da656b2",
   "voice": "el_desk_elena",
   "text": "You'll have to wait your turn.",
+  "p": 1
+ },
+ {
+  "id": "304b027c",
+  "voice": "el_desk_elena",
+  "text": "I'm sorry, I didn't quite catch that. Could you say it again?",
   "p": 1
  },
  {
@@ -9534,6 +9666,12 @@
   "p": 1
  },
  {
+  "id": "b1214e06",
+  "voice": "el_desk_elena",
+  "text": "Tonight is our last night, I'm afraid. The building comes down at first light.",
+  "p": 1
+ },
+ {
   "id": "bfab42a9",
   "voice": "el_desk_elena",
   "text": "Sir! Stop that!",
@@ -9585,6 +9723,12 @@
   "id": "d797e1e1",
   "voice": "el_desk_elena",
   "text": "Of course. If you'd join the line just there, we'll call you right up.",
+  "p": 1
+ },
+ {
+  "id": "dc37c9d9",
+  "voice": "el_desk_elena",
+  "text": "Your bag can go right up with you. Thirty-two oh-one, top floor.",
   "p": 1
  },
  {
@@ -9966,9 +10110,21 @@
   "p": 1
  },
  {
+  "id": "c47d511e",
+  "voice": "el_desk_marco",
+  "text": "Sorry, say that again? It's a little loud in here.",
+  "p": 1
+ },
+ {
   "id": "c7747b78",
   "voice": "el_desk_marco",
   "text": "Sure! Hop in the line right there, we'll call you up in a sec.",
+  "p": 1
+ },
+ {
+  "id": "cbf35e1b",
+  "voice": "el_desk_marco",
+  "text": "Last night ever! They implode the whole place at first light. Wild, right?",
   "p": 1
  },
  {
@@ -10023,6 +10179,12 @@
   "id": "edf04d9d",
   "voice": "el_desk_marco",
   "text": "Next guest! Come on up, right here.",
+  "p": 1
+ },
+ {
+  "id": "f20f32be",
+  "voice": "el_desk_marco",
+  "text": "Take your bag up yourself! Key card in the lift, thirty-two, top floor.",
   "p": 1
  },
  {
@@ -20760,6 +20922,12 @@
   "p": 1
  },
  {
+  "id": "7959bba2",
+  "voice": "el_nixie",
+  "text": "Sorry, what? My ears are still ringing!",
+  "p": 1
+ },
+ {
   "id": "805aa67b",
   "voice": "el_nixie",
   "text": "Sorry, where to? The bar, the tables, the pool, the Promenade? Just ask.",
@@ -20853,6 +21021,12 @@
   "id": "e195a00f",
   "voice": "el_nixie",
   "text": "[laughs] I'll see what I can do. No promises!",
+  "p": 1
+ },
+ {
+  "id": "e34cf5d9",
+  "voice": "el_nixie",
+  "text": "They bring it down at sunrise. So this set's the last one. Make it count!",
   "p": 1
  },
  {
@@ -29640,6 +29814,12 @@
   "p": 1
  },
  {
+  "id": "1277210f",
+  "voice": "el_security",
+  "text": "What was that? Speak up.",
+  "p": 1
+ },
+ {
   "id": "16041c8d",
   "voice": "el_security",
   "text": "[firm] Security. Let's keep it friendly, alright?",
@@ -29712,6 +29892,12 @@
   "p": 1
  },
  {
+  "id": "3820d5d4",
+  "voice": "el_security",
+  "text": "Bags go up to the rooms. You need a key card for the lifts.",
+  "p": 1
+ },
+ {
   "id": "3e30e1a7",
   "voice": "el_security",
   "text": "Not in here, pal. Walk it off.",
@@ -29769,6 +29955,12 @@
   "id": "4a128032",
   "voice": "el_security",
   "text": "No photos of security. Move along.",
+  "p": 1
+ },
+ {
+  "id": "4aaf8d45",
+  "voice": "el_security",
+  "text": "Say again?",
   "p": 1
  },
  {
@@ -29961,6 +30153,12 @@
   "id": "9b3fabc0",
   "voice": "el_security",
   "text": "[cracks knuckles] Okay. We do this my way now.",
+  "p": 1
+ },
+ {
+  "id": "9b4c753a",
+  "voice": "el_security",
+  "text": "Building comes down at first light. Everybody's out before then.",
   "p": 1
  },
  {
@@ -30411,6 +30609,12 @@
   "id": "27ea8759",
   "voice": "el_stickman",
   "text": "The poker room is through the west wall, past Bar Lago.",
+  "p": 1
+ },
+ {
+  "id": "280b163e",
+  "voice": "el_stickman",
+  "text": "Key card? Front desk, champ! In the Lobby!",
   "p": 1
  },
  {
@@ -30930,6 +31134,12 @@
   "p": 1
  },
  {
+  "id": "997d9225",
+  "voice": "el_stickman",
+  "text": "First light, baby! Boom! So roll 'em while you can!",
+  "p": 1
+ },
+ {
   "id": "999e7175",
   "voice": "el_stickman",
   "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
@@ -30975,6 +31185,12 @@
   "id": "9f6d1dc0",
   "voice": "el_stickman",
   "text": "Eight, easy. Point is 6.",
+  "p": 1
+ },
+ {
+  "id": "a03beae5",
+  "voice": "el_stickman",
+  "text": "Say again, champ? The dice are loud!",
   "p": 1
  },
  {
@@ -31371,6 +31587,12 @@
   "id": "efc5f724",
   "voice": "el_stickman",
   "text": "Ten the hard way. Point is 5.",
+  "p": 1
+ },
+ {
+  "id": "f18c72e2",
+  "voice": "el_stickman",
+  "text": "Not my game, champ! Ask that dealer. Here, we roll dice!",
   "p": 1
  },
  {
@@ -35784,6 +36006,12 @@
   "p": 1
  },
  {
+  "id": "0237e850",
+  "voice": "el_waiter",
+  "text": "I beg your pardon? It's rather loud in here.",
+  "p": 1
+ },
+ {
   "id": "02cc18e5",
   "voice": "el_waiter",
   "text": "Evening, and welcome to the Palazzo Lago! The front desk is just inside, straight ahead.",
@@ -36060,6 +36288,12 @@
   "p": 1
  },
  {
+  "id": "881e1d4d",
+  "voice": "el_waiter",
+  "text": "The front desk issues key cards. The lifts won't move without one.",
+  "p": 1
+ },
+ {
   "id": "890deff7",
   "voice": "el_waiter",
   "text": "Right on. Right on.",
@@ -36069,6 +36303,12 @@
   "id": "8e46de65",
   "voice": "el_waiter",
   "text": "[polite laugh] I'm flattered. And on duty, I'm afraid.",
+  "p": 1
+ },
+ {
+  "id": "8e721309",
+  "voice": "el_waiter",
+  "text": "Your luggage belongs in your suite. The front desk will give you a key card.",
   "p": 1
  },
  {
@@ -36285,6 +36525,12 @@
   "id": "e4d5c933",
   "voice": "el_waiter",
   "text": "Ask someone else.",
+  "p": 1
+ },
+ {
+  "id": "e96bfa76",
+  "voice": "el_waiter",
+  "text": "At first light, I'm told. A shame. It was a beautiful room.",
   "p": 1
  },
  {
@@ -36558,6 +36804,12 @@
   "p": 1
  },
  {
+  "id": "660b515b",
+  "voice": "el_waitress",
+  "text": "They're bringing it down at sunrise. I'm gonna cry. Not on the tray.",
+  "p": 1
+ },
+ {
   "id": "673a64a3",
   "voice": "el_waitress",
   "text": "Ha, totally. Vegas, am I right?",
@@ -36732,6 +36984,12 @@
   "p": 1
  },
  {
+  "id": "aac38d2e",
+  "voice": "el_waitress",
+  "text": "Front desk, sweetie! They'll give you a key card for the elevators.",
+  "p": 1
+ },
+ {
   "id": "ac8c5d15",
   "voice": "el_waitress",
   "text": "Oh no! Here, take a drink. Or a water! Water's good too!",
@@ -36825,6 +37083,12 @@
   "id": "d633a1d3",
   "voice": "el_waitress",
   "text": "I'm working. Back off.",
+  "p": 1
+ },
+ {
+  "id": "d76fd52d",
+  "voice": "el_waitress",
+  "text": "Sorry, sweetie, what was that? It's so loud!",
   "p": 1
  },
  {
