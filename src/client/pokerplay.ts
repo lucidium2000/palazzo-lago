@@ -1703,7 +1703,7 @@ export class PokerPlay {
     if (this.isMyTurn && t - this.turnShownAt > NUDGE_AFTER && !this.nudged) {
       this.nudged = true;
       // (On a screen there's no felt to knock or cards to sweep: the buttons.)
-      this.ctx.toast?.(this.vr ? 'Your turn: use the panel (or knock twice to check, sweep your cards to fold)' : `Your turn: ${this.legal()?.check ? 'Check' : 'Call'}, Raise or Fold`, 'info');
+      this.ctx.toast?.(this.vr ? 'Your turn: palm up for your options (or knock twice to check, sweep your cards to fold)' : `Your turn: ${this.legal()?.check ? 'Check' : 'Call'}, Raise or Fold`, 'info');
       this.nodAt = t;
     }
     this.peek += (this.peekWant - this.peek) * Math.min(1, dt * 10);

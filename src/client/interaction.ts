@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { allLayers } from './cull';
 import { replyPrompt } from './replyhud';
-import { handRaised, Hysteresis, POINTER, RaySmoother } from './tablepointer';
+import { handRaised, Hysteresis, POINTER, RaySmoother, ThumbClick, type FingerAim } from './tablepointer';
 
 /**
  * One interaction path for every device. Games register Interactables; mouse
@@ -81,6 +81,14 @@ interface ControllerEntry {
     pending: { item: Interactable; hit: THREE.Intersection } | null;
     pressing: boolean;
     live: boolean;
+    /** What it was on, the last moment or so (a pinch presses what it was on just before the pinch pulled the finger off). */
+    hist: { t: number; r: { item: Interactable; hit: THREE.Intersection } | null }[];
+    /** The thumb-on-middle-finger click (hand tracking). */
+    thumb: ThumbClick;
+    /** When the thumb last clicked (a pinch the runtime reports from the same move isn't a second press). */
+    clickAt: number;
+    /** The thumb clicked this frame. */
+    click: boolean;
   };
 }
 
@@ -260,7 +268,7 @@ export class Interaction {
     dot.name = 'table-pointer-dot';
     const world = rig.parent ?? rig;
     world.add(line, dot);
-    const tp: ControllerEntry['tp'] = { smooth: new RaySmoother(), raised: new Hysteresis(POINTER.raise.on, POINTER.raise.off), line, dot, pending: null, pressing: false, live: false };
+    const tp: ControllerEntry['tp'] = { smooth: new RaySmoother(), raised: new Hysteresis(POINTER.raise.on, POINTER.raise.off), line, dot, pending: null, pressing: false, live: false, hist: [], thumb: new ThumbClick(), clickAt: -1, click: false };
     const entry: ControllerEntry = { ctrl, pointer, laser, reticle, tp };
     this.controllers.push(entry);
     ctrl.addEventListener('connected', (e: any) => {
@@ -279,7 +287,7 @@ export class Interaction {
       if (ctrl.userData.isHand && replyPrompt.busy()) ctrl.userData.suppressSelect = true;
       // Table pointer: a select presses what the ray was on as the pinch began (the hand moves as it pinches).
       tp.pressing = true;
-      tp.pending = this.tableMode() && tp.live && pointer.hovered && pointer.lastHit ? { item: pointer.hovered, hit: pointer.lastHit } : null;
+      tp.pending = this.tableMode() && tp.live ? this.pinchTarget(entry) : null;
     });
     ctrl.addEventListener('selectend', () => (tp.pressing = false));
     ctrl.addEventListener('disconnected', () => {
@@ -292,6 +300,7 @@ export class Interaction {
       tp.raised.reset();
       tp.pending = null;
       tp.pressing = false;
+      tp.hist.length = 0;
     });
     ctrl.addEventListener('select', () => {
       // A pinch/trigger that grabbed something is not also a laser select; nor is one that walked you (xrlocoinput.ts).
@@ -303,6 +312,8 @@ export class Interaction {
       }
       // At a betting table: the table pointer (it reaches only that table's targets).
       if (this.tableMode()) {
+        // The thumb clicked a moment ago (the runtime saw a pinch in the same move): already pressed.
+        if (tp.clickAt >= 0 && performance.now() / 1000 - tp.clickAt < 0.6) return;
         const r = pending ?? (this.updateTableRay(entry, 0) ? this.castTable(pointer) : null);
         if (r && (r.item.enabled?.() ?? true) && r.item.object.visible) {
           this.fire(r, 'xr');
@@ -552,6 +563,14 @@ export class Interaction {
   surfaceY: () => number = () => 0.78;
   /** Something was pressed with the table pointer (a click for your ears). */
   onTableSelect: ((item: Interactable) => void) | null = null;
+  /**
+   * Your pointing finger (VR, at a table): its tip, which way it points and
+   * whether it's pointing (hand tracking), or the fingertip of the hand on a
+   * controller. The ray comes out of it. Null: use the runtime's target ray.
+   */
+  fingerAim: ((side: 'left' | 'right', hand: boolean) => FingerAim | null) | null = null;
+  /** That hand is palm up (your bank is open on it): no ray from it. */
+  palmUp: (side: 'left' | 'right') => boolean = () => false;
   private tpClock = -1;
   private tpHead = new THREE.Vector3();
   private tpLook = new THREE.Vector3();
@@ -613,9 +632,11 @@ export class Interaction {
   }
 
   /**
-   * Aim this controller's table pointer: its target ray (a hand's: the WebXR
-   * target ray, steadied), live while a controller is connected, a hand is up
-   * and pointing forward, or a transient pointer is pressed. False: not live.
+   * Aim this controller's table pointer, live while a controller is connected
+   * (out of the fingertip of the hand on it, along its aim), a tracked hand is
+   * raised and pointing (out of the index fingertip, along the finger,
+   * steadied), or a transient pointer is pressed. A palm turned up (your bank)
+   * isn't pointing. False: not live.
    */
   private updateTableRay(c: ControllerEntry, dt: number): boolean {
     const ud = c.ctrl.userData;
@@ -623,19 +644,47 @@ export class Interaction {
     this.updateControllerRay(c);
     const transient = ud.inputSource?.targetRayMode === 'transient-pointer';
     const hand = !!ud.isHand && !transient;
-    c.tp.smooth.update(dt, c.pointer.ray.origin, c.pointer.ray.direction, hand ? POINTER.hand : POINTER.ctrl);
+    const side: 'left' | 'right' | null = ud.handedness === 'left' || ud.handedness === 'right' ? ud.handedness : null;
+    const aim = !transient && side ? (this.fingerAim?.(side, hand) ?? null) : null;
+    const ray = c.pointer.ray;
+    // From the fingertip (a controller's: only if the hand on it is where the controller is).
+    const fromTip = !!aim && (hand || aim.tip.distanceTo(ray.origin) < 0.2);
+    if (fromTip) {
+      ray.origin.copy(aim!.tip);
+      // A hand: along the finger, leaned a little toward the runtime's (steadier) target ray.
+      if (hand && aim!.dir) ray.direction.multiplyScalar(POINTER.blend).addScaledVector(aim!.dir, 1 - POINTER.blend).normalize();
+    }
+    c.tp.smooth.update(dt, ray.origin, ray.direction, hand ? POINTER.hand : POINTER.ctrl);
+    const palmUp = !!side && !transient && this.palmUp(side);
     if (hand) {
       if (dt > 0) {
         this.camera.updateWorldMatrix(true, false);
         this.tpHead.setFromMatrixPosition(this.camera.matrixWorld);
         this.tpLook.set(0, 0, -1).transformDirection(this.camera.matrixWorld);
-        c.tp.raised.update(dt, handRaised(c.tp.smooth.origin, c.tp.smooth.dir, this.tpHead, this.tpLook.x, this.tpLook.z, this.surfaceY()));
+        const up = handRaised(c.tp.smooth.origin, c.tp.smooth.dir, this.tpHead, this.tpLook.x, this.tpLook.z, this.surfaceY(), aim?.pointing ? POINTER.raise.aheadPointing : POINTER.raise.ahead);
+        c.tp.raised.update(dt, up && (!aim || aim.pointing) && !palmUp);
       }
       c.tp.live = c.tp.raised.on;
-    } else c.tp.live = true;
-    c.pointer.ray.origin.copy(c.tp.smooth.origin);
-    c.pointer.ray.direction.copy(c.tp.smooth.dir);
+    } else c.tp.live = !palmUp;
+    if (fromTip) {
+      // The ray starts on the fingertip itself (the steadying is for the direction).
+      c.tp.smooth.origin.copy(aim!.tip);
+    }
+    ray.origin.copy(c.tp.smooth.origin);
+    ray.direction.copy(c.tp.smooth.dir);
+    // The thumb click: tapped down onto the curled middle finger.
+    c.tp.click = hand && !!aim && dt > 0 && c.tp.thumb.update(dt, aim.thumbGap);
     return c.tp.live;
+  }
+
+  /** What a pinch presses: what the ray was on just before it closed (a tracked hand), else what it's on. */
+  private pinchTarget(c: ControllerEntry): { item: Interactable; hit: THREE.Intersection } | null {
+    const now = c.pointer.hovered && c.pointer.lastHit ? { item: c.pointer.hovered, hit: c.pointer.lastHit } : null;
+    if (!c.ctrl.userData.isHand) return now;
+    const t = performance.now() / 1000 - POINTER.pinchBack;
+    let back: (typeof c.tp.hist)[number] | null = null;
+    for (const h of c.tp.hist) if (h.t <= t) back = h;
+    return back?.r ?? now;
   }
 
   private hideTable(c: ControllerEntry) {
@@ -650,6 +699,7 @@ export class Interaction {
     c.reticle.visible = false;
     if (c.ctrl.userData.grabbing || (c.ctrl.userData.nearGrab && !c.tp.pressing) || !this.updateTableRay(c, dt)) {
       this.hideTable(c);
+      c.tp.hist.length = 0;
       if (c.ctrl.userData.grabbing || !c.tp.pressing) this.setHover(c.pointer, null, 'xr');
       return;
     }
@@ -657,6 +707,18 @@ export class Interaction {
     const r = c.tp.pressing && c.tp.pending ? c.tp.pending : this.castTable(c.pointer);
     if (c.tp.pressing && !c.tp.pending && r) c.tp.pending = r;
     this.setHover(c.pointer, r, 'xr');
+    // What it's been on (a pinch looks back a moment: see pinchTarget).
+    const now = performance.now() / 1000;
+    const hist = c.tp.hist;
+    if (!c.tp.pressing) hist.push({ t: now, r });
+    while (hist.length && hist[0].t < now - 0.5) hist.shift();
+    // The thumb tapped down on the middle finger: press what the ray is on (the pointing finger didn't move).
+    if (c.tp.click && !c.tp.pressing && r && (r.item.enabled?.() ?? true)) {
+      c.tp.clickAt = now;
+      this.fire(r, 'xr');
+      this.pulse(c.ctrl, 0.4, 30);
+      this.onTableSelect?.(r.item);
+    }
     const o = c.tp.smooth.origin,
       d = c.tp.smooth.dir;
     const len = r ? Math.min(r.hit.distance, POINTER.drawn) : POINTER.idle;

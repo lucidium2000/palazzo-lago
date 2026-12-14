@@ -120,6 +120,22 @@ export class Hands {
     return out.lengthSq() > 0;
   }
 
+  /**
+   * Tracked joints of a hand (hand tracking only), world positions into `out` by WebXR joint
+   * name: those asked for that are tracked this frame. False when the hand isn't tracked.
+   */
+  joints(side: 'left' | 'right', names: readonly string[], out: Record<string, THREE.Vector3>): boolean {
+    const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
+    const j = hs?.joints;
+    const on = !!j?.['wrist']?.visible;
+    for (const n of names) {
+      const o = on ? j![n] : undefined;
+      if (o?.visible) o.getWorldPosition((out[n] ??= new THREE.Vector3()));
+      else delete out[n];
+    }
+    return on;
+  }
+
   /** Your index fingertip (world), from hand tracking or the hand on the controller. */
   fingertip(side: 'left' | 'right'): THREE.Vector3 | null {
     const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;

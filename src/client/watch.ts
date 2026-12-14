@@ -239,6 +239,8 @@ export class Watch {
   /** A nudge: the dial's ring glows and the card's edge with it (s left). */
   private pulseT = 0;
   private stampT = 0;
+  private cueT = 0;
+  private cueText = '';
 
   constructor(private d: WatchDeps) {
     this.canvas.width = this.canvas.height = FACE;
@@ -300,6 +302,22 @@ export class Watch {
     }
   }
 
+  /**
+   * Your turn at a table and your palm is down (tablepointer.ts PalmPanel): the
+   * ring glows, a controller buzzes, and the prompt shows at the top of the
+   * dial for a few seconds ("Your turn: 16 · Hit or Stand").
+   */
+  cue(prompt: string) {
+    this.cueText = prompt;
+    this.cueT = 4;
+    this.pulse();
+  }
+
+  /** The line the dial shows at the top now (a table's prompt for a moment after a cue, else the note). */
+  get topLine(): string | null {
+    return this.cueT > 0 && this.cueText ? this.cueText : (this.d.note?.() ?? null);
+  }
+
   /** A mission (or keepsake) done (missionfx.ts): the card glows and a gold check stamps onto it. */
   tick() {
     this.stampT = STAMP_S;
@@ -344,6 +362,7 @@ export class Watch {
     this.faceMat.opacity = 0.45 + 0.55 * this.awake;
     this.pulseT = Math.max(0, this.pulseT - dt);
     this.stampT = Math.max(0, this.stampT - dt);
+    if (this.cueT > 0 && (this.cueT -= dt) <= 0) this.redrawIn = 0;
     this.updateCard();
     this.redrawIn -= dt;
     if (this.redrawIn <= 0) {
@@ -400,14 +419,22 @@ export class Watch {
       g.lineTo(c + Math.sin(a) * (c - (i % 3 === 0 ? 24 : 16)), c - Math.cos(a) * (c - (i % 3 === 0 ? 24 : 16)));
       g.stroke();
     }
-    const note = this.d.note?.();
+    const note = this.topLine;
     if (note) {
       g.textAlign = 'center';
       g.fillStyle = '#e4e6f2';
       g.font = '600 17px system-ui, "Segoe UI", Roboto, Arial, sans-serif';
-      let t = note;
-      while (t.length > 4 && g.measureText(t).width > 176) t = t.slice(0, -2).trimEnd() + '…';
-      g.fillText(t, c, 44);
+      const fitLine = (t: string, w: number) => {
+        while (t.length > 4 && g.measureText(t).width > w) t = t.slice(0, -2).trimEnd() + '…';
+        return t;
+      };
+      // A table's prompt: in gold, over two lines where it has a break ("Your turn: 16" / "Hit or Stand").
+      const parts = this.cueT > 0 ? note.split(' · ') : [note];
+      if (this.cueT > 0) g.fillStyle = '#ffd77a';
+      if (parts.length > 1) {
+        g.fillText(fitLine(parts[0], 150), c, 34);
+        g.fillText(fitLine(parts.slice(1).join(' · '), 186), c, 54);
+      } else g.fillText(fitLine(note, 176), c, 44);
     }
     const now = new Date();
     g.textAlign = 'center';

@@ -258,6 +258,11 @@ export class ChipTray {
     d.denoms.forEach((den, i) => this.grabbables.push(this.slotGrabbable(den, i)));
   }
 
+  /** The tray's radius as drawn now (m): it pops up from smaller. */
+  get radius(): number {
+    return PLATE_R * this.group.scale.x;
+  }
+
   /** Where slot i sits on the tray (tray-local, on the baize). */
   private slotLocal(i: number, out = new THREE.Vector3()) {
     const n = this.d.denoms.length;

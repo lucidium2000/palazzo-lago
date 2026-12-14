@@ -1241,7 +1241,7 @@ export class BlackjackPlay {
   private nudge() {
     if (this.waiting?.seat !== this.mySeat) return;
     // (On a screen there's nothing to tap or wave: the buttons.)
-    this.ctx.toast?.(this.vr ? 'The dealer is waiting on you · Hit or Stand on the panel (or tap the felt / wave)' : 'The dealer is waiting on you · Hit or Stand?', 'info');
+    this.ctx.toast?.(this.vr ? 'The dealer is waiting on you · palm up for Hit or Stand (or tap the felt / wave)' : 'The dealer is waiting on you · Hit or Stand?', 'info');
     this.ctx.haptic?.('left', 0.4, 60);
     this.ctx.haptic?.('right', 0.4, 60);
     this.ctx.sound.play('ding', this.table.group.localToWorld(this.handSpot(this.mySeat!, 0, 0, 1)[0]), { volume: 0.25 });
