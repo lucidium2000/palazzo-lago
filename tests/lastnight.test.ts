@@ -54,7 +54,6 @@ const DOES: Record<GoalId, NightEvent> = {
   blackjack: win('blackjack', 10, 20),
   roulette: win('roulette', 10, 20),
   poker: win('poker', 10, 30),
-  bar: { kind: 'round' },
   piano: { kind: 'pianoTip' },
   boutique: { kind: 'wearing', shades: true, hat: true },
   food: { kind: 'ate', counter: 'pizza' },
@@ -65,8 +64,8 @@ const DOES: Record<GoalId, NightEvent> = {
 };
 
 describe('one list, the whole game', () => {
-  it('fifteen goals in the order the night flows, each with its keepsake, staff and crew lines', () => {
-    expect(GOAL_IDS).toEqual(['checkin', 'room', 'craps', 'piggy', 'blackjack', 'roulette', 'poker', 'bar', 'piano', 'boutique', 'food', 'arcade', 'bowling', 'winnings', 'pool']);
+  it('fourteen goals in the order the night flows, each with its keepsake, staff and crew lines', () => {
+    expect(GOAL_IDS).toEqual(['checkin', 'room', 'craps', 'piggy', 'blackjack', 'roulette', 'poker', 'piano', 'boutique', 'food', 'arcade', 'bowling', 'winnings', 'pool']);
     for (const g of GOALS) {
       expect(g.title.length, g.id).toBeGreaterThan(10);
       expect(g.watch.length, g.id).toBeLessThanOrEqual(18);
@@ -85,7 +84,10 @@ describe('one list, the whole game', () => {
     expect(Object.keys(s)).not.toContain('started');
     expect(GOALS.some((g) => /start/i.test(g.title))).toBe(false);
     // Something done straight away counts (no starting it first).
-    expect(nightEvent(s, { kind: 'round' }).completed).toEqual(['bar']);
+    expect(nightEvent(s, { kind: 'pianoTip' }).completed).toEqual(['piano']);
+    // A drink handed to the crew is a fun moment, not a goal any more.
+    expect(nightEvent(s, { kind: 'round' }).completed).toEqual([]);
+    expect(GOAL_IDS).not.toContain('bar' as GoalId);
   });
 
   it('one task per goal: only the $300 counts anything (a running total)', () => {
@@ -173,7 +175,7 @@ describe('the suggestion, relaxing and skipping', () => {
     expect(currentGoal(done('checkin'))?.id).toBe('room');
     expect(currentGoal(done('checkin', 'craps'))?.id).toBe('piggy');
     // Any order: what's done is done, the suggestion is the first still open.
-    expect(currentGoal(done('checkin', 'pool', 'bar'))?.id).toBe('craps');
+    expect(currentGoal(done('checkin', 'pool', 'piano'))?.id).toBe('craps');
     expect(currentGoal(done(...GOAL_IDS.filter((g) => g !== 'room')))?.id).toBe('room');
     expect(currentGoal(done(...GOAL_IDS))).toBeNull();
   });
@@ -195,11 +197,11 @@ describe('the suggestion, relaxing and skipping', () => {
     expect(claimReward(s, 'craps').amount).toBe(0);
   });
 
-  it('a goal with nothing easier (the bar) relaxes into being skippable; your room may be skipped any time', () => {
-    let s = done(...GOAL_IDS.filter((g) => !['bar', 'piano', 'boutique', 'food', 'arcade', 'bowling', 'winnings', 'pool'].includes(g)));
-    expect(currentGoal(s)?.id).toBe('bar');
+  it('a goal with nothing easier (the piano) relaxes into being skippable; your room may be skipped any time', () => {
+    let s = done(...GOAL_IDS.filter((g) => !['piano', 'boutique', 'food', 'arcade', 'bowling', 'winnings', 'pool'].includes(g)));
+    expect(currentGoal(s)?.id).toBe('piano');
     s = tickNight(s, RELAX_AFTER + 1).state;
-    expect(canSkip(s, 'bar')).toBe(true);
+    expect(canSkip(s, 'piano')).toBe(true);
     expect(canSkip(freshNight(), 'room')).toBe(true);
   });
 
@@ -233,16 +235,17 @@ describe('secrets, the sky and the endings', () => {
 
   it('dawn rises with the list (done or skipped); secrets do not move it; a finished night is night again', () => {
     expect(dawn(freshNight())).toBe(0);
-    expect(dawn(done('checkin', 'craps', 'bar'))).toBeCloseTo(3 / 15);
-    expect(dawn({ ...done('checkin'), skipped: ['room'], secrets: ['swim'] })).toBeCloseTo(2 / 15);
+    expect(dawn(done('checkin', 'craps', 'piano'))).toBeCloseTo(3 / 14);
+    expect(dawn({ ...done('checkin'), skipped: ['room'], secrets: ['swim'] })).toBeCloseTo(2 / 14);
     expect(dawn(done(...GOAL_IDS))).toBe(1);
     expect(dawn({ ...done(...GOAL_IDS), ended: true })).toBe(0);
   });
 
-  it('endings by how much you did: under 6 passing through, 6 last call, 12 closed the place down (skips do not count)', () => {
+  it('endings by how much you did: under 6 passing through, 6 last call, 11 closed the place down (skips do not count)', () => {
     expect(ending(done(...GOAL_IDS.slice(0, 5)))).toBe('passing');
     expect(ending(done(...GOAL_IDS.slice(0, 6)))).toBe('lastcall');
-    expect(ending(done(...GOAL_IDS.slice(0, 12)))).toBe('closed');
+    expect(ending(done(...GOAL_IDS.slice(0, 10)))).toBe('lastcall');
+    expect(ending(done(...GOAL_IDS.slice(0, 11)))).toBe('closed');
     expect(ending({ ...done(...GOAL_IDS.slice(0, 5)), skipped: GOAL_IDS.slice(5) })).toBe('passing');
   });
 
@@ -250,7 +253,7 @@ describe('secrets, the sky and the endings', () => {
     expect(everythingDone(done(...GOAL_IDS))).toBe(true);
     expect(everythingDone(done(...GOAL_IDS.slice(1)))).toBe(false);
     const over = { ...freshNight(), ended: true };
-    expect(nightEvent(over, { kind: 'round' }).state).toBe(over);
+    expect(nightEvent(over, { kind: 'pianoTip' }).state).toBe(over);
   });
 
   it('a fresh night every load (nothing is saved)', () => {
@@ -332,14 +335,14 @@ describe('LastNight: the night as it runs', () => {
   it('each keepsake celebrates once (bigger at the endings\' thresholds) and pays the goal\'s chips once', () => {
     const r = rig();
     r.run(INTRO_MAX + 15);
-    const order: GoalId[] = ['checkin', 'bar', 'bowling', 'craps', 'arcade', 'piano'];
+    const order: GoalId[] = ['checkin', 'food', 'bowling', 'craps', 'arcade', 'piano'];
     for (const id of order) {
       r.ln.event(DOES[id]);
       r.ln.event(DOES[id]);
       r.run(10);
     }
     expect(r.out.moments.map((m) => m.kind)).toEqual(['keepsake', 'keepsake', 'keepsake', 'keepsake', 'keepsake', 'milestone']);
-    expect(r.out.moments[0].tag).toBe('KEEPSAKE 1/15');
+    expect(r.out.moments[0].tag).toBe('KEEPSAKE 1/14');
     expect(r.out.moments[5].tag).toMatch(/LAST CALL/);
     expect(r.out.moments[0].next?.title).toBe('Take your bag up to Suite 3201');
     expect(r.ln.presented).toEqual(order);
@@ -397,14 +400,14 @@ describe('LastNight: the night as it runs', () => {
 
   it('the crew nudge is the goal\'s hint, from its crew member', () => {
     const r = rig();
-    r.ln.hint('bar');
-    expect(r.out.said.at(-1)).toEqual(['Rocco', goal('bar').hint]);
+    r.ln.hint('bowling');
+    expect(r.out.said.at(-1)).toEqual(['Rocco', goal('bowling').hint]);
   });
 
   it('nothing more counts once the ending is under way', () => {
     const r = rig();
     r.ln.beginWatching();
-    r.ln.event({ kind: 'round' });
+    r.ln.event({ kind: 'pianoTip' });
     expect(r.ln.state.done).toEqual([]);
     r.ln.endNight();
     expect(r.ln.state.ended).toBe(true);
@@ -435,13 +438,13 @@ describe('the celebration', () => {
   it('a keepsake: chime and fanfare, haptics, the watch ticks, the boys cheer (their own line comes with the keepsake), confetti; then what is next (VR strip)', () => {
     const e = fx();
     e.vrOn();
-    const c: Celebration = { kind: 'keepsake', tag: 'KEEPSAKE 3/15', name: 'The cancelled dice', reward: 150, next: { label: 'Next', title: 'Hit 5× your bet on Porkbelly Payday', where: 'Porkbelly Payday · Casino floor' } };
+    const c: Celebration = { kind: 'keepsake', tag: 'KEEPSAKE 3/14', name: 'The cancelled dice', reward: 150, next: { label: 'Next', title: 'Hit 5× your bet on Porkbelly Payday', where: 'Porkbelly Payday · Casino floor' } };
     e.f.celebrate(c);
     expect(e.f.count).toBe(1);
     expect(e.out.sounds).toEqual(['winSmall', 'fanfare', 'bonus']);
     expect(e.out.ticks).toBe(1);
     expect(e.out.cheers).toEqual([false]);
-    expect(e.out.vr).toEqual(['KEEPSAKE 3/15 · The cancelled dice · +$150', 'Next: Hit 5× your bet on Porkbelly Payday · Porkbelly Payday · Casino floor']);
+    expect(e.out.vr).toEqual(['KEEPSAKE 3/14 · The cancelled dice · +$150', 'Next: Hit 5× your bet on Porkbelly Payday · Porkbelly Payday · Casino floor']);
     const mesh = (e.f as unknown as { confetti: { mesh: THREE.InstancedMesh } }).confetti.mesh;
     e.f.update(0.1);
     expect(mesh.count).toBe(fxPlan('keepsake').confetti);

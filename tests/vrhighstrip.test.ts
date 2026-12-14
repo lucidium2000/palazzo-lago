@@ -51,7 +51,7 @@ describe('the info strip up high', () => {
   it('a two-line message sits 15–20° above eye level, 1.25–2 m away, level (horizon-anchored, not at your face)', async () => {
     const r = await rigHigh();
     r.frame(0, 0, 0);
-    r.info.push('★ KEEPSAKE 3/15 · The cancelled dice · +$150 and a second line of words to wrap onto it', 'win');
+    r.info.push('★ KEEPSAKE 3/14 · The cancelled dice · +$150 and a second line of words to wrap onto it', 'win');
     r.frame(0, 0);
     const a = relAngles(r.card(), r.cam);
     expect(a.up).toBeGreaterThanOrEqual(14);
@@ -161,14 +161,14 @@ describe('the info strip up high', () => {
     const room = Math.round(2 * HIGH.halfWidth * PPD) - 2 * CARD_TEXT.padX - Math.round(CARD_TEXT.font * 1.15);
     const msgs = [
       INTRO.card,
-      ...GOALS.map((x) => `★ KEEPSAKE 12/15 · ${x.name} · +$${x.reward + 250}`),
+      ...GOALS.map((x) => `★ KEEPSAKE 12/14 · ${x.name} · +$${x.reward + 250}`),
       ...GOALS.map((x) => `Next: ${goalLine(x, freshNight())} · ${x.where}`),
       ...GOALS.map(relaxedNote),
     ];
     for (const m of msgs) expect(wrapLines(g, m, room).length, m).toBeLessThanOrEqual(2);
     // A short one on a single line (measured at a typical 0.5 em a character).
     const typ = { measureText: (t: string) => ({ width: t.length * CARD_TEXT.font * 0.5 }) } as unknown as CanvasRenderingContext2D;
-    for (const m of ['★ KEEPSAKE 3/15 · The cancelled dice · +$150', 'Skipped · Next: Win a bet at craps', 'Not enough chips · table minimum $10']) expect(wrapLines(typ, m, room).length, m).toBe(1);
+    for (const m of ['★ KEEPSAKE 3/14 · The cancelled dice · +$150', 'Skipped · Next: Win a bet at craps', 'Not enough chips · table minimum $10']) expect(wrapLines(typ, m, room).length, m).toBe(1);
   });
 
   it('routing: speech stays low with the replies, everything else goes up high', async () => {
