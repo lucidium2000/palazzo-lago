@@ -138,8 +138,24 @@ export class Crew {
    */
   lift: () => CabRef | null = () => null;
 
+  /**
+   * The opening (cutscene/) seats the boys in the limo: called for each (his index: Rocco, Dev, Mikey)
+   * every frame while set; true: he's seated, nothing else moves him. Null: they're back to normal.
+   */
+  seat: ((i: number, p: Person) => boolean) | null = null;
+
+  /** Stand round you again where you are now (the opening's over: you're at the curb). */
+  resettle() {
+    this.placed = false;
+    for (const b of this.buddies) {
+      b.goal = null;
+      b.board = null;
+    }
+  }
+
   /** Standing with the others; turns to you when you come over. Or walking into (out of) a lift. */
   private hangOut(b: Buddy, p: Person, dt: number) {
+    if (this.seat?.(this.buddies.indexOf(b), p)) return;
     if (b.goal) {
       const to = b.board ? waypoint(b.board, p.pos, b.goal) : this.walkOut ? waypoint(this.walkOut, p.pos, b.goal) : b.goal;
       if (to) {
@@ -343,6 +359,8 @@ export class Crew {
   }
 
   update(dt: number) {
+    // (In the limo: no settling at the curb yet, no idle chatter over the script.)
+    if (this.seat) return;
     if (!this.placed) this.settle();
     this.boardLift();
     this.cooldown = Math.max(0, this.cooldown - dt);

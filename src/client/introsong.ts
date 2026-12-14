@@ -90,6 +90,12 @@ export class IntroSong {
     return this.on;
   }
 
+  /** Lower (or raise) it while it plays: under the talk in the opening's limo (cutscene/), like a car stereo. */
+  duck(level: number, seconds = 1) {
+    if (this.state !== 'playing' || !this.backend) return;
+    this.backend.ramp(Math.max(0, Math.min(1, level)), seconds);
+  }
+
   /** Going in: fade out (the world's sound takes over), then let the audio go. */
   leave(fadeOut = this.fadeOut) {
     if (this.state === 'leaving' || this.state === 'gone') return;

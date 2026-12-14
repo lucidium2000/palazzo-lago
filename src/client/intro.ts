@@ -822,6 +822,11 @@ function setupSound() {
   let left = false;
   const leave = () => {
     if (left || !enter?.classList.contains('done')) return;
+    // The opening (cutscene/) has it on the limo's stereo: it goes once you're at the curb.
+    if (songHeld?.()) {
+      setTimeout(leave, 400);
+      return;
+    }
     left = true;
     off();
     // Turned off here: the game's music starts off too.
@@ -853,6 +858,12 @@ function setupSound() {
     const mo = new MutationObserver(() => dock() && mo.disconnect());
     mo.observe(loading, { attributes: true, attributeFilter: ['class'] });
   }
+}
+
+let songHeld: (() => boolean) | null = null;
+/** The opening keeps the song playing (low, on the limo's stereo) while this says so; it fades as you arrive at the curb. */
+export function holdSong(held: () => boolean) {
+  songHeld = held;
 }
 
 /** The title song's controller (tests). */
