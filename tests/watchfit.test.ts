@@ -108,7 +108,8 @@ function armTriangles(sb: SelfBody): THREE.Triangle[] {
     const a = idx.getX(f),
       b = idx.getX(f + 1),
       c = idx.getX(f + 2);
-    if (ok[a] && ok[b] && ok[c]) out.push(new THREE.Triangle(at(a), at(b), at(c)));
+    // (Any corner on the arm: the end of the sleeve or wrist reaches across to the folded-away hand.)
+    if (ok[a] || ok[b] || ok[c]) out.push(new THREE.Triangle(at(a), at(b), at(c)));
   }
   return out;
 }
@@ -185,7 +186,48 @@ function wear(i: number, w0: { p: THREE.Vector3; q: THREE.Quaternion }, goals = 
   const oldP = w.p.clone().addScaledVector(bk, 0.024).addScaledVector(up, 0.035);
   const oldQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, -1).applyQuaternion(w.q).cross(bk).normalize(), V(0, 0, -1).applyQuaternion(w.q), bk));
   const before = measureAt(tris, elbow, end, oldP, oldQ, w.p);
-  return { now, before, watch };
+  return { now, before, watch, clear: clearance(tris, elbow, end, watch) };
+}
+
+/** The outermost skin from the forearm's axis out through `p` (m), and how far `p` is out (m). */
+function outFromAxis(tris: THREE.Triangle[], elbow: THREE.Vector3, F: THREE.Vector3, p: THREE.Vector3) {
+  const A = elbow.clone().addScaledVector(F, p.clone().sub(elbow).dot(F));
+  const dir = p.clone().sub(A);
+  const r = dir.length();
+  dir.normalize();
+  const ray = new THREE.Ray(A, dir);
+  const c = new THREE.Vector3();
+  let skin = 0;
+  for (const t of tris) {
+    const hit = ray.intersectTriangle(t.a, t.b, t.c, false, c);
+    if (hit) skin = Math.max(skin, hit.distanceTo(A));
+  }
+  return { r, skin };
+}
+
+/**
+ * The strap all the way round and the case back all over, against the arm as drawn: how far each
+ * point stands off the skin or sleeve under it (m; negative: inside the arm).
+ */
+function clearance(tris: THREE.Triangle[], elbow: THREE.Vector3, end: THREE.Vector3, watch: WatchT) {
+  const F = end.clone().sub(elbow).normalize();
+  watch.group.updateMatrixWorld(true);
+  const strap: number[] = [];
+  const pos = watch.band.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(watch.band.matrixWorld);
+    const o = outFromAxis(tris, elbow, F, p);
+    strap.push(o.r - o.skin);
+  }
+  const back: number[] = [];
+  for (let k = 0; k <= 12; k++) {
+    const a = (k / 12) * Math.PI * 2,
+      rr = k === 12 ? 0 : 0.019;
+    const p = new THREE.Vector3(rr * Math.cos(a), rr * Math.sin(a), -0.004).applyMatrix4(watch.group.matrixWorld);
+    const o = outFromAxis(tris, elbow, F, p);
+    back.push(o.r - o.skin);
+  }
+  return { strapMin: Math.min(...strap), strapMax: Math.max(...strap), caseMin: Math.min(...back) };
 }
 
 describe('the watch is worn on the forearm (watch.ts fitWatch)', () => {
@@ -198,7 +240,8 @@ describe('the watch is worn on the forearm (watch.ts fitWatch)', () => {
         expect(now.gap, `${who} gap`).toBeLessThan(0.015);
         // ...resting on it, not sunk into the arm or floating over it.
         expect(now.above, `${who} above the skin`).toBeGreaterThan(-0.004);
-        expect(now.above, `${who} above the skin`).toBeLessThan(0.012);
+        // (Up to a little more where a flared cuff lifts one edge of the case.)
+        expect(now.above, `${who} above the skin`).toBeLessThan(0.014);
         // Lined up with the forearm (before: as far off as the wrist was bent, 60°).
         expect(now.angle, `${who} strap angle`).toBeLessThan(10);
         // Just behind the wrist, as worn.
@@ -206,6 +249,20 @@ describe('the watch is worn on the forearm (watch.ts fitWatch)', () => {
         expect(now.back, `${who} behind the wrist`).toBeLessThan(0.06);
       }
     });
+
+  it('fitted to every body: the strap round the arm and the case back all over clear it, never into it, never floating off', () => {
+    for (let i = 0; i < AVATARS.length; i++)
+      for (const [name, pose] of Object.entries(WATCH_POSES)) {
+        const { clear } = wear(i, pose.w);
+        const who = `${AVATARS[i].kind} ${name}`;
+        // The strap: on the skin or sleeve all the way round (before: an ellipse, cutting up to 1.5 cm into some arms).
+        expect(clear.strapMin, `${who} strap into the arm`).toBeGreaterThan(-0.001);
+        // (At most an edge riding over the end of a flared cuff.)
+        expect(clear.strapMax, `${who} strap off the arm`).toBeLessThan(0.016);
+        // The case back: nowhere into the arm.
+        expect(clear.caseMin, `${who} case into the arm`).toBeGreaterThan(-0.001);
+      }
+  });
 
   it('raise your wrist to read it and it wakes (the goals card beside it), wrist bent or not; held out ahead it sleeps', () => {
     for (const [name, pose] of Object.entries(WATCH_POSES)) {
@@ -243,8 +300,8 @@ describe('the watch is worn on the forearm (watch.ts fitWatch)', () => {
     const lines: string[] = [];
     for (let i = 0; i < AVATARS.length; i++)
       for (const [name, pose] of Object.entries(WATCH_POSES)) {
-        const { now, before } = wear(i, pose.w);
-        lines.push(`${AVATARS[i].kind.padEnd(14)} ${name.padEnd(36)} before gap ${f(before.gap)} cm above ${f(before.above)} cm angle ${before.angle.toFixed(0).padStart(3)}° | after gap ${f(now.gap)} cm above ${f(now.above)} cm angle ${now.angle.toFixed(0).padStart(3)}° back ${f(now.back)} cm`);
+        const { now, before, clear } = wear(i, pose.w);
+        lines.push(`${AVATARS[i].kind.padEnd(14)} ${name.padEnd(36)} before gap ${f(before.gap)} cm above ${f(before.above)} cm angle ${before.angle.toFixed(0).padStart(3)}° | after gap ${f(now.gap)} cm above ${f(now.above)} cm angle ${now.angle.toFixed(0).padStart(3)}° back ${f(now.back)} cm strap ${f(clear.strapMin)}..${f(clear.strapMax)} cm case ${f(clear.caseMin)} cm`);
       }
     // (WATCH_REPORT=1 npx vitest run tests/watchfit.test.ts --silent=false: the table.)
     if ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.WATCH_REPORT) console.log(lines.join('\n'));

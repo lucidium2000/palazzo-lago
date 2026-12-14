@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { bodyYaw, neckPivot } from '../src/client/bodyframe';
+import { HANDS_TURN, bodyYaw, chestYaw, neckPivot } from '../src/client/bodyframe';
 
 /** The headset's forward and up after turning to `yaw` and pitching by `pitch` (radians, + up). */
 function head(yaw: number, pitch: number) {
@@ -53,5 +53,28 @@ describe('neck pivot', () => {
       const n = neckPivot(eyes, h.dir, h.up);
       expect(Math.hypot(n.x - neck.x, n.y - neck.y, n.z - neck.z)).toBeLessThan(1e-9);
     }
+  });
+});
+
+describe('your chest turns toward your hands at work (bodyframe.ts chestYaw)', () => {
+  // Facing +z (person yaw 0); the neck at the origin.
+  const neck = { x: 0, y: 1.5, z: 0 };
+  it('both hands off to one side turn the chest part of the way there, not all of it', () => {
+    // Hands ahead and 50° to the left (+x).
+    const y = chestYaw(0, neck, { x: 0.25, y: 1.1, z: 0.35 }, { x: 0.4, y: 1.1, z: 0.2 })!;
+    const hands = Math.atan2(0.325, 0.275);
+    expect(y).toBeGreaterThan(0.3 * hands);
+    expect(y).toBeLessThan(hands);
+    expect(y).toBeCloseTo(HANDS_TURN.share * Math.min(hands, HANDS_TURN.max), 5);
+  });
+  it('hands in front and a glance away: the chest stays with the hands, mostly', () => {
+    const y = chestYaw(0.5, neck, { x: -0.15, y: 1.1, z: 0.35 }, { x: 0.15, y: 1.1, z: 0.35 })!;
+    // (The head looks 29° left; the chest only follows it 40% of the way.)
+    expect(y).toBeCloseTo(0.5 * (1 - HANDS_TURN.share), 5);
+  });
+  it('no turn without two hands out in front (one hand, hands at the neck, hands behind)', () => {
+    expect(chestYaw(0, neck, null, { x: 0.2, y: 1, z: 0.3 })).toBeNull();
+    expect(chestYaw(0, neck, { x: 0.05, y: 1, z: 0.02 }, { x: -0.05, y: 1, z: 0.02 })).toBeNull();
+    expect(chestYaw(0, neck, { x: 0.1, y: 1, z: -0.3 }, { x: -0.1, y: 1, z: -0.3 })).toBeNull();
   });
 });

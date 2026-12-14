@@ -11,7 +11,7 @@ import { AVATAR_DETAIL_M, coarseState, Glide, isShow, nearFriends, pickVoicePeer
 import { succession } from './star';
 import { ABOVE, speechBubbles, stackBase, viewAxes } from '../abovehead';
 import { makeMouth, reach, setFingers, setOpen } from './embody';
-import { armsOf, type ArmBody } from '../armik';
+import { ARM_INTO_HAND, armsOf, showOwnHand, type ArmBody } from '../armik';
 import { blendPose, OPEN, packPose, unpackPose, type FingerPose } from '../fingers';
 import type { Player } from '../player';
 import type { Hud } from '../hud';
@@ -1094,7 +1094,7 @@ export class Session {
     const floored = !!p.fight && (p.fight.act === 'ko' || p.fight.act === 'getup');
     if (floored) {
       for (const ph of [r.posed?.l, r.posed?.r]) if (ph) ph.visible = false;
-      for (const S of ['L', 'R']) (b[`Wrist${S}`] ?? b[`Hand${S}`])?.scale.setScalar(1);
+      for (const S of ['L', 'R'] as const) showOwnHand(rig, S, true);
       armsOf(rig).L?.reset();
       armsOf(rig).R?.reset();
       return;
@@ -1129,7 +1129,7 @@ export class Session {
       const S = side === 'l' ? 'L' : 'R';
       const wrist = detail ? r.wrists[side] : null;
       const ph = r.posed?.[side];
-      const target = wrist ? wrist.p.clone().addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(wrist.q), 0.035) : r.hands[side];
+      const target = wrist ? wrist.p.clone().addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(wrist.q), ARM_INTO_HAND) : r.hands[side];
       const upper = b[`UpperArm${S}`],
         lower = b[`LowerArm${S}`],
         end = b[`Wrist${S}`] ?? b[`Hand${S}`];
@@ -1140,8 +1140,8 @@ export class Session {
           ph.setPose(r.pose[side]);
         }
       }
-      // The avatar's own hand becomes a small fist tucked inside the real-looking one.
-      end?.scale.setScalar(wrist ? 0.001 : 1);
+      // The avatar's own hand folds away into its wrist: the real-looking one is drawn there (armik.ts).
+      showOwnHand(rig, S, !wrist);
       if (!target || !upper || !lower || !end) {
         arms[S]?.reset();
         continue;
@@ -1167,7 +1167,7 @@ export class Session {
         for (const [side, S] of [['l', 'L'], ['r', 'R']] as const) {
           const ph = r.posed?.[side];
           if (ph) ph.visible = false;
-          (b[`Wrist${S}`] ?? b[`Hand${S}`])?.scale.setScalar(1);
+          showOwnHand(rig, S, true);
           setFingers(b, S, side === 'l' ? [0, 0, 0, 0, 0] : [1, 1, 1, 1, 1]);
         }
     }
@@ -1195,7 +1195,7 @@ export class Session {
         if (!took[side]) continue;
         const ph = r.posed?.[side];
         if (ph) ph.visible = false;
-        (b[`Wrist${S}`] ?? b[`Hand${S}`])?.scale.setScalar(1);
+        showOwnHand(rig, S, true);
       }
     }
   }

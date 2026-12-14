@@ -153,6 +153,15 @@ export function measure(i: number, pose0: Pose) {
 }
 
 const deg = (r: number) => (r * 180) / Math.PI;
+/** A bone's rest rotation (its local quaternion as the model has it). */
+function restOf(b: THREE.Object3D) {
+  const src = assets.people!.models.get('male_suit')!;
+  let q: THREE.Quaternion | null = null;
+  src.traverse((o) => {
+    if (o.name === b.name) q = o.quaternion.clone();
+  });
+  return q ?? new THREE.Quaternion();
+}
 describe('your arms reach your hands (selfbody.ts, armik.ts)', () => {
   for (const [name, pose] of Object.entries(POSES))
     it(`${name}: the forearm ends in the hand, the elbow hangs naturally, clear of chest and eyes`, () => {
@@ -214,8 +223,8 @@ describe('your arms reach your hands (selfbody.ts, armik.ts)', () => {
     expect(worst).toBeLessThan(0.02);
   });
 
-  it('the forearm rolls about half as far as the hand does (no candy-wrapped wrist)', () => {
-    const roll = (deg0: number) => {
+  it('the palm\'s turn is shared: the forearm takes ARM.twist of it, the wrist bone the rest (no candy-wrapped wrist)', () => {
+    const at = (deg0: number) => {
       const q = new THREE.Quaternion().setFromAxisAngle(FWD, (deg0 * Math.PI) / 180);
       const pose: Pose = { l: null, r: wrist(V(0.18, 1.25, -0.4), FWD, DOWN.clone().applyQuaternion(q)) };
       const scene = new THREE.Scene();
@@ -224,17 +233,29 @@ describe('your arms reach your hands (selfbody.ts, armik.ts)', () => {
       const w = turned(pose.r)!;
       for (let k = 0; k < 72; k++) sb.update(1 / 72, { on: true, head: EYE, dir: DIR, up: V(0, 1, 0), floorY: 0, hands: { l: null, r: w.p }, poses: { l: OPEN, r: OPEN }, wrists: { l: null, r: w }, speed: 0 });
       const fig = sb.figure!;
-      fig.root.updateMatrixWorld(true);
-      return { q: fig.bones.LowerArmR!.getWorldQuaternion(new THREE.Quaternion()), axis: fig.bones.WristR!.getWorldPosition(new THREE.Vector3()).sub(fig.bones.LowerArmR!.getWorldPosition(new THREE.Vector3())).normalize() };
+      const arm = armsOf(fig as Parameters<typeof armsOf>[0]).R!;
+      // The wrist bone's own roll from the forearm, about the forearm's axis (its local frame).
+      const end = arm.end;
+      const rest = (end.userData.restQ ??= restOf(end)) as THREE.Quaternion;
+      const d = rest.clone().invert().multiply(end.quaternion);
+      const ax = end.position.clone().normalize();
+      const wristTwist = 2 * Math.atan2(V(d.x, d.y, d.z).dot(ax), d.w);
+      return { roll: arm.roll, wristTwist };
     };
-    const a = roll(0);
+    const a = at(0);
     for (const turn of [-60, 60]) {
-      const b = roll(turn);
-      // The forearm's roll about its own axis between the two.
-      const d = b.q.clone().multiply(a.q.clone().invert());
-      const twist = 2 * Math.atan2(V(d.x, d.y, d.z).dot(a.axis), d.w);
-      expect(Math.abs(deg(twist))).toBeGreaterThan(20);
-      expect(Math.abs(deg(twist))).toBeLessThan(40);
+      const b = at(turn);
+      const hand = b.roll - a.roll;
+      const fore = hand * ARM.twist;
+      const wr = b.wristTwist - a.wristTwist;
+      // (Turned further toward palm down than a forearm likes, the elbow swings out and takes much of it, as a
+      // real arm's does; toward thumb up the forearm and wrist take it all.)
+      expect(Math.abs(deg(hand))).toBeGreaterThan(turn > 0 ? 40 : 4);
+      // The forearm took its share, the wrist the rest.
+      expect(Math.abs(wr) / (Math.abs(fore) + Math.abs(wr))).toBeGreaterThan(0.25);
+      expect(Math.abs(wr) / (Math.abs(fore) + Math.abs(wr))).toBeLessThan(0.55);
+      // Never more than a wrist can roll on its own.
+      expect(Math.abs(deg(wr))).toBeLessThan(50);
     }
   });
 
@@ -249,9 +270,10 @@ describe('your arms reach your hands (selfbody.ts, armik.ts)', () => {
     const r = arm.solve(S.clone().add(V(0.1, 0, 0.7)), null, body, 0);
     expect(r.stretch).toBeGreaterThan(1.3);
     b.mesh!.skeleton.boneInverses.forEach((m, i) => expect(m.equals(before[i])).toBe(true));
+    // (This copy's skeleton has two more bones of its own after armsOf: the hand hiders.)
     expect(a.mesh!.skeleton.boneInverses[a.mesh!.skeleton.bones.indexOf(arm.upper)].equals(before[a.mesh!.skeleton.bones.indexOf(arm.upper)])).toBe(false);
     arm.reset();
-    a.mesh!.skeleton.boneInverses.forEach((m, i) => expect(m.equals(before[i])).toBe(true));
+    before.forEach((m, i) => expect(a.mesh!.skeleton.boneInverses[i].equals(m)).toBe(true));
   });
 
   it('report (before/after numbers)', () => {

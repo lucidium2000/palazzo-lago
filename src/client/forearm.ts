@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bindInverse } from './armik';
 
 /**
  * The skin of a character's forearm near the wrist, as it is drawn this
@@ -31,10 +32,11 @@ export class ForearmSkin {
       sw = g.attributes.skinWeight;
     const idx = g.index;
     if (!idx) return;
-    // In the forearm bone's own (bind) frame: its axis runs to the wrist bone.
-    const toLocal = sk.boneInverses[li].clone().multiply(skin.bindMatrix);
-    const L = end.position.length();
-    const ax = end.position.clone().normalize();
+    // In the forearm bone's own (bind, unstretched) frame: its axis runs to the wrist bone.
+    const toLocal = bindInverse(skin, li).clone().multiply(skin.bindMatrix);
+    const wristAt = ei >= 0 ? new THREE.Vector3().setFromMatrixPosition(bindInverse(skin, li).clone().multiply(bindInverse(skin, ei).clone().invert())) : end.position.clone();
+    const L = wristAt.length();
+    const ax = wristAt.clone().normalize();
     const n = pos.count;
     const keep = new Uint8Array(n);
     const v = new THREE.Vector3();
