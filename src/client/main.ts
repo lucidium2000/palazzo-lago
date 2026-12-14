@@ -158,7 +158,7 @@ import { BagSync } from './net/bagsync';
 import { padHint, padShared } from './gamepad';
 import { setupGamepad } from './padwire';
 import { ChipRail } from './chiprail';
-import { crapsPanelControls, panelPose, pointerControls, TablePanel, tablePointerActive } from './tablepointer';
+import { crapsPanelControls, handsFingerAim, PalmPanel, pointerControls, tablePointerActive } from './tablepointer';
 import { bodySex } from './voiceprofile';
 
 // A page left open across an update asks for the old build's code chunks, which are gone after the
@@ -2997,7 +2997,8 @@ async function main() {
       },
       crapsCallMenu,
     );
-  const tablePanel = new TablePanel(scene, interaction, {
+  // The table's options on your palm, under your chips: shown only while your palm is up (tablepointer.ts PalmPanel).
+  const tablePanel = new PalmPanel(scene, interaction, {
     controls: () => {
       const cs = hud.station === 'craps' ? crapsPointerControls() : stationControls();
       return cs ? pointerControls(cs) : null;
@@ -3006,51 +3007,28 @@ async function main() {
       const st = stationStatus();
       return st || (hud.station?.startsWith('bj') ? 'Sit down to play' : '');
     },
-    chip: () => (hud.station?.startsWith('pk') ? null : tableChip()),
-    chipColor: (d) => CHIP_COLORS[d],
+    tray: () => (chips ? { position: chips.tray.group.position, radius: chips.tray.radius, open: chips.tray.open } : null),
+    head: () => camera.getWorldPosition(new THREE.Vector3()),
+    myTurn: () => blackjacks.some((b) => b.mySeat !== null && b.isMyTurn) || (poker.mySeat !== null && poker.isMyTurn),
+    // Your turn, palm down: the watch glows with what to do (and buzzes a controller).
+    cue: (prompt) => watch.cue(prompt),
     onPress: () => sound.playLocal('click', 0.3, 1.2),
   });
   interaction.tableMode = () => tablePointerOn;
   interaction.onTableSelect = () => sound.playLocal('click', 0.25, 1.4);
+  // The ray comes out of your index fingertip; not from a hand turned palm up (your bank's open on it).
+  interaction.fingerAim = handsFingerAim(hands);
+  interaction.palmUp = (side) => side === 'left' && !!chips?.tray.open;
   interaction.surfaceY = () => {
     const st = hud.station;
     return st === 'craps' ? craps.group.position.y + FELT_Y : st === 'roulette' ? 0.8 : st?.startsWith('pk') ? PK_TOP : BJ_TOP;
   };
-  /** Which way the table is from you (floor plane): your seat's facing, the station's, or where you looked when you arrived. */
-  const tableFwd = new THREE.Vector2(0, -1);
-  let tableFwdFor: string | null = null;
   const updateTablePointer = (dt: number) => {
     const on = tablePointerActive({ xr: player.inXR, pref: player.comfort.tablePointer, station: hud.station });
     if (on !== tablePointerOn) crapsCallMenu.open = false;
     tablePointerOn = on;
     chipSystem.tableMode = on;
-    if (!on) {
-      tableFwdFor = null;
-      tablePanel.update(dt, false);
-      return;
-    }
-    const st = hud.station!;
-    const e = player.station.engaged;
-    let fx: number, fz: number;
-    if (player.seated) {
-      fx = -Math.sin(player.seated.yaw);
-      fz = -Math.cos(player.seated.yaw);
-    } else if (e && !e.seat && Math.hypot(e.nx, e.nz) > 0.5) {
-      fx = -e.nx;
-      fz = -e.nz;
-    } else {
-      const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-      fx = f.x;
-      fz = f.z;
-      // Latched on arrival: looking round doesn't swing the panel.
-      if (tableFwdFor === st) ({ x: fx, y: fz } = tableFwd);
-    }
-    if (tableFwdFor !== st) tableFwd.set(fx, fz).normalize();
-    else tableFwd.lerp(new THREE.Vector2(fx, fz).normalize(), 1 - Math.exp(-dt * 3)).normalize();
-    tableFwdFor = st;
-    const body = player.standPoint();
-    const headY = camera.getWorldPosition(new THREE.Vector3()).y;
-    tablePanel.update(dt, true, panelPose(body, tableFwd.x, tableFwd.y, headY, interaction.surfaceY()));
+    tablePanel.update(dt, on);
   };
   renderer.domElement.addEventListener('click', () => {
     // Clicking the room in free-cursor mode while standing re-captures the mouse.

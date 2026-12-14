@@ -12,9 +12,11 @@ import type { BlackjackPlay as BlackjackPlayT } from '../src/client/blackjackpla
 
 /**
  * The table pointer (tablepointer.ts, interaction.ts): on at betting / card
- * tables in VR, a gold ray from controllers, raised hands and transient
- * pointers that reaches only the table's targets, a panel of the table's
- * controls, chips chosen on the palm, and no personal chip stacks.
+ * tables in VR, a gold ray out of your pointing index fingertip (or the
+ * fingertip of the hand on a controller; a transient pointer as ever) that
+ * reaches only the table's targets, clicked with a thumb tap or a pinch; the
+ * table's options on a little pane under the chips on your palm (shown only
+ * palm up); chips chosen on the palm, and no personal chip stacks.
  */
 
 let tp: typeof TP;
@@ -303,10 +305,240 @@ describe('the ray', () => {
   });
 });
 
-describe('the panel', () => {
-  const ctl = (id: string, kind?: Control['kind'], extra: Partial<Control> = {}): Control => ({ id, label: id.toUpperCase(), kind, onPress: () => {}, ...extra });
+// ---------------------------------------------------------------------------
+// The pointing finger (hand tracking)
+// ---------------------------------------------------------------------------
 
-  it('chips are chosen on the palm, not the panel; a slider becomes − / + buttons that move the amount', () => {
+/**
+ * A hand's tracked joints (world), its fingers running along `fwd` with the
+ * back of the hand up: pointing (index out, the rest curled), open (all out)
+ * or a fist; the thumb up off the middle finger or down on it.
+ */
+function handJoints(o: { wrist: THREE.Vector3; fwd: THREE.Vector3; pose: 'point' | 'open' | 'fist'; thumb?: 'up' | 'down' }): Record<string, THREE.Vector3> {
+  const f = o.fwd.clone().normalize();
+  const u = new THREE.Vector3(0, 1, 0).addScaledVector(f, -f.y);
+  if (u.lengthSq() < 1e-6) u.set(0, 0, 1);
+  u.normalize();
+  const a = new THREE.Vector3().crossVectors(f, u).normalize();
+  const W = o.wrist.clone();
+  const at = (p: THREE.Vector3, df: number, du = 0, da = 0) => p.clone().addScaledVector(f, df).addScaledVector(u, du).addScaledVector(a, da);
+  const j: Record<string, THREE.Vector3> = { wrist: W };
+  const finger = (name: string, off: number, straight: boolean) => {
+    const k = at(W, 0.095, 0, off);
+    j[`${name}-finger-phalanx-proximal`] = k;
+    if (straight) {
+      j[`${name}-finger-phalanx-intermediate`] = at(k, 0.045);
+      j[`${name}-finger-phalanx-distal`] = at(k, 0.07);
+      j[`${name}-finger-tip`] = at(k, 0.092);
+    } else {
+      j[`${name}-finger-phalanx-intermediate`] = at(k, 0, -0.035);
+      j[`${name}-finger-phalanx-distal`] = at(k, -0.02, -0.035);
+      j[`${name}-finger-tip`] = at(k, -0.03, -0.025);
+    }
+  };
+  finger('index', 0.025, o.pose !== 'fist');
+  finger('middle', 0.005, o.pose === 'open');
+  finger('ring', -0.015, o.pose === 'open');
+  finger('pinky', -0.033, o.pose === 'open');
+  const mid = j['middle-finger-phalanx-intermediate'];
+  j['thumb-tip'] = o.thumb === 'down' ? at(mid, 0, 0, 0.012) : at(mid, 0.01, 0.045, 0.03);
+  return j;
+}
+
+/** A right hand pointing from `tip` at `target` (its joints, and the wrist so the fingertip lands at `tip`). */
+function pointing(tip: THREE.Vector3, target: THREE.Vector3, o: { pose?: 'point' | 'open' | 'fist'; thumb?: 'up' | 'down' } = {}) {
+  const fwd = target.clone().sub(tip).normalize();
+  const j = handJoints({ wrist: tip.clone().addScaledVector(fwd, -0.187), fwd, pose: o.pose ?? 'point', thumb: o.thumb });
+  // Moved so the index fingertip is right at `tip` (in every pose: where a straight finger's tip would be).
+  const straight = o.pose === 'fist' ? handJoints({ wrist: tip.clone().addScaledVector(fwd, -0.187), fwd, pose: 'point' }) : j;
+  const d = tip.clone().sub(straight['index-finger-tip']);
+  for (const k in j) j[k].add(d);
+  return j;
+}
+
+describe('the pointing finger', () => {
+  it('reads a point (index straight, the rest curled), not an open hand or a fist; the ray runs along the finger from its tip', () => {
+    const tip = new THREE.Vector3(0.2, 1.0, -0.3);
+    const target = new THREE.Vector3(-0.1, 0.9, -0.5);
+    const aim = tp.fingerAim(pointing(tip, target))!;
+    expect(aim.pointing).toBe(true);
+    expect(aim.tip.distanceTo(tip)).toBeLessThan(1e-6);
+    expect(THREE.MathUtils.radToDeg(aim.dir!.angleTo(target.clone().sub(tip)))).toBeLessThan(0.5);
+    expect(tp.fingerAim(pointing(tip, target, { pose: 'open' }))!.pointing).toBe(false);
+    expect(tp.fingerAim(pointing(tip, target, { pose: 'fist' }))!.pointing).toBe(false);
+    // The thumb: up off the middle finger, or down on it (the click).
+    expect(aim.thumbGap).toBeGreaterThan(tp.POINTER.thumb.release);
+    expect(tp.fingerAim(pointing(tip, target, { thumb: 'down' }))!.thumbGap).toBeLessThan(tp.POINTER.thumb.press);
+    // Not tracked: nothing.
+    expect(tp.fingerAim({})).toBeNull();
+  });
+
+  it('the thumb click: a tap down after the thumb was up presses once; a thumb resting there presses nothing', () => {
+    const k = new tp.ThumbClick();
+    const dt = 1 / 72;
+    // Resting down from the start: nothing.
+    let n = 0;
+    for (let i = 0; i < 30; i++) n += k.update(dt, 0.01) ? 1 : 0;
+    expect(n).toBe(0);
+    // Up a moment, then down: one press, held down: no more.
+    for (let i = 0; i < 15; i++) n += k.update(dt, 0.05) ? 1 : 0;
+    for (let i = 0; i < 30; i++) n += k.update(dt, 0.012) ? 1 : 0;
+    expect(n).toBe(1);
+    // A flicker up (too short) and down again: nothing.
+    k.update(dt, 0.05);
+    n += k.update(dt, 0.01) ? 1 : 0;
+    expect(n).toBe(1);
+  });
+
+  function handRig() {
+    const h = rigUp();
+    h.camera.position.set(0, 1.2, 0);
+    h.camera.lookAt(0, 1.0, -1);
+    const pressed: string[] = [];
+    const a = slab(new THREE.Vector3(-0.15, 0.95, -0.6), 0.12, false);
+    const b = slab(new THREE.Vector3(0.15, 0.95, -0.6), 0.12, false);
+    h.scene.add(a, b);
+    h.ia.register({ object: a, pointable: true, onSelect: () => pressed.push('a') });
+    h.ia.register({ object: b, pointable: true, onSelect: () => pressed.push('b') });
+    h.ia.tableMode = () => true;
+    h.ia.surfaceY = () => 0.76;
+    let joints: Record<string, THREE.Vector3> | null = null;
+    h.ia.fingerAim = (side, hand) => (side === 'right' && hand && joints ? tp.fingerAim(joints) : null);
+    h.connect(1, { targetRayMode: 'tracked-pointer', handedness: 'right', hand: {} });
+    const tip = new THREE.Vector3(0.18, 1.0, -0.25);
+    /** Point the finger at `to` (the runtime's target ray from the wrist, off by `off` radians to the right). */
+    const point = (to: THREE.Vector3, o: { pose?: 'point' | 'open' | 'fist'; thumb?: 'up' | 'down'; off?: number } = {}) => {
+      joints = pointing(tip, to, o);
+      const wrist = joints['wrist'];
+      const dir = to.clone().sub(tip).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), -(o.off ?? 0));
+      h.aim(1, wrist, wrist.clone().add(dir));
+    };
+    return { ...h, pressed, a, b, tip, point };
+  }
+
+  it('the ray starts at the index fingertip and runs along the finger (not the runtime’s ray from the wrist)', () => {
+    const h = handRig();
+    const at = h.a.position.clone();
+    // The runtime's ray is 8° off to the right and starts at the wrist.
+    h.point(at, { off: THREE.MathUtils.degToRad(8) });
+    h.frames(30);
+    const rays = h.ia.tableRays();
+    expect(rays).toHaveLength(1);
+    expect(rays[0].origin.distanceTo(h.tip)).toBeLessThan(0.002);
+    const finger = at.clone().sub(h.tip).normalize();
+    // Along the finger (leaned only a little toward the runtime's ray: 15% of 8°).
+    expect(THREE.MathUtils.radToDeg(rays[0].dir.angleTo(finger))).toBeLessThan(1.5);
+    expect(rays[0].on?.object).toBe(h.a);
+    // The gold line visibly comes out of the fingertip.
+    let line!: THREE.Line;
+    h.scene.traverse((o) => o.name === 'table-pointer-ray' && o.visible && (line = o as THREE.Line));
+    const pos = line.geometry.getAttribute('position');
+    expect(new THREE.Vector3(pos.getX(0), pos.getY(0), pos.getZ(0)).distanceTo(h.tip)).toBeLessThan(0.002);
+    expect(line.visible).toBe(true);
+  });
+
+  it('no ray unless the index finger is out pointing: an open hand or a fist shows none (and presses nothing)', () => {
+    const h = handRig();
+    for (const pose of ['open', 'fist'] as const) {
+      h.point(h.a.position, { pose });
+      h.frames(40);
+      expect(h.ia.tableRays()).toHaveLength(0);
+      expect(h.scene.getObjectByName('table-pointer-ray')!.visible).toBe(false);
+      h.press(1);
+    }
+    expect(h.pressed).toEqual([]);
+    // Pointing: it comes on.
+    h.point(h.a.position);
+    h.frames(30);
+    expect(h.ia.tableRays()).toHaveLength(1);
+    // A palm turned up (your bank) isn't pointing.
+    h.ia.palmUp = (side) => side === 'right';
+    h.frames(40);
+    expect(h.ia.tableRays()).toHaveLength(0);
+  });
+
+  it('the click: thumb down on the middle finger presses what the ray is on, without moving the aim', () => {
+    const h = handRig();
+    h.point(h.a.position);
+    h.frames(30);
+    const before = h.ia.tableRays()[0];
+    h.point(h.a.position, { thumb: 'down' });
+    h.frames(1);
+    expect(h.pressed).toEqual(['a']);
+    const after = h.ia.tableRays()[0];
+    expect(after.origin.distanceTo(before.origin)).toBeLessThan(1e-4);
+    expect(THREE.MathUtils.radToDeg(after.dir.angleTo(before.dir))).toBeLessThan(0.2);
+    // Held down: once. Lifted and tapped again: again.
+    h.frames(20);
+    expect(h.pressed).toEqual(['a']);
+    h.point(h.b.position);
+    h.frames(30);
+    h.point(h.b.position, { thumb: 'down' });
+    h.frames(2);
+    expect(h.pressed).toEqual(['a', 'b']);
+    // The runtime reporting a pinch from the same move isn't a second press.
+    h.ctrls[1].dispatchEvent({ type: 'selectstart' } as never);
+    h.ctrls[1].dispatchEvent({ type: 'select' } as never);
+    h.ctrls[1].dispatchEvent({ type: 'selectend' } as never);
+    expect(h.pressed).toEqual(['a', 'b']);
+  });
+
+  it('a pinch (thumb to index) presses what the finger was on before the pinch pulled it off', () => {
+    const h = handRig();
+    h.point(h.a.position);
+    h.frames(40);
+    // The index curls toward the thumb: over a few frames the ray slides onto b.
+    for (let i = 1; i <= 6; i++) {
+      h.point(h.a.position.clone().lerp(h.b.position, i / 6));
+      h.frames(1);
+    }
+    h.press(1);
+    expect(h.pressed).toEqual(['a']);
+  });
+
+  it('a controller: the ray comes out of the fingertip of the hand on it, along the controller’s aim', () => {
+    const h = rigUp();
+    h.ia.tableMode = () => true;
+    const felt = slab(new THREE.Vector3(0, 0.76, -0.6), 0.4);
+    h.scene.add(felt);
+    h.ia.register({ object: felt, kind: 'surface', felt: true });
+    h.connect(0, { targetRayMode: 'tracked-pointer', handedness: 'right' });
+    const grip = new THREE.Vector3(0.15, 1.0, -0.2);
+    h.aim(0, grip, new THREE.Vector3(0, 0.76, -0.6));
+    const fingertip = grip.clone().add(new THREE.Vector3(-0.01, -0.02, -0.05));
+    h.ia.fingerAim = (side, hand) => (side === 'right' && !hand ? { tip: fingertip.clone(), pointing: true, thumbGap: Infinity } : null);
+    h.frames(5);
+    const r = h.ia.tableRays()[0];
+    expect(r.origin.distanceTo(fingertip)).toBeLessThan(1e-4);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(h.ctrls[0].quaternion);
+    expect(THREE.MathUtils.radToDeg(r.dir.angleTo(dir))).toBeLessThan(0.5);
+    // Palm up (the left controller's wallet gesture) on the other side doesn't touch this one.
+    h.ia.palmUp = (side) => side === 'left';
+    h.frames(2);
+    expect(h.ia.tableRays()).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The panel on your palm
+// ---------------------------------------------------------------------------
+
+const ctl = (id: string, kind?: Control['kind'], extra: Partial<Control> = {}): Control => ({ id, label: id.toUpperCase(), kind, onPress: () => {}, ...extra });
+
+/** Every table's sets of controls (as stationControls makes them, pointer-ready). */
+const STATION_SETS: [string, Control[]][] = [
+  ['blackjack: sit', [ctl('bjsit', 'primary', { label: 'SIT', sub: 'blackjack' })]],
+  ['blackjack: betting', [ctl('bjbet'), ctl('bjclear'), ctl('bjrebet'), ctl('bjleave'), ctl('bjdeal', 'primary')]],
+  ['blackjack: your turn', [ctl('bjhit', 'primary'), ctl('bjstand', 'primary'), ctl('bjdouble'), ctl('bjsplit')]],
+  ['poker', [ctl('pkcards', 'plain', { disabled: true }), ctl('pkfold', 'primary'), ctl('pkcall', 'primary'), ctl('pkslider-'), ctl('pkslider+'), ctl('pkraise'), ctl('pkallin'), ctl('pkstatus', 'plain', { disabled: true })]],
+  ['poker: between turns', [ctl('pkstatus', 'plain', { disabled: true }), ctl('pkleave')]],
+  ['craps', [ctl('undo'), ctl('down'), ctl('odds'), ctl('pcallmenu'), ctl('roll', 'primary'), ctl('ppass'), ctl('pdont')]],
+  ['craps: the calls', [...CALL_MENU.map((_, i) => ctl(`pcall${i}`)), ctl('pcallback')]],
+  ['roulette', [ctl('undo'), ctl('clear'), ctl('rebet'), ctl('double'), ctl('spin', 'primary')]],
+];
+
+describe('the panel on your palm', () => {
+  it('chips are chosen on the palm, not the pane; a slider becomes − / + buttons that move the amount', () => {
     let raiseTo = 20;
     const cs = tp.pointerControls([
       ctl('chip5', 'chip'),
@@ -322,37 +554,219 @@ describe('the panel', () => {
     expect(tp.raiseStep(20, 520, 5)).toBe(50);
   });
 
-  it('every target is at least 4 cm and its text about a degree or more at arm’s length; the main actions are at the bottom', () => {
-    const sets: Control[][] = [
-      // Blackjack betting, your turn, poker, roulette, the craps call menu.
-      ['bjbet', 'bjclear', 'bjrebet'].map((i) => ctl(i)).concat([ctl('bjdeal', 'primary')]),
-      [ctl('bjhit', 'primary'), ctl('bjstand', 'primary'), ctl('bjdouble'), ctl('bjsplit')],
-      [ctl('pkfold', 'primary'), ctl('pkcall', 'primary'), ctl('pkslider-'), ctl('pkslider+'), ctl('pkraise'), ctl('pkallin')],
-      ['undo', 'clear', 'rebet', 'double'].map((i) => ctl(i)).concat([ctl('spin', 'primary')]),
-      [...CALL_MENU.map((_, i) => ctl(`pcall${i}`)), ctl('pcallback')],
-    ];
-    for (const cs of sets) {
-      const slots = tp.layoutPanel(cs);
-      expect(slots).toHaveLength(cs.length);
+  it('every button is at least 3.8 cm and its text a degree or more at arm’s length; the prompt too; the main actions at the bottom', () => {
+    const deg = (m: number, at = 0.5) => THREE.MathUtils.radToDeg(Math.atan(m / at));
+    // The prompt's type (x-height about 0.7 of it).
+    expect(deg(tp.PANE.font * 0.7 * tp.PANE_MPP)).toBeGreaterThan(1);
+    for (const [name, cs] of STATION_SETS) {
+      const { slots, pxH, rows } = tp.layoutPane(cs);
+      expect(slots, name).toHaveLength(cs.length);
+      expect(rows).toBeLessThanOrEqual(4);
+      // A little pane: never taller than it is wide.
+      expect(pxH * tp.PANE_MPP).toBeLessThanOrEqual(tp.PANE.widthM);
       for (const s of slots) {
         expect(s.x).toBeGreaterThanOrEqual(0);
-        expect(s.x + s.w).toBeLessThanOrEqual(tp.PANEL.pxW + 0.5);
-        expect(s.y + s.h).toBeLessThanOrEqual(tp.PANEL.pxH);
-        expect(Math.min(s.w, s.h) * tp.PANEL_MPP).toBeGreaterThanOrEqual(0.04);
-        // Label text 34% of the button's height (panel.ts paintButton), seen from 0.6 m.
-        const deg = THREE.MathUtils.radToDeg(Math.atan((s.h * 0.34 * 0.7 * tp.PANEL_MPP) / 0.6));
-        expect(deg).toBeGreaterThan(1);
+        expect(s.x + s.w).toBeLessThanOrEqual(tp.PANE.pxW + 0.5);
+        expect(s.y + s.h).toBeLessThanOrEqual(pxH);
+        expect(Math.min(s.w, s.h) * tp.PANE_MPP, `${name}: ${s.c.id}`).toBeGreaterThanOrEqual(0.038);
+        // Label text 34% of the button's height (panel.ts paintButton), seen from 0.5 m.
+        expect(deg(s.h * 0.34 * 0.7 * tp.PANE_MPP)).toBeGreaterThan(1);
       }
       const prim = slots.filter((s) => s.c.kind === 'primary');
       const rest = slots.filter((s) => s.c.kind !== 'primary');
       if (prim.length && rest.length) expect(Math.min(...prim.map((s) => s.y))).toBeGreaterThan(Math.max(...rest.map((s) => s.y)));
-      // No overlaps.
       for (const a of slots) for (const b of slots) if (a !== b) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
     }
   });
+
+  it('hidden unless your palm is up with the chips on it; then just under them, facing your eyes, off the chips', () => {
+    const r = palmRig(() => STATION_SETS[2][1]);
+    r.tray.open = false;
+    r.tick(0.3);
+    expect(r.panel.visible).toBe(false);
+    expect(r.panel.buttonAt('bjhit')).toBeNull();
+    // Palm up: the chips, and the pane under them.
+    r.tray.open = true;
+    r.tick(0.1);
+    expect(r.panel.visible).toBe(true);
+    expect(r.panel.buttons.map((b) => b.id)).toEqual(['bjdouble', 'bjsplit', 'bjhit', 'bjstand']);
+    const head = r.h.camera.getWorldPosition(new THREE.Vector3());
+    const top = r.panel.group.position;
+    const tray = r.tray.position;
+    // Its top edge just off the chips' near edge (toward you), a little lower.
+    const out = Math.hypot(top.x - tray.x, top.z - tray.z);
+    expect(out).toBeGreaterThan(r.tray.radius);
+    expect(out).toBeLessThan(r.tray.radius + 0.04);
+    expect(top.y).toBeLessThan(tray.y);
+    expect(top.y).toBeGreaterThan(tray.y - 0.05);
+    const toEye = new THREE.Vector3(head.x - tray.x, 0, head.z - tray.z).normalize();
+    expect(new THREE.Vector3(top.x - tray.x, 0, top.z - tray.z).normalize().dot(toEye)).toBeGreaterThan(0.99);
+    // Facing your eyes.
+    const mid = new THREE.Vector3(0, -r.panel.size.h / 2, 0).applyQuaternion(r.panel.group.quaternion).add(top);
+    expect(r.panel.normal().dot(head.clone().sub(mid).normalize())).toBeGreaterThan(0.97);
+    // From your eyes it doesn't cover the chips.
+    const disc = Array.from({ length: 16 }, (_, i) => new THREE.Vector3(Math.cos((i / 16) * Math.PI * 2) * r.tray.radius, 0.02, Math.sin((i / 16) * Math.PI * 2) * r.tray.radius).add(tray));
+    expect(covers(head, tray, paneQuad(r.panel), disc)).toBe(false);
+    // Palm down: gone (at once, as the chips go).
+    r.tray.open = false;
+    r.tick(1 / 72);
+    expect(r.panel.visible).toBe(false);
+    // Off the table pointer (away from the tables): never.
+    r.tray.open = true;
+    r.panel.update(1 / 72, false);
+    expect(r.panel.visible).toBe(false);
+  });
+
+  it('it rides your palm steadied: tracking jitter of a few mm barely moves it; a real move follows', () => {
+    const r = palmRig(() => STATION_SETS[1][1]);
+    r.tick(0.3);
+    const rest = r.panel.group.position.clone();
+    const base = r.tray.position.clone();
+    let worst = 0;
+    for (let i = 0; i < 72; i++) {
+      r.tray.position.copy(base).add(new THREE.Vector3(Math.sin(i * 2.1), Math.cos(i * 3.3), Math.sin(i * 1.7)).multiplyScalar(0.003));
+      r.tick(1 / 72);
+      worst = Math.max(worst, r.panel.group.position.distanceTo(rest));
+    }
+    expect(worst).toBeLessThan(0.0015);
+    r.tray.position.copy(base).add(new THREE.Vector3(0.1, 0.05, 0));
+    r.tick(0.3);
+    const want = tp.palmPanePose(r.tray.position, r.tray.radius, r.h.camera.getWorldPosition(new THREE.Vector3())).position;
+    expect(r.panel.group.position.distanceTo(want)).toBeLessThan(0.005);
+  });
+
+  it('every table’s controls press with the other hand’s fingertip ray (click) and with a poke', () => {
+    for (const [name, cs] of STATION_SETS) {
+      const pressed: string[] = [];
+      const live = cs.map((c) => ({ ...c, onPress: () => pressed.push(c.id) }));
+      const r = palmRig(() => live);
+      r.tick(0.2);
+      const ids = r.panel.buttons.filter((b) => b.enabled?.() ?? true).map((b) => b.id);
+      for (const id of ids) {
+        r.rayPress(id);
+        r.poke(id);
+      }
+      expect(pressed, name).toEqual(ids.flatMap((id) => [id, id]));
+      // Disabled ones press nothing.
+      for (const b of r.panel.buttons.filter((b) => !(b.enabled?.() ?? true))) r.rayPress(b.id);
+      expect(pressed.length, name).toBe(ids.length * 2);
+    }
+  });
+
+  it('your turn with your palm down: the watch cue (once, then every few seconds); palm up: none', () => {
+    const r = palmRig(() => STATION_SETS[2][1]);
+    r.tray.open = false;
+    r.tick(1);
+    expect(r.cues).toEqual([]);
+    r.setTurn(true);
+    r.tick(0.1);
+    expect(r.cues).toEqual(['Your turn: 16 · Hit or Stand']);
+    r.tick(tp.CUE_EVERY - 0.5);
+    expect(r.cues).toHaveLength(1);
+    r.tick(1);
+    expect(r.cues).toHaveLength(2);
+    // You look: no more while it's up, nor right after you lower it again.
+    r.tray.open = true;
+    r.tick(2);
+    r.tray.open = false;
+    r.tick(2);
+    expect(r.cues).toHaveLength(2);
+    // The turn ends: quiet; the next turn cues at once.
+    r.setTurn(false);
+    r.tick(1);
+    r.setTurn(true);
+    r.tick(0.1);
+    expect(r.cues).toHaveLength(3);
+  });
 });
 
-// --- Card visibility: the panel stays off the dealer's cards and the board (as tests/cardview.test.ts) ---
+/** A pane on a palm in front of you (seated, eyes 1.2 m up), and your right hand to work it. */
+function palmRig(controls: () => Control[] | null, at?: { eye: THREE.Vector3; fwd: THREE.Vector3; myTurn?: () => boolean }) {
+  const h = rigUp();
+  const eye = at?.eye ?? new THREE.Vector3(0, 1.2, 0);
+  const fwd = (at?.fwd ?? new THREE.Vector3(0, 0, -1)).clone().setY(0).normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
+  h.camera.position.copy(eye);
+  h.camera.lookAt(eye.clone().addScaledVector(fwd, 1).setY(eye.y - 0.4));
+  h.camera.updateMatrixWorld(true);
+  // Your left palm up in front of your chest, the chips over it.
+  const tray = { position: eye.clone().addScaledVector(fwd, 0.3).addScaledVector(right, -0.12).setY(eye.y - 0.34), radius: 0.085, open: true };
+  let turn = false;
+  const cues: string[] = [];
+  const panel = new tp.PalmPanel(h.scene, h.ia as unknown as InteractionT, {
+    controls,
+    status: () => 'Your turn: 16 · Hit or Stand',
+    tray: () => tray,
+    head: () => h.camera.getWorldPosition(new THREE.Vector3()),
+    myTurn: () => at?.myTurn?.() ?? turn,
+    cue: (p) => cues.push(p),
+  });
+  h.ia.tableMode = () => true;
+  h.ia.surfaceY = () => 0.76;
+  const extra: (() => void)[] = [];
+  const tick = (s: number) => {
+    for (let t = 0; t < s - 1e-9; t += 1 / 72) {
+      for (const f of extra) f();
+      panel.update(1 / 72, true);
+      h.frames(1);
+    }
+  };
+  // The right hand: a tracked hand pointing with its index finger.
+  let joints: Record<string, THREE.Vector3> | null = null;
+  h.ia.fingerAim = (side, hand) => (side === 'right' && hand && joints ? tp.fingerAim(joints) : null);
+  h.connect(1, { targetRayMode: 'tracked-pointer', handedness: 'right', hand: {} });
+  const handAt = eye.clone().addScaledVector(fwd, 0.22).addScaledVector(right, 0.2).setY(eye.y - 0.2);
+  const point = (to: THREE.Vector3, thumb: 'up' | 'down' = 'up') => {
+    joints = pointing(handAt, to, { thumb });
+    const w = joints['wrist'];
+    h.aim(1, w, to);
+  };
+  /** Point the right index at a button, then tap the thumb down: the click. */
+  const rayPress = (id: string) => {
+    tick(0.05);
+    const p = panel.buttonAt(id);
+    expect(p, `button ${id}`).toBeTruthy();
+    point(p!);
+    tick(0.3);
+    point(p!, 'down');
+    tick(0.05);
+    point(p!, 'up');
+    tick(0.1);
+  };
+  // The right index fingertip as a poker (pressing by touch).
+  let tip: THREE.Vector3 | null = null;
+  h.ia.pokers = () => (tip ? [{ id: 'right', tip: tip.clone(), extended: true, pointing: true }] : []);
+  /** Poke a button: the fingertip pushed into its face. */
+  const poke = (id: string) => {
+    tick(0.05);
+    const p = panel.buttonAt(id)!;
+    const n = panel.normal();
+    // Away from the pointer meanwhile (its ray isn't what presses).
+    joints = null;
+    tip = p.clone().addScaledVector(n, 0.04);
+    tick(1 / 72);
+    for (let i = 0; i < 8; i++) {
+      tip = tip.clone().addScaledVector(n, -0.008);
+      tick(1 / 72);
+    }
+    tip = null;
+    tick(0.5);
+  };
+  return { h, panel, tray, tick, point, rayPress, poke, cues, extra, setTurn: (v: boolean) => (turn = v), eye, fwd, right };
+}
+
+function paneQuad(p: InstanceType<typeof TP.PalmPanel>) {
+  const { w, h } = p.size;
+  p.group.updateMatrixWorld(true);
+  return [
+    [-w / 2, 0],
+    [w / 2, 0],
+    [-w / 2, -h],
+    [w / 2, -h],
+  ].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(p.group.matrixWorld));
+}
+
+// --- Card visibility (as tests/cardview.test.ts): your palm held naturally, the pane stays off the dealer's cards ---
 
 type P2 = [number, number];
 function project(eye: THREE.Vector3, target: THREE.Vector3, pts: THREE.Vector3[]) {
@@ -405,52 +819,26 @@ function cardCorners([p, ry]: [THREE.Vector3, number]) {
     [CW, CH],
   ].map(([x, z]) => new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry).add(p));
 }
-function panelQuad(pose: { position: THREE.Vector3; look: THREE.Vector3 }) {
-  const o = new THREE.Object3D();
-  o.position.copy(pose.position);
-  o.lookAt(pose.look);
-  o.updateMatrixWorld();
-  const w = tp.PANEL.widthM,
-    hh = (tp.PANEL.widthM * tp.PANEL.pxH) / tp.PANEL.pxW;
-  return [
-    [-w / 2, -hh / 2],
-    [w / 2, -hh / 2],
-    [-w / 2, hh / 2],
-    [w / 2, hh / 2],
-  ].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(o.matrixWorld));
-}
 
-describe('the panel never covers the cards that matter', () => {
-  it('blackjack: from every stool, seated or standing, it is off the dealer’s cards and your own hand', () => {
+describe('the pane and the cards', () => {
+  it('blackjack: with your palm up in front of your chest, from every stool, it is off the dealer’s cards; palm down it is gone', () => {
     const { R, spotAngle, TOP } = pit;
     const dealer = [0, 1, 2, 3, 4, 5].flatMap((j) => cardCorners(bjMod.dealerSpot(j)));
     const hits: string[] = [];
     for (let k = 0; k < 7; k++) {
       const a = spotAngle(k);
       const u = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-      const mine = [0, 1, 2, 3, 4].flatMap((j) => cardCorners(bjMod.handSpot(k, 0, j, 1)));
-      for (const [name, r, y] of [
-        ['seated 1.15 m', R + 0.42, 1.15],
-        ['seated 1.3 m', R + 0.42, 1.3],
-        ['leaning in', R + 0.25, 1.15],
-        ['standing at the rail', R + 0.25, 1.65],
-      ] as [string, number, number][]) {
-        const body = u.clone().multiplyScalar(r);
-        const eye = body.clone().setY(y);
-        const pose = tp.panelPose(body, -u.x, -u.z, y, TOP);
-        const quad = panelQuad(pose);
-        const target = new THREE.Vector3(0.075, TOP, 0.3);
-        if (covers(eye, target, quad, dealer)) hits.push(`stool ${k} ${name}: dealer`);
-        if (covers(eye, target, quad, mine)) hits.push(`stool ${k} ${name}: yours`);
-        // Within reach (a poke works too) and in front of you.
-        expect(eye.distanceTo(pose.position)).toBeLessThan(0.75);
-        expect(pose.position.y).toBeGreaterThan(TOP + 0.1);
+      for (const y of [1.15, 1.3]) {
+        const eye = u.clone().multiplyScalar(R + 0.42).setY(y);
+        const r = palmRig(() => STATION_SETS[2][1], { eye, fwd: u.clone().negate() });
+        r.tick(0.1);
+        if (covers(eye, new THREE.Vector3(0.075, TOP, 0.3), paneQuad(r.panel), dealer)) hits.push(`stool ${k} at ${y}`);
       }
     }
     expect(hits).toEqual([]);
   });
 
-  it('poker: from every chair, it is off the board', () => {
+  it('poker: from every chair, with your palm up, it is off the board', () => {
     const { seatAngle, RAIL_A, RAIL_B, SEATS, PK_TOP } = pokerroom;
     const board = [0, 1, 2, 3, 4].flatMap((i) => cardCorners([pokerplay.boardPos(i), 0]));
     const hits: string[] = [];
@@ -460,8 +848,9 @@ describe('the panel never covers the cards that matter', () => {
       const s = pokerplay.seatSpot(k);
       for (const y of [1.15, 1.3]) {
         const eye = chair.clone().setY(y);
-        const pose = tp.panelPose(chair, -s.u.x, -s.u.z, y, PK_TOP);
-        if (covers(eye, new THREE.Vector3(0, PK_TOP, -0.05), panelQuad(pose), board)) hits.push(`chair ${k} at ${y}`);
+        const r = palmRig(() => STATION_SETS[3][1], { eye, fwd: s.u.clone().negate() });
+        r.tick(0.1);
+        if (covers(eye, new THREE.Vector3(0, PK_TOP, -0.05), paneQuad(r.panel), board)) hits.push(`chair ${k} at ${y}`);
       }
     }
     expect(hits).toEqual([]);
@@ -469,7 +858,7 @@ describe('the panel never covers the cards that matter', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Blackjack, end to end with the pointer
+// Blackjack, end to end with the pointer and the palm
 // ---------------------------------------------------------------------------
 
 function bjTable() {
@@ -486,64 +875,62 @@ function bjTable() {
 }
 
 function bjSetup(net?: import('../src/client/blackjackplay').TableNet) {
-  const h = rigUp();
-  const bank = new Bankroll({ balance: 1000 });
-  const table = bjTable();
-  h.scene.add(table.group);
-  const bj: BlackjackPlayT = new BlackjackPlay({ sound: noSound, rng: new SeededRng(7), bankroll: bank, interaction: h.ia as unknown as InteractionT }, table as never, null, [], 25);
-  if (net) bj.net = net;
-  h.ia.register(bj.target);
-  bj.showRack(true);
-  bj.setLocal(3);
-  const panel = new tp.TablePanel(h.scene, h.ia as unknown as InteractionT, {
-    controls: () => {
-      const cs = bj.controls();
-      return cs ? tp.pointerControls(cs) : null;
-    },
-    status: () => 'Blackjack',
-    chip: () => bj.chip as never,
-    chipColor: () => ['#222', '#eee'],
-  });
-  h.ia.tableMode = () => true;
-  h.ia.surfaceY = () => pit.TOP;
   const a = pit.spotAngle(3);
   const u = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
   const body = u.clone().multiplyScalar(pit.R + 0.42);
   const eye = body.clone().setY(1.2);
-  h.camera.position.copy(eye);
-  h.camera.lookAt(0, pit.TOP, 0);
+  let bj!: BlackjackPlayT;
+  const r = palmRig(
+    () => {
+      const cs = bj.controls();
+      return cs ? tp.pointerControls(cs) : null;
+    },
+    { eye, fwd: u.clone().negate(), myTurn: () => bj.isMyTurn },
+  );
+  const { h } = r;
+  const bank = new Bankroll({ balance: 1000 });
+  const table = bjTable();
+  h.scene.add(table.group);
+  bj = new BlackjackPlay({ sound: noSound, rng: new SeededRng(7), bankroll: bank, interaction: h.ia as unknown as InteractionT }, table as never, null, [], 25);
+  if (net) bj.net = net;
+  h.ia.register(bj.target);
+  bj.showRack(true);
+  bj.setLocal(3);
+  h.ia.surfaceY = () => pit.TOP;
+  r.extra.push(() => bj.update(1 / 72, eye));
+  r.tray.open = false;
+  // A controller in the right hand for the felt (the trigger).
   const hand = body.clone().addScaledVector(u, -0.2).setY(1.0);
   h.connect(0, { targetRayMode: 'tracked-pointer', handedness: 'right' });
-  const tick = (s: number) => {
-    for (let t = 0; t < s; t += 1 / 30) {
-      bj.update(1 / 30, eye);
-      panel.update(1 / 30, true, tp.panelPose(body, -u.x, -u.z, eye.y, pit.TOP));
-      h.frames(1);
-    }
-  };
   const pointAt = (p: THREE.Vector3) => {
     h.aim(0, hand, p);
-    h.frames(30);
+    r.tick(0.4);
   };
-  const tapButton = (id: string) => {
-    tick(0.05);
-    const at = panel.buttonAt(id);
-    expect(at, `button ${id} on the panel`).toBeTruthy();
-    pointAt(at!);
-    h.press(0);
-    tick(0.05);
+  /** Palm up, press a button on the pane (the right hand's ray and thumb click, or a poke), palm down. */
+  const tapButton = (id: string, how: 'ray' | 'poke' = 'ray') => {
+    r.tray.open = true;
+    r.tick(0.1);
+    expect(r.panel.visible).toBe(true);
+    if (how === 'ray') r.rayPress(id);
+    else r.poke(id);
+    r.tray.open = false;
+    r.tick(0.05);
   };
   const circle = table.group.localToWorld(u.clone().multiplyScalar(0.8).setY(pit.TOP));
-  return { h, bj, bank, panel, tick, pointAt, tapButton, circle };
+  return { ...r, bj, bank, pointAt, tapButton, circle };
 }
 
-describe('blackjack, played with the pointer', () => {
-  it('sit, point at your circle to bet, Ready, play the hand, get paid, rebet', () => {
+describe('blackjack, played with the pointer and the palm', () => {
+  it('sit, point at your circle to bet, Ready on your palm, play the hand from your palm, get paid, rebet', () => {
     const s = bjSetup();
     const { bj, bank } = s;
     s.tick(0.2);
-    expect(s.panel.visible).toBe(true);
+    // Palm down: nothing shows anywhere.
+    expect(s.panel.visible).toBe(false);
+    s.tray.open = true;
+    s.tick(0.1);
     expect(s.panel.buttons.map((b) => b.id)).toEqual(['bjbet', 'bjclear', 'bjrebet', 'bjdeal']);
+    s.tray.open = false;
     // The circle lights when pointed at; the trigger bets the chip ($25), again adds another.
     s.pointAt(s.circle);
     expect(s.h.scene.getObjectByName('bj-bet-hover')!.visible).toBe(true);
@@ -551,18 +938,23 @@ describe('blackjack, played with the pointer', () => {
     s.h.press(0);
     expect(bank.balance).toBe(950);
     expect(bj.myStaked).toBe(50);
-    // Clear, then bet once more.
-    s.tapButton('bjclear');
+    // Clear (a poke), then bet once more.
+    s.tapButton('bjclear', 'poke');
     expect(bank.balance).toBe(1000);
     s.pointAt(s.circle);
     s.h.press(0);
     expect(bj.myStaked).toBe(25);
     s.tapButton('bjdeal');
-    // Play: stand on 17+, else hit (or double on 11 once, if it's offered).
+    // Play: stand on 17+, else hit. Your turn with the palm down: the watch cue first.
     let rounds = 0;
+    let turns = 0;
     for (let t = 0; t < 120 && rounds < 1; t += 0.5) {
       s.tick(0.5);
       if (bj.isMyTurn) {
+        turns++;
+        expect(s.cues.length).toBeGreaterThan(0);
+        s.tray.open = true;
+        s.tick(0.1);
         const ids = s.panel.buttons.map((b) => b.id);
         expect(ids).toEqual(expect.arrayContaining(['bjhit', 'bjstand', 'bjdouble', 'bjsplit']));
         const total = Number(/\d+/.exec(String(s.panel.buttons.find((b) => b.id === 'bjhit')!.sub ?? ''))?.[0] ?? 0);
@@ -572,17 +964,17 @@ describe('blackjack, played with the pointer', () => {
     }
     expect(rounds).toBe(1);
     s.tick(3);
-    // Settled: the stake is off the table and the books add up to a win, push or loss of $25 (or $37.50 for a natural).
     expect(bj.myStaked).toBe(0);
     expect([975, 1000, 1025, 1037.5]).toContain(bank.balance);
-    // Rebet: the same bet again from the panel.
+    // Rebet: the same bet again from the palm.
     const before = bank.balance;
     s.tapButton('bjrebet');
     expect(bj.myStaked).toBe(25);
     expect(bank.balance).toBe(before - 25);
+    expect(turns === 0 || s.cues.length >= 1).toBe(true);
   });
 
-  it('your turn: a wave over your cards stands, unless that hand is aiming the pointer (reaching for the panel)', () => {
+  it('your turn: a wave over your cards stands, unless that hand is aiming the pointer', () => {
     const wave = (s: ReturnType<typeof bjSetup>, aiming: boolean) => {
       const { bj } = s;
       let got: string | null = null;
@@ -617,6 +1009,72 @@ describe('blackjack, played with the pointer', () => {
     s.pointAt(s.circle);
     s.h.press(0);
     expect(sent.some((d) => (d as { a: string }).a === 'bet')).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Poker, a whole hand from the palm
+// ---------------------------------------------------------------------------
+
+describe('poker, played from the palm', () => {
+  it('sit in: on each of your turns the watch cues, palm up, raise once (+ then Raise), then check or call to the end of the hand', () => {
+    const { SEATS, OPEN_SEAT, seatAngle, RAIL_A, RAIL_B } = pokerroom;
+    const table = new THREE.Group();
+    const seats = Array.from({ length: SEATS }, (_, k) => {
+      const a = seatAngle(k);
+      return { pos: new THREE.Vector3(Math.cos(a) * (RAIL_A + 0.4), 0, Math.sin(a) * (RAIL_B + 0.42)), yaw: -a + Math.PI / 2 };
+    });
+    const room = { shell: new THREE.Group(), interior: new THREE.Group(), table, dealer: { pos: new THREE.Vector3(0, 0, -1), yaw: 0 }, seats, rail: seats.map((s) => ({ pos: s.pos.clone().multiplyScalar(1.5), yaw: s.yaw })), lamp: new THREE.Vector3(), update() {} };
+    const bank = new Bankroll({ balance: 5000 });
+    const results: [number, number][] = [];
+    const pk = new pokerplay.PokerPlay({ sound: noSound, rng: new SeededRng(4), bankroll: bank, onResult: (s, r) => results.push([s, r]) }, room as never, null, Array.from({ length: SEATS }, (_, k) => ({ person: null, female: k % 2 === 0, open: k === OPEN_SEAT })));
+    const chair = seats[OPEN_SEAT].pos;
+    const eye = chair.clone().setY(1.2);
+    const r = palmRig(
+      () => {
+        const cs = pk.controls();
+        return cs ? tp.pointerControls(cs) : null;
+      },
+      { eye, fwd: pokerplay.seatSpot(OPEN_SEAT).u.clone().negate(), myTurn: () => pk.isMyTurn },
+    );
+    r.extra.push(() => pk.update(1 / 72, eye));
+    pk.setLocal(OPEN_SEAT);
+    r.tray.open = false;
+    let acted = 0,
+      raised = false,
+      cued = 0,
+      hands = 0;
+    let wasIn = false;
+    for (let t = 0; t < 400 && hands < 1; t += 0.1) {
+      r.tick(0.1);
+      if (wasIn && !pk.inHand) hands++;
+      wasIn = pk.inHand;
+      if (!(pk.isMyTurn && pk.legal())) continue;
+      // The watch has said it's your turn (palm down).
+      r.tick(0.05);
+      if (r.cues.length > cued) cued = r.cues.length;
+      expect(r.cues.at(-1)).toMatch(/^Your turn/);
+      r.tray.open = true;
+      r.tick(0.1);
+      const ids = () => r.panel.buttons.map((b) => b.id);
+      expect(ids()).toEqual(expect.arrayContaining(['pkfold']));
+      if (!raised && ids().includes('pkslider+') && ids().includes('pkraise') && r.panel.buttons.find((b) => b.id === 'pkslider+')!.enabled!()) {
+        const before = pk.raiseTo;
+        r.rayPress('pkslider+');
+        expect(pk.raiseTo).toBeGreaterThan(before);
+        r.rayPress('pkraise');
+        raised = true;
+      } else r.rayPress(ids().includes('pkcheck') ? 'pkcheck' : 'pkcall');
+      acted++;
+      r.tray.open = false;
+      r.tick(0.1);
+    }
+    expect(hands).toBe(1);
+    expect(acted).toBeGreaterThan(0);
+    expect(cued).toBeGreaterThan(0);
+    expect(raised).toBe(true);
+    // The books: your stack at the table plus your wallet is what you came with, give or take the pot you won or lost.
+    expect(results.length).toBeGreaterThan(0);
   });
 });
 

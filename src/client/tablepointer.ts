@@ -3,12 +3,11 @@ import type { Control } from './hud';
 import { money } from './game';
 import type { CrapsCall } from '../rules/crapscalls';
 import type { Interaction } from './interaction';
-import { CanvasPanel, GOLD, GOLD_LIGHT, INK, paintButton, roundRect, SERIF, type PanelButton } from './panel';
-import { chipLabel, type ChipDenom } from './textures';
+import { CanvasPanel, GOLD, GOLD_LIGHT, paintButton, roundRect, SERIF, type PanelButton } from './panel';
 
 /**
- * The table pointer (VR): at a betting or card table you point and pinch
- * (hands) or pull the trigger (controllers) instead of handling chips.
+ * The table pointer (VR): at a betting or card table you point and click
+ * instead of handling chips.
  *
  * VR is hands first everywhere else (the "Hands only" comfort setting: no
  * lasers, you touch and grab). At blackjack, poker, craps and roulette that
@@ -16,20 +15,30 @@ import { chipLabel, type ChipDenom } from './textures';
  * chip on your fingertip, felts that bet when touched), so while you're at
  * one of those tables (sitting, or standing at its rail) and the setting
  * "Table pointer" is on auto:
- *  - a short gold ray comes from each controller, or from each hand while
- *    it's raised and pointing forward (its WebXR target ray, smoothed; a
- *    gaze-and-pinch transient pointer works too), with a dot where it lands;
+ *  - a short gold ray comes out of your index fingertip, along the finger,
+ *    while you point (index straight, the other fingers curled) with the
+ *    hand raised (see `fingerAim`); with controllers, out of the fingertip of
+ *    the hand on the controller, along the controller's aim; a gaze-and-pinch
+ *    transient pointer (Android XR) works as it always did. A dot marks where
+ *    it lands;
+ *  - the click: tap your thumb down onto your curled middle finger (it
+ *    doesn't move the pointing finger, so the aim stays put), or the usual
+ *    pinch / trigger (it presses what the ray was on just before the pinch
+ *    pulled the finger off it);
  *  - it reaches only the table's own targets: the betting spots on the
- *    felt, the table panel and the wrist menu (never the floor, people or
- *    things across the room);
- *  - the table panel (`TablePanel`) floats low at your right, by the rail:
- *    the chip picker, Bet / Clear / Rebet, Deal, Hit / Stand / Double /
- *    Split, Fold / Check / Call / Raise (with − / + for the amount), Roll,
- *    Pass / Don't Pass and the craps call menu: the same controls the
- *    screen shows (main.ts stationControls), so the same rules and booking;
- *  - your chips at that table are display only (not grabbable, the wallet
- *    tray stays closed, touching the felt bets nothing); a finger can still
- *    poke the panel's buttons.
+ *    felt, your palm (the chips and the panel under them) and the wrist menu
+ *    (never the floor, people or things across the room);
+ *  - turn your left palm up (a controller too: palm up) and your bank opens
+ *    on it: the balance and the chips, and just under them a little pane of
+ *    the table's options (`PalmPanel`): Sit / Leave, Bet / Clear / Rebet,
+ *    Deal, Hit / Stand / Double / Split, Fold / Check / Call / Raise (with
+ *    − / + for the amount), Roll, Pass / Don't Pass and the craps call menu:
+ *    the same controls the screen shows (main.ts stationControls), so the
+ *    same rules and booking. Point at a button with the other hand, or poke
+ *    it. Palm down: nothing floats anywhere. Your turn with the palm down:
+ *    the watch glows with what to do (and a buzz on a controller);
+ *  - your chips at that table are display only (not grabbable, touching the
+ *    felt bets nothing).
  * Everywhere else nothing changes.
  */
 
@@ -55,6 +64,14 @@ export const POINTER = {
   /** Smoothing time constants (s): a hand's ray is steadied, faster when it really moves; a controller's barely. */
   hand: { slow: 0.11, fast: 0.035, turn: 2.2 },
   ctrl: { slow: 0.025, fast: 0.012, turn: 3 },
+  /** A hand's ray: the finger's own line, leaned this much toward the runtime's target ray (steadier). */
+  blend: 0.15,
+  /** The finger: straight enough to point (bends along it, radians), the others curled this much (0 open .. 1 fist). */
+  finger: { bend: 0.7, others: 0.45 },
+  /** The thumb click: its tip this close (m) to the curled middle finger presses, this far lets go; up this long (s) before a press counts. */
+  thumb: { press: 0.021, release: 0.032, armed: 0.12 },
+  /** A pinch (select) presses what the ray was on this long (s) before it closed (pinching pulls the finger off). */
+  pinchBack: 0.15,
   /** A hand's ray is live when the hand is raised and points forward. */
   raise: {
     /** Hand no lower than this under your eyes (m)... */
@@ -63,6 +80,8 @@ export const POINTER = {
     over: 0.06,
     /** Within this angle of where you look (cos 80°), on the floor plane. */
     ahead: 0.17,
+    /** A finger held out to point (tracked): much wider, so it reaches your other palm across and in front of you (cos 125°). */
+    aheadPointing: -0.57,
     /** Not straight down (dir.y above this). */
     down: -0.93,
     /** Raised this long (s) to come on, lowered this long to go off. */
@@ -99,7 +118,7 @@ export class RaySmoother {
 }
 
 /** Is a hand's ray up and pointing (not resting at your side or on the felt)? */
-export function handRaised(origin: THREE.Vector3, dir: THREE.Vector3, head: THREE.Vector3, lookX: number, lookZ: number, surfaceY: number): boolean {
+export function handRaised(origin: THREE.Vector3, dir: THREE.Vector3, head: THREE.Vector3, lookX: number, lookZ: number, surfaceY: number, ahead: number = POINTER.raise.ahead): boolean {
   const r = POINTER.raise;
   if (origin.y < head.y - r.below || origin.y < surfaceY + r.over) return false;
   if (dir.y < r.down) return false;
@@ -107,7 +126,7 @@ export function handRaised(origin: THREE.Vector3, dir: THREE.Vector3, head: THRE
     l = Math.hypot(lookX, lookZ);
   if (h < 1e-4) return false;
   if (l < 1e-4) return true;
-  return (dir.x * lookX + dir.z * lookZ) / (h * l) >= r.ahead;
+  return (dir.x * lookX + dir.z * lookZ) / (h * l) >= ahead;
 }
 
 /** On after a moment of being true, off after a moment of being false (no flicker). */
@@ -135,18 +154,141 @@ export class Hysteresis {
 }
 
 // ---------------------------------------------------------------------------
-// The table panel
+// The pointing finger
 // ---------------------------------------------------------------------------
 
-/** The panel's canvas and its size in the world. */
-export const PANEL = { pxW: 1024, pxH: 600, widthM: 0.46, gap: 12, pad: 22, status: 58 } as const;
+/** The hand-tracking joints the finger ray reads (WebXR names). */
+export const AIM_JOINTS = [
+  'wrist',
+  'thumb-tip',
+  'index-finger-phalanx-proximal',
+  'index-finger-phalanx-intermediate',
+  'index-finger-phalanx-distal',
+  'index-finger-tip',
+  'middle-finger-phalanx-proximal',
+  'middle-finger-phalanx-intermediate',
+  'middle-finger-phalanx-distal',
+  'middle-finger-tip',
+  'ring-finger-phalanx-proximal',
+  'ring-finger-tip',
+  'pinky-finger-phalanx-proximal',
+  'pinky-finger-tip',
+] as const;
+
+/** Where a pointing finger is and what it's doing this frame (world). */
+export interface FingerAim {
+  /** The index fingertip: where the ray starts. */
+  tip: THREE.Vector3;
+  /** Along the finger (hand tracking); absent: the controller's aim. */
+  dir?: THREE.Vector3;
+  /** Index straight, the other fingers curled: the ray shows. */
+  pointing: boolean;
+  /** Thumb tip to the curled middle finger (m): the click. Infinity: unknown. */
+  thumbGap: number;
+}
+
+const _fa = new THREE.Vector3();
+const _fb = new THREE.Vector3();
+
+/** How curled a finger is from distances alone: tip-to-wrist over knuckle-to-wrist (straight ~1.85, a fist ~1.15). */
+function reachCurl(wrist: THREE.Vector3, knuckle: THREE.Vector3 | undefined, tip: THREE.Vector3 | undefined): number | null {
+  if (!knuckle || !tip) return null;
+  const kd = knuckle.distanceTo(wrist);
+  if (kd < 1e-4) return null;
+  return THREE.MathUtils.clamp((1.85 - tip.distanceTo(wrist) / kd) / 0.7, 0, 1);
+}
+
+/**
+ * The index finger as a pointer, from tracked joints (world positions by
+ * WebXR name): the ray starts at the fingertip and runs along the finger's
+ * last two bones (middle joint to tip); it's pointing when the finger is
+ * straight (its two bends small, the tip well out from the wrist) and the
+ * other fingers are curled. Null: the finger isn't tracked.
+ */
+export function fingerAim(j: Partial<Record<string, THREE.Vector3>>): FingerAim | null {
+  const tip = j['index-finger-tip'],
+    mid = j['index-finger-phalanx-intermediate'],
+    knuckle = j['index-finger-phalanx-proximal'],
+    dist = j['index-finger-phalanx-distal'],
+    wrist = j['wrist'];
+  if (!tip || !mid) return null;
+  const dir = tip.clone().sub(mid);
+  if (dir.lengthSq() < 1e-8) return null;
+  dir.normalize();
+  let pointing = false;
+  if (knuckle && dist && wrist) {
+    // Bends at the middle and end joints.
+    const b1 = _fa.subVectors(mid, knuckle).angleTo(_fb.subVectors(dist, mid));
+    const b2 = _fa.subVectors(dist, mid).angleTo(_fb.subVectors(tip, dist));
+    const straight = b1 + b2 < POINTER.finger.bend && (reachCurl(wrist, knuckle, tip) ?? 0) < 0.35;
+    const others = (['middle', 'ring', 'pinky'] as const).map((f) => reachCurl(wrist, j[`${f}-finger-phalanx-proximal`], j[`${f}-finger-tip`])).filter((c): c is number => c !== null);
+    const curled = others.length > 0 && others.reduce((a, b) => a + b, 0) / others.length >= POINTER.finger.others;
+    pointing = straight && curled;
+  }
+  // The click: the thumb's tip down on the curled middle finger (its middle or end bone, or its tip).
+  const th = j['thumb-tip'];
+  let thumbGap = Infinity;
+  if (th) for (const n of ['middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip']) {
+    const p = j[n];
+    if (p) thumbGap = Math.min(thumbGap, th.distanceTo(p));
+  }
+  return { tip: tip.clone(), dir, pointing, thumbGap };
+}
+
+/**
+ * The thumb click (see fingerAim): a press when the thumb comes down onto the
+ * middle finger after being up a moment (a thumb that simply rests there, as
+ * it does in a relaxed point, presses nothing until it's lifted and tapped).
+ */
+export class ThumbClick {
+  private down = false;
+  private up = 0;
+
+  /** Per frame: true on the frame it presses. */
+  update(dt: number, gap: number): boolean {
+    const t = POINTER.thumb;
+    if (this.down) {
+      if (gap > t.release) {
+        this.down = false;
+        this.up = 0;
+      }
+      return false;
+    }
+    if (gap < t.press) {
+      this.down = true;
+      const armed = this.up >= t.armed;
+      this.up = 0;
+      return armed;
+    }
+    if (gap > t.release) this.up += dt;
+    return false;
+  }
+
+  reset() {
+    this.down = true;
+    this.up = 0;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The panel on your palm
+// ---------------------------------------------------------------------------
+
+/**
+ * The pane under the chips on your palm: its canvas width, size in the world,
+ * and rows. Buttons 150 px tall (3.8 cm), never narrower than 3.8 cm; the
+ * prompt on top in 54 px type (over a degree at arm's length).
+ */
+export const PANE = { pxW: 1024, widthM: 0.26, gap: 12, pad: 16, status: 80, row: 150, font: 54 } as const;
 /** Metres per canvas pixel. */
-export const PANEL_MPP = PANEL.widthM / PANEL.pxW;
+export const PANE_MPP = PANE.widthM / PANE.pxW;
+/** Kept this far (m) from the chips' near edge, and dropped this far under them. */
+export const PANE_GAP = { out: 0.014, down: 0.018 } as const;
 
 /**
  * Screen controls as pointer controls: a slider (poker's raise amount)
  * becomes − / + buttons (a slider can't be dragged with a pinch), and the
- * chip buttons go (you choose the chip on your palm; the panel shows it).
+ * chip buttons go (you choose the chip on your palm, just above the pane).
  */
 export function pointerControls(controls: Control[]): Control[] {
   const out: Control[] = [];
@@ -182,171 +324,241 @@ export interface PanelSlot {
   y: number;
   w: number;
   h: number;
-  chip: boolean;
 }
 
 /**
- * Where each control goes on the panel: the status line on top, then the
- * chips in a row, the small controls (four or six to a row), and the main
- * actions (Deal, Hit / Stand, Roll...) across the bottom, nearest your hand.
- * Rows shrink to fit, never under 94 px (4.2 cm).
+ * Where each control goes on the pane: the prompt on top, then the small
+ * controls (four to a row, six when there are many) and the main actions
+ * (Deal, Hit / Stand, Roll...) across the bottom. The pane is as tall as its
+ * rows (`pxH`).
  */
-export function layoutPanel(controls: Control[], pxW: number = PANEL.pxW, pxH: number = PANEL.pxH): PanelSlot[] {
-  const g = PANEL.gap,
-    pad = PANEL.pad;
-  const chips = controls.filter((c) => c.kind === 'chip');
-  const primary = controls.filter((c) => c.kind === 'primary');
-  const rest = controls.filter((c) => c.kind !== 'chip' && c.kind !== 'primary');
+export function layoutPane(controls: Control[]): { slots: PanelSlot[]; pxH: number; rows: number } {
+  const g = PANE.gap,
+    pad = PANE.pad,
+    h = PANE.row;
+  const cs = controls.filter((c) => c.kind !== 'chip');
+  const primary = cs.filter((c) => c.kind === 'primary');
+  const rest = cs.filter((c) => c.kind !== 'primary');
   const per = rest.length > 8 ? 6 : 4;
   // Every row of small controls the same width (a short last row stays left-aligned with the rest).
   const restN = Math.min(per, rest.length);
-  const rows: { cs: Control[]; chip: boolean; n: number }[] = [];
-  if (chips.length) rows.push({ cs: chips, chip: true, n: chips.length });
-  for (let i = 0; i < rest.length; i += per) rows.push({ cs: rest.slice(i, i + per), chip: false, n: restN });
-  if (primary.length) rows.push({ cs: primary, chip: false, n: primary.length });
-  const avail = pxH - PANEL.status - pad;
-  const h = Math.max(94, Math.min(120, Math.floor((avail - g * (rows.length - 1)) / Math.max(1, rows.length))));
-  const out: PanelSlot[] = [];
-  // The block of rows centred under the status line (no empty band at the bottom).
-  let y = PANEL.status + Math.max(0, Math.floor((avail - (rows.length * h + g * (rows.length - 1))) / 2));
+  const rows: { cs: Control[]; n: number }[] = [];
+  for (let i = 0; i < rest.length; i += per) rows.push({ cs: rest.slice(i, i + per), n: restN });
+  if (primary.length) rows.push({ cs: primary, n: primary.length });
+  const slots: PanelSlot[] = [];
+  let y = pad + PANE.status;
   for (const r of rows) {
-    const n = r.n;
-    const w = (pxW - pad * 2 - g * (n - 1)) / n;
-    r.cs.forEach((c, i) => {
-      if (r.chip) {
-        const d = Math.min(w, h);
-        out.push({ c, x: pad + i * (w + g) + (w - d) / 2, y, w: d, h: d, chip: true });
-      } else out.push({ c, x: pad + i * (w + g), y, w, h, chip: false });
-    });
+    const w = (PANE.pxW - pad * 2 - g * (r.n - 1)) / r.n;
+    r.cs.forEach((c, i) => slots.push({ c, x: pad + i * (w + g), y, w, h }));
     y += h + g;
   }
-  return out;
+  return { slots, pxH: paneHeightPx(rows.length), rows: rows.length };
 }
 
-/** A short signature of what the panel shows (redrawn only when it changes). */
+/** The pane's height (px) for this many rows of buttons. */
+export function paneHeightPx(rows: number): number {
+  return PANE.pad + PANE.status + rows * PANE.row + Math.max(0, rows - 1) * PANE.gap + PANE.pad;
+}
+
+/** A short signature of what the pane shows (redrawn only when it changes). */
 export function controlsKey(controls: Control[] | null, status: string): string {
   if (!controls) return '';
   return status + '|' + controls.map((c) => `${c.id}:${c.label}:${c.sub ?? ''}:${c.disabled ? 1 : 0}:${c.active ? 1 : 0}`).join(',');
 }
 
 /**
- * Where the panel floats: at your right, a little ahead, low, just over
- * the rail (`fwd`: the way you face the table, on the floor plane). Out of
- * the line from your eyes to the dealer's cards and the board (see
- * tests/tablepointer.test.ts, the same check as tests/cardview.test.ts).
+ * Where the pane hangs: its top edge just under the near edge of the chips
+ * on your palm (the side toward your eyes), the pane turned to face your
+ * eyes, running down and toward you from there. The pose is of the top
+ * edge's middle (the pane hangs from it: local -y down the pane, +z toward
+ * your eyes). `trayR`: the chips' radius as drawn.
  */
-export function panelPose(body: { x: number; z: number }, fwdX: number, fwdZ: number, headY: number, surfaceY: number): { position: THREE.Vector3; look: THREE.Vector3 } {
-  const l = Math.hypot(fwdX, fwdZ) || 1;
-  const fx = fwdX / l,
-    fz = fwdZ / l;
-  const rx = -fz,
-    rz = fx;
-  // Well to the side (about 60° right of straight ahead): out of the way of a hand pointing at the layout.
-  const y = Math.max(surfaceY + 0.15, headY - 0.48);
-  const position = new THREE.Vector3(body.x + fx * 0.24 + rx * 0.42, y, body.z + fz * 0.24 + rz * 0.42);
-  // Faces a point a little behind and above where your eyes are: tipped back toward you.
-  const look = new THREE.Vector3(body.x - fx * 0.05, Math.max(headY, y + 0.25), body.z - fz * 0.05);
-  return { position, look };
+export function palmPanePose(tray: THREE.Vector3, trayR: number, head: THREE.Vector3, out = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }) {
+  const toEye = new THREE.Vector3(head.x - tray.x, 0, head.z - tray.z);
+  if (toEye.lengthSq() < 1e-6) toEye.set(0, 0, 1);
+  toEye.normalize();
+  const top = out.position.copy(tray).addScaledVector(toEye, trayR + PANE_GAP.out);
+  top.y -= PANE_GAP.down;
+  // Facing your eyes; "down" the pane is straight down, laid into its plane (toward you).
+  const z = new THREE.Vector3().subVectors(head, top).normalize();
+  const down = new THREE.Vector3(0, -1, 0).addScaledVector(z, z.y);
+  if (down.lengthSq() < 1e-4) down.copy(toEye).addScaledVector(z, -z.dot(toEye));
+  const y = down.normalize().negate();
+  const x = new THREE.Vector3().crossVectors(y, z).normalize();
+  out.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  return out;
 }
 
-export interface TablePanelDeps {
+export interface PalmPanelDeps {
   /** The controls for the table you're at (null: none), already pointer-ready (see pointerControls). */
   controls(): Control[] | null;
-  /** What the table says (bet, balance, point...). */
+  /** What to do now ("Your turn: 16 · Hit or Stand"; bet, balance, point...). */
   status(): string;
-  /** Chip colours by denomination. */
-  chipColor(d: ChipDenom): [string, string];
-  /** The chip you're betting with (shown small, top left), or null (poker's buttons say the amounts). */
-  chip(): ChipDenom | null;
+  /** The chips on your palm (chiptray.ts): where they are, their radius as drawn, whether they're showing. Null: none. */
+  tray(): { position: THREE.Vector3; radius: number; open: boolean } | null;
+  /** Your eyes (world). */
+  head(): THREE.Vector3;
+  /** Is it your turn (the cards wait on you)? */
+  myTurn?(): boolean;
+  /** Your turn and your palm is down: a nudge (the watch glows with the prompt, a buzz). */
+  cue?(prompt: string): void;
   /** Pressed (a click for your ears). */
   onPress?(c: Control): void;
 }
 
-/** The panel of controls at your table (VR, table pointer mode). */
-export class TablePanel {
-  readonly panel: CanvasPanel;
+/** Seconds between nudges while your turn waits and your palm stays down. */
+export const CUE_EVERY = 8;
+
+/**
+ * The table's options on your palm (VR, table pointer mode): hidden until you
+ * turn your palm up (the chips show on it), then a little pane just under
+ * the chips with the prompt and the buttons. It rides the palm, steadied (no
+ * jitter), facing your eyes; palm down, it's gone.
+ */
+export class PalmPanel {
+  /** Hangs from the chips' near edge (see palmPanePose). */
+  readonly group = new THREE.Group();
+  private panes = new Map<number, CanvasPanel>();
+  private cur: CanvasPanel | null = null;
   private key = '';
-  private slots: PanelSlot[] = [];
   private status = '';
-  private chip: ChipDenom | null = null;
   private shown = false;
+  private cueT = 0;
+  private want = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+  /** Nudges given (tests). */
+  cues = 0;
 
   constructor(
     scene: THREE.Object3D,
-    interaction: Interaction,
-    private d: TablePanelDeps,
+    private interaction: Interaction,
+    private d: PalmPanelDeps,
   ) {
-    this.panel = new CanvasPanel(PANEL.widthM, PANEL.pxW, PANEL.pxH, { doubleSided: false });
-    const m = this.panel.mesh;
-    m.visible = false;
-    m.name = 'table-pointer-panel';
-    m.renderOrder = 5;
-    m.userData.dynamic = true;
-    (m.material as THREE.MeshBasicMaterial).depthWrite = false;
-    this.panel.register(interaction);
-    scene.add(m);
+    this.group.name = 'palm-panel';
+    this.group.visible = false;
+    this.group.userData.dynamic = true;
+    this.group.userData.noLand = true;
+    scene.add(this.group);
   }
 
-  get mesh(): THREE.Mesh {
-    return this.panel.mesh;
+  /** The pane showing now (or the last one shown). */
+  get mesh(): THREE.Mesh | null {
+    return this.cur?.mesh ?? null;
   }
 
   get visible(): boolean {
-    return this.panel.mesh.visible;
+    return this.group.visible && !!this.cur?.mesh.visible;
   }
 
   /** The buttons as laid out now (tests and the headless check). */
   get buttons(): readonly PanelButton[] {
-    return this.panel.buttons;
+    return this.cur?.buttons ?? [];
   }
 
-  /** World point at the middle of a button (null: not on the panel). */
+  /** The pane's size (m) as shown now. */
+  get size(): { w: number; h: number } {
+    const p = this.cur;
+    return p ? { w: PANE.widthM, h: (PANE.widthM * p.pxH) / p.pxW } : { w: 0, h: 0 };
+  }
+
+  /** World point at the middle of a button (null: not on the pane). */
   buttonAt(id: string): THREE.Vector3 | null {
-    const b = this.panel.buttons.find((x) => x.id === id);
-    if (!b) return null;
-    const m = this.panel.mesh;
+    const p = this.cur;
+    const b = p?.buttons.find((x) => x.id === id);
+    if (!p || !b) return null;
+    const m = p.mesh;
     m.updateWorldMatrix(true, false);
-    const p = (m.geometry as THREE.PlaneGeometry).parameters;
-    return new THREE.Vector3(((b.x + b.w / 2) / PANEL.pxW - 0.5) * p.width, (0.5 - (b.y + b.h / 2) / PANEL.pxH) * p.height, 0.001).applyMatrix4(m.matrixWorld);
+    const g = (m.geometry as THREE.PlaneGeometry).parameters;
+    return new THREE.Vector3(((b.x + b.w / 2) / p.pxW - 0.5) * g.width, (0.5 - (b.y + b.h / 2) / p.pxH) * g.height, 0.001).applyMatrix4(m.matrixWorld);
   }
 
-  /**
-   * Per frame: `on` (table pointer mode), where you are and which way the
-   * table is. The panel follows you along the rail, smoothly.
-   */
-  update(dt: number, on: boolean, pose?: { position: THREE.Vector3; look: THREE.Vector3 }) {
+  /** The pane's way out of its face (toward your eyes), world. */
+  normal(): THREE.Vector3 {
+    return new THREE.Vector3(0, 0, 1).applyQuaternion(this.group.quaternion);
+  }
+
+  /** A pane for this many rows (made once, kept). */
+  private pane(rows: number): CanvasPanel {
+    let p = this.panes.get(rows);
+    if (p) return p;
+    p = new CanvasPanel(PANE.widthM, PANE.pxW, paneHeightPx(rows), { doubleSided: false });
+    const m = p.mesh;
+    m.visible = false;
+    m.name = 'palm-panel-pane';
+    m.renderOrder = 5;
+    m.userData.dynamic = true;
+    m.userData.noLand = true;
+    (m.material as THREE.MeshBasicMaterial).depthWrite = false;
+    // Hangs from its top edge.
+    m.position.y = -(PANE.widthM * p.pxH) / p.pxW / 2;
+    p.register(this.interaction);
+    this.group.add(m);
+    this.panes.set(rows, p);
+    return p;
+  }
+
+  /** Per frame: `on` (table pointer mode). Shows while your palm is up with the chips on it. */
+  update(dt: number, on: boolean) {
     const controls = on ? this.d.controls() : null;
-    const m = this.panel.mesh;
-    if (!on || !controls || !controls.length || !pose) {
-      m.visible = false;
+    const tray = on ? this.d.tray() : null;
+    const show = !!controls?.length && !!tray?.open;
+    this.updateCue(dt, on, show);
+    if (!show) {
+      this.group.visible = false;
       this.shown = false;
       return;
     }
-    if (!this.shown) {
-      m.position.copy(pose.position);
-      this.shown = true;
-    } else if (m.position.distanceTo(pose.position) > 0.6) m.position.copy(pose.position);
-    else m.position.lerp(pose.position, 1 - Math.exp(-dt * 6));
-    m.lookAt(pose.look);
-    m.visible = true;
+    const head = this.d.head();
+    palmPanePose(tray!.position, tray!.radius, head, this.want);
+    const g = this.group;
+    if (!this.shown || g.position.distanceTo(this.want.position) > 0.3) {
+      g.position.copy(this.want.position);
+      g.quaternion.copy(this.want.quaternion);
+    } else {
+      // Steadied: it follows your palm without the tracking's jitter.
+      const a = 1 - Math.exp(-dt * 16);
+      g.position.lerp(this.want.position, a);
+      g.quaternion.slerp(this.want.quaternion, 1 - Math.exp(-dt * 10));
+    }
+    this.shown = true;
+    g.visible = true;
     const status = this.d.status();
-    const chip = this.d.chip();
-    const key = `${chip}|${controlsKey(controls, status)}`;
-    if (key !== this.key) {
+    const key = controlsKey(controls!, status);
+    if (key !== this.key || !this.cur?.mesh.visible) {
       this.key = key;
-      this.chip = chip;
-      this.build(controls, status);
+      this.build(controls!, status);
+    }
+    g.updateMatrixWorld(true);
+  }
+
+  private updateCue(dt: number, on: boolean, show: boolean) {
+    const turn = on && !!this.d.myTurn?.();
+    if (!turn) {
+      this.cueT = 0;
+      return;
+    }
+    // Seen it: no nudge for a while after you lower your palm.
+    if (show) {
+      this.cueT = CUE_EVERY;
+      return;
+    }
+    this.cueT -= dt;
+    if (this.cueT <= 0) {
+      this.cueT = CUE_EVERY;
+      this.cues++;
+      this.d.cue?.(this.d.status());
     }
   }
 
   private build(controls: Control[], status: string) {
-    const p = this.panel;
+    const lay = layoutPane(controls);
+    const p = this.pane(lay.rows);
+    for (const q of this.panes.values()) q.mesh.visible = q === p;
+    this.cur = p;
     this.status = status;
     p.buttons.length = 0;
-    this.slots = layoutPanel(controls);
     p.background = (ctx) => {
       roundRect(ctx, 4, 4, p.pxW - 8, p.pxH - 8, 30);
-      ctx.fillStyle = 'rgba(14,10,8,0.9)';
+      ctx.fillStyle = 'rgba(14,10,8,0.88)';
       ctx.fill();
       ctx.strokeStyle = GOLD;
       ctx.lineWidth = 4;
@@ -354,22 +566,11 @@ export class TablePanel {
       ctx.fillStyle = '#f6e7c3';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `italic 600 32px ${SERIF}`;
-      const chip = this.chip;
-      // Your chip, small, at the left of the status line (choose another on your palm).
-      if (chip) {
-        paintChip(ctx, { id: 'chip', x: 18, y: 4, w: 56, h: 56, label: '', onPress: () => {} }, this.d.chipColor(chip), chip, true, false, 15);
-        ctx.fillStyle = '#f6e7c3';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = `italic 600 32px ${SERIF}`;
-      }
-      const left = chip ? 84 : 30;
-      ctx.fillText(fit(ctx, this.status, p.pxW - left - 30), left + (p.pxW - left - 30) / 2, 32);
+      ctx.font = `italic 600 ${PANE.font}px ${SERIF}`;
+      ctx.fillText(fit(ctx, this.status, p.pxW - 60), p.pxW / 2, PANE.pad + PANE.status / 2);
     };
-    for (const s of this.slots) {
+    for (const s of lay.slots) {
       const c = s.c;
-      const den = s.chip ? (Number(c.id.replace(/\D+/g, '')) as ChipDenom) : null;
       p.add({
         id: c.id,
         x: s.x,
@@ -380,7 +581,7 @@ export class TablePanel {
         sub: c.sub,
         enabled: () => !c.disabled,
         active: () => !!c.active,
-        paint: s.chip && den ? (ctx, b, st) => paintChip(ctx, b, c.color ?? this.d.chipColor(den), den, st.active, st.hover) : c.kind === 'primary' ? (ctx, b, st) => paintPrimary(ctx, b, st) : undefined,
+        paint: c.kind === 'primary' ? (ctx, b, st) => paintPrimary(ctx, b, st) : undefined,
         onPress: () => {
           c.onPress();
           this.d.onPress?.(c);
@@ -409,40 +610,6 @@ function paintPrimary(ctx: CanvasRenderingContext2D, b: PanelButton, s: { hover:
     ctx.lineWidth = 2;
     ctx.stroke();
   }
-}
-
-/** A chip button: the denomination's colours and value; the chosen one ringed in gold. */
-function paintChip(ctx: CanvasRenderingContext2D, b: PanelButton, colors: [string, string], den: ChipDenom, active: boolean, hover: boolean, font = 0) {
-  const [base, accent] = colors;
-  const r = b.w / 2 - (font ? 3 : 6);
-  const cx = b.x + b.w / 2,
-    cy = b.y + b.h / 2;
-  if (active || hover) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r + (font ? 3 : 6), 0, Math.PI * 2);
-    ctx.fillStyle = active ? GOLD_LIGHT : 'rgba(243,220,154,0.45)';
-    ctx.fill();
-  }
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = base;
-  ctx.fill();
-  ctx.fillStyle = accent;
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.arc(cx + Math.cos(a) * r * 0.82, cy + Math.sin(a) * r * 0.82, r * 0.12, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-  ctx.fillStyle = hover ? '#fffaf0' : '#f4ead4';
-  ctx.fill();
-  ctx.fillStyle = INK;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `bold ${font || (den >= 1000 ? 30 : 36)}px ${SERIF}`;
-  ctx.fillText(chipLabel(den), cx, cy + 2);
 }
 
 // ---------------------------------------------------------------------------
@@ -496,4 +663,21 @@ export function crapsPanelControls(d: CrapsPanelDeps, menu: { open: boolean }): 
     { id: 'ppass', label: 'Pass', sub: money(d.chip()), disabled: !comeOut, onPress: () => d.bet('pass') },
     { id: 'pdont', label: "Don't Pass", sub: money(d.chip()), disabled: !comeOut, onPress: () => d.bet('dontPass') },
   ];
+}
+
+/**
+ * Your pointing fingers from your hands (hands.ts), for the pointer
+ * (interaction.ts fingerAim): a tracked hand's index finger (fingerAim), or
+ * the index fingertip of the hand drawn on a controller.
+ */
+export function handsFingerAim(hands: {
+  joints(side: 'left' | 'right', names: readonly string[], out: Record<string, THREE.Vector3>): boolean;
+  fingertip(side: 'left' | 'right'): THREE.Vector3 | null;
+}): (side: 'left' | 'right', hand: boolean) => FingerAim | null {
+  const bufs: Record<'left' | 'right', Record<string, THREE.Vector3>> = { left: {}, right: {} };
+  return (side, hand) => {
+    if (hand) return hands.joints(side, AIM_JOINTS, bufs[side]) ? fingerAim(bufs[side]) : null;
+    const tip = hands.fingertip(side);
+    return tip ? { tip, pointing: true, thumbGap: Infinity } : null;
+  };
 }
