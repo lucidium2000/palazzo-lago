@@ -61,6 +61,9 @@ body {
 .brand {
   display: flex;
   flex-direction: column;
+  /* Never squeezed into two lines on a phone (the chip count went under the Tonight pill). */
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .brand .name {
   font-style: italic;

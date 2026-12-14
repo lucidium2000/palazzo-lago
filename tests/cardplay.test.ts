@@ -503,3 +503,21 @@ describe('getting up from the panel', () => {
     expect(bank.balance).toBe(before + 50);
   });
 });
+
+describe('blackjack: joining a room while seated', () => {
+  it('seated and betting alone, then the room connects: you end up at the host’s table, chips intact', async () => {
+    const { host, guest, tick } = await bjPair();
+    const net = guest.bj.net!;
+    guest.bj.net = null;
+    guest.bj.setLocal(2);
+    guest.bj.addBet(50);
+    for (let t = 0; t < 1; t += 0.1) guest.bj.update(0.1, new THREE.Vector3());
+    host.bj.setLocal(0);
+    guest.bj.net = net;
+    tick(4);
+    expect(guest.bj.mirror).toBe(true);
+    expect(host.bj.owners.get(2)?.token).toBe(guest.bj.me);
+    // The $50 is either still down at the host's table or back in the wallet: never gone.
+    expect(guest.bank.balance + guest.bj.myStaked).toBe(1000);
+  });
+});
