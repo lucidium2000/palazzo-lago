@@ -201,6 +201,28 @@ describe('the ray', () => {
     expect(pressed).toEqual(['felt']);
   });
 
+  it('aiming (a controller, or a hand raised and pointing) is not signalling: hand signals wait while a hand works the pointer', () => {
+    const h = rigUp();
+    h.camera.position.set(0, 1.2, 0);
+    h.ia.tableMode = () => true;
+    h.ia.surfaceY = () => 0.76;
+    h.connect(0, { targetRayMode: 'tracked-pointer', handedness: 'left' });
+    h.connect(1, { targetRayMode: 'tracked-pointer', handedness: 'right', hand: {} });
+    h.aim(0, new THREE.Vector3(-0.2, 0.9, -0.3), new THREE.Vector3(0, 0.76, -0.6));
+    // The hand down at the felt (tapping, waving): not aiming.
+    h.aim(1, new THREE.Vector3(0.1, 0.78, -0.4), new THREE.Vector3(0, 0.76, -0.6));
+    h.frames(20);
+    expect(h.ia.tableAiming('left')).toBe(true);
+    expect(h.ia.tableAiming('right')).toBe(false);
+    // Raised and pointing (at the panel): aiming.
+    h.aim(1, new THREE.Vector3(0.15, 1.0, -0.25), new THREE.Vector3(0.5, 0.9, -0.4));
+    h.frames(20);
+    expect(h.ia.tableAiming('right')).toBe(true);
+    // Away from the tables: nothing is.
+    h.ia.tableMode = () => false;
+    expect(h.ia.tableAiming('left')).toBe(false);
+  });
+
   it('a hand ray is steadied: tremor is damped, a real turn follows quickly', () => {
     const s = new tp.RaySmoother();
     const o = new THREE.Vector3(0, 1, 0);
@@ -558,6 +580,34 @@ describe('blackjack, played with the pointer', () => {
     s.tapButton('bjrebet');
     expect(bj.myStaked).toBe(25);
     expect(bank.balance).toBe(before - 25);
+  });
+
+  it('your turn: a wave over your cards stands, unless that hand is aiming the pointer (reaching for the panel)', () => {
+    const wave = (s: ReturnType<typeof bjSetup>, aiming: boolean) => {
+      const { bj } = s;
+      let got: string | null = null;
+      for (let i = 0; i < 60 && !got; i++) {
+        const t = 100 + i / 30;
+        const x = 0.08 * Math.sin(t * 1.3 * Math.PI * 2);
+        const palm = bj.spotWorld({ x: 0.02 + x, y: 0.12, z: 0.05 });
+        const tip = bj.spotWorld({ x, y: 0.11, z: -0.03 });
+        got = bj.handInput('right', tip, palm, 0.95, t, aiming);
+      }
+      return got;
+    };
+    let checked = 0;
+    for (const aiming of [true, false]) {
+      const s = bjSetup();
+      s.tick(0.2);
+      s.pointAt(s.circle);
+      s.h.press(0);
+      s.tapButton('bjdeal');
+      for (let t = 0; t < 60 && !s.bj.isMyTurn; t += 0.25) s.tick(0.25);
+      expect(s.bj.isMyTurn).toBe(true);
+      expect(wave(s, aiming)).toBe(aiming ? null : 'stand');
+      checked++;
+    }
+    expect(checked).toBe(2);
   });
 
   it('a guest’s pointer bet goes to the host’s table as a request (host-authoritative), like a click', () => {

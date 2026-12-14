@@ -568,6 +568,18 @@ export class Interaction {
     return !!c && this.tableBusy(c.ctrl);
   }
 
+  /**
+   * Is this side's table pointer aiming (VR, table pointer on)? A controller's
+   * always is (it has the trigger and the panel); a tracked hand's while it's
+   * raised and pointing. Meanwhile that hand's signals at the card tables
+   * (blackjack's tap / wave, poker's knock / sweep) aren't read: swinging a
+   * controller over your cards to reach the panel isn't a wave to stand.
+   */
+  tableAiming(side: 'left' | 'right'): boolean {
+    if (!this.tableMode()) return false;
+    return this.controllers.some((c) => c.ctrl.userData.connected && c.ctrl.userData.handedness === side && (c.tp.live || !c.ctrl.userData.isHand));
+  }
+
   /** The table pointer's rays this frame (tests and the headless check): origin, direction, what it's on. */
   tableRays(): { handedness: string; origin: THREE.Vector3; dir: THREE.Vector3; on: Interactable | null; point: THREE.Vector3 | null }[] {
     return this.controllers

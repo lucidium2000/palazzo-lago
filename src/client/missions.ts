@@ -6,7 +6,7 @@
  *
  *   check in → your bag up to your room (optional: it counts once the bag you
  *   arrived with is inside the suite, luggage.ts) → win at craps → a big win on Porkbelly
- *   Payday → win 2 hands of blackjack → win 2 spins at roulette → a pot at
+ *   Payday → a hand of blackjack → a spin at roulette → a pot at
  *   poker → $300 won at the games → Nixie's set at the pool → (goals.ts) start
  *   The Last Night.
  *
@@ -15,6 +15,9 @@
  * it relaxes (an easier condition counts) and may be skipped; optional ones can
  * always be skipped. Each pays a chip bonus once (never on a skip).
  *
+ * One task per mission: every game mission is a single win (the $300 one is
+ * the only count, a running total across games).
+ *
  * Pure: no scene, no DOM, nothing saved (every load is a fresh night).
  */
 
@@ -22,7 +25,7 @@ export type MissionId = 'checkin' | 'room' | 'craps' | 'piggy' | 'blackjack' | '
 
 export interface Mission {
   id: MissionId;
-  /** What to do, in full (the objective line, the Goals panel): "Win 2 hands of blackjack". */
+  /** What to do, in full (the objective line, the Goals panel): "Win a hand of blackjack". */
   title: string;
   /** The watch's short line (about 18 characters). */
   watch: string;
@@ -91,29 +94,25 @@ export const MISSIONS: readonly Mission[] = [
   },
   {
     id: 'blackjack',
-    title: 'Win 2 hands of blackjack',
-    watch: 'Blackjack wins',
-    why: 'Mikey: Hit on twelve, stand on seventeen. Beat the dealer twice.',
+    title: 'Win a hand of blackjack',
+    watch: 'Win at blackjack',
+    why: 'Mikey: Hit on twelve, stand on seventeen. Beat the dealer once.',
     where: 'Blackjack tables · Casino floor',
-    done: 'Beat the dealer twice',
+    done: 'Beat the dealer',
     reward: 200,
-    need: 2,
-    relaxedNeed: 1,
     win: true,
-    relaxed: 'One blackjack win',
+    relaxed: 'A push counts too',
   },
   {
     id: 'roulette',
-    title: 'Win 2 spins at roulette',
-    watch: 'Roulette wins',
-    why: 'Dev: Red, black, your lucky number. Hit a straight-up number and it counts double.',
+    title: 'Win a spin at roulette',
+    watch: 'Win at roulette',
+    why: 'Dev: Red, black, your lucky number. One win is all we need.',
     where: 'Roulette wheel · Casino floor',
     done: 'The wheel came good',
     reward: 200,
-    need: 2,
-    relaxedNeed: 1,
     win: true,
-    relaxed: 'One roulette win',
+    relaxed: 'Any money back from a spin counts',
   },
   {
     id: 'poker',
@@ -243,7 +242,7 @@ export function progressFrac(m: Mission, s: MissionState): number {
   return Math.min(1, (s.progress[m.id] ?? 0) / needOf(m, s));
 }
 
-/** The title with its count and any relaxing: "Win 2 hands of blackjack 1/2". */
+/** The title with its count and any relaxing: "Win $300 at the games tonight $120/$300". */
 export function missionLine(m: Mission, s: MissionState): string {
   if (isRelaxed(s, m.id) && m.relaxed && !m.need) return `${m.relaxed} (relaxed)`;
   const title = isRelaxed(s, m.id) && m.need ? `${m.title} (relaxed)` : m.title;
@@ -310,11 +309,11 @@ export function missionEvent(s: MissionState, e: MissionEvent): MissionOutcome {
           break;
         }
         case 'blackjack':
-          if (won) add.blackjack = 1;
+          if (won || (relaxed('blackjack') && e.staked > 0 && e.returned >= e.staked)) hit.add('blackjack');
           break;
         case 'roulette':
-          if (e.straight && e.returned > 0) add.roulette = 2;
-          else if (won) add.roulette = 1;
+          // A straight-up number hit counts even if other bets on the spin lost.
+          if (won || (e.straight && e.returned > 0) || (relaxed('roulette') && e.returned > 0)) hit.add('roulette');
           break;
         case 'poker':
           if (won || (relaxed('poker') && e.showdown)) hit.add('poker');

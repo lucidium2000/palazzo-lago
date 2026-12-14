@@ -367,6 +367,8 @@ export class PokerPlay {
   mySeat: number | null = null;
   /** A friend's chair we were refused (the toast says so once). */
   private refusedSeat: number | null = null;
+  /** A chair we couldn't buy in at, short of the minimum (the toast says so once). */
+  private brokeSeat: number | null = null;
   /** Your hole cards on a guest (unsealed from the host). */
   myHole: { id: number; cards: Card[] } | null = null;
   private pendingBuy: { k: number; amount: number; t: number } | null = null;
@@ -379,6 +381,7 @@ export class PokerPlay {
   private decided = { at: -10, steps: -1 };
   private peek = 0;
   private peekWant = 0;
+  /** What you've put in this hand so far: blinds and bets, less a bet handed back uncalled (what onResult reports as staked). */
   private myPut = 0;
 
   // --- VR ---
@@ -633,10 +636,30 @@ export class PokerPlay {
     if (k === null) return 0;
     const o = this.owners.get(k);
     if (!o || o.token !== this.me) return 0;
-    const s = this.view.seats.get(k);
-    if (s && this.humansInHand.get(k) === this.me && !this.view.ended) return s.stack;
+    if (this.humansInHand.get(k) === this.me) {
+      // A hand not yet settled back to the seat: the hand's own count. (The table on show can lag
+      // a few steps behind it, and once it ends the seat isn't paid until the table settles: going
+      // by either, standing up then cashed out the wrong amount, the stack from before the hand.)
+      // (Plus anything bought since the deal: a rebuy goes to the seat, on top of what the hand leaves.)
+      const bought = o.stack - (this.startStacks.find(([kk]) => kk === k)?.[1] ?? o.stack);
+      if (this.authority && this.hand) return (this.hand.player(k)?.stack ?? o.stack - bought) + bought;
+      if (!this.authority && this.mirror && this.remoteLive) return (this.logStack(k) ?? o.stack - bought) + bought;
+    }
     return o.stack;
   }
+
+  /** Seat `k`'s stack after every step of the hand so far (the whole log, not just what's been shown). */
+  private logStack(k: number): number | undefined {
+    if (this.logStackAt.n !== this.log.length || this.logStackAt.id !== this.handId) {
+      const v = newView(this.startStacks);
+      for (const st of this.log) applyStep(v, st);
+      this.logStackAt = { n: this.log.length, id: this.handId, stacks: new Map([...v.seats].map(([kk, x]) => [kk, x.stack])) };
+    }
+    return this.logStackAt.stacks.get(k);
+  }
+  private logStackAt: { n: number; id: number; stacks: Map<number, number> } = { n: -1, id: -1, stacks: new Map() };
+  /** Guest: the host has a hand in play (not yet settled back to the seats). */
+  private remoteLive = false;
 
   // ===========================================================================
   // Sitting down, standing up, rebuying (bankroll ↔ table)
@@ -650,6 +673,7 @@ export class PokerPlay {
       this.refusedSeat = k;
       k = null;
     } else this.refusedSeat = null;
+    if (k === null) this.brokeSeat = null;
     if (k === this.mySeat) return;
     if (this.mySeat !== null) this.cashOut();
     this.mySeat = k;
@@ -662,7 +686,9 @@ export class PokerPlay {
     const bank = this.ctx.bankroll;
     const amount = bank ? Math.min(BUY_IN, Math.floor(bank.balance / 5) * 5) : BUY_IN;
     if (bank && amount < MIN_BUY) {
-      this.ctx.toast?.(`You need ${money(MIN_BUY)} to sit in`, 'warn');
+      // Once (this runs every frame you're on the chair).
+      if (this.brokeSeat !== k) this.ctx.toast?.(`You need ${money(MIN_BUY)} to sit in`, 'warn');
+      this.brokeSeat = k;
       this.mySeat = null;
       return;
     }
@@ -704,7 +730,7 @@ export class PokerPlay {
     const k = this.mySeat;
     if (k === null || this.inHand) return false;
     const o = this.owners.get(k);
-    return !!o && o.token === this.me && o.stack < BB * 2 && !!this.ctx.bankroll?.canAfford(MIN_BUY);
+    return !!o && o.token === this.me && this.myStack < BB * 2 && !!this.ctx.bankroll?.canAfford(MIN_BUY);
   }
 
   rebuy() {
@@ -813,7 +839,9 @@ export class PokerPlay {
     for (const [seat, stack] of h.stacks()) {
       const tok = this.humansInHand.get(seat);
       const o = this.owners.get(seat);
-      if (tok && o && o.token === tok) o.stack = stack;
+      // What the hand did to the seat (not a straight overwrite: a rebuy since the deal stays).
+      const start = this.startStacks.find(([kk]) => kk === seat)?.[1];
+      if (tok && o && o.token === tok) o.stack = start === undefined ? stack : Math.max(0, o.stack - start + stack);
       else if (!tok) this.npcStacks[seat] = stack;
     }
     this.hand = null;
@@ -837,6 +865,7 @@ export class PokerPlay {
       w: this.hand?.waiting ?? -1,
       L: L ? [L.toCall, L.check ? 1 : 0, L.call, L.minTo, L.maxTo, L.bet, L.stack] : 0,
       ks: [...this.keys.keys()],
+      hl: this.hand ? 1 : 0,
     };
   }
 
@@ -876,6 +905,7 @@ export class PokerPlay {
       this.beginHand();
     }
     if (steps.length >= this.log.length) this.log = steps;
+    this.remoteLive = d.hl === 1;
     const w = Number(d.w);
     this.remoteWaiting = Number.isInteger(w) && w >= 0 ? w : null;
     const L = d.L as number[] | 0;
@@ -975,6 +1005,11 @@ export class PokerPlay {
     this.peek = 0;
   }
 
+  /** Seat `k` is you, playing this hand. */
+  private mine(k: number) {
+    return k === this.mySeat && this.humansInHand.get(k) === this.me;
+  }
+
   private isNpc(k: number) {
     return !this.humansInHand.has(k);
   }
@@ -1066,6 +1101,8 @@ export class PokerPlay {
       case 'blind':
         this.fly(this.stackPos(st.seat), this.betPos(st.seat), st.amount, `bet:${st.seat}`);
         this.sound('chip', this.betPos(st.seat), 0.35);
+        // Your blind is your money in the pot too.
+        if (this.mine(st.seat)) this.myPut += st.amount;
         break;
       case 'act': {
         const k = st.seat;
@@ -1108,6 +1145,8 @@ export class PokerPlay {
       }
       case 'return':
         this.fly(this.betPos(st.seat), this.stackPos(st.seat), st.amount, `stack:${st.seat}`);
+        // An uncalled bet comes back: it was never at stake.
+        if (this.mine(st.seat)) this.myPut -= st.amount;
         break;
       case 'collect': {
         let i = 0;
@@ -1365,7 +1404,7 @@ export class PokerPlay {
    * (world), how open the hand is. Cupping a hand over your cards lifts them
    * for you to see; on your turn a double knock checks and a sweep folds.
    */
-  handInput(side: 'left' | 'right', tip: THREE.Vector3 | null, palm: THREE.Vector3 | null, open: number, t: number, pointing = false): PokerSignal | null {
+  handInput(side: 'left' | 'right', tip: THREE.Vector3 | null, palm: THREE.Vector3 | null, open: number, t: number, pointing = false, aiming = false): PokerSignal | null {
     const k = this.mySeat;
     const reader = this.readers[side];
     // A pointing finger is betting chips on the felt, not knocking it.
@@ -1377,7 +1416,8 @@ export class PokerPlay {
     const lp = palm ? this.spotLocal(palm, k) : null;
     const near = lp ?? lt;
     if (near && Math.hypot(near.x, near.z - 0.04) < 0.13 && near.y < 0.16 && near.y > -0.03) this.peekWant = Math.max(this.peekWant, 1);
-    if (!this.isMyTurn) {
+    // `aiming`: this hand is working the table pointer (Interaction.tableAiming): a peek, but no knock or sweep.
+    if (!this.isMyTurn || aiming) {
       reader.reset();
       return null;
     }
@@ -1409,6 +1449,32 @@ export class PokerPlay {
   // ===========================================================================
   // Screens
   // ===========================================================================
+
+  /**
+   * One short line on what's happening and what to do now (the table
+   * pointer's panel, the watch, the screen's status): "Your turn: $20 to call".
+   */
+  prompt(): string {
+    const k = this.mySeat;
+    if (k === null) return 'Sit down to play';
+    const o = this.owners.get(k);
+    if (!o || o.token !== this.me) return 'Sitting down…';
+    if (this.isMyTurn) {
+      const L = this.legal();
+      if (!L) return 'Your turn…';
+      if (L.check) return L.maxTo ? 'Your turn: Check or Bet (or Fold)' : 'Your turn: Check';
+      return `Your turn: ${money(L.call)} to call · Call${L.maxTo > L.call ? ', Raise' : ''} or Fold`;
+    }
+    if (this.inHand) {
+      const t = this.view.turn ?? this.waitingSeat;
+      return t !== null && t !== k ? `Waiting for ${this.seatName(t)}…` : 'Dealing…';
+    }
+    const s = this.view.seats.get(k);
+    if (s && this.humansInHand.get(k) === this.me && !this.view.ended && s.folded) return 'You folded · next hand soon';
+    if (this.canRebuy()) return `Out of chips · Rebuy ${money(Math.min(BUY_IN, Math.floor((this.ctx.bankroll?.balance ?? 0) / 5) * 5))} or stand up`;
+    if (this.myStack < BB) return 'Out of chips · stand up to cash out';
+    return `Next hand soon · stack ${money(this.myStack)}`;
+  }
 
   controls(): Control[] | null {
     const k = this.mySeat;
@@ -1449,10 +1515,12 @@ export class PokerPlay {
       return out;
     }
     const o = this.owners.get(k);
-    const status = !o || o.token !== this.me ? 'Sitting down…' : this.inHand ? 'Waiting…' : this.view.seats.get(k)?.folded && !this.view.ended ? 'Folded' : 'Next hand soon';
+    const status = !o || o.token !== this.me ? 'Sitting down…' : this.inHand ? (this.view.turn !== null && this.view.turn !== k ? `${this.seatName(this.view.turn)}'s turn` : 'Waiting…') : this.view.seats.get(k)?.folded && !this.view.ended ? 'Folded' : 'Next hand soon';
     out.push({ id: 'pkstatus', label: status, sub: `stack ${money(this.myStack)} · pot ${money(this.view.pot + [...this.view.seats.values()].reduce((s, x) => s + x.bet, 0))}`, kind: 'plain', disabled: true, onPress: () => {} });
     if (this.canRebuy()) out.push({ id: 'pkrebuy', label: 'Rebuy', sub: money(Math.min(BUY_IN, this.ctx.bankroll?.balance ?? 0)), kind: 'primary', onPress: () => this.rebuy() });
-    if (this.ctx.leave) out.push({ id: 'pkleave', label: 'Stand up', sub: `cash out ${money(this.myStack)}`, onPress: () => this.ctx.leave?.() });
+    // Always there while you're seated and it isn't your turn (in VR, between hands is only a few
+    // seconds to aim and pinch): mid-hand, getting up folds your hand.
+    if (this.ctx.leave) out.push({ id: 'pkleave', label: 'Stand up', sub: this.inHand ? `fold · cash out ${money(this.myStack)}` : `cash out ${money(this.myStack)}`, onPress: () => this.ctx.leave?.() });
     return out;
   }
 
@@ -1634,7 +1702,8 @@ export class PokerPlay {
     // Your turn: nudge, then the dealer acts for you (host decides; guests just see it).
     if (this.isMyTurn && t - this.turnShownAt > NUDGE_AFTER && !this.nudged) {
       this.nudged = true;
-      this.ctx.toast?.('Your turn: knock to check, push chips to bet, or sweep your cards to fold', 'info');
+      // (On a screen there's no felt to knock or cards to sweep: the buttons.)
+      this.ctx.toast?.(this.vr ? 'Your turn: use the panel (or knock twice to check, sweep your cards to fold)' : `Your turn: ${this.legal()?.check ? 'Check' : 'Call'}, Raise or Fold`, 'info');
       this.nodAt = t;
     }
     this.peek += (this.peekWant - this.peek) * Math.min(1, dt * 10);

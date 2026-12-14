@@ -5,8 +5,8 @@ import { claimReward, currentMission, freshMissions, missionEvent, missionLine, 
 /**
  * Your night, as it goes: arriving at the curb (the valet's welcome), then the
  * missions that carry you through it (missions.ts: check in, your room, a win
- * at craps, a big one on the piggy slot, a round at the bar, blackjack,
- * roulette, poker, $300 won, Nixie's set), each ticked off by what you really
+ * at craps, a big one on the piggy slot, a hand of blackjack, a spin at
+ * roulette, a pot at poker, $300 won, Nixie's set), each ticked off by what you really
  * do: your key card's issued, a bet of yours wins, you buy the round.
  *
  * Where it shows: on a screen a small line under "Tonight" in the HUD; in VR
