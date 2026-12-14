@@ -149,37 +149,82 @@ function normalize(a: Float32Array, peak: number) {
 
 export const midiFreq = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
-/** A plucked string (Karplus–Strong): `secs` long at `rate`. Deterministic. */
+/**
+ * A plucked electric guitar string (Karplus–Strong, tuned exactly with an
+ * all-pass in the loop): `secs` long at `rate`. The pick's burst (with its
+ * place on the string), a bridge pickup (the comb it hears the string
+ * through), the body and pickup's presence peak, a gentle top roll-off.
+ * (The amp's drive and cabinet are bandsynth.ts's.) Deterministic.
+ */
 export function renderString(midi: number, rate = BAND_RATE, secs = 1.8): Float32Array {
   const out = new Float32Array(Math.ceil(secs * rate));
   const f = midiFreq(midi);
-  const N = Math.max(2, Math.round(rate / f));
-  const buf = new Float32Array(N);
+  // The loop's delay: an integer part, the averaging filter's half sample, and the all-pass's fraction.
+  const P = rate / f;
+  const Ni = Math.max(2, Math.floor(P - 0.5 - 0.1));
+  const frac = P - 0.5 - Ni;
+  const C = (1 - frac) / (1 + frac);
+  const buf = new Float32Array(Ni);
   const n = noise(midi * 977 + 5);
-  // The pick's burst: noise, a little low-passed (a plectrum, not a click), with the pick-position comb.
+  // The pick's burst: noise, low-passed (a plectrum, not a click), with the pick-position comb.
   let lp = 0;
-  for (let i = 0; i < N; i++) {
-    lp += 0.6 * (n() - lp);
+  for (let i = 0; i < Ni; i++) {
+    lp += 0.55 * (n() - lp);
     buf[i] = lp;
   }
-  const pickAt = Math.max(1, Math.round(N * 0.18));
-  for (let i = N - 1; i >= pickAt; i--) buf[i] -= buf[i - pickAt] * 0.6;
-  // Higher strings lose their energy faster.
-  const damp = 0.996 - Math.min(0.006, (f / 2000) * 0.004);
-  let idx = 0;
+  const pickAt = Math.max(1, Math.round(Ni * 0.2));
+  for (let i = Ni - 1; i >= pickAt; i--) buf[i] -= buf[i - pickAt] * 0.7;
+  // Higher strings lose their energy faster; a wound low string keeps its zing.
+  const damp = 0.9965 - Math.min(0.006, (f / 2000) * 0.004);
+  let idx = 0,
+    apIn = 0,
+    apOut = 0;
+  const raw = new Float32Array(out.length);
   for (let i = 0; i < out.length; i++) {
     const a = buf[idx],
-      b = buf[(idx + 1) % N];
-    const y = damp * 0.5 * (a + b);
-    buf[idx] = y;
-    out[i] = a;
-    idx = (idx + 1) % N;
+      b = buf[(idx + 1) % Ni];
+    const y = damp * (0.5 * a + 0.5 * b);
+    // The tuning all-pass (fractional delay).
+    const t = C * y + apIn - C * apOut;
+    apIn = y;
+    apOut = t;
+    buf[idx] = t;
+    raw[i] = a;
+    idx = (idx + 1) % Ni;
+  }
+  // The bridge pickup: it hears the string near its end (a comb), then the presence peak and roll-off.
+  const pu = Math.max(1, Math.round(P * 0.12));
+  const pk = biquadPeak(2600, 1.1, 5, rate);
+  const lpA = Math.exp((-2 * Math.PI * 7000) / rate);
+  let x1 = 0,
+    x2 = 0,
+    y1 = 0,
+    y2 = 0,
+    l = 0;
+  for (let i = 0; i < out.length; i++) {
+    const x = raw[i] - 0.65 * (i >= pu ? raw[i - pu] : 0);
+    const y = pk[0] * x + pk[1] * x1 + pk[2] * x2 - pk[3] * y1 - pk[4] * y2;
+    x2 = x1;
+    x1 = x;
+    y2 = y1;
+    y1 = y;
+    l = y + lpA * (l - y);
+    out[i] = l;
   }
   normalize(out, 0.9);
   // A short fade at the end (no click when the buffer runs out).
   const fade = Math.min(out.length, Math.round(rate * 0.05));
   for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
   return out;
+}
+
+/** A peaking EQ's coefficients (RBJ): [b0, b1, b2, a1, a2], normalised. */
+function biquadPeak(f0: number, q: number, gainDb: number, rate: number): number[] {
+  const A = 10 ** (gainDb / 40);
+  const w = (2 * Math.PI * f0) / rate;
+  const al = Math.sin(w) / (2 * q);
+  const a0 = 1 + al / A;
+  return [(1 + al * A) / a0, (-2 * Math.cos(w)) / a0, (1 - al * A) / a0, (-2 * Math.cos(w)) / a0, (1 - al / A) / a0];
 }
 
 /** The electric piano's zones: one note rendered every three semitones from C2 to C7. */

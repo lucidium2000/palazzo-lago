@@ -442,7 +442,7 @@ describe('band wire', () => {
       [5, 3, evs[4].a, 70],
     ]);
     const g = readGuitar(back[4].a);
-    expect(g).toEqual({ chord: 14, mask: 0b111110, down: true });
+    expect(g).toMatchObject({ chord: 14, mask: 0b111110, down: true, muted: false, seventh: false, position: 0 });
   });
 
   it('drops anything malformed or out of range, and caps a batch', () => {

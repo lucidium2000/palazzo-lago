@@ -1077,7 +1077,8 @@ export function guitarFrame(p: { pos: THREE.Vector3; yaw: number }, rootY: numbe
     fz = Math.cos(p.yaw);
   const lx = fz,
     lz = -fx;
-  const body = tmp[0].set(p.pos.x + fx * 0.17 - lx * 0.06, rootY + 0.98 * scale, p.pos.z + fz * 0.17 - lz * 0.06);
+  // Its back against their belly (about 0.13 m in front of the spine), a touch to their right.
+  const body = tmp[0].set(p.pos.x + fx * 0.15 - lx * 0.07, rootY + 0.98 * scale, p.pos.z + fz * 0.15 - lz * 0.07);
   const ax = tmp[1].set(lx * Math.cos(NECK_UP), Math.sin(NECK_UP), lz * Math.cos(NECK_UP));
   const az = tmp[2].set(fx, 0, fz);
   const ay = tmp[3].crossVectors(az, ax).normalize();

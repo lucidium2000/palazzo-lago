@@ -254,7 +254,7 @@ export const GUITAR = {
   /** Where a pick crosses the strings: from the bridge to the end of the neck, just over the top. */
   strum: { x0: -0.16, x1: 0.13, z0: -0.025, z1: 0.07, y: 0.075 },
   /** The neck: from where it meets the body to the nut (along +x), and how close a hand has to be to fret it. */
-  neck: { x0: 0.2, x1: 0.78, near: 0.085 },
+  neck: { x0: 0.2, x1: 0.78, near: 0.11 },
   /** Standard tuning (MIDI). */
   open: [40, 45, 50, 55, 59, 64] as readonly number[],
 };

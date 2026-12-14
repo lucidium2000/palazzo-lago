@@ -13,7 +13,9 @@
  *    the rest are unchanged.)
  *  - guitar (3): a = (chord × 64 + strings) × 2 + down, where the chord is
  *    bandchords.ts chordId (0..23) and the strings a bit per string plucked
- *    (low E = bit 0), v = velocity 1..127.
+ *    (low E = bit 0), v = velocity 1..127. v2: the chord field carries how
+ *    the fretting hand plays it, + 24 × form, form = seventh (1) + 2 ×
+ *    position (fret 0..7), or 16 muted (a v1 client drops these strums).
  *
  * Who's at which instrument rides in each player's state (`bi`: instrument
  * and claim generation), not here.
@@ -38,11 +40,15 @@ export function readDrum(a: number) {
   const alt = (a & 24) === 24;
   return { pad: a & 7, rim: !alt && (a & 8) !== 0, choke: !alt && (a & 16) !== 0, alt };
 }
-export const guitarCode = (chord: number, mask: number, down: boolean) => (chord * 64 + mask) * 2 + (down ? 1 : 0);
+/** How a chord's fretted, as the guitar code's form (0..16). */
+export const guitarForm = (position: number, seventh: boolean, muted: boolean) => (muted ? 16 : (seventh ? 1 : 0) + 2 * Math.max(0, Math.min(7, Math.round(position))));
+export const guitarCode = (chord: number, mask: number, down: boolean, form = 0) => ((chord + 24 * form) * 64 + mask) * 2 + (down ? 1 : 0);
 export function readGuitar(a: number) {
   const down = (a & 1) === 1;
   const x = a >> 1;
-  return { chord: x >> 6, mask: x & 63, down };
+  const field = x >> 6;
+  const form = Math.floor(field / 24);
+  return { chord: field % 24, mask: x & 63, down, muted: form === 16, seventh: form < 16 && (form & 1) === 1, position: form < 16 ? form >> 1 : 0 };
 }
 
 /** Packs a batch: { b: [dt, inst, a, v, …] }. */
@@ -66,7 +72,7 @@ function valid(inst: number, a: number, v: number): boolean {
   }
   if (inst === INST.guitar) {
     const g = readGuitar(a);
-    return a >= 0 && g.chord <= 23 && g.mask > 0 && v > 0;
+    return a >= 0 && a >> 7 < 24 * 17 && g.mask > 0 && v > 0;
   }
   return false;
 }

@@ -130,10 +130,26 @@ export class BandSynth {
         curve[i] = Math.tanh(1.8 * x) / Math.tanh(1.8);
       }
       drive.curve = curve;
+      drive.oversample = '2x';
+      // The cabinet: no deep lows, a little body around 120 Hz and bite around 1.8 kHz, the fizz rolled off.
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 85;
+      const body = ctx.createBiquadFilter();
+      body.type = 'peaking';
+      body.frequency.value = 120;
+      body.Q.value = 0.9;
+      body.gain.value = 3;
+      const bite = ctx.createBiquadFilter();
+      bite.type = 'peaking';
+      bite.frequency.value = 1800;
+      bite.Q.value = 1.1;
+      bite.gain.value = 2.5;
       const cab = ctx.createBiquadFilter();
       cab.type = 'lowpass';
-      cab.frequency.value = 4200;
-      bus.connect(drive).connect(cab);
+      cab.frequency.value = 4800;
+      cab.Q.value = 0.9;
+      bus.connect(hp).connect(drive).connect(body).connect(bite).connect(cab);
       tail = cab;
     }
     const out = new THREE.PositionalAudio(this.listener);
