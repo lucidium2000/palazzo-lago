@@ -9,7 +9,7 @@ import { assignSlots, cssColor, freshEvents, landingSpot, MAX_PLAYERS, Outbox, P
 import { Voice } from './voice';
 import { AVATAR_DETAIL_M, coarseState, Glide, isShow, nearFriends, pickVoicePeers, sendPlan } from './scale';
 import { succession } from './star';
-import { ABOVE, stackBase, viewAxes } from '../abovehead';
+import { ABOVE, speechBubbles, stackBase, viewAxes } from '../abovehead';
 import { makeMouth, reach, setFingers, setOpen } from './embody';
 import { armsOf, type ArmBody } from '../armik';
 import { blendPose, OPEN, packPose, unpackPose, type FingerPose } from '../fingers';
@@ -1202,6 +1202,7 @@ export class Session {
 
   private showBubble(r: Remote, text: string) {
     if (r.bubble) {
+      speechBubbles.delete(r.bubble);
       this.d.scene.remove(r.bubble);
       r.bubble.material.map?.dispose();
       r.bubble.material.dispose();
@@ -1209,6 +1210,7 @@ export class Session {
     r.bubble = bubble(text);
     r.bubbleUntil = this.time + 6;
     this.d.scene.add(r.bubble);
+    speechBubbles.add(r.bubble);
   }
 
   private drop(r: Remote) {
@@ -1218,7 +1220,10 @@ export class Session {
       this.d.scene.remove(r.posed.l.root, r.posed.r.root);
       r.posed = null;
     }
-    if (r.bubble) this.d.scene.remove(r.bubble);
+    if (r.bubble) {
+      speechBubbles.delete(r.bubble);
+      this.d.scene.remove(r.bubble);
+    }
     if (r.person) {
       // Park the avatar out of sight: the next friend in (or this one rejoining) wears it.
       r.person.pos.set(0, -50, 0);
@@ -1406,6 +1411,7 @@ export class Session {
       if (r.bubble) {
         r.bubble.position.copy(r.tag.position).addScaledVector(_up, tagH / 2 + ABOVE.between);
         if (this.time > r.bubbleUntil) {
+          speechBubbles.delete(r.bubble);
           this.d.scene.remove(r.bubble);
           r.bubble = null;
         }

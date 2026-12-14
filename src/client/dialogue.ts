@@ -32,7 +32,7 @@ import { moodBand } from './mood';
 import { moodOwn, type MoodKey } from './moodlines';
 import { DrinkOffers } from './drinkoffer';
 import type { BrainClient } from './brain/client';
-import { captionPoint } from './abovehead';
+import { captionPoint, speechBubbles } from './abovehead';
 
 /**
  * Who's speaking out loud right now. One voice at a time across the whole
@@ -1710,12 +1710,14 @@ export class Dialogue {
     this.clearBubble(p);
     const sprite = bubbleSprite(text);
     this.d.scene.add(sprite);
+    speechBubbles.add(sprite);
     this.bubbles.set(p, { sprite, until: this.time + seconds });
   }
 
   private clearBubble(p: Person) {
     const b = this.bubbles.get(p);
     if (!b) return;
+    speechBubbles.delete(b.sprite);
     this.d.scene.remove(b.sprite);
     b.sprite.material.map?.dispose();
     b.sprite.material.dispose();

@@ -290,7 +290,7 @@ export class Hints {
 
   private showVR(h: ShownHint<HintData> | null, dt: number) {
     const tag = this.tag;
-    // In the top-right corner of your view, with the other info (not floating in the room).
+    // Up high with the game's other messages (hud.notes: above eye level, not floating in the room).
     if (this.d.info) {
       tag.visible = false;
       this.d.info.setTip(h ? h.data.text : null, h ? h.alpha : 0);

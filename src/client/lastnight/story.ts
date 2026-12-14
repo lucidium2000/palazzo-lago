@@ -89,7 +89,7 @@ export const GOALS: readonly Goal[] = [
     crew: 'Rocco', crewLine: "Phones on silent. Nobody sleeps. It's the last night, we owe it that.", hint: 'We never even checked in properly. Front desk, come on.',
   },
   {
-    id: 'room', title: 'Take your bag up to Suite 3201', watch: 'Bag to Suite 3201', where: 'Suite 3201 · Floor 32 (lifts) · bring your bag', place: 'Suite 3201', floor: '32', done: "Your bag's in the suite", reward: 50, optional: true,
+    id: 'room', title: 'Take your bag up to Suite 3201', watch: 'Bag to Suite 3201', where: 'Floor 32 · take the lifts', place: 'Suite 3201', floor: '32', done: "Your bag's in the suite", reward: 50, optional: true,
     why: 'Mikey: Floor 32. Roll your bag up there and see the view one last time.',
     relaxed: 'Just get up to Suite 3201',
     name: 'The door number', staff: 'Housekeeper', staffLine: "Take your time with the view, hon. Nobody's checking in after you.",
@@ -103,7 +103,7 @@ export const GOALS: readonly Goal[] = [
     crew: 'Mikey', crewLine: 'He rolled the last dice in the Palazzo!', hint: 'Somebody has to shoot the last dice at craps. Might as well be you.',
   },
   {
-    id: 'piggy', title: 'Hit 5× your bet on Porkbelly Payday', watch: 'Porkbelly 5×', where: 'Porkbelly Payday · Casino floor', place: 'Porkbelly Payday', floor: 'C', done: 'The piggy paid out', reward: 150,
+    id: 'piggy', title: 'Hit 5× your bet on Porkbelly Payday', watch: 'Porkbelly 5×', where: 'Casino floor, with the slots', place: 'Porkbelly Payday', floor: 'C', done: 'The piggy paid out', reward: 150,
     why: "Dev: The piggy slot's been eating quarters all night. Make it pay you back.",
     relaxed: 'Any win on Porkbelly Payday',
     name: "The pig's last payout ticket", staff: 'Slot attendant', staffLine: "Last ticket this pig ever prints. Frame it. She owes this town plenty.",
@@ -123,7 +123,7 @@ export const GOALS: readonly Goal[] = [
     crew: 'Dev', crewLine: "Told you. It's always your number.", hint: "We haven't won a spin at roulette yet. Last chance, wheel's going.",
   },
   {
-    id: 'poker', title: 'Win a pot (or play a hand to the showdown) in the poker room', watch: 'Poker pot', where: 'Poker room · Casino floor (west wall)', place: 'Poker room', floor: 'C', done: 'Played the last hands', reward: 250,
+    id: 'poker', title: 'Win a pot or play to a showdown at poker', watch: 'Poker pot', where: 'Poker room · west wall', place: 'Poker room', floor: 'C', done: 'Played the last hands', reward: 250,
     why: 'Mikey: The regulars think we are tourists. Take one pot off them, or at least see a showdown.',
     relaxed: 'Play any hand through',
     name: 'The dealer button', staff: 'Dealer', staffLine: 'Last hand in this room. Ever. Make it a good one.',
@@ -136,7 +136,7 @@ export const GOALS: readonly Goal[] = [
     crew: 'Rocco', crewLine: 'To the Palazzo. And to us.', hint: 'Last call at Bar Lago. Get a drink and hand it to one of us.',
   },
   {
-    id: 'piano', title: 'Tip the pianist, or play a few bars yourself', watch: 'The piano man', where: 'Grand piano · Casino floor', place: 'Grand piano', floor: 'C', done: 'Said goodbye to the piano man', reward: 100,
+    id: 'piano', title: 'Tip the pianist, or play a few bars', watch: 'The piano man', where: 'Grand piano · Casino floor', place: 'Grand piano', floor: 'C', done: 'Said goodbye to the piano man', reward: 100,
     why: "Dev: He's played that piano every night for years. Tip him, or sit down and play.",
     name: 'His sheet music', staff: 'Pianist', staffLine: 'I played this on my first night here. Seems right to play it on the last.',
     crew: 'Dev', crewLine: "...It's just a building. Shut up. I'm fine.", hint: 'Has anyone said goodbye to the piano man?',
@@ -173,7 +173,7 @@ export const GOALS: readonly Goal[] = [
     crew: 'Rocco', crewLine: 'Three hundred! Drinks on us. ...Drinks are free. Still.', hint: "We're not three hundred up yet. Any table, any slot, it all counts.",
   },
   {
-    id: 'pool', title: "Front row for Nixie Vale's set at the pool", watch: "Nixie's front row", where: 'Pool deck · through the casino', place: 'Pool deck', floor: 'C', done: "Front row for Nixie's set", reward: 200,
+    id: 'pool', title: "Front row for Nixie Vale's set", watch: "Nixie's front row", where: 'Pool deck · through the casino', place: 'Pool deck', floor: 'C', done: "Front row for Nixie's set", reward: 200,
     why: "Dev: She's the whole reason I booked this trip. Front row when she's on, the board by the stage counts down.",
     relaxed: 'Just get out on the pool deck',
     name: "Nixie's setlist", staff: 'Nixie Vale', staffLine: 'This stage gave me my start. Thank you for the send-off.',
@@ -314,6 +314,11 @@ export function goalLine(g: Goal, s: NightState): string {
   const title = isRelaxed(s, g.id) && g.need ? `${g.title} (relaxed)` : g.title;
   const p = !s.done.includes(g.id) ? progressText(g, s) : null;
   return p ? `${title} ${p}` : title;
+}
+
+/** What's said when a goal relaxes (the toast; VR: the strip up high, two lines at most). */
+export function relaxedNote(g: Goal): string {
+  return g.relaxed ? `Easier now: ${g.relaxed}. Or skip it (Goals).` : `Not feeling it? Skip "${g.watch}" (Goals).`;
 }
 
 /** May it be skipped now (the Goals panel, the wrist menu): your room any time, and any goal once it's relaxed. */
@@ -506,7 +511,9 @@ export const FLOOR_NAMES: Record<string, string> = { G: 'Lobby', C: 'Casino floo
  */
 export const INTRO = {
   title: 'THE LAST NIGHT',
-  card: "Palazzo Lago is imploded at first light. Say goodbye to every room: the list is on your watch.",
+  /** VR: one message up high, two lines at most. */
+  card: '★ The Last Night: it all comes down at first light. Your watch has the list.',
+  /** A screen: the card up top, with the title. */
   cardScreen: 'Palazzo Lago is imploded at first light. Say goodbye to every room: the list is under Goals (N).',
   /** Recorded already (el_crew_rocco). */
   lead: { who: 'Rocco' as CrewName, line: "Somebody said they're blowing this place up at first light. Last night, boys." },

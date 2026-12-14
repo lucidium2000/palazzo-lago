@@ -19,7 +19,12 @@
  *   name the speaker and point toward one who's out of view. Persistent status
  *   lives on your body (here: the watch, watch.ts), not floating in your view.
  *
- * So: one info strip, lower centre (its bottom edge 14.5° below the anchor,
+ * Speech (captions) and your replies stay there, low in the middle. The
+ * game's own messages (toasts, goals and keepsakes, nudges, tips) go up high
+ * instead, above the heads of the people in front of you and out of the middle
+ * of your view (HIGH below): the player asked for them out of their face.
+ *
+ * So: the captions' strip, lower centre (its bottom edge 14.5° below the anchor,
  * a one-line message centred about 13° down, a two-line one about 12°),
  * 1.4 m away, cap height 1.1° (×1.3 with "Info text: large"), at most two
  * messages, each at most two lines. It is horizon level (never rolls) and
@@ -62,6 +67,51 @@ export const INFO = {
   /** The XREAL Aura budget everything fits in at rest: ±20° across, 15° down. */
   budget: { h: 20, v: 15 },
 };
+
+/**
+ * The upper strip: the game's informational messages (toasts, goals and
+ * keepsakes, nudges, first-time tips; not speech, which stays low with the
+ * reply strip). Above the heads of the people in front of you, never in the
+ * middle of your view: anchored to the horizon (not to where you look), its
+ * bottom edge about 13° above eye level so a two-line message's middle sits
+ * about 15–16° up, 1.4 m away, yaw following lazily as the lower strip does.
+ * Up to two lines, 40° across (over half as much again as the old strip had:
+ * a short message never wraps mid-phrase), the same text size as the lower
+ * strip. Kept in view: looking down at a table it comes down with you (its top
+ * at most `maxAbove` over your gaze), looking up it goes up (its bottom at
+ * least `aboveGaze` over your gaze), and it rises over a speech bubble above
+ * someone's head rather than covering it.
+ */
+export const HIGH = {
+  dist: INFO.dist,
+  /** The bottom edge's elevation above the horizon at eye level (degrees). */
+  bottom: 13,
+  /** Half its widest width (40° across). */
+  halfWidth: 20,
+  /** The bottom edge at least this far above your gaze (it never covers what you look at). */
+  aboveGaze: 7,
+  /** The top edge at most this far above your gaze (comfortable without craning, and in view). */
+  maxAbove: 30,
+  /** Clear of a speech bubble's top by this much (degrees). */
+  bubbleGap: 1,
+  /** Lazy follow: the yaw dead zone (degrees), and a small one on its height so a nod doesn't move it. */
+  deadYaw: 15,
+  deadElev: 2.5,
+};
+
+/**
+ * The upper strip's bottom edge (degrees above the horizon) for a stack `h`
+ * degrees tall: HIGH.bottom, above any speech bubble in its way, at least
+ * HIGH.aboveGaze over your gaze, and its top no more than HIGH.maxAbove over
+ * your gaze nor past the top of the view (the last word: in view wins).
+ */
+export function highBottom(p: { gaze: number; fovV: number; h: number; bubbleTops?: readonly number[] }): number {
+  let b = HIGH.bottom;
+  for (const t of p.bubbleTops ?? []) b = Math.max(b, t + HIGH.bubbleGap);
+  b = Math.max(b, p.gaze + HIGH.aboveGaze);
+  const top = p.gaze + Math.min(p.fovV - 1, HIGH.maxAbove);
+  return Math.min(b, top - p.h);
+}
 
 /** Critically damped spring rate for INFO.settle (2% settling time ≈ 5.8 / ω). */
 export const FOLLOW_OMEGA = 5.8 / INFO.settle;

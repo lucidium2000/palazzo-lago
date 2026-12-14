@@ -86,7 +86,7 @@ import { LiftSync } from './net/liftsync';
 import { PoolSync } from './net/poolsync';
 import { Night } from './night';
 import { LastNight } from './lastnight';
-import { GOAL_IDS, GOALS, goalsDone } from './lastnight/story';
+import { GOAL_IDS, GOALS, goalsDone, relaxedNote } from './lastnight/story';
 import { BrainClient } from './brain/client';
 import { brainMenuLabel, mountBrainSettings } from './brain/ui';
 import { gameOver } from './bowling/score';
@@ -995,7 +995,7 @@ async function main() {
     reward: (amount) => bankroll.credit(amount, 'mission'),
     relaxed: (g) => {
       watch.pulse();
-      hud.toast(g.relaxed ? `Tough one? Easier now: ${g.relaxed}. Or skip it (Goals · wrist menu).` : `Not feeling it? Skip "${g.watch}" (Goals · wrist menu).`, 'info');
+      hud.toast(relaxedNote(g), 'info');
     },
     introDone: () => watch.pulse(),
   });
@@ -2637,7 +2637,7 @@ async function main() {
   const hints = new Hints({
     scene,
     camera,
-    info: hud.info,
+    info: hud.notes,
     hands,
     interaction,
     xr: () => player.inXR,

@@ -375,7 +375,7 @@ describe('LastNight: the night as it runs', () => {
     r.vr();
     r.run(7);
     expect(r.out.vr).toHaveLength(1);
-    expect(r.out.vr[0]).toMatch(/THE LAST NIGHT/);
+    expect(r.out.vr[0]).toMatch(/The Last Night/);
     expect(r.out.vr[0]).toMatch(/first light/);
     expect(r.out.vr[0]).toMatch(/watch/);
   });

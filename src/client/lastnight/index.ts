@@ -172,7 +172,7 @@ export class LastNight {
     if (this.introT !== -1) return;
     this.introT = 0;
     this.d.sound.play('fanfare', undefined, { volume: 0.3 });
-    if (this.d.inXR()) this.d.hud.vrInfo(`★ ${INTRO.title} · ${INTRO.card}`);
+    if (this.d.inXR()) this.d.hud.vrInfo(INTRO.card);
     else this.showIntroCard();
   }
 
@@ -204,7 +204,10 @@ export class LastNight {
     el.id = 'ln-intro';
     el.setAttribute('role', 'status');
     el.innerHTML = `<b>${INTRO.title}</b><span>${INTRO.cardScreen}</span><button type="button" aria-label="Skip the intro">Skip</button>`;
-    (document.getElementById('hud') ?? document.body).appendChild(el);
+    // With the toasts, up top (never the middle of the view).
+    const host = document.getElementById('toasts');
+    if (host?.prepend) host.prepend(el);
+    else (document.getElementById('hud') ?? document.body).appendChild(el);
     el.querySelector?.('button')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.skipIntro();
@@ -451,8 +454,8 @@ function injectStyle() {
   const st = document.createElement('style');
   st.id = 'ln-intro-style';
   st.textContent = `
-#ln-intro { position: absolute; left: 50%; top: 96px; transform: translate(-50%, -8px); width: min(600px, calc(100vw - 32px)); box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; padding: 10px 14px 10px 18px; border-radius: 16px; background: rgba(16, 11, 8, 0.92); border: 1.5px solid #d8b25a; color: #f3e6c4; opacity: 0; transition: opacity 0.4s, transform 0.4s; pointer-events: auto; z-index: 6; }
-#ln-intro.on { opacity: 1; transform: translate(-50%, 0); }
+#ln-intro { width: min(600px, 100%); box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; padding: 10px 14px 10px 18px; border-radius: 16px; background: rgba(16, 11, 8, 0.92); border: 1.5px solid #d8b25a; color: #f3e6c4; opacity: 0; transform: translateY(-8px); transition: opacity 0.4s, transform 0.4s; pointer-events: auto; }
+#ln-intro.on { opacity: 1; transform: none; }
 #ln-intro b { grid-column: 1; font-family: Georgia, serif; font-style: italic; font-size: 18px; letter-spacing: 0.08em; color: #f3dc9a; }
 #ln-intro span { grid-column: 1; font-size: 15px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #ln-intro button { grid-column: 2; grid-row: 1 / span 2; font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid #d8b25a; background: transparent; color: #f3e6c4; cursor: pointer; }

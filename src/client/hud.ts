@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { corner, InfoHud } from './hudcorner';
-import { captionPriority, classify, type InfoPriority } from './vrinfo';
+import { corner, highAnchor, InfoHud } from './hudcorner';
+import { captionPriority, classify, readingMs, type InfoPriority } from './vrinfo';
 import type { Bankroll } from '../rules/bankroll';
 import { money } from './game';
 import type { Interaction } from './interaction';
@@ -62,8 +62,14 @@ export class Hud {
   private balanceEl: HTMLElement;
   private toastEl: HTMLElement;
   private navEl: HTMLElement;
-  /** VR: toasts, captions and banners in the info strip, lower centre of your view (hudcorner.ts, vrinfo.ts). */
+  /** VR: what people say (captions), lower centre of your view, with the reply strip (hudcorner.ts, vrinfo.ts). */
   readonly info: InfoHud;
+  /**
+   * VR: what the game tells you (toasts, goals and keepsakes, nudges, banners,
+   * first-time tips): up to two lines, above the heads of the people in front
+   * of you, never in the middle of your view (hudcorner.ts 'high', vrinfo.ts HIGH).
+   */
+  readonly notes: InfoHud;
   private lastUpdate = 0;
   readonly wrist: CanvasPanel;
   /** Draws the wrist menu (the VR menu takes this over). */
@@ -91,6 +97,7 @@ export class Hud {
     this.renderBalance();
 
     this.info = new InfoHud(scene);
+    this.notes = new InfoHud(scene, 'high');
 
     this.wrist = new CanvasPanel(0.22, 600, 900);
     this.wrist.mesh.visible = false;
@@ -100,7 +107,9 @@ export class Hud {
       this.wristOpen = false;
       this.wrist.mesh.visible = false;
       this.info.clear();
+      this.notes.clear();
       corner.reset();
+      highAnchor.reset();
     });
   }
 
@@ -179,7 +188,8 @@ export class Hud {
     if (!this.presenting) return;
     if (priority === 'ambient') this.note = { text: speaker ? `${speaker}: ${text}` : text, until: performance.now() + 12000 };
     const fn = typeof at === 'function' ? at : at ? () => at : null;
-    this.info.push(text, kind, undefined, { priority, speaker, at: fn });
+    // Speech low with the replies; everything the game tells you up high.
+    (kind === 'caption' ? this.info : this.notes).push(text, kind, undefined, { priority, speaker, at: fn });
   }
 
   /** On-screen controls for the game you are at (re-rendered only when they change). */
@@ -382,8 +392,10 @@ export class Hud {
     el.textContent = text;
     this.toastEl.prepend(el);
     while (this.toastEl.children.length > 3) this.toastEl.lastElementChild!.remove();
-    setTimeout(() => el.classList.add('out'), 2600);
-    setTimeout(() => el.remove(), 3200);
+    // Up as long as it takes to read (vrinfo.ts readingMs: 2.5–6 s).
+    const ms = readingMs(text);
+    setTimeout(() => el.classList.add('out'), ms);
+    setTimeout(() => el.remove(), ms + 600);
 
     this.vrMessage(text, kind);
   }
@@ -496,6 +508,7 @@ export class Hud {
       corner.update(dt, camera);
     }
     this.info.update(this.renderer.xr.isPresenting);
+    this.notes.update(this.renderer.xr.isPresenting);
   }
 }
 

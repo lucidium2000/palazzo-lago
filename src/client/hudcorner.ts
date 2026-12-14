@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GOLD, GOLD_LIGHT, roundRect } from './panel';
 import { canvas } from './textures';
-import { DEFAULT_FOV, FollowAxis, followBands, fovFromProjections, INFO, InfoQueue, wrapAngle, type InfoEntry, type InfoKind, type InfoMsg, type InfoPriority, type ViewFov } from './vrinfo';
+import { DEFAULT_FOV, FollowAxis, followBands, fovFromProjections, HIGH, highBottom, INFO, InfoQueue, wrapAngle, type InfoEntry, type InfoKind, type InfoMsg, type InfoPriority, type ViewFov } from './vrinfo';
+import { speechBubbles } from './abovehead';
 
 export type { InfoKind, InfoPriority } from './vrinfo';
 
@@ -9,10 +10,16 @@ export type { InfoKind, InfoPriority } from './vrinfo';
 const OVERLAY_LAYER = 3;
 
 /**
- * The VR heads-up column, lower centre of your view: everything that only
- * *tells* you something (toasts, captions, banners, first-time tips) goes in
- * one info strip there, with the reply strip (replyhud.ts) under its messages
- * and the listening dot (nearmic.ts) beside it. Persistent status (the
+ * The VR heads-up text. Two strips:
+ *
+ *  - Up high (HighAnchor, InfoHud 'high'): what the game *tells* you (toasts,
+ *    goals and keepsakes, nudges, banners, first-time tips), above the heads
+ *    of the people in front of you, never in the middle of your view (vrinfo.ts
+ *    HIGH).
+ *  - Lower centre (CornerAnchor, InfoHud 'low'): what people *say* (captions),
+ *    with the reply strip (replyhud.ts) under them and the listening dot
+ *    (nearmic.ts) beside it.
+ * Persistent status (the
  * countdown to her walk-on, luck, quiet news) is on your watch (watch.ts).
  * Things you touch (menus, buttons, chips, signs) stay in the world.
  *
@@ -147,6 +154,77 @@ export class CornerAnchor {
 /** The one column everything shares. */
 export const corner = new CornerAnchor();
 
+/**
+ * The upper strip's frame: level, anchored to the horizon (its height is an
+ * elevation above eye level, not an offset from your gaze), the yaw following
+ * your head lazily (dead zone, then a critically damped glide), the height
+ * gliding to where vrinfo.ts highBottom says (over speech bubbles, in view).
+ * Reads your head from `corner` (call after corner.update).
+ */
+export class HighAnchor {
+  readonly yaw = new FollowAxis(HIGH.deadYaw * D, undefined, true);
+  /** The stack's bottom edge, radians above the horizon. */
+  readonly elev = new FollowAxis(HIGH.deadElev * D);
+  private placedAt = -1;
+  private e = new THREE.Euler();
+  private v = new THREE.Vector3();
+
+  reset() {
+    this.placedAt = -1;
+  }
+
+  /** Follows your head; `h`: the stack's height (degrees). Returns the bottom edge's elevation (degrees). */
+  update(dt: number, h: number, halfW: number): number {
+    if (this.placedAt < 0) {
+      this.yaw.reset();
+      this.elev.reset();
+      this.placedAt = 0;
+    }
+    const band = Math.max(2, corner.fov.h - halfW - 1);
+    this.yaw.dead = Math.min(HIGH.deadYaw, band - 1) * D;
+    this.yaw.step(corner.headYaw, dt, corner.headYaw, -band * D, band * D);
+    const gaze = corner.headPitch / D;
+    const want = highBottom({ gaze, fovV: corner.fov.v, h, bubbleTops: this.bubbleTops(halfW) });
+    // Hard limits whatever the glide is doing: its top inside the view (and within reach), its bottom over
+    // your gaze (so a nod never brings it down over what you look at) unless that would push it out of view.
+    const hiB = gaze + Math.min(corner.fov.v - 1, HIGH.maxAbove) - h;
+    const loB = Math.min(gaze + HIGH.aboveGaze, hiB);
+    this.elev.step(want * D, dt, 0, loB * D, hiB * D);
+    return this.elev.value / D;
+  }
+
+  /** Tops (degrees above eye level) of speech bubbles across the strip's span (abovehead.ts speechBubbles). */
+  private bubbleTops(halfW: number): number[] {
+    const out: number[] = [];
+    const head = corner.head;
+    for (const b of speechBubbles) {
+      if (!b.visible || !b.parent) continue;
+      b.getWorldPosition(this.v);
+      const dx = this.v.x - head.x,
+        dz = this.v.z - head.z;
+      const flat = Math.hypot(dx, dz);
+      if (flat < 0.2) continue;
+      // Its half width and its top, as you see them.
+      const half = Math.atan2(b.scale.x / 2, flat) / D;
+      const off = wrapAngle(Math.atan2(-dx, -dz) - this.yaw.value) / D;
+      if (Math.abs(off) > halfW + half) continue;
+      const cy = (b as THREE.Sprite).center?.y ?? 0.5;
+      out.push(Math.atan2(this.v.y + b.scale.y * (1 - cy) - head.y, flat) / D);
+    }
+    return out;
+  }
+
+  /** Puts `obj` with its middle `up`° above eye level, `right`° right of the strip's yaw, `dist` away, facing your eyes, level. */
+  place(obj: THREE.Object3D, right: number, up: number, dist = HIGH.dist) {
+    this.e.set(up * D, this.yaw.value - right * D, 0, 'YXZ');
+    obj.quaternion.setFromEuler(this.e);
+    obj.position.set(0, 0, -dist).applyQuaternion(obj.quaternion).add(corner.head);
+  }
+}
+
+/** The upper strip's frame. */
+export const highAnchor = new HighAnchor();
+
 /** Texels per degree of the cards: 56, over twice the Quest 3's ~25 pixels per degree, so text stays sharp. */
 export const PPD = 56;
 /** Font size (px) for a 1.1° cap height (cap height ≈ 0.71 em in system sans faces). */
@@ -154,8 +232,9 @@ const FONT = Math.round((INFO.capDeg / 0.71) * PPD);
 const LINE = Math.round(FONT * 1.26);
 const PADX = Math.round(FONT * 0.72);
 const PADY = Math.round(FONT * 0.4);
-const CW = Math.round(2 * INFO.halfWidth * PPD);
 const CH = 2 * LINE + 2 * PADY;
+/** The cards' font size, side padding, line height and top/bottom padding (px on a card's canvas). */
+export const CARD_TEXT = { font: FONT, padX: PADX, line: LINE, padY: PADY };
 const CAP = Math.round(FONT * 0.71);
 
 const BACKING = 'rgba(10,10,14,0.72)';
@@ -187,10 +266,12 @@ interface CardItem {
 }
 
 /**
- * The info strip: at most two messages (newest on top; one while the reply
- * strip or a first-time tip is up), each at most two lines; long ones turn
- * pages instead of being cut. Each message is its own card (drawn once, so
- * fading and sliding cost nothing). Priorities and timing: vrinfo.ts.
+ * A strip of messages: at most two (newest on top; one while the reply strip
+ * or a first-time tip is up), each at most two lines; long ones turn pages
+ * instead of being cut. Each message is its own card (drawn once, so fading
+ * and sliding cost nothing). Priorities and timing: vrinfo.ts. `mode`: 'low',
+ * the captions' strip, lower centre (CornerAnchor); 'high', the game's
+ * messages above eye level (HighAnchor), wider.
  */
 export class InfoHud {
   readonly queue: InfoQueue;
@@ -204,11 +285,21 @@ export class InfoHud {
   private lastT = 0;
   private status: string | null = null;
 
-  constructor(private scene: THREE.Scene) {
+  /** The canvas width of a card (px): the strip's full width. */
+  readonly cw: number;
+  /** Half the strip's width (degrees, before the text size setting). */
+  readonly halfW: number;
+
+  constructor(
+    private scene: THREE.Scene,
+    readonly mode: 'low' | 'high' = 'low',
+  ) {
+    this.halfW = mode === 'high' ? HIGH.halfWidth : INFO.halfWidth;
+    this.cw = Math.round(2 * this.halfW * PPD);
     this.measure = canvas(8, 8)[1];
     this.queue = new InfoQueue((m) => this.paginate(m));
     this.mesh = new THREE.Group();
-    this.mesh.name = 'info-hud';
+    this.mesh.name = mode === 'high' ? 'info-hud-high' : 'info-hud';
     this.mesh.visible = false;
   }
 
@@ -254,7 +345,7 @@ export class InfoHud {
       return;
     }
     this.active = true;
-    const replyUp = corner.replyDeg > 0.2;
+    const replyUp = this.mode === 'low' && corner.replyDeg > 0.2;
     const tip = !replyUp && this.tip && this.tip.alpha > 0.01 ? this.tip : null;
     this.queue.capacity = replyUp || tip ? 1 : 2;
     this.queue.tick(now);
@@ -277,8 +368,7 @@ export class InfoHud {
     if (!items.length) return;
 
     const s = corner.scale;
-    let y = INFO.bottom + (corner.replyDeg > 0.05 ? corner.replyDeg + INFO.gap : 0);
-    const k = 1 - Math.exp(-dt * 14);
+    // Draw what changed first: the high strip's height decides where it goes.
     for (const it of items) {
       const c = this.card(it.key);
       const sig = `${it.text}|${it.kind}|${it.priority}|${it.speaker ?? ''}|${it.count}|${it.arrow}`;
@@ -288,6 +378,13 @@ export class InfoHud {
         c.w = uw / PPD;
         c.h = uh / PPD;
       }
+    }
+    const high = this.mode === 'high';
+    const stackH = items.reduce((n, it) => n + this.cards.get(it.key)!.h * s, 0) + INFO.gap * (items.length - 1);
+    let y = high ? highAnchor.update(dt, stackH, this.halfW * s) : INFO.bottom + (corner.replyDeg > 0.05 ? corner.replyDeg + INFO.gap : 0);
+    const k = 1 - Math.exp(-dt * 14);
+    for (const it of items) {
+      const c = this.cards.get(it.key)!;
       const target = y + (c.h * s) / 2;
       c.y = c.fresh ? target : c.y + (target - c.y) * k;
       c.fresh = false;
@@ -295,7 +392,8 @@ export class InfoHud {
       c.mesh.scale.set(degToM(c.w * s), degToM(c.h * s), 1);
       c.mat.opacity = it.alpha * (it.priority === 'ambient' ? 0.85 : 1);
       c.mesh.visible = c.mat.opacity > 0.003;
-      corner.place(c.mesh, 0, c.y);
+      if (high) highAnchor.place(c.mesh, 0, c.y);
+      else corner.place(c.mesh, 0, c.y);
     }
   }
 
@@ -330,7 +428,7 @@ export class InfoHud {
   }
 
   private makeCard(): Card {
-    const [cv, ctx] = canvas(CW, CH);
+    const [cv, ctx] = canvas(this.cw, CH);
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
@@ -354,7 +452,7 @@ export class InfoHud {
 
   /** Room for the words on one card (px): the full width less the padding, an icon and an arrow. */
   private textRoom(kind: InfoKind, arrow: boolean) {
-    return CW - 2 * PADX - (kind === 'win' || kind === 'warn' || kind === 'tip' ? iconW(kind) : 0) - (arrow ? ARROW_W : 0);
+    return this.cw - 2 * PADX - (kind === 'win' || kind === 'warn' || kind === 'tip' ? iconW(kind) : 0) - (arrow ? ARROW_W : 0);
   }
 
   /**
@@ -379,6 +477,7 @@ export class InfoHud {
   /** Draws a card; returns the part used (px). */
   private draw(c: Card, it: CardItem): [number, number] {
     const g = c.ctx;
+    const CW = this.cw;
     g.clearRect(0, 0, CW, CH);
     const icon = it.kind === 'win' || it.kind === 'warn' || it.kind === 'tip' ? iconW(it.kind) : 0;
     const arrowL = it.arrow === -1 ? ARROW_W : 0,
