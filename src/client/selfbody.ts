@@ -3,14 +3,14 @@ import { assets, spawnCharacter } from './assets';
 import { strideOf } from './retarget';
 import { AVATARS, avatarLook } from './net/avatars';
 import { setFingers } from './net/embody';
-import { armsOf, type ArmBody } from './armik';
+import { ARM_INTO_HAND, armsOf, type ArmBody } from './armik';
 import type { FingerPose } from './fingers';
 import { skinTone } from './posedhand';
 import { POSE, lookPaint } from './people';
 import { crouchLegs, feetOnShins, hipOnSeat, leanToward, lieLegs, sitLegs, standLegs } from './sitpose';
 import { LIE_FLAT } from './bed';
 import type { Seat } from './world';
-import { bodyYaw as facing, neckPivot } from './bodyframe';
+import { bodyYaw as facing, chestYaw, neckPivot } from './bodyframe';
 import { DAB_SECONDS, dabWeight, poseDab } from './dab';
 import { leanChest } from './dap';
 import { tuckStride } from './stride';
@@ -40,11 +40,10 @@ export interface Forearm {
 export const BODY_BACK = 0.1;
 /** On a stool, your hips stay on the seat but follow your head this far (metres) from its centre. */
 const SEAT_SHIFT = 0.12;
-/** Size of the character's own (hidden) hand inside the real one. */
-const HIDDEN_HAND = 0.001;
-/** The forearm runs this far into the hand model (past its open wrist), metres. */
-export const ARM_INTO_HAND = 0.035;
+/** The forearm runs this far into the hand model, past the tracked wrist joint (metres; armik.ts). */
+export { ARM_INTO_HAND };
 const FIST: FingerPose = [1, 1, 1, 1, 1];
+const _target = new THREE.Vector3();
 /** Bones the clips animate that the body bends after them while you move. */
 const CLIP_BONES = ['Abdomen', 'UpperLegL', 'UpperLegR', 'LowerLegL', 'LowerLegR', 'FootL', 'FootR'];
 
@@ -217,8 +216,11 @@ export class SelfBody {
     const up = o.up ?? new THREE.Vector3(0, 1, 0);
     const headYaw = facing(o.dir, up);
     const diff = Math.atan2(Math.sin(headYaw - this.bodyYaw), Math.cos(headYaw - this.bodyYaw));
+    // With both hands in front of you, the chest turns part of the way toward them (bodyframe.ts chestYaw), lagging smoothly.
+    const chest = o.wrists ? chestYaw(headYaw, neckPivot(o.head, o.dir, up, this.standScale), o.wrists.l?.p, o.wrists.r?.p) : null;
     if (lie) this.bodyYaw = lie.yaw;
     else if (Math.abs(diff) > 0.6 || o.speed > 0.2) this.bodyYaw += diff * Math.min(1, dt * (o.speed > 0.2 ? 8 : 3));
+    else if (chest !== null) this.bodyYaw += Math.atan2(Math.sin(chest - this.bodyYaw), Math.cos(chest - this.bodyYaw)) * Math.min(1, dt * 2);
     const fwd = new THREE.Vector3(Math.sin(this.bodyYaw), 0, Math.cos(this.bodyYaw));
     // The body hangs from your neck's pivot (not your eyes, which swing forward
     // as you nod), set a little behind it as your real one is.
@@ -352,8 +354,8 @@ export class SelfBody {
     const body: ArmBody = { fwd, left, scale: sc, height: female ? 1.72 : 1.82, chest: b.Chest?.getWorldPosition(new THREE.Vector3()), top: b.Neck?.getWorldPosition(new THREE.Vector3()).y, bottom: b.Hips?.getWorldPosition(new THREE.Vector3()).y, eye: o.head };
     for (const [side, S] of [['l', 'L'], ['r', 'R']] as const) {
       const w0 = o.wrists?.[side];
-      // With a hand model there, the forearm ends a little inside it (no gap, no seam).
-      const target = w0 ? w0.p.clone().addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(w0.q), ARM_INTO_HAND) : o.hands[side];
+      // With a hand model there, the forearm ends at its wrist joint, a little inside it (no gap, no seam).
+      const target = w0 ? _target.set(0, 0, -1).applyQuaternion(w0.q).multiplyScalar(ARM_INTO_HAND).add(w0.p) : o.hands[side];
       const arm = arms[S];
       const end = b[`Wrist${S}`];
       // (Lying: your arms stay by your sides unless your hands come up off the mattress.)
@@ -363,10 +365,11 @@ export class SelfBody {
         arm.solve(target, w0?.q ?? null, body, dt);
         this.reached[side] = !!w0;
       } else arm?.reset();
-      // The character's own hand becomes a small fist tucked inside the real
-      // hand model, turned the same way, so the forearm runs full width into it.
+      // The character's own hand folds away into its wrist (armik.ts HandHide): the real hand model is
+      // drawn there, and the end of the forearm (the cuff, the wrist) stays full width, turned with it.
       const w = o.wrists?.[side];
-      if (end) end.scale.setScalar(w ? HIDDEN_HAND : 1);
+      if (arm) arm.showHand(!w);
+      else if (end) end.scale.setScalar(w ? 0.001 : 1);
       if (w && end) setFingers(b, S, FIST);
     }
   }

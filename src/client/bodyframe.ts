@@ -42,3 +42,25 @@ export function neckPivot(head: V3, dir: V3, up: V3, scale = 1): V3 {
     z: head.z - (dir.z * NECK_BACK + up.z * NECK_DOWN) * scale,
   };
 }
+
+/** How far your hands pull your chest round from where your head faces (share), at most (rad), and how far in front of your neck they must be to count (m). */
+export const HANDS_TURN = { share: 0.6, max: 0.8, ahead: 0.12 };
+
+/**
+ * Where your chest faces with your hands at work (person yaw): toward the
+ * middle of your two hands, a share of the way from where your head faces.
+ * Reaching to one side turns the shoulders that way (not just the arm); a
+ * glance with your hands still in front of you hardly turns them at all.
+ * Null when there aren't two hands in front of the neck.
+ */
+export function chestYaw(headYaw: number, neck: V3, l: V3 | null | undefined, r: V3 | null | undefined): number | null {
+  if (!l || !r) return null;
+  const x = (l.x + r.x) / 2 - neck.x,
+    z = (l.z + r.z) / 2 - neck.z;
+  if (x * x + z * z < HANDS_TURN.ahead * HANDS_TURN.ahead) return null;
+  const hy = Math.atan2(x, z);
+  const off = Math.atan2(Math.sin(hy - headYaw), Math.cos(hy - headYaw));
+  // (Hands behind you don't turn you round.)
+  if (Math.abs(off) > Math.PI / 2) return null;
+  return headYaw + HANDS_TURN.share * Math.max(-HANDS_TURN.max, Math.min(HANDS_TURN.max, off));
+}
