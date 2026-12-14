@@ -58,8 +58,9 @@ describe('the script', () => {
   it('reuses takes already recorded where they fit (and says which are new)', () => {
     for (const l of ALL.filter((x) => x.recorded)) expect(takeOf(l), `${l.who}: ${l.text}`).not.toBeNull();
     const todo = toRecord((l) => takeOf(l) !== null);
-    expect(todo.lines.length).toBeGreaterThan(5);
-    expect(todo.chars).toBeLessThan(1200);
+    // Every line has its take now (tools/voices/render_eleven.py): nothing left to record.
+    expect(todo.lines.length).toBe(0);
+    expect(todo.chars).toBe(0);
   });
 });
 
