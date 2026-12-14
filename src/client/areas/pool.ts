@@ -40,7 +40,7 @@ const TRUSS: [number, number][] = [
 ];
 /**
  * Her band on the stage behind her (party/band.ts): keys on a low riser stage
- * left, the drummer on a riser at the back in the middle, the bassist stage
+ * left, the drummer on a riser at the back in the middle, the guitarist stage
  * right. (x, z: where they stand or sit; yaw: which way they face; riser: its height.)
  */
 export const BAND = [
@@ -156,12 +156,13 @@ export function registerPool(world: World) {
   // (The speaker stacks are tall: the full body radius, not the console's waist-high one, world.ts.)
   for (const s of [-1, 1]) world.addBox(DJ.x + s * 2.6, DJ.z - 0.5, 0.9, 0.8, 0, 'dj speaker');
   world.addCircle(STAGE.mic.x, STAGE.mic.z, 0.1, 'stage');
-  // Her band: the risers (step up onto them), the keyboard rig, the drum kit, the bassist.
+  // Her band: the risers (step up onto them), the keyboard rig, the drum kit.
   for (const b of BAND) {
     if (b.riser > 0) world.addGround(b.rx - b.w / 2, b.rx + b.w / 2, b.rz - b.d / 2, b.rz + b.d / 2, () => STAGE.y + b.riser);
     if (b.role === 'keys') world.addBox(b.x + Math.sin(b.yaw) * 0.42, b.z + Math.cos(b.yaw) * 0.42, 1.05, 0.34, b.yaw, 'band');
-    if (b.role === 'drums') world.addBox(b.x, b.z + 0.38, 1.45, 0.95, 0, 'band');
-    world.addCircle(b.x, b.z, 0.22, 'band');
+    // (The kit in front of the throne: the throne itself is free, so a player can take the drummer's place.)
+    if (b.role === 'drums') world.addBox(b.x, b.z + 0.58, 1.45, 0.62, 0, 'band');
+    // (No collider where they stand: push them aside and the spot's yours: party/band.ts.)
   }
   for (const [x, z] of TRUSS) world.addCircle(x, z, 0.09, 'stage');
   // Hedges along both long sides.

@@ -199,7 +199,7 @@ function turn(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
  * Starts from the hand's rest pose (the palm's bones and the fingers': the
  * hand's shape round the mic is ours, whatever a clip does with the fingers).
  */
-export function gripFingers(b: Bones, side: 'L' | 'R', amount: number) {
+export function gripFingers(b: Bones, side: 'L' | 'R', amount: number, per?: ArrayLike<number>) {
   const k = Math.max(0, Math.min(1, amount));
   const names = ['Index', 'Middle', 'Ring', 'Pinky'];
   // (The palm's bones too, so the knuckles hold still on the wrist: the grip is measured from them.)
@@ -237,7 +237,9 @@ export function gripFingers(b: Bones, side: 'L' | 'R', amount: number) {
     if (_u.lengthSq() < 1e-10) _u.copy(f.fwd);
     _u.normalize().cross(f.palm).normalize();
     // (u = dir × palm: turning about it by +θ swings dir toward the palm.)
-    segs.forEach((bone, j) => bone && turn(bone, _u, CURL.fingers[j] * k));
+    // (Each finger its own share of the curl, when given: index, middle, ring, pinky, thumb.)
+    const kf = per ? k * per[names.indexOf(n)] : k;
+    segs.forEach((bone, j) => bone && turn(bone, _u, CURL.fingers[j] * kf));
   }
   // The thumb: across the front of the fist.
   const t2 = b[`Thumb2${side}`],
@@ -248,8 +250,9 @@ export function gripFingers(b: Bones, side: 'L' | 'R', amount: number) {
     _u.subVectors(_b, _a).normalize().cross(f.palm);
     if (_u.lengthSq() > 1e-8) {
       _u.normalize();
-      turn(t2, _u, CURL.thumb[0] * k);
-      turn(t3, _u, CURL.thumb[1] * k);
+      const kt = per ? k * per[4] : k;
+      turn(t2, _u, CURL.thumb[0] * kt);
+      turn(t3, _u, CURL.thumb[1] * kt);
     }
   }
 }
