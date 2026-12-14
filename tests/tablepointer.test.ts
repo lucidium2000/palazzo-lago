@@ -369,6 +369,12 @@ describe('the pointing finger', () => {
     // The thumb: up off the middle finger, or down on it (the click).
     expect(aim.thumbGap).toBeGreaterThan(tp.POINTER.thumb.release);
     expect(tp.fingerAim(pointing(tip, target, { thumb: 'down' }))!.thumbGap).toBeLessThan(tp.POINTER.thumb.press);
+    // A pinch closing (thumb to the index tip) isn't the thumb click, nor is a thumb press while not pointing.
+    const pinch = pointing(tip, target);
+    pinch['thumb-tip'] = pinch['index-finger-tip'].clone().add(new THREE.Vector3(0, -0.012, 0));
+    pinch['middle-finger-tip'] = pinch['thumb-tip'].clone().add(new THREE.Vector3(0, -0.01, 0));
+    expect(tp.fingerAim(pinch)!.thumbGap).toBe(Infinity);
+    expect(tp.fingerAim(pointing(tip, target, { pose: 'open', thumb: 'down' }))!.thumbGap).toBe(Infinity);
     // Not tracked: nothing.
     expect(tp.fingerAim({})).toBeNull();
   });
@@ -426,7 +432,7 @@ describe('the pointing finger', () => {
     expect(rays).toHaveLength(1);
     expect(rays[0].origin.distanceTo(h.tip)).toBeLessThan(0.002);
     const finger = at.clone().sub(h.tip).normalize();
-    // Along the finger (leaned only a little toward the runtime's ray: 15% of 8°).
+    // Along the finger (leaned only a little toward the runtime's ray: 10% of 8°).
     expect(THREE.MathUtils.radToDeg(rays[0].dir.angleTo(finger))).toBeLessThan(1.5);
     expect(rays[0].on?.object).toBe(h.a);
     // The gold line visibly comes out of the fingertip.

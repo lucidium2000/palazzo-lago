@@ -65,11 +65,11 @@ export const POINTER = {
   hand: { slow: 0.11, fast: 0.035, turn: 2.2 },
   ctrl: { slow: 0.025, fast: 0.012, turn: 3 },
   /** A hand's ray: the finger's own line, leaned this much toward the runtime's target ray (steadier). */
-  blend: 0.15,
+  blend: 0.1,
   /** The finger: straight enough to point (bends along it, radians), the others curled this much (0 open .. 1 fist). */
   finger: { bend: 0.7, others: 0.45 },
   /** The thumb click: its tip this close (m) to the curled middle finger presses, this far lets go; up this long (s) before a press counts. */
-  thumb: { press: 0.021, release: 0.032, armed: 0.12 },
+  thumb: { press: 0.021, release: 0.032, armed: 0.12, pinch: 0.035 },
   /** A pinch (select) presses what the ray was on this long (s) before it closed (pinching pulls the finger off). */
   pinchBack: 0.15,
   /** A hand's ray is live when the hand is raised and points forward. */
@@ -183,7 +183,7 @@ export interface FingerAim {
   dir?: THREE.Vector3;
   /** Index straight, the other fingers curled: the ray shows. */
   pointing: boolean;
-  /** Thumb tip to the curled middle finger (m): the click. Infinity: unknown. */
+  /** Thumb tip to the curled middle finger (m): the click. Infinity: unknown, not pointing, or a pinch closing (thumb to index tip). */
   thumbGap: number;
 }
 
@@ -226,12 +226,14 @@ export function fingerAim(j: Partial<Record<string, THREE.Vector3>>): FingerAim 
     pointing = straight && curled;
   }
   // The click: the thumb's tip down on the curled middle finger (its middle or end bone, or its tip).
+  // Not a pinch on its way (thumb to index tip: the runtime's select is that), nor while the finger isn't pointing.
   const th = j['thumb-tip'];
   let thumbGap = Infinity;
-  if (th) for (const n of ['middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip']) {
-    const p = j[n];
-    if (p) thumbGap = Math.min(thumbGap, th.distanceTo(p));
-  }
+  if (th && pointing && th.distanceTo(tip) > POINTER.thumb.pinch)
+    for (const n of ['middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip']) {
+      const p = j[n];
+      if (p) thumbGap = Math.min(thumbGap, th.distanceTo(p));
+    }
   return { tip: tip.clone(), dir, pointing, thumbGap };
 }
 
