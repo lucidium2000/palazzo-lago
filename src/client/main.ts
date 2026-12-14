@@ -2255,7 +2255,11 @@ async function main() {
   let touchTip = false;
   /** When your opening ended (performance.now() s); -1 while it runs. Friends read it (`pt`). */
   let playingSince = -1;
-  const openingState = () => ({ pt: cutscene?.active ? -1 : playingSince < 0 ? 0 : Math.round(performance.now() / 1000 - playingSince), ...(cutscene?.inCar ? { cw: null } : {}) });
+  const openingState = () => ({
+    pt: cutscene?.active ? -1 : playingSince < 0 ? 0 : Math.round(performance.now() / 1000 - playingSince),
+    // In the limo (yours alone): friends see you waiting at the curb, not gliding down the Strip; your crew and hands stay put.
+    ...(cutscene?.inCar ? { x: arrival.position.x, y: 0, z: arrival.position.z, seat: null, cw: null, lh: null, rh: null, lw: null, rw: null } : {}),
+  });
   areas.bowling.game.name = () => me.name;
   let boardT = 0,
     wristT = 0;

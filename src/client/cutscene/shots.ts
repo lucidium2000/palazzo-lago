@@ -12,8 +12,8 @@ import { SEATS } from './limo';
  *   street  low, on the sidewalk ahead: the limo rolls toward you down the Strip
  *   pov     from your seat, looking at whoever's talking (a slow pan)
  *   side    tracking alongside on the hotel side, the boulevard's neon behind
- *   window  from your seat, out of the right-hand windows at the marquee
- *   hotel   from the drive's east end: the limo swings in off the Strip and rolls past
+ *   window  on the sidewalk past the marquee, looking back: its countdown, the limo rolling up
+ *   hotel   low on the drive's east apron: the limo swings in off the Strip and rolls past
  *   arrive  from the sidewalk by the doors: it pulls up, your door opens
  */
 
@@ -71,16 +71,14 @@ export function shotCamera(id: ShotId, o: ShotCtx): Shot {
       return { pos: p, look: carPoint(c, 0, 1.1, -0.3) };
     }
     case 'window': {
-      const e = seatEye(c);
-      // (Up at its face, but never craning more than ~25° up.)
-      const d = Math.hypot(o.sign.x - e.x, o.sign.z - e.z);
-      const sign = { x: o.sign.x, y: e.y + Math.min(5.2 - e.y, d * 0.45), z: o.sign.z };
-      // Turned toward the sign, but never more than ~80° off the car's heading (a neck, not an owl).
-      return { pos: e, look: clampLook(e, sign, c, 1.4) };
+      // On the sidewalk just past the marquee, looking back east: the sign and its countdown, the limo rolling up to it.
+      const pos = { x: o.sign.x - 7.5, y: 1.45, z: o.sign.z - 2.2 };
+      const k = Math.min(1, o.k / 3);
+      return { pos, look: { x: lerp(o.sign.x, c.x, 0.25 + 0.35 * k), y: lerp(5.0, 2.6, k), z: lerp(o.sign.z + 1.5, c.z, 0.3) } };
     }
     case 'hotel': {
-      // From the east end of the drive, low, by the through lane: it swings in off the Strip and rolls past.
-      return { pos: { x: 331.5, y: 1.35, z: 15.2 }, look: { x: head.x - 2, y: 1.5, z: head.z } };
+      // On the apron at the east end of the drive, low: it swings in off the Strip and rolls past, close.
+      return { pos: { x: 346.5, y: 1.3, z: 8.6 }, look: { x: head.x - 1.5, y: 1.3, z: head.z } };
     }
     case 'arrive': {
       // From the sidewalk by the doors, a little west: it pulls up; your door's on this side.

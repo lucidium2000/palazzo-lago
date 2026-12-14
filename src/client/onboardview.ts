@@ -10,7 +10,7 @@ import { HINTS, noteMessage, noteText, Onboarding, type HintId, type Mode, type 
  * left wrist, over your left palm) while it's up, gone the moment you've done
  * it. World-space on your own hand: never in front of your eyes.
  *
- * A screen: a small card under the objective line (top left), a row per
+ * A screen: a small card just under the objective line (top left), a row per
  * thing with its icon, each row ticked and faded as you do it.
  */
 
@@ -131,12 +131,13 @@ function injectStyle() {
   const st = document.createElement('style');
   st.id = 'onboard-style';
   st.textContent = `
-#onboard { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 112px; width: min(330px, calc(100vw - 32px)); box-sizing: border-box; padding: 8px 12px; border-radius: 12px; background: rgba(14, 10, 8, 0.88); border: 1.5px solid #d8b25a; color: #f3e6c4; font-size: 14px; line-height: 1.3; pointer-events: none; display: none; transition: opacity 0.3s; z-index: 4; }
+#onboard { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 148px; width: min(330px, calc(100vw - 32px)); box-sizing: border-box; padding: 8px 12px; border-radius: 12px; background: rgba(14, 10, 8, 0.88); border: 1.5px solid #d8b25a; color: #f3e6c4; font-size: 14px; line-height: 1.3; pointer-events: none; display: none; transition: opacity 0.3s; z-index: 4; }
 #onboard.on { display: block; }
 #onboard .row { display: flex; align-items: center; gap: 10px; padding: 4px 0; transition: opacity 0.4s; }
 #onboard .row.done { opacity: 0.55; }
 #onboard .row.done span { text-decoration: line-through; }
 #onboard .row b { color: #8fe39a; margin-left: auto; }
+@media (max-width: 640px) { #onboard { top: 128px; font-size: 13px; } }
 #onboard i { flex: 0 0 22px; height: 22px; border-radius: 50%; border: 2px solid #d8b25a; box-sizing: border-box; position: relative; }
 #onboard i.goals::after { content: ''; position: absolute; left: 8px; top: 3px; width: 2px; height: 7px; background: #f3dc9a; box-shadow: 3px 5px 0 -0px #f3dc9a; }
 #onboard i.money { border-radius: 6px; }
