@@ -24,7 +24,6 @@ export type GoalId =
   | 'blackjack'
   | 'roulette'
   | 'poker'
-  | 'bar'
   | 'piano'
   | 'boutique'
   | 'food'
@@ -130,12 +129,6 @@ export const GOALS: readonly Goal[] = [
     crew: 'Mikey', crewLine: "All in. It's the last hand, what's it gonna do, keep my money?", hint: 'The poker room is dealing its last hands. Sit in for one.',
   },
   {
-    id: 'bar', title: 'Hand Rocco, Dev or Mikey a drink at Bar Lago', watch: 'Drink to the crew', where: 'Bar Lago · Casino floor', place: 'Bar Lago', floor: 'C', done: 'A drink for the boys', reward: 100,
-    why: 'Rocco: Last call at Bar Lago. Buy a drink and hand it to one of us.',
-    name: 'The last-call bell', staff: 'Bartender', staffLine: "Twenty-two years I've rung this. Here. It's yours.",
-    crew: 'Rocco', crewLine: 'To the Palazzo. And to us.', hint: 'Last call at Bar Lago. Get a drink and hand it to one of us.',
-  },
-  {
     id: 'piano', title: 'Tip the pianist, or play a few bars', watch: 'The piano man', where: 'Grand piano · Casino floor', place: 'Grand piano', floor: 'C', done: 'Said goodbye to the piano man', reward: 100,
     why: "Dev: He's played that piano every night for years. Tip him, or sit down and play.",
     name: 'His sheet music', staff: 'Pianist', staffLine: 'I played this on my first night here. Seems right to play it on the last.',
@@ -203,11 +196,11 @@ export type Counter = (typeof COUNTERS)[number];
 export const RELAX_AFTER = 600;
 /** A Porkbelly win counts at this many times the bet. */
 export const PIGGY_MULT = 5;
-/** Goals done before the sign comes down (the sky has started to turn). */
-export const SIGN_AFTER = 10;
-/** The endings' thresholds (goals done). */
+/** Goals done before the sign comes down (the sky has started to turn): about two thirds of the 14. */
+export const SIGN_AFTER = 9;
+/** The endings' thresholds (goals done, of 14): over a third, and nearly all. */
 export const LAST_CALL_AT = 6;
-export const CLOSED_AT = 12;
+export const CLOSED_AT = 11;
 
 export interface NightState {
   /** Goals done, in the order you did them. */
@@ -243,7 +236,7 @@ export type NightEvent =
   | { kind: 'result'; game: Game; staked: number; returned: number; profit?: number; bet?: number; straight?: boolean; showdown?: boolean; bonus?: boolean }
   /** You threw the dice at craps. */
   | { kind: 'throw' }
-  /** A drink you bought, handed to one of the crew (or a round for them at the bar). */
+  /** A drink you bought, handed to one of the crew (or a round for them at the bar): a fun moment, no goal any more. */
   | { kind: 'round' }
   | { kind: 'pianoTip' }
   | { kind: 'pianoPlayed' }
@@ -357,8 +350,6 @@ export function goalFor(e: NightEvent, s: NightState): GoalId | null {
       return null;
     case 'throw':
       return relaxed('craps') ? 'craps' : null;
-    case 'round':
-      return 'bar';
     case 'pianoTip':
     case 'pianoPlayed':
       return 'piano';
@@ -396,6 +387,7 @@ export function goalFor(e: NightEvent, s: NightState): GoalId | null {
       }
       return null;
     }
+    case 'round':
     case 'fightWon':
     case 'swim':
     case 'outFront':

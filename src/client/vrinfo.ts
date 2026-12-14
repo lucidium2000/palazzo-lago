@@ -69,31 +69,47 @@ export const INFO = {
 };
 
 /**
+ * How high the upper strip sits: the middle of a two-line message, degrees
+ * above eye level. The one number to tune. It was about 15.5° (hard to read
+ * without looking up); moved down toward eye level so it reads with a glance
+ * of the eyes alone, still above the faces and the middle of your view.
+ */
+export const INFO_HIGH_ELEV = 9;
+
+/** A two-line card's height (degrees): hudcorner.ts cards, 2 lines of 1.26 em plus 0.4 em padding top and bottom, at 56 px/°. */
+const TWO_LINE_DEG = 290 / 56;
+
+/**
  * The upper strip: the game's informational messages (toasts, goals and
  * keepsakes, nudges, first-time tips; not speech, which stays low with the
- * reply strip). Above the heads of the people in front of you, never in the
- * middle of your view: anchored to the horizon (not to where you look), its
- * bottom edge about 13° above eye level so a two-line message's middle sits
- * about 15–16° up, 1.4 m away, yaw following lazily as the lower strip does.
- * Up to two lines, 40° across (over half as much again as the old strip had:
- * a short message never wraps mid-phrase), the same text size as the lower
- * strip. Kept in view: looking down at a table it comes down with you (its top
- * at most `maxAbove` over your gaze), looking up it goes up (its bottom at
- * least `aboveGaze` over your gaze), and it rises over a speech bubble above
- * someone's head rather than covering it.
+ * reply strip). A little above the heads of the people in front of you, out of
+ * the middle of your view: anchored to the horizon (not to where you look), a
+ * two-line message's middle INFO_HIGH_ELEV (9°) above eye level, its bottom
+ * edge about 6.4° up, 1.4 m away, yaw following lazily as the lower strip
+ * does. Up to two lines, 40° across (over half as much again as the old strip
+ * had: a short message never wraps mid-phrase), the same text size as the
+ * lower strip. Kept in view: looking down at a table it comes down with you
+ * (its top at most `maxAbove` over your gaze), looking up it goes up (its
+ * bottom at least `aboveGaze` over your gaze), and it rises over a speech
+ * bubble above someone's head rather than covering it (but never past
+ * `bubbleCap`: a two-line message's middle no higher than 14°).
  */
 export const HIGH = {
   dist: INFO.dist,
-  /** The bottom edge's elevation above the horizon at eye level (degrees). */
-  bottom: 13,
+  /** A two-line card's height (degrees). */
+  twoLine: TWO_LINE_DEG,
+  /** The bottom edge's elevation above the horizon at eye level (degrees): a two-line message's middle at INFO_HIGH_ELEV. */
+  bottom: INFO_HIGH_ELEV - TWO_LINE_DEG / 2,
   /** Half its widest width (40° across). */
   halfWidth: 20,
   /** The bottom edge at least this far above your gaze (it never covers what you look at). */
-  aboveGaze: 7,
+  aboveGaze: 3,
   /** The top edge at most this far above your gaze (comfortable without craning, and in view). */
-  maxAbove: 30,
-  /** Clear of a speech bubble's top by this much (degrees). */
+  maxAbove: 20,
+  /** Clear of a speech bubble's top by this much (degrees) ... */
   bubbleGap: 1,
+  /** ... but a bubble never lifts a two-line message's middle past this (degrees above eye level). */
+  bubbleCap: 14,
   /** Lazy follow: the yaw dead zone (degrees), and a small one on its height so a nod doesn't move it. */
   deadYaw: 15,
   deadElev: 2.5,
@@ -101,13 +117,15 @@ export const HIGH = {
 
 /**
  * The upper strip's bottom edge (degrees above the horizon) for a stack `h`
- * degrees tall: HIGH.bottom, above any speech bubble in its way, at least
- * HIGH.aboveGaze over your gaze, and its top no more than HIGH.maxAbove over
- * your gaze nor past the top of the view (the last word: in view wins).
+ * degrees tall: HIGH.bottom, above any speech bubble in its way (up to
+ * HIGH.bubbleCap), at least HIGH.aboveGaze over your gaze, and its top no more
+ * than HIGH.maxAbove over your gaze nor past the top of the view (the last
+ * word: in view wins).
  */
 export function highBottom(p: { gaze: number; fovV: number; h: number; bubbleTops?: readonly number[] }): number {
   let b = HIGH.bottom;
-  for (const t of p.bubbleTops ?? []) b = Math.max(b, t + HIGH.bubbleGap);
+  const cap = Math.max(HIGH.bottom, HIGH.bubbleCap - HIGH.twoLine / 2);
+  for (const t of p.bubbleTops ?? []) b = Math.max(b, Math.min(cap, t + HIGH.bubbleGap));
   b = Math.max(b, p.gaze + HIGH.aboveGaze);
   const top = p.gaze + Math.min(p.fovV - 1, HIGH.maxAbove);
   return Math.min(b, top - p.h);

@@ -26,10 +26,10 @@ import { CanvasPanel, GOLD, GOLD_LIGHT, paintButton, roundRect, SERIF, type Pane
  *    pinch / trigger (it presses what the ray was on just before the pinch
  *    pulled the finger off it);
  *  - it reaches only the table's own targets: the betting spots on the
- *    felt, your palm (the chips and the panel under them) and the wrist menu
+ *    felt, your palm (the chips and the panel beside them) and the wrist menu
  *    (never the floor, people or things across the room);
  *  - turn your left palm up (a controller too: palm up) and your bank opens
- *    on it: the balance and the chips, and just under them a little pane of
+ *    on it: the balance and the chips, and just to their right a little pane of
  *    the table's options (`PalmPanel`): Sit / Leave, Bet / Clear / Rebet,
  *    Deal, Hit / Stand / Double / Split, Fold / Check / Call / Raise (with
  *    − / + for the amount), Roll, Pass / Don't Pass and the craps call menu:
@@ -277,7 +277,7 @@ export class ThumbClick {
 // ---------------------------------------------------------------------------
 
 /**
- * The pane under the chips on your palm: its canvas width, size in the world,
+ * The pane beside the chips on your palm: its canvas width, size in the world,
  * and rows. Buttons 150 px tall (3.8 cm), never narrower than 3.8 cm; the
  * prompt on top in 54 px type (50 if it's long: still over a degree at arm's
  * length).
@@ -285,8 +285,8 @@ export class ThumbClick {
 export const PANE = { pxW: 1024, widthM: 0.26, gap: 12, pad: 16, status: 80, row: 150, font: 54, fontMin: 50 } as const;
 /** Metres per canvas pixel. */
 export const PANE_MPP = PANE.widthM / PANE.pxW;
-/** Kept this far (m) from the chips' near edge, and dropped this far under them. */
-export const PANE_GAP = { out: 0.014, down: 0.018 } as const;
+/** Kept this far (m) to the right of the chips' edge, as you see them (room for the other hand to reach in). */
+export const PANE_GAP = { side: 0.022 } as const;
 
 /**
  * Screen controls as pointer controls: a slider (poker's raise amount)
@@ -370,23 +370,25 @@ export function controlsKey(controls: Control[] | null, status: string): string 
 }
 
 /**
- * Where the pane hangs: its top edge just under the near edge of the chips
- * on your palm (the side toward your eyes), the pane turned to face your
- * eyes, running down and toward you from there. The pose is of the top
- * edge's middle (the pane hangs from it: local -y down the pane, +z toward
- * your eyes). `trayR`: the chips' radius as drawn.
+ * Where the pane goes: to the right of the chips on your palm as you see them
+ * (toward your middle: the left palm's up), in the plane through the chips
+ * that faces your eyes, its left edge a small gap past the chips' edge and its
+ * middle level with them; turned to face your eyes. The pose is of the pane's
+ * middle (local +x to your right, +y up the pane, +z toward your eyes).
+ * `trayR`: the chips' radius as drawn.
  */
 export function palmPanePose(tray: THREE.Vector3, trayR: number, head: THREE.Vector3, out = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }) {
-  const toEye = new THREE.Vector3(head.x - tray.x, 0, head.z - tray.z);
-  if (toEye.lengthSq() < 1e-6) toEye.set(0, 0, 1);
-  toEye.normalize();
-  const top = out.position.copy(tray).addScaledVector(toEye, trayR + PANE_GAP.out);
-  top.y -= PANE_GAP.down;
-  // Facing your eyes; "down" the pane is straight down, laid into its plane (toward you).
-  const z = new THREE.Vector3().subVectors(head, top).normalize();
-  const down = new THREE.Vector3(0, -1, 0).addScaledVector(z, z.y);
-  if (down.lengthSq() < 1e-4) down.copy(toEye).addScaledVector(z, -z.dot(toEye));
-  const y = down.normalize().negate();
+  // Your right, as you look at the chips (level: across the view, in the plane facing you).
+  const fwd = new THREE.Vector3(tray.x - head.x, 0, tray.z - head.z);
+  if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
+  fwd.normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const mid = out.position.copy(tray).addScaledVector(right, trayR + PANE_GAP.side + PANE.widthM / 2);
+  // Facing your eyes; "up" the pane is straight up, laid into its plane.
+  const z = new THREE.Vector3().subVectors(head, mid).normalize();
+  const up = new THREE.Vector3(0, 1, 0).addScaledVector(z, -z.y);
+  if (up.lengthSq() < 1e-4) up.copy(fwd).addScaledVector(z, -z.dot(fwd));
+  const y = up.normalize();
   const x = new THREE.Vector3().crossVectors(y, z).normalize();
   out.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   return out;
@@ -414,12 +416,12 @@ export const CUE_EVERY = 8;
 
 /**
  * The table's options on your palm (VR, table pointer mode): hidden until you
- * turn your palm up (the chips show on it), then a little pane just under
- * the chips with the prompt and the buttons. It rides the palm, steadied (no
+ * turn your palm up (the chips show on it), then a little pane just to the
+ * right of the chips (as you see them) with the prompt and the buttons. It rides the palm, steadied (no
  * jitter), facing your eyes; palm down, it's gone.
  */
 export class PalmPanel {
-  /** Hangs from the chips' near edge (see palmPanePose). */
+  /** Beside the chips, to their right as you see them (see palmPanePose): the pane's middle. */
   readonly group = new THREE.Group();
   private panes = new Map<number, CanvasPanel>();
   private cur: CanvasPanel | null = null;
@@ -491,8 +493,7 @@ export class PalmPanel {
     m.userData.dynamic = true;
     m.userData.noLand = true;
     (m.material as THREE.MeshBasicMaterial).depthWrite = false;
-    // Hangs from its top edge.
-    m.position.y = -(PANE.widthM * p.pxH) / p.pxW / 2;
+    // Centred on the pose (level with the chips, whatever its height).
     p.register(this.interaction);
     this.group.add(m);
     this.panes.set(rows, p);
@@ -507,6 +508,8 @@ export class PalmPanel {
     this.updateCue(dt, on, show);
     if (!show) {
       this.group.visible = false;
+      // Hidden panes take no rays either (the pointer only checks the mesh itself).
+      if (this.cur) this.cur.mesh.visible = false;
       this.shown = false;
       return;
     }
@@ -526,10 +529,10 @@ export class PalmPanel {
     g.visible = true;
     const status = this.d.status();
     const key = controlsKey(controls!, status);
-    if (key !== this.key || !this.cur?.mesh.visible) {
+    if (key !== this.key || !this.cur) {
       this.key = key;
       this.build(controls!, status);
-    }
+    } else this.cur.mesh.visible = true;
     g.updateMatrixWorld(true);
   }
 

@@ -63,6 +63,50 @@ export const CARD_AT = new THREE.Vector3(-0.022, 0.021 + 0.008 + CARD_H / 2, 0.0
 
 const FACE = 256;
 
+/** A mission's (or a secret keepsake's) moment on the watch (missionfx.ts): what the face shows. */
+export interface WatchCelebration {
+  /** "KEEPSAKE 3/14", "SECRET KEEPSAKE", "LAST CALL ENDING UNLOCKED". */
+  tag: string;
+  /** The keepsake's name. */
+  name: string;
+  /** Chips paid (0: none shown). */
+  reward: number;
+  secret?: boolean;
+}
+
+/** Seconds the watch celebrates a mission. */
+export const CELEB_S = 3;
+
+const ease = (x: number) => 1 - Math.pow(1 - THREE.MathUtils.clamp(x, 0, 1), 3);
+/** Overshoots a little then settles (a pop). */
+const pop = (x: number) => {
+  const k = THREE.MathUtils.clamp(x, 0, 1);
+  return 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
+};
+
+/**
+ * The celebration's beats at `t` s into it (0..CELEB_S), each 0..1: gold
+ * rings bursting out from the middle (0–0.9 s), sparkles flying out and
+ * twinkling (0–1.6 s), the keepsake's star popping in (0.05–0.45 s), its name
+ * sliding up into place (0.3–0.75 s), then "+$X" (0.6–1.05 s); the watch
+ * glows (strongest at the start); the whole moment fades back to the dial in
+ * its last 0.45 s.
+ */
+export function celebBeats(t: number) {
+  const k = (a: number, b: number) => THREE.MathUtils.clamp((t - a) / (b - a), 0, 1);
+  return {
+    /** The two rings bursting out (the second a little behind). */
+    rings: [k(0, 0.9), k(0.28, 1.18)] as const,
+    sparkle: k(0, 1.6),
+    icon: pop(k(0.05, 0.45)),
+    name: ease(k(0.3, 0.75)),
+    reward: ease(k(0.6, 1.05)),
+    glow: t >= CELEB_S ? 0 : Math.max(0, 1 - t / CELEB_S) * (0.75 + 0.25 * Math.cos(t * 9)),
+    /** 1 showing, 0 back to the dial. */
+    show: t >= CELEB_S ? 0 : 1 - k(CELEB_S - 0.45, CELEB_S),
+  };
+}
+
 /**
  * The dial's turn in the face's own plane (radians, about the face normal):
  * a quarter turn counter-clockwise as you look at it, so the crown and
@@ -241,6 +285,12 @@ export class Watch {
   private stampT = 0;
   private cueT = 0;
   private cueText = '';
+  /** A mission's moment (see celebrate): s left, and what it shows. */
+  private celebT = 0;
+  private celeb: WatchCelebration | null = null;
+  /** The watch's glow while it celebrates (a soft gold halo round the case). */
+  readonly glow: THREE.Mesh;
+  private glowMat: THREE.MeshBasicMaterial;
 
   constructor(private d: WatchDeps) {
     this.canvas.width = this.canvas.height = FACE;
@@ -278,7 +328,14 @@ export class Watch {
     this.card.renderOrder = 2;
     this.card.visible = false;
     this.dial.add(crown, this.face, this.card);
-    this.group.add(caseM, bezel, band, this.dial);
+    // The glow: a soft halo behind the face (a radial gradient), only while it celebrates.
+    this.glowMat = new THREE.MeshBasicMaterial({ map: haloTexture(), color: 0xffd56a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+    this.glow = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.09), this.glowMat);
+    this.glow.name = 'watch-glow';
+    this.glow.position.z = 0.0035;
+    this.glow.renderOrder = 1;
+    this.glow.visible = false;
+    this.group.add(caseM, bezel, band, this.dial, this.glow);
     this.group.traverse((o) => {
       o.userData.noLand = true;
       if (o !== this.face) o.raycast = () => {};
@@ -326,6 +383,22 @@ export class Watch {
     this.cardSig = '';
   }
 
+  /**
+   * A mission (or a secret keepsake) done (missionfx.ts): for CELEB_S the face
+   * celebrates (gold rings bursting out, sparkles, the keepsake's star, its
+   * name and "+$X" sliding in), the watch glows, and the goals card ticks.
+   */
+  celebrate(c: WatchCelebration) {
+    this.celeb = c;
+    this.celebT = CELEB_S;
+    this.tick();
+  }
+
+  /** The celebration now: what it shows and how far into it (s); null when there's none. */
+  get celebration(): (WatchCelebration & { t: number }) | null {
+    return this.celebT > 0 && this.celeb ? { ...this.celeb, t: CELEB_S - this.celebT } : null;
+  }
+
   /** The goals card is showing (you're looking at the watch). */
   get goalsShown() {
     return this.card.visible;
@@ -339,6 +412,13 @@ export class Watch {
   update(dt: number, inXR: boolean) {
     const w = inXR ? this.d.hands.wristPose('left') : null;
     this.group.visible = !!w;
+    // The celebration runs its time whether or not you're wearing the watch this frame.
+    if (this.celebT > 0 && (this.celebT = Math.max(0, this.celebT - dt)) === 0) this.redrawIn = 0;
+    const cel = this.celebration;
+    const glow = cel ? celebBeats(cel.t).glow : 0;
+    this.glow.visible = glow > 0.01;
+    this.glowMat.opacity = glow * 0.9;
+    this.glow.scale.setScalar(1 + 0.25 * (cel ? 1 - glow : 0));
     if (!w) {
       this.fit = null;
       return;
@@ -366,7 +446,8 @@ export class Watch {
     this.updateCard();
     this.redrawIn -= dt;
     if (this.redrawIn <= 0) {
-      this.redrawIn = looking || this.pulseT > 0 ? 0.25 : 2;
+      // Celebrating: every frame (it's moving); else a few times a second while you look.
+      this.redrawIn = cel ? 0 : looking || this.pulseT > 0 ? 0.25 : 2;
       const ahead = this.d.camera.getWorldDirection(new THREE.Vector3());
       this.yaw = dialYaw(dialTwelve(this.group.quaternion), ahead);
       this.draw(looking);
@@ -408,6 +489,13 @@ export class Watch {
       g.beginPath();
       g.arc(c, c, c - 5, 0, Math.PI * 2);
       g.stroke();
+    }
+    const cel = this.celebration;
+    const beats = cel ? celebBeats(cel.t) : null;
+    if (cel && beats && beats.show >= 0.999) {
+      this.drawCelebration(g, cel, beats);
+      this.tex.needsUpdate = true;
+      return;
     }
     // Hour ticks.
     g.strokeStyle = '#d4a94e';
@@ -527,6 +615,150 @@ export class Watch {
     g.fillStyle = '#7d6f55';
     g.font = '600 15px Georgia, serif';
     g.fillText(VERSION, c, FACE - 20);
+    // The celebration fading back to the dial: drawn over it, thinning out.
+    if (cel && beats) {
+      g.save();
+      g.globalAlpha = beats.show;
+      this.drawCelebration(g, cel, beats);
+      g.restore();
+    }
     this.tex.needsUpdate = true;
   }
+
+  /** The face celebrating a mission: gold rings, sparkles, the keepsake's star, its name, "+$X". */
+  private drawCelebration(g: CanvasRenderingContext2D, cel: WatchCelebration & { t: number }, b: ReturnType<typeof celebBeats>) {
+    const c = FACE / 2;
+    const gold = cel.secret ? '#d9b8ff' : '#ffd76a';
+    const rgb = cel.secret ? '217, 184, 255' : '255, 215, 106';
+    // A warm wash over the dial, and the rim lit.
+    const bg = g.createRadialGradient(c, c, 8, c, c, c);
+    bg.addColorStop(0, `rgba(${rgb}, ${0.32 * b.glow + 0.1})`);
+    bg.addColorStop(0.6, 'rgba(20, 14, 8, 0.92)');
+    bg.addColorStop(1, 'rgba(8, 6, 4, 0.96)');
+    g.fillStyle = bg;
+    g.beginPath();
+    g.arc(c, c, c, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = `rgba(${rgb}, ${0.55 + 0.45 * b.glow})`;
+    g.lineWidth = 10;
+    g.beginPath();
+    g.arc(c, c, c - 5, 0, Math.PI * 2);
+    g.stroke();
+    // Two rings bursting out from the middle.
+    for (let j = 0; j < 2; j++) {
+      const k = b.rings[j],
+        w = j ? 5 : 9;
+      if (k <= 0 || k >= 1) continue;
+      g.strokeStyle = `rgba(${rgb}, ${0.95 * (1 - k)})`;
+      g.lineWidth = w * (1 - k * 0.5);
+      g.beginPath();
+      g.arc(c, c, 14 + k * (c - 18), 0, Math.PI * 2);
+      g.stroke();
+    }
+    // Sparkles flying out and twinkling: four-point stars round the dial.
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + i * 0.37;
+      const r = (0.25 + 0.6 * ease(b.sparkle) * (0.75 + 0.25 * ((i * 7) % 4) / 3)) * c;
+      const tw = 0.5 + 0.5 * Math.sin(cel.t * 14 + i * 2.1);
+      const size = (3 + (i % 3) * 2.2) * (1 - 0.6 * b.sparkle) * (0.6 + 0.4 * tw);
+      if (size < 0.6) continue;
+      const x = c + Math.cos(a) * r,
+        y = c + Math.sin(a) * r;
+      g.fillStyle = i % 4 === 0 ? '#ffffff' : gold;
+      g.beginPath();
+      g.moveTo(x, y - size * 2.2);
+      g.lineTo(x + size * 0.5, y - size * 0.5);
+      g.lineTo(x + size * 2.2, y);
+      g.lineTo(x + size * 0.5, y + size * 0.5);
+      g.lineTo(x, y + size * 2.2);
+      g.lineTo(x - size * 0.5, y + size * 0.5);
+      g.lineTo(x - size * 2.2, y);
+      g.lineTo(x - size * 0.5, y - size * 0.5);
+      g.closePath();
+      g.fill();
+    }
+    // The keepsake's star, popping in.
+    if (b.icon > 0.01) {
+      g.save();
+      g.translate(c, 66);
+      g.scale(b.icon, b.icon);
+      g.rotate((1 - Math.min(1, b.icon)) * 0.8);
+      g.fillStyle = gold;
+      g.shadowColor = `rgba(${rgb}, 0.9)`;
+      g.shadowBlur = 14;
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 11 : 27;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+    g.textAlign = 'center';
+    // The name, sliding up into place (two lines at most), and what it paid under it.
+    if (b.name > 0.01) {
+      g.save();
+      g.globalAlpha *= b.name;
+      g.fillStyle = '#f6ecd2';
+      g.font = '700 23px Georgia, serif';
+      const lines = splitTwo(g, cel.name, 190);
+      const dy = (1 - b.name) * 34;
+      lines.forEach((l, i) => g.fillText(l, c, 124 + dy + i * 26 - (lines.length - 1) * 8));
+      g.restore();
+    }
+    if (cel.reward > 0 && b.reward > 0.01) {
+      g.save();
+      g.globalAlpha *= b.reward;
+      g.fillStyle = gold;
+      g.shadowColor = `rgba(${rgb}, 0.8)`;
+      g.shadowBlur = 10;
+      g.font = '800 40px Georgia, serif';
+      g.fillText('+$' + Math.round(cel.reward).toLocaleString('en-US'), c, 192 + (1 - b.reward) * 40);
+      g.restore();
+    } else if (cel.secret && b.reward > 0.01) {
+      g.save();
+      g.globalAlpha *= b.reward;
+      g.fillStyle = gold;
+      g.font = 'italic 600 20px Georgia, serif';
+      g.fillText('secret', c, 190 + (1 - b.reward) * 30);
+      g.restore();
+    }
+  }
+}
+
+/** Up to two lines that fit `w` (the second cut short with "…" if it must). */
+function splitTwo(g: CanvasRenderingContext2D, text: string, w: number): string[] {
+  if (g.measureText(text).width <= w) return [text];
+  const words = text.split(' ');
+  let a = '';
+  let i = 0;
+  for (; i < words.length; i++) {
+    const t = a ? a + ' ' + words[i] : words[i];
+    if (g.measureText(t).width > w && a) break;
+    a = t;
+  }
+  let b = words.slice(i).join(' ');
+  while (b.length > 4 && g.measureText(b).width > w) b = b.slice(0, -2).trimEnd() + '…';
+  return b ? [a, b] : [a];
+}
+
+/** A soft round glow (a radial gradient, white: tinted by the material). */
+let halo: THREE.Texture | null = null;
+function haloTexture(): THREE.Texture | null {
+  if (halo) return halo;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  if (!g) return null;
+  const gr = g.createRadialGradient(32, 32, 6, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,0.9)');
+  gr.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  halo = new THREE.CanvasTexture(cv);
+  halo.colorSpace = THREE.SRGBColorSpace;
+  return halo;
 }

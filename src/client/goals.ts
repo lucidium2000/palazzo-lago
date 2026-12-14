@@ -22,7 +22,7 @@ import {
  *
  * The Last Night's goals (lastnight/story.ts GOALS) in the night's usual flow,
  * each ticked when it's done (its keepsake handed over with it), how many
- * (3/15) and the sky; the secrets only once found (else "??? 2 hidden"); and,
+ * (3/14) and the sky; the secrets only once found (else "??? 2 hidden"); and,
  * last, the ending: what sets it off, then the way out. The current item (what
  * the crew suggests) is highlighted, with where it is. Nothing here is saved:
  * every load is a fresh night.
@@ -59,7 +59,7 @@ export interface GoalItem {
 
 export interface GoalsView {
   title: string;
-  /** Done / on the list ("3/15"). */
+  /** Done / on the list ("3/14"). */
   done: number;
   total: number;
   /** The sky ("The night is young"). */
@@ -153,7 +153,7 @@ export function newlyChecked(prev: GoalsView | null, next: GoalsView): GoalItem[
   return next.items.filter((x) => x.done && !was.has(x.id));
 }
 
-/** The toast for a check: "✓ Win at craps · 3/15 · Next: Porkbelly 5×". */
+/** The toast for a check: "✓ Win at craps · 3/14 · Next: Porkbelly 5×". */
 export function checkToast(item: GoalItem, v: GoalsView): string {
   return `✓ ${item.label} · ${v.done}/${v.total} · ${v.current ? `Next: ${v.current.label}` : 'All done'}`;
 }

@@ -51,7 +51,7 @@ describe('what sets it off', () => {
   });
 
   it("the Goals card's last item says what it needs, then the way out", () => {
-    let v = goalsView({ night: doneWith(GOAL_IDS.slice(0, 13)) });
+    let v = goalsView({ night: doneWith(GOAL_IDS.slice(0, 12)) });
     const out = v.items[v.items.length - 1];
     expect(out.id).toBe('out');
     expect(out.label).toBe('Watch it come down');
@@ -303,7 +303,7 @@ describe('the credits', () => {
     expect(all).toMatch(/Chips won: \$2,450/);
     expect(all).toMatch(/Drinks: 5/);
     expect(all).toMatch(/Fights: 2 \(won 1\)/);
-    expect(all).toMatch(/Keepsakes: 15\/15 \+ 1 secret/);
+    expect(all).toMatch(/Keepsakes: 14\/14 \+ 1 secret/);
     expect(all).toMatch(/Rocco[\s\S]*Dev[\s\S]*Mikey/);
     const lost = credits(doneWith(['checkin']), { chipsWon: -300, drinks: 0, fights: 0, fightsWon: 0 }, false);
     expect(lost.sections.flatMap((x) => x.lines).join('\n')).not.toMatch(/Missions/);
@@ -501,7 +501,7 @@ describe('the ending, played through', () => {
   it('already out front ("Watch it come down", fewer keepsakes): no evacuation, the same gathering and implosion, your ending tier', () => {
     vi.useFakeTimers();
     const r = rig(new THREE.Vector3(300, 0, 5));
-    r.story = doneWith(['checkin', 'bar', 'poker', 'pool', 'craps', 'roulette']);
+    r.story = doneWith(['checkin', 'food', 'poker', 'pool', 'craps', 'roulette']);
     r.f.request();
     r.step(1);
     expect(r.f.started).toBe(true);
@@ -595,9 +595,9 @@ describe('shared: the host decides, everyone on the room clock', () => {
 });
 
 describe('keepsakes still say what they are', () => {
-  it('(sanity) a keepsake for each of the fifteen goals, and three secrets', () => {
+  it('(sanity) a keepsake for each of the fourteen goals, and three secrets', () => {
     expect(KEEPSAKES.filter((k) => !k.secret).length).toBe(GOALS.length);
-    expect(GOALS.length).toBe(15);
+    expect(GOALS.length).toBe(14);
     expect(KEEPSAKES.filter((k) => k.secret).length).toBe(3);
   });
 });

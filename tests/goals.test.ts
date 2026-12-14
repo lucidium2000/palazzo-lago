@@ -15,13 +15,13 @@ const view = (night = freshNight()) => goalsView({ night });
 describe('the one list', () => {
   const ALL = [...GOAL_IDS.map((g) => 'g-' + g), 'out'];
 
-  it('the fifteen goals in the night\'s flow, then the ending; no start step, no second list', () => {
+  it('the fourteen goals in the night\'s flow, then the ending; no start step, no second list', () => {
     const v = view();
     expect(v.title).toBe('The Last Night');
     expect(v.items.map((x) => x.id)).toEqual(ALL);
     expect(v.items.some((x) => /start/i.test(x.label + x.line))).toBe(false);
     expect(v.items.every((x) => !x.done)).toBe(true);
-    expect(`${v.done}/${v.total}`).toBe('0/15');
+    expect(`${v.done}/${v.total}`).toBe('0/14');
     expect(v.sub).toBe('Deep night');
     expect(v.hiddenSecrets).toBe(3);
     expect(v.current).toMatchObject({ id: 'g-checkin', where: 'Front desk · Lobby', reward: 50 });
@@ -33,11 +33,11 @@ describe('the one list', () => {
   });
 
   it('checks as you go (any order), each with its keepsake; your room is passed over once you move on; the $300 shows its count', () => {
-    const s = run(freshNight(), { kind: 'checkin' }, { kind: 'result', game: 'craps', staked: 10, returned: 20, profit: 10 }, { kind: 'round' });
+    const s = run(freshNight(), { kind: 'checkin' }, { kind: 'result', game: 'craps', staked: 10, returned: 20, profit: 10 }, { kind: 'pianoTip' });
     const v = view(s);
-    expect(v.items.filter((x) => x.done).map((x) => x.id)).toEqual(['g-checkin', 'g-craps', 'g-bar']);
+    expect(v.items.filter((x) => x.done).map((x) => x.id)).toEqual(['g-checkin', 'g-craps', 'g-piano']);
     expect(v.items.find((x) => x.id === 'g-craps')!.keepsake).toBe('The cancelled dice');
-    expect(`${v.done}/${v.total}`).toBe('3/15');
+    expect(`${v.done}/${v.total}`).toBe('3/14');
     expect(v.current?.id).toBe('g-piggy');
     expect(v.items.find((x) => x.id === 'g-room')!.done).toBe(false);
     const cash = v.items.find((x) => x.id === 'g-winnings')!;
@@ -65,7 +65,7 @@ describe('the one list', () => {
     const b = view(ids('checkin', 'craps'));
     const fresh = newlyChecked(a, b);
     expect(fresh.map((x) => x.id)).toEqual(['g-craps']);
-    expect(checkToast(fresh[0], b)).toBe('✓ Win at craps · 2/15 · Next: Porkbelly 5×');
+    expect(checkToast(fresh[0], b)).toBe('✓ Win at craps · 2/14 · Next: Porkbelly 5×');
     expect(newlyChecked(null, b)).toEqual([]);
   });
 
