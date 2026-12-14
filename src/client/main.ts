@@ -2081,11 +2081,13 @@ async function main() {
         if (session !== s0 || performance.now() - t0 > 20000) return clearInterval(spread);
         if (s0.slot < 0) return;
         clearInterval(spread);
-        if (player.feet().distanceTo(arrival.position) > 0.3 || player.seated) return;
+        // (In the opening's limo: your spot's taken now, and the ride drops you there.)
+        const riding = !!cutscene?.inCar;
+        if (!riding && (player.feet().distanceTo(arrival.position) > 0.3 || player.seated)) return;
         const mine = arrive(s0.slot);
         arrival.position.copy(mine.position);
         arrival.yaw = mine.yaw;
-        player.place(arrival);
+        if (!riding) player.place(arrival);
       }, 500);
     }
     // Palazzo Lanes: friends on your lane, the ball and the pins streamed from whoever's bowling.
