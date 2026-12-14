@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { PAD } from './bandhit';
+import { ART, type Art } from './drumkit';
+import { DrumSampler } from './drumsampler';
 import { BAND_RATE, DRUM_SOUNDS, VoicePool, keyZoneOf, keyZones, renderDrum, renderEPiano, renderString, type DrumSound } from './bandtone';
 
 /**
@@ -9,8 +11,10 @@ import { BAND_RATE, DRUM_SOUNDS, VoicePool, keyZoneOf, keyZones, renderDrum, ren
  * (a buffer source through a low-pass and a gain: how hard sets both, soft
  * hits darker), so a flurry never piles up sources:
  *
- *  - drums: 8 voices on a headset (12 on a screen); a closed hi-hat cuts an
- *    open one off, a hand on a cymbal chokes it;
+ *  - drums: recorded samples (drumkit.ts, drumsampler.ts: velocity layers,
+ *    round robins, fetched once as you come near the stage), the synth
+ *    until they're in; 8 voices on a headset (12 on a screen); a closed
+ *    hi-hat or the pedal cuts an open one off, a hand on a cymbal chokes it;
  *  - guitar: a voice per string (a string re-plucked stops its last note),
  *    through a touch of amp drive;
  *  - keys: 10 voices (14), each held while its key is down, a short release.
@@ -48,16 +52,23 @@ const PAD_SOUND: Record<number, DrumSound> = {
 
 export type BandInst = 'keys' | 'drums' | 'guitar';
 
+/** The sampled kit against the band's recorded music (-14 LUFS): about where a kit on the stage sits in the mix. */
+export const SAMPLE_LEVEL = 1.75;
+/** An open hat's voices are tagged apart from the hat's own (the closed hat and pedal choke them). */
+const OPEN_HAT = PAD.hat + 100;
+
 export class BandSynth {
   private groups: Partial<Record<BandInst, Group>> = {};
   private drums = new Map<DrumSound, AudioBuffer>();
+  /** The recorded kit (the synth's drums until it's loaded). */
+  readonly kit = new DrumSampler(typeof document !== 'undefined' ? document.baseURI : 'http://localhost/', (u) => fetch(u));
   private strings = new Map<number, AudioBuffer>();
   private keyBufs = new Map<number, AudioBuffer>();
   private todo: (() => void)[] = [];
   private prepared = false;
   private wantStrings: number[] = [];
   muted = () => false;
-  readonly stats = { hits: 0, plucks: 0, keys: 0, stolen: 0 };
+  readonly stats = { hits: 0, sampled: 0, plucks: 0, keys: 0, stolen: 0 };
 
   constructor(
     private listener: THREE.AudioListener,
@@ -73,6 +84,7 @@ export class BandSynth {
   prepare() {
     if (this.prepared) return;
     this.prepared = true;
+    void this.kit.load(this.ctx);
     for (const d of DRUM_SOUNDS) this.todo.push(() => this.drums.set(d, this.buffer(renderDrum(d))));
     // The middle of the keys first.
     const zones = keyZones().sort((a, b) => Math.abs(a - 62) - Math.abs(b - 62));
@@ -118,10 +130,26 @@ export class BandSynth {
         curve[i] = Math.tanh(1.8 * x) / Math.tanh(1.8);
       }
       drive.curve = curve;
+      drive.oversample = '2x';
+      // The cabinet: no deep lows, a little body around 120 Hz and bite around 1.8 kHz, the fizz rolled off.
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 85;
+      const body = ctx.createBiquadFilter();
+      body.type = 'peaking';
+      body.frequency.value = 120;
+      body.Q.value = 0.9;
+      body.gain.value = 3;
+      const bite = ctx.createBiquadFilter();
+      bite.type = 'peaking';
+      bite.frequency.value = 1800;
+      bite.Q.value = 1.1;
+      bite.gain.value = 2.5;
       const cab = ctx.createBiquadFilter();
       cab.type = 'lowpass';
-      cab.frequency.value = 4200;
-      bus.connect(drive).connect(cab);
+      cab.frequency.value = 4800;
+      cab.Q.value = 0.9;
+      bus.connect(hp).connect(drive).connect(body).connect(bite).connect(cab);
       tail = cab;
     }
     const out = new THREE.PositionalAudio(this.listener);
@@ -151,7 +179,7 @@ export class BandSynth {
   }
 
   /** Starts `buf` on voice `i` of group `g` at `when`, as loud as `amp`, as bright as `cutoff` (Hz). */
-  private start(g: Group, i: number, buf: AudioBuffer, when: number, amp: number, cutoff: number, rate = 1, what = -1) {
+  private start(g: Group, i: number, buf: AudioBuffer, when: number, amp: number, cutoff: number, rate = 1, what = -1, offset = 0, duration = 0) {
     const s = g.slots[i];
     const gn = s.gain.gain;
     let t = when;
@@ -175,7 +203,8 @@ export class BandSynth {
     s.filter.frequency.setValueAtTime(Math.min(16000, cutoff), t);
     gn.cancelScheduledValues(t);
     gn.setValueAtTime(amp, t);
-    src.start(t);
+    if (duration > 0) src.start(t, offset, duration);
+    else src.start(t);
     s.what = what;
     src.onended = () => {
       if (s.src !== src) return;
@@ -200,27 +229,51 @@ export class BandSynth {
     }
   }
 
-  /** A drum or cymbal (pad: bandhit.ts PAD) hit at velocity 0..1; `rim` a rimshot (on the hi-hat: open). */
-  drum(pad: number, vel: number, rim = false, delay = 0) {
-    if (!this.canPlay()) return;
-    let kind = PAD_SOUND[pad];
-    if (!kind) return;
-    if (pad === PAD.snare && rim) kind = 'rim';
-    if (pad === PAD.hat && rim) kind = 'hatOpen';
-    const buf = this.drums.get(kind);
-    if (!buf) return;
+  /**
+   * A drum or cymbal (pad: bandhit.ts PAD) hit at velocity 0..1; `rim` a
+   * rimshot (on the hi-hat: open; on the ride: its bell), `alt` the other
+   * stroke (the snare's sidestick, the hi-hat's pedal).
+   */
+  drum(pad: number, vel: number, rim = false, delay = 0, alt = false) {
+    if (!this.canPlay() || pad < 0 || pad > PAD.kick) return;
+    const art: Art = alt ? ART.alt : rim ? ART.rim : ART.plain;
     const g = this.group('drums');
     const when = this.ctx.currentTime + Math.max(0, delay);
-    // A closed hat (or a foot on it) stops the open one ringing.
-    if (kind === 'hatClosed') this.chokeWhat(g, PAD.hat + 100, when, 0.02);
-    const i = g.pool.alloc(pad, when);
     const v = Math.max(0, Math.min(1, vel));
-    const amp = (0.05 + 0.95 * v ** 1.6) * (kind === 'kick' ? 1.1 : kind === 'hatClosed' ? 0.6 : 1);
+    const p = this.kit.plan(pad, v, art);
+    if (p) {
+      const h = p.hit;
+      // A closed hat (or a foot on it) stops the open one ringing.
+      if (h.chokes) this.chokeWhat(g, OPEN_HAT, when, 0.03);
+      const i = g.pool.alloc(pad, when);
+      this.start(g, i, p.buffer, when, h.gain * SAMPLE_LEVEL, h.cutoff, h.rate, h.sound === 'hatOpen' ? OPEN_HAT : pad, h.sample.at, h.sample.len);
+      this.stats.hits++;
+      this.stats.sampled++;
+      return;
+    }
+    // The synth, while the samples load.
+    let kind = PAD_SOUND[pad];
+    let quiet = 1;
+    if (pad === PAD.snare && (rim || alt)) kind = 'rim';
+    if (pad === PAD.hat && rim && !alt) kind = 'hatOpen';
+    if (pad === PAD.hat && alt) quiet = 0.5;
+    const buf = this.drums.get(kind);
+    if (!buf) return;
+    if (kind === 'hatClosed') this.chokeWhat(g, OPEN_HAT, when, 0.02);
+    const i = g.pool.alloc(pad, when);
+    const amp = (0.05 + 0.95 * v ** 1.6) * (kind === 'kick' ? 1.1 : kind === 'hatClosed' ? 0.6 : 1) * quiet;
     const cutoff = (kind === 'kick' ? 900 : 1400) + 14000 * v ** 1.5;
     // (Each hit a touch different: a real stick never lands the same twice.)
     const rate = 1 + (Math.sin(this.stats.hits * 12.9898) * 0.5) * 0.02;
-    this.start(g, i, buf, when, amp, cutoff, rate, kind === 'hatOpen' ? PAD.hat + 100 : pad);
+    this.start(g, i, buf, when, amp, cutoff, rate, kind === 'hatOpen' ? OPEN_HAT : pad);
     this.stats.hits++;
+  }
+
+  /** The hi-hat closing (the pedal down after it was open): an open hat stops. */
+  hatClose(delay = 0) {
+    const g = this.groups.drums;
+    if (!g) return;
+    this.chokeWhat(g, OPEN_HAT, this.ctx.currentTime + Math.max(0, delay), 0.03);
   }
 
   /** A hand on a cymbal: it stops ringing. */
@@ -229,7 +282,7 @@ export class BandSynth {
     if (!g) return;
     const when = this.ctx.currentTime + Math.max(0, delay);
     this.chokeWhat(g, pad, when, 0.04);
-    if (pad === PAD.hat) this.chokeWhat(g, PAD.hat + 100, when, 0.04);
+    if (pad === PAD.hat) this.chokeWhat(g, OPEN_HAT, when, 0.04);
   }
 
   private chokeWhat(g: Group, what: number, when: number, tau: number) {

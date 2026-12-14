@@ -4,7 +4,7 @@ import { BAND, STAGE } from '../areas/pool';
 import type { Person } from '../people';
 import { BLACK_H, BLACK_L, BLACK_W, DIP, KEY_LAYOUT, LOW, WHITE_L, WHITE_W, isBlack } from '../pianokeys';
 import type { Beat } from './beat';
-import { GUITAR, KIT as KITN, PAD, RADIUS, TILT, flutter, wobble } from './bandhit';
+import { GUITAR, KIT as KITN, PAD, PADS, PEDALS, RADIUS, flutter, wobble } from './bandhit';
 import { guitarAt, newSpot, pushSpot, stepSpot, SPOT, type Spot } from './bandspot';
 import { armTo, nudge } from './decks';
 import { gripFingers, palmFrame, type PalmFrame } from './micgrip';
@@ -18,11 +18,13 @@ import { DRUM, lastAt, strikeLift, type SongMaps } from './songmaps';
  * what they hit is read from the recording itself (songmaps.ts, worked out
  * when her set loads), so each stick comes down on its drum on the hit you hear:
  *
- * - the drummer: the sticks in his fists (fingers closed round them), the
- *   right on the hi-hat hits (the crash on the big drops), the left on the
- *   snare, both round the toms where the snare hits bunch up into a fill, the
- *   right foot on the kick pedal on each kick, the left keeping time on the
- *   hi-hat pedal; the cymbals he hits swing and the heads shiver;
+ * - the drummer, at a right-handed kit (bandhit.ts KIT): the sticks in his
+ *   fists (fingers closed round them), arms crossed the way it's played: the
+ *   right reaching over to the hi-hat on his left (the crash above it on the
+ *   big drops), the left under it on the snare, both round the toms where
+ *   the snare hits bunch up into a fill, the right foot on the kick pedal on
+ *   each kick, the left keeping time on the hi-hat pedal; the cymbals he
+ *   hits swing and the heads shiver;
  * - the keys player: the left hand pressing a new chord where the harmony
  *   changes (moving along the keys with it), the right playing the synths'
  *   own hits, each finger going down on its own and the keys under them with
@@ -78,7 +80,11 @@ const KIT = {
   crash: v3(KITN.crash),
   ride: v3(KITN.ride),
 };
-export const SEAT_Y = 0.52;
+/** The throne's height: a touch high (the kit is set up for standing players too). */
+export const SEAT_Y = 0.56;
+const UP = new THREE.Vector3(0, 1, 0);
+/** Turns geometry built upright (its axis along y) to face along pad `pad`'s normal. */
+const faceOf = (pad: number) => new THREE.Quaternion().setFromUnitVectors(UP, v3(PADS[pad].n));
 
 /** The kit's heads (instanced, in this order) and cymbals (the hi-hat's top, the crash, the ride). */
 const HEADS = [PAD.snare, PAD.tom1, PAD.tom2, PAD.floor] as const;
@@ -92,24 +98,48 @@ function drumKit(): THREE.BufferGeometry {
     head = 0xe8e4da,
     brass = 0xc9a24a,
     black = 0x121214;
-  // Kick drum lying on its side, front head facing the crowd, and its pedal.
+  // Kick drum lying on its side, front head facing the crowd, and the pedals (kick: right foot; hi-hat: left).
   P.push({ g: cyl(0.27, 0.42, 24).rotateX(Math.PI / 2).translate(0, 0.27, 0.62), c: shell });
   P.push({ g: new THREE.CircleGeometry(0.255, 24).translate(0, 0.27, 0.835), c: head });
   P.push({ g: new THREE.CircleGeometry(0.1, 16).translate(0, 0.27, 0.837), c: 0xff3a6a });
-  P.push({ g: new THREE.BoxGeometry(0.08, 0.02, 0.22).rotateX(-0.25).translate(-0.12, 0.05, 0.3), c: chrome });
-  P.push({ g: new THREE.BoxGeometry(0.08, 0.02, 0.22).rotateX(-0.25).translate(-0.4, 0.05, 0.22), c: chrome });
-  const drum = (at: THREE.Vector3, r: number, h: number, tilt = 0.12) => {
-    P.push({ g: cyl(r, h).rotateX(-tilt).translate(at.x, at.y - h / 2 - HEAD_H, at.z), c: shell });
-    P.push({ g: cyl(r * 1.02, 0.012).rotateX(-tilt).translate(at.x, at.y - 0.008, at.z), c: chrome });
-    P.push({ g: cyl(0.012, at.y - h, 8).translate(at.x, (at.y - h) / 2, at.z), c: chrome });
+  P.push({ g: new THREE.BoxGeometry(0.08, 0.02, 0.22).rotateX(-0.25).translate(PEDALS.kick.x, 0.05, PEDALS.kick.z - 0.06), c: chrome });
+  P.push({ g: new THREE.BoxGeometry(0.08, 0.02, 0.22).rotateX(-0.25).translate(PEDALS.hat.x, 0.05, PEDALS.hat.z - 0.04), c: chrome });
+  // The kick's spurs, and the tom mount on top of it.
+  for (const sx of [-1, 1]) P.push({ g: cyl(0.008, 0.3, 6).rotateZ(sx * 0.6).translate(sx * 0.3, 0.1, 0.74), c: chrome });
+  P.push({ g: cyl(0.014, 0.3, 8).translate(0, 0.66, 0.62), c: chrome });
+  // A drum: its shell hanging below the head along the head's normal, a hoop, and a stand to the floor.
+  const drum = (pad: number, r: number, h: number, stand = true) => {
+    const at = v3(PADS[pad].c),
+      q = faceOf(pad),
+      n = v3(PADS[pad].n);
+    const mid = at.clone().addScaledVector(n, -h / 2 - HEAD_H);
+    P.push({ g: cyl(r, h).applyQuaternion(q).translate(mid.x, mid.y, mid.z), c: shell });
+    const hoop = at.clone().addScaledVector(n, -0.008);
+    P.push({ g: cyl(r * 1.02, 0.012).applyQuaternion(q).translate(hoop.x, hoop.y, hoop.z), c: chrome });
+    const bottom = at.clone().addScaledVector(n, -h);
+    if (stand) P.push({ g: cyl(0.012, bottom.y, 8).translate(bottom.x, bottom.y / 2, bottom.z), c: chrome });
+    return bottom;
   };
-  drum(KIT.snare, RADIUS.snare, 0.13, TILT.snare);
-  drum(KIT.tom1, RADIUS.tom1, 0.15, TILT.tom1);
-  drum(KIT.tom2, RADIUS.tom2, 0.16, TILT.tom2);
-  drum(KIT.floor, RADIUS.floor, 0.38, TILT.floor);
-  // Cymbal stands (the cymbals themselves are instanced: they swing), the hi-hat's bottom cymbal.
+  drum(PAD.snare, RADIUS.snare, 0.13);
+  // The rack toms hang off the kick's mount: arms from the post to each.
+  for (const pad of [PAD.tom1, PAD.tom2]) {
+    const b = drum(pad, pad === PAD.tom1 ? RADIUS.tom1 : RADIUS.tom2, pad === PAD.tom1 ? 0.15 : 0.17, false);
+    const from = new THREE.Vector3(0, 0.8, 0.62);
+    const d = b.clone().sub(from);
+    P.push({ g: cyl(0.01, d.length(), 6).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize())).translate((from.x + b.x) / 2, (from.y + b.y) / 2, (from.z + b.z) / 2), c: chrome });
+  }
+  // The floor tom on three legs.
+  const fb = drum(PAD.floor, RADIUS.floor, 0.4, false);
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + 0.4;
+    const lx = KIT.floor.x + Math.cos(a) * (RADIUS.floor + 0.02),
+      lz = KIT.floor.z + Math.sin(a) * (RADIUS.floor + 0.02);
+    P.push({ g: cyl(0.009, fb.y + 0.12, 6).translate(lx, (fb.y + 0.12) / 2, lz), c: chrome });
+  }
+  // Cymbal stands (the cymbals themselves are instanced: they swing), the hi-hat's bottom cymbal and rod.
   for (const at of [KIT.hat, KIT.crash, KIT.ride]) P.push({ g: cyl(0.01, at.y - 0.02, 8).translate(at.x, (at.y - 0.02) / 2, at.z), c: chrome });
-  P.push({ g: new THREE.CylinderGeometry(0.17, 0.026, 0.02, 24).translate(KIT.hat.x, KIT.hat.y - 0.03, KIT.hat.z), c: brass });
+  for (const at of [KIT.hat, KIT.crash, KIT.ride]) P.push({ g: new THREE.ConeGeometry(0.2, 0.12, 3, 1, true).translate(at.x, 0.06, at.z), c: chrome });
+  P.push({ g: new THREE.CylinderGeometry(0.17, 0.026, 0.02, 24).applyQuaternion(faceOf(PAD.hat)).translate(KIT.hat.x, KIT.hat.y - 0.03, KIT.hat.z), c: brass });
   void head;
   // The throne.
   P.push({ g: cyl(0.17, 0.07).translate(0, SEAT_Y - 0.035, 0), c: black });
@@ -231,7 +261,8 @@ function chordsOf(m: SongMaps): Float32Array {
 /** Where each of them goes when they're off their spot (stage floor), and the way there (a step back off the kit first). */
 const ASIDE: { x: number; z: number; via: { x: number; z: number } | null }[] = [
   { x: 40.28, z: -32.72, via: null },
-  { x: 44.42, z: -33.0, via: { x: 43.3, z: -34.0 } },
+  // (The drummer: back off the throne, round behind the ride, to his right: his left is the hi-hat's side.)
+  { x: 42.15, z: -32.9, via: { x: 42.35, z: -34.0 } },
   { x: 46.3, z: -32.5, via: null },
 ];
 
@@ -346,10 +377,8 @@ export class Band {
     const cymGeo = new THREE.CylinderGeometry(0.15, 1, 0.02, 28).translate(0, -0.01, 0);
     this.cymbals = new THREE.InstancedMesh(cymGeo, cymMat, CYMBALS.length);
     this.cymbals.name = 'band-cymbals';
-    const tiltOf = (pad: number) => [TILT.snare, TILT.hat, TILT.tom1, TILT.tom2, TILT.floor, TILT.crash, TILT.ride][pad];
-    const radOf = (pad: number) => [RADIUS.snare, RADIUS.hat, RADIUS.tom1, RADIUS.tom2, RADIUS.floor, RADIUS.crash, RADIUS.ride][pad];
-    for (const pad of HEADS) this.headBase.push(this.padBase(DRUMS[pad], tiltOf(pad), radOf(pad) * 0.98, 1));
-    for (const pad of CYMBALS) this.cymBase.push(this.padBase(DRUMS[pad], tiltOf(pad), radOf(pad), 1));
+    for (const pad of HEADS) this.headBase.push(this.padBase(pad, PADS[pad].r * 0.98));
+    for (const pad of CYMBALS) this.cymBase.push(this.padBase(pad, PADS[pad].r));
     for (const im of [this.heads, this.cymbals]) {
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.raycast = () => {};
@@ -430,12 +459,14 @@ export class Band {
     return this.sticks[0].material as THREE.Material;
   }
 
-  private padBase(at: THREE.Vector3, tilt: number, r: number, k: number): THREE.Matrix4 {
+  /** A head's or cymbal's matrix at rest: at its centre, facing along its normal, its radius `r`. */
+  private padBase(pad: number, r: number): THREE.Matrix4 {
+    const at = DRUMS[pad];
     return new THREE.Matrix4()
       .copy(this.kitFrame)
       .multiply(new THREE.Matrix4().makeTranslation(at.x, at.y, at.z))
-      .multiply(new THREE.Matrix4().makeRotationX(-tilt))
-      .multiply(new THREE.Matrix4().makeScale(r, k, r));
+      .multiply(new THREE.Matrix4().makeRotationFromQuaternion(faceOf(pad)))
+      .multiply(new THREE.Matrix4().makeScale(r, 1, r));
   }
 
   /** A drum or cymbal was hit (by anyone): it swings / shivers. */
@@ -548,7 +579,7 @@ export class Band {
     }
     if (s.phase === 'leave' || s.phase === 'aside') {
       // Out of the way: by the waypoint (a step back off the kit), then aside.
-      const nearHome = Math.hypot(q.pos.x - home.x, q.pos.z - home.z) < 0.3;
+      const nearHome = Math.hypot(q.pos.x - home.x, q.pos.z - home.z) < 0.7;
       if (A.via && nearHome && Math.hypot(q.pos.x - A.x, q.pos.z - A.z) > 0.5) target.set(A.via.x, 0, A.via.z);
       else target.set(A.x, 0, A.z);
     } else {
@@ -1046,7 +1077,8 @@ export function guitarFrame(p: { pos: THREE.Vector3; yaw: number }, rootY: numbe
     fz = Math.cos(p.yaw);
   const lx = fz,
     lz = -fx;
-  const body = tmp[0].set(p.pos.x + fx * 0.17 - lx * 0.06, rootY + 0.98 * scale, p.pos.z + fz * 0.17 - lz * 0.06);
+  // Its back against their belly (about 0.13 m in front of the spine), a touch to their right.
+  const body = tmp[0].set(p.pos.x + fx * 0.15 - lx * 0.07, rootY + 0.98 * scale, p.pos.z + fz * 0.15 - lz * 0.07);
   const ax = tmp[1].set(lx * Math.cos(NECK_UP), Math.sin(NECK_UP), lz * Math.cos(NECK_UP));
   const az = tmp[2].set(fx, 0, fz);
   const ay = tmp[3].crossVectors(az, ax).normalize();

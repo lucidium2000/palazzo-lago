@@ -9,11 +9,12 @@ import type { Player, Viewpoint } from '../player';
 import { newFinger, stepFinger, typingNote, TYPING, type Finger, type FingerEvent } from '../pianokeys';
 import { replyPrompt } from '../replyhud';
 import { STAGE_KEYS, STAGE_KEYS_X, STICK, guitarFrame, type Band } from './band';
-import { chordFromId, chordId, chordName, chordOn, neckChord, songKey, voicing, type Chord, type Key } from './bandchords';
+import { chordFromId, chordId, chordName, chordOn, fretting, neckChord, newFret, songKey, voicing, type Chord, type Fret, type Key } from './bandchords';
+import { followYaw, guitarHold } from './guitarhold';
 import { GUITAR, PAD, PADS, heightOver, newHit, newPick, newStriker, newStrum, neckPlace, radialOver, rebound, strike, strumStep, type Hit, type Strum } from './bandhit';
 import { spotOpen, atSpot } from './bandspot';
 import { BandSynth } from './bandsynth';
-import { INST, drumCode, guitarCode, readGuitar, type InstId } from '../net/bandwire';
+import { INST, drumCode, guitarCode, guitarForm, readDrum, readGuitar, type InstId } from '../net/bandwire';
 import type { SongMaps } from './songmaps';
 import { keyAt } from '../pianokeys';
 
@@ -29,19 +30,27 @@ import { keyAt } from '../pianokeys';
  *    W E T Y U… black, Z / X octave, or click and tap the keys.
  *  - Drums. VR controllers: a stick in each hand (along the controller, the
  *    way you'd hold one), the trigger is the kick pedal, B / Y held opens the
- *    hi-hat, a buzz in the hand on each hit; hand tracking: your hands hit the
- *    drums (index finger and palm), a pinch of the left hand kicks. Hits are
- *    swept (a fast stick can't pass through a drum between frames), as loud
- *    and bright as the tip was fast into the head, a rimshot at the edge of a
- *    drum; the stick bounces off the head, the cymbals swing, the heads
- *    shiver; a hand on a cymbal chokes it. Screen: Space kick, F hi-hat (Shift
- *    open), J snare (Shift rimshot), H and G toms, K floor tom, U crash, I
- *    ride, or tap the drums.
+ *    hi-hat (letting go closes it with the pedal's chick), a buzz in the hand
+ *    on each hit; hand tracking: your hands hit the drums (index finger and
+ *    palm), a pinch of the left hand kicks. A right-handed kit (bandhit.ts):
+ *    the hi-hat and snare on your left, toms over the kick, floor tom and
+ *    ride on your right. Hits are swept (a fast stick can't pass through a
+ *    drum between frames), as loud and bright as the tip was fast into the
+ *    head, a rimshot at the edge of a drum (a soft one a cross-stick click),
+ *    the bell in the middle of the ride; the stick bounces off the head, the
+ *    cymbals swing, the heads shiver; a hand on a cymbal chokes it. Screen,
+ *    laid out as the kit is from the throne: Space kick, A hi-hat pedal, S
+ *    hi-hat (Shift open), D snare (Shift rimshot), C sidestick, J K toms, L
+ *    floor tom, E crash, O ride (Shift bell), or tap the drums.
  *  - Guitar. Push her aside and her guitar goes straight onto you, on its
- *    strap, as you take her spot: strum with your right hand across the
- *    strings over its body, your left hand's place on the neck picks the
- *    chord (six chords in the song's key, nut to body: bandchords.ts); no
- *    hand on the neck, the chord the band's playing. Step away and it goes
+ *    strap, as you take her spot, its back against your belly
+ *    (guitarhold.ts): strum with your right hand across the strings over its
+ *    body, your left hand on the neck decides what they play (bandchords.ts
+ *    `fretting`): its place picks the chord (six in the song's key, nut to
+ *    body) and how far up the neck it's voiced, a pinch (or the left
+ *    trigger) adds the seventh, a hand resting at the nut mutes the strum;
+ *    the chord shows by the headstock. No hand on the neck, the chord the
+ *    band's playing. Step away and it goes
  *    back on its stand; she picks it up when she's back. Screen: 1-6 pick a
  *    chord (0 follows the band), Space or J strums down, K up.
  *
@@ -76,6 +85,35 @@ export interface BandPlayDeps {
 }
 
 const NAMES = ['keys', 'drums', 'guitar'] as const;
+
+/**
+ * The drums on a keyboard, laid out as the kit is from the throne: the
+ * hi-hat (A its pedal, S the cymbals) and snare (D; C a sidestick) under the
+ * left hand, the toms (J, K) and floor tom (L) under the right, the crash
+ * (E) above the hat and the ride (O) above the floor tom, Space the kick.
+ */
+export const DRUM_KEYMAP: Record<string, { pad: number; alt?: boolean }> = {
+  Space: { pad: PAD.kick },
+  KeyA: { pad: PAD.hat, alt: true },
+  KeyS: { pad: PAD.hat },
+  KeyD: { pad: PAD.snare },
+  KeyC: { pad: PAD.snare, alt: true },
+  KeyJ: { pad: PAD.tom1 },
+  KeyK: { pad: PAD.tom2 },
+  KeyL: { pad: PAD.floor },
+  KeyE: { pad: PAD.crash },
+  KeyO: { pad: PAD.ride },
+};
+/** The on-screen drum buttons, left to right as the kit is from the throne. */
+export const DRUM_BUTTONS = [
+  { id: 'bdcrash', label: 'Crash', pad: PAD.crash, vel: 0.85 },
+  { id: 'bdhat', label: 'Hi-hat', pad: PAD.hat, vel: 0.7 },
+  { id: 'bdsnare', label: 'Snare', pad: PAD.snare, vel: 0.8 },
+  { id: 'bdtom', label: 'Tom', pad: PAD.tom1, vel: 0.8 },
+  { id: 'bdkick', label: 'Kick', pad: PAD.kick, vel: 0.85 },
+  { id: 'bdfloor', label: 'Floor', pad: PAD.floor, vel: 0.8 },
+  { id: 'bdride', label: 'Ride', pad: PAD.ride, vel: 0.75 },
+] as const;
 const WHO = ['the keys player', 'the drummer', 'the guitarist'];
 const SIDES = ['left', 'right'] as const;
 /** Swept tests and fingertips only this close to an instrument (m, from your head). */
@@ -138,8 +176,11 @@ export class BandPlay {
   private voices = new Int16Array(6);
   private keyCache = new WeakMap<SongMaps, Key>();
   private noMapKey: Key = { tonic: 9, minor: true };
-  /** The chord your strums play now (for the hud and the tests). */
+  /** The chord your strums play now (for the hud and the tests), and how it's fretted. */
   chord: Chord = { root: 9, minor: true };
+  readonly fret: Fret = newFret();
+  private label: { sprite: THREE.Sprite; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; text: string } | null = null;
+  private hold = guitarHold({ x: 0, y: 0, z: 0 }, 0);
   private hinted = -1;
   private proxies: THREE.Mesh[] = [];
   private zones: THREE.Mesh[] = [];
@@ -297,7 +338,7 @@ export class BandPlay {
     this.leave();
     this.inst = k;
     this.gen = this.maxGen(k) + 1;
-    this.d.hud.toast(k === 2 ? 'The guitar’s yours: strum over its body, your other hand on the neck picks the chord' : `You took over the ${NAMES[k]}`, 'info');
+    this.d.hud.toast(k === 2 ? 'The guitar’s yours: strum over its body; your left hand on the neck picks the chord (further up, higher; at the nut, muted; pinch or trigger for a 7th)' : `You took over the ${NAMES[k]}`, 'info');
   }
 
   private leave() {
@@ -349,7 +390,7 @@ export class BandPlay {
       this.d.hud.toast(
         [
           'Keys: A S D F G H J K L white · W E T Y U O P black · Z / X octave · or click the keys · Esc to step away',
-          'Drums: Space kick · F hi-hat (Shift open) · J snare (Shift rimshot) · H G toms · K floor · U crash · I ride · or tap the drums · Esc to step away',
+          'Drums: Space kick · A hat pedal · S hi-hat (Shift open) · D snare (Shift rimshot) · C sidestick · J K toms · L floor · E crash · O ride (Shift bell) · or tap the drums · Esc to step away',
           'Guitar: 1-6 pick a chord (0 follows the band) · Space or J strums down, K up · or click across the strings · Esc to step away',
         ][this.inst],
         'info',
@@ -490,6 +531,8 @@ export class BandPlay {
       this.trig[s] = v;
       if (!replyPrompt.busy() && g.gamepad.buttons[5]?.pressed) open = true;
     }
+    // Letting the hi-hat close (it was open): the pedal's chick, and the open hat stops.
+    if (this.hatOpen && !open) this.hatPedal(0.5);
     this.hatOpen = open;
     if (this.d.hands.tracked('left') && this.d.hands.fingertips('left', this.tips[0], this.has[0]) && this.has[0][0] && this.has[0][1]) {
       const pinch = this.tips[0][0].distanceTo(this.tips[0][1]) < 0.025;
@@ -555,6 +598,22 @@ export class BandPlay {
     this.stats.lastVel = h.vel;
     this.stats.lastPad = h.pad;
     this.onEvent?.(INST.drums, drumCode(h.pad, rim, false), Math.max(1, Math.round(h.vel * 127)));
+  }
+
+  /** The hi-hat pedal pressed down: the cymbals close with a chick (an open hat stops ringing). */
+  hatPedal(vel: number) {
+    this.synth.drum(PAD.hat, vel, false, 0, true);
+    this.d.band.hitPad(PAD.hat, vel * 0.4);
+    this.stats.hits++;
+    this.onEvent?.(INST.drums, drumCode(PAD.hat, false, false, true), Math.max(1, Math.round(vel * 127)));
+  }
+
+  /** A sidestick: the stick laid across the snare, its butt clicking on the rim. */
+  sidestick(vel: number) {
+    this.synth.drum(PAD.snare, vel, false, 0, true);
+    this.d.band.hitPad(PAD.snare, vel * 0.3);
+    this.stats.hits++;
+    this.onEvent?.(INST.drums, drumCode(PAD.snare, false, false, true), Math.max(1, Math.round(vel * 127)));
   }
 
   private kick(vel: number, side: 'left' | 'right' | null) {
@@ -707,6 +766,7 @@ export class BandPlay {
     const { band, player } = this.d;
     const o = this.owner[2];
     band.guitarPlayer = null;
+    if (this.label && o !== this.selfId) this.label.sprite.visible = false;
     if (o) {
       if (o === this.selfId) this.myGuitar(dt, song, key);
       else {
@@ -727,48 +787,133 @@ export class BandPlay {
   }
   private gt = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
-  /** The guitar on you: hung from where your body is (under your head, facing your way), played with your hands. */
+  /** The guitar on you: hung against your body (under your head, facing your way: guitarhold.ts), played with your hands. */
   private myGuitar(dt: number, song: { t: number; maps: SongMaps | null }, key: Key) {
     const { band, player, camera } = this.d;
     camera.getWorldDirection(this.v);
     const yawNow = Math.atan2(this.v.x, this.v.z);
-    // The body turns slowly after the head (a glance at the neck doesn't swing the guitar).
+    const xr = player.inXR;
+    // The body turns slowly after the head, toward where the hands are (a glance at the neck doesn't swing the guitar).
     if (!this.bodyYawSet) {
       this.bodyYaw = yawNow;
       this.bodyYawSet = true;
+    } else this.bodyYaw = followYaw(this.bodyYaw, yawNow, xr ? this.handsYaw() : null, dt);
+    if (xr) {
+      const h = guitarHold(this.head, this.bodyYaw, this.hold);
+      this.gt[1].set(h.ax.x, h.ax.y, h.ax.z);
+      this.gt[3].set(h.ay.x, h.ay.y, h.ay.z);
+      this.gt[2].set(h.az.x, h.az.y, h.az.z);
+      band.guitarOnPlayer.makeBasis(this.gt[1], this.gt[3], this.gt[2]).setPosition(h.pos.x, h.pos.y, h.pos.z);
     } else {
-      let dy = yawNow - this.bodyYaw;
-      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      if (Math.abs(dy) > 0.6) this.bodyYaw += dy * Math.min(1, dt * 3);
+      // On a screen: in front of you, below the view (you're looking down at it).
+      const fx = Math.sin(this.bodyYaw),
+        fz = Math.cos(this.bodyYaw);
+      const at = this.v2.set(this.head.x + fx * 0.34 + fz * 0.06, this.head.y - 0.5, this.head.z + fz * 0.34 - fx * 0.06);
+      const lx = fz,
+        lz = -fx;
+      const ax = this.gt[1].set(lx * Math.cos(0.3), Math.sin(0.3), lz * Math.cos(0.3));
+      const az = this.gt[2].set(fx * 0.55, 0.83, fz * 0.55).normalize();
+      const ay = this.gt[3].crossVectors(az, ax).normalize();
+      az.crossVectors(ax, ay).normalize();
+      band.guitarOnPlayer.makeBasis(ax, ay, az).setPosition(at);
+      this.showLabel();
+      return;
     }
-    const xr = player.inXR;
-    const fx = Math.sin(this.bodyYaw),
-      fz = Math.cos(this.bodyYaw);
-    // In VR: at your belly; on a screen: in front of you, below the view (you're looking down at it).
-    const drop = xr ? 0.62 : 0.5;
-    const ahead = xr ? 0.16 : 0.34;
-    const at = this.v2.set(this.head.x + fx * ahead + fz * 0.06, this.head.y - drop, this.head.z + fz * ahead - fx * 0.06);
-    const lx = fz,
-      lz = -fx;
-    const up = xr ? 0.42 : 0.3;
-    const ax = this.gt[1].set(lx * Math.cos(up), Math.sin(up), lz * Math.cos(up));
-    const az = this.gt[2].set(fx, 0, fz);
-    if (!xr) az.set(fx * 0.55, 0.83, fz * 0.55).normalize();
-    const ay = this.gt[3].crossVectors(az, ax).normalize();
-    az.crossVectors(ax, ay).normalize();
-    band.guitarOnPlayer.makeBasis(ax, ay, az).setPosition(at);
-    if (!xr) return;
     this.inv.copy(band.guitarOnPlayer).invert();
-    // The fretting hand (left): its place on the neck picks the chord; none, the band's.
+    // The fretting hand (left): where it is on the neck picks the chord and its position; a squeeze adds the seventh.
+    const place = this.neckHand();
+    if (place >= 0) {
+      fretting(place, key, this.squeezing(), this.fret);
+      this.chord.root = this.fret.chord.root;
+      this.chord.minor = this.fret.chord.minor;
+    } else {
+      this.chord = this.bandChord(song, key, this.chord);
+      this.fret.chord.root = this.chord.root;
+      this.fret.chord.minor = this.chord.minor;
+      this.fret.position = 0;
+      this.fret.seventh = this.fret.muted = false;
+    }
+    this.showLabel();
+    // The picking hand (right): the index fingertip (or the controller's tip) across the strings.
+    this.pickWith(1, dt, this.inv, this.chord, true);
+  }
+
+  /** The left hand's place on the neck (0 nut .. 1 body), from the palm or the fingertips (whichever is on it), or -1. */
+  private neckHand(): number {
     const left = this.d.hands.handFor('left');
     let place = -1;
     if (left && this.d.hands.palmPos(left, this.v)) {
       this.v.applyMatrix4(this.inv);
       place = neckPlace(this.v.x, this.v.y, this.v.z);
     }
-    this.chord = place >= 0 ? neckChord(place, key, this.chord) : this.bandChord(song, key, this.chord);
-    // The picking hand (right): the index fingertip (or the controller's tip) across the strings.
-    this.pickWith(1, dt, this.inv, this.chord, true);
+    if (place < 0 && this.d.hands.fingertips('left', this.tips[0], this.has[0])) {
+      for (const f of [1, 2, 0]) {
+        if (!this.has[0][f]) continue;
+        this.v.copy(this.tips[0][f]).applyMatrix4(this.inv);
+        place = neckPlace(this.v.x, this.v.y, this.v.z);
+        if (place >= 0) break;
+      }
+    }
+    return place;
+  }
+
+  /** The fretting hand squeezing: a pinch (hand tracking) or the left trigger. */
+  private squeezing(): boolean {
+    for (const g of this.gamepads()) if (g.handedness === 'left' && (g.gamepad.buttons[0]?.value ?? 0) > 0.5) return true;
+    if (this.d.hands.tracked('left') && this.d.hands.fingertips('left', this.tips[0], this.has[0]) && this.has[0][0] && this.has[0][1]) return this.tips[0][0].distanceTo(this.tips[0][1]) < 0.03;
+    return false;
+  }
+
+  /** Where both hands are, out in front of you: the way your chest faces (or null). */
+  private handsYaw(): number | null {
+    const l = this.d.hands.handFor('left'),
+      r = this.d.hands.handFor('right');
+    if (!l || !r || !this.d.hands.palmPos(l, this.v) || !this.d.hands.palmPos(r, this.v2)) return null;
+    const x = (this.v.x + this.v2.x) / 2 - this.head.x,
+      z = (this.v.z + this.v2.z) / 2 - this.head.z;
+    return Math.hypot(x, z) > 0.12 ? Math.atan2(x, z) : null;
+  }
+
+  /** The chord you're fretting, by the headstock (made the first time; hidden when the guitar isn't yours). */
+  private showLabel() {
+    const mine = this.owner[2] === this.selfId && this.owner[2] !== '';
+    if (!this.label) {
+      if (!mine || typeof document === 'undefined') return;
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 72;
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sprite.name = 'guitar-chord-label';
+      sprite.renderOrder = 10;
+      // By the headstock, just above the strings (guitar frame).
+      sprite.position.set(0.86, 0.1, 0.04);
+      sprite.scale.set(0.15, 0.042, 1);
+      this.d.band.guitar.add(sprite);
+      this.label = { sprite, ctx, tex, text: '' };
+    }
+    const L = this.label;
+    L.sprite.visible = mine;
+    if (!mine) return;
+    const f = this.fret;
+    const text = f.muted ? 'muted' : `${chordName(f.chord)}${f.seventh ? '7' : ''}${f.position > 0 ? ` · ${f.position}fr` : ''}`;
+    if (text === L.text) return;
+    L.text = text;
+    const g = L.ctx;
+    g.clearRect(0, 0, 256, 72);
+    g.fillStyle = 'rgba(10,10,14,0.72)';
+    g.beginPath();
+    g.roundRect(4, 4, 248, 64, 14);
+    g.fill();
+    g.fillStyle = f.muted ? '#9aa0aa' : '#ffd36e';
+    g.font = 'bold 40px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, 128, 38);
+    L.tex.needsUpdate = true;
   }
 
   /** Brushing the guitar where it is (on her, on a friend, on its stand): any fingertip across its strings. */
@@ -799,8 +944,11 @@ export class BandPlay {
   }
 
   /** Sounds strings `order[0..n)` of `chord` (null: open strings), each a moment after the last as the pick crosses them. */
-  playStrum(order: ArrayLike<number>, n: number, chord: Chord | null, vel: number, down: boolean, speed: number, send: boolean) {
-    const notes = chord ? voicing(chord, this.voices) : (GUITAR.open as unknown as Int16Array);
+  playStrum(order: ArrayLike<number>, n: number, chord: Chord | null, vel: number, down: boolean, speed: number, send: boolean, fret: Fret | null = chord === this.chord ? this.fret : null) {
+    const position = fret?.position ?? 0,
+      seventh = fret?.seventh ?? false,
+      muted = fret?.muted ?? false;
+    const notes = chord ? voicing(chord, this.voices, GUITAR.open, position, seventh) : (GUITAR.open as unknown as Int16Array);
     let mask = 0;
     const gap = Math.max(0.002, Math.min(0.03, 0.0105 / Math.max(0.2, speed)));
     let delay = 0;
@@ -813,11 +961,13 @@ export class BandPlay {
         continue;
       }
       // Each string a touch softer or harder: the pick never meets them all the same.
-      this.synth.pluck(k, midi, vel * (0.88 + 0.12 * ((k * 7 + this.stats.strums) % 3) / 2), delay);
+      this.synth.pluck(k, midi, vel * (muted ? 0.45 : 1) * (0.88 + 0.12 * ((k * 7 + this.stats.strums) % 3) / 2), delay);
+      // Muted (the hand resting on the strings): a percussive chk, each string stopped at once.
+      if (muted) this.synth.damp(k, delay + 0.025);
       delay += gap;
     }
     this.stats.strums++;
-    if (send && mask) this.onEvent?.(INST.guitar, guitarCode(chord ? chordId(chord) : 0, mask, down), Math.max(1, Math.round(vel * 127)));
+    if (send && mask) this.onEvent?.(INST.guitar, guitarCode(chord ? chordId(chord) : 0, mask, down, guitarForm(position, seventh, muted)), Math.max(1, Math.round(vel * 127)));
   }
 
   /** Screens: strum all six strings (down or up) of the chord picked (or the band's). */
@@ -825,6 +975,10 @@ export class BandPlay {
     const song = this.d.song();
     const key = this.keyOf(song.maps);
     this.chord = this.chordPick >= 0 ? neckChord(this.chordPick / 6 + 0.01, key, this.chord) : this.bandChord(song, key, this.chord);
+    this.fret.chord.root = this.chord.root;
+    this.fret.chord.minor = this.chord.minor;
+    this.fret.position = 0;
+    this.fret.seventh = this.fret.muted = false;
     const order = down ? DOWN : UP;
     this.playStrum(order, 6, this.chord, vel, down, down ? 1.2 : 0.9, true);
   }
@@ -856,10 +1010,10 @@ export class BandPlay {
         if (this.d.band.holdKey(a, -1) === 0) this.synth.keyOff(a, delay);
       }
     } else if (inst === INST.drums) {
-      const pad = a & 7;
-      if (a & 16) return this.synth.choke(pad, delay);
-      this.synth.drum(pad, v / 127, (a & 8) !== 0, delay);
-      this.d.band.hitPad(pad, v / 127);
+      const d = readDrum(a);
+      if (d.choke) return this.synth.choke(d.pad, delay);
+      this.synth.drum(d.pad, v / 127, d.rim, delay, d.alt);
+      this.d.band.hitPad(d.pad, (v / 127) * (d.alt ? 0.4 : 1));
     } else if (inst === INST.guitar) {
       const g = readGuitar(a);
       let n = 0;
@@ -868,19 +1022,20 @@ export class BandPlay {
       // (Chord 0 with nothing fretted: the open strings of a guitar on its stand.)
       const chord = this.d.band.guitarWhere === 'stand' ? null : chordFromId(g.chord);
       this.synthDelay = delay;
-      this.playRemoteStrum(this.remoteOrder, n, chord, v / 127);
+      this.playRemoteStrum(this.remoteOrder, n, chord, v / 127, g);
     }
   }
   private remoteOrder = new Int8Array(6);
   private synthDelay = 0;
 
-  private playRemoteStrum(order: Int8Array, n: number, chord: Chord | null, vel: number) {
-    const notes = chord ? voicing(chord, this.voices) : (GUITAR.open as unknown as Int16Array);
+  private playRemoteStrum(order: Int8Array, n: number, chord: Chord | null, vel: number, f: { position: number; seventh: boolean; muted: boolean }) {
+    const notes = chord ? voicing(chord, this.voices, GUITAR.open, f.position, f.seventh) : (GUITAR.open as unknown as Int16Array);
     let delay = this.synthDelay;
     for (let i = 0; i < n; i++) {
       const k = order[i];
       if (notes[k] < 0) continue;
-      this.synth.pluck(k, notes[k], vel, delay);
+      this.synth.pluck(k, notes[k], vel * (f.muted ? 0.45 : 1), delay);
+      if (f.muted) this.synth.damp(k, delay + 0.025);
       delay += 0.008;
     }
   }
@@ -902,7 +1057,7 @@ export class BandPlay {
       const t = e.target as HTMLElement | null;
       return !(t instanceof HTMLInputElement) && !(t instanceof HTMLTextAreaElement) && !this.d.player.inXR && this.screenSpot >= 0 && this.inst === this.screenSpot;
     };
-    const DRUM_KEYS: Record<string, number> = { Space: PAD.kick, KeyF: PAD.hat, KeyJ: PAD.snare, KeyH: PAD.tom1, KeyG: PAD.tom2, KeyK: PAD.floor, KeyU: PAD.crash, KeyI: PAD.ride };
+    const DRUM_KEYS = DRUM_KEYMAP;
     addEventListener(
       'keydown',
       (e) => {
@@ -919,9 +1074,14 @@ export class BandPlay {
             else if (!e.repeat && !this.typed.has(code) && this.keyDown(midi, e.shiftKey ? 0.95 : 0.7)) this.typed.set(code, midi);
           }
         } else if (this.inst === 1) {
-          const pad = DRUM_KEYS[code];
-          if (pad === undefined) used = false;
-          else if (!e.repeat) this.playDrum(pad, e.shiftKey ? 0.95 : 0.78, e.shiftKey && (pad === PAD.snare || pad === PAD.hat));
+          const k = DRUM_KEYS[code];
+          if (k === undefined) used = false;
+          else if (!e.repeat) {
+            const vel = e.shiftKey ? 0.95 : 0.78;
+            if (k.alt && k.pad === PAD.hat) this.hatPedal(e.shiftKey ? 0.8 : 0.55);
+            else if (k.alt) this.sidestick(e.shiftKey ? 0.85 : 0.65);
+            else this.playDrum(k.pad, vel, e.shiftKey && (k.pad === PAD.snare || k.pad === PAD.hat || k.pad === PAD.ride));
+          }
         } else if (this.inst === 2) {
           if (/^Digit[0-6]$/.test(code)) this.pickChord(code === 'Digit0' ? -1 : Number(code.slice(5)) - 1);
           else if (code === 'Space' || code === 'KeyJ') {
@@ -1083,12 +1243,8 @@ export class BandPlay {
         ];
       else if (k === 1)
         this.ctrls[1] = [
-          { id: 'bdkick', label: 'Kick', kind: 'plain', onPress: () => this.playDrum(PAD.kick, 0.85) },
-          { id: 'bdsnare', label: 'Snare', kind: 'plain', onPress: () => this.playDrum(PAD.snare, 0.8) },
-          { id: 'bdhat', label: 'Hi-hat', kind: 'plain', onPress: () => this.playDrum(PAD.hat, 0.7) },
-          { id: 'bdtom', label: 'Tom', kind: 'plain', onPress: () => this.playDrum(PAD.tom1, 0.8) },
-          { id: 'bdfloor', label: 'Floor', kind: 'plain', onPress: () => this.playDrum(PAD.floor, 0.8) },
-          { id: 'bdcrash', label: 'Crash', kind: 'plain', onPress: () => this.playDrum(PAD.crash, 0.85) },
+          // As the kit is from the throne, left to right.
+          ...DRUM_BUTTONS.map((b): Control => ({ id: b.id, label: b.label, kind: 'plain', onPress: () => this.playDrum(b.pad, b.vel) })),
           stand,
         ];
       else {
