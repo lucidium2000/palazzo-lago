@@ -152,7 +152,8 @@ export class Hints {
 
   update(dt: number) {
     const xr = this.d.xr();
-    this.xrTime = xr ? this.xrTime + dt : 0;
+    // (Time in the game: not the opening's ride, cutscene/.)
+    this.xrTime = xr ? this.xrTime + (this.d.playing() ? dt : 0) : 0;
     if (this.d.playing() && this.queue.enabled && (this.checkIn -= dt) <= 0) {
       this.checkIn = 0.25;
       if (xr) this.checkVR();

@@ -2802,6 +2802,12 @@
   "p": 1
  },
  {
+  "id": "3aaab37e",
+  "voice": "el_crew_dev",
+  "text": "Thirty-one years. One big button. Sunrise, she folds like a beach chair.",
+  "p": 1
+ },
+ {
   "id": "3c8e1368",
   "voice": "el_crew_dev",
   "text": "Nobody's gonna believe this back home.",
@@ -3114,6 +3120,12 @@
   "p": 1
  },
  {
+  "id": "85e4a430",
+  "voice": "el_crew_dev",
+  "text": "Last time we stayed here, somebody woke up in the lobby fountain. In my tux.",
+  "p": 1
+ },
+ {
   "id": "864aed09",
   "voice": "el_crew_dev",
   "text": "[groans] Ow. Okay. Wow. Okay. Noted.",
@@ -3147,6 +3159,12 @@
   "id": "8ce48024",
   "voice": "el_crew_dev",
   "text": "Wait for the finale. Trust me.",
+  "p": 1
+ },
+ {
+  "id": "8d1f5e9a",
+  "voice": "el_crew_dev",
+  "text": "And Nixie Vale's farewell set at the pool. Front row. I'm not negotiating.",
   "p": 1
  },
  {
@@ -3822,9 +3840,21 @@
   "p": 1
  },
  {
+  "id": "3101083d",
+  "voice": "el_crew_mikey",
+  "text": "The whole list's on your watch. Left wrist. Go on, look. It's beautiful.",
+  "p": 1
+ },
+ {
   "id": "31978b13",
   "voice": "el_crew_mikey",
   "text": "Variance, man. Water, then again.",
+  "p": 1
+ },
+ {
+  "id": "32d0ff52",
+  "voice": "el_crew_mikey",
+  "text": "It was a really nice tux.",
   "p": 1
  },
  {
@@ -4422,6 +4452,12 @@
   "p": 1
  },
  {
+  "id": "bf6eb2f3",
+  "voice": "el_crew_mikey",
+  "text": "Guys. Guys! The sign has a countdown on it.",
+  "p": 1
+ },
+ {
   "id": "c1c1566f",
   "voice": "el_crew_mikey",
   "text": "Did you get the key card yet? Front desk, in the Lobby. Wait in line.",
@@ -4695,6 +4731,12 @@
   "id": "fc15f541",
   "voice": "el_crew_mikey",
   "text": "[yelps] Ow! Hey!",
+  "p": 1
+ },
+ {
+  "id": "fc5973e5",
+  "voice": "el_crew_mikey",
+  "text": "I love him.",
   "p": 1
  },
  {
@@ -5166,6 +5208,12 @@
   "p": 1
  },
  {
+  "id": "6f9600ea",
+  "voice": "el_crew_rocco",
+  "text": "Palazzo Lago, one last time. Let's go say goodbye!",
+  "p": 1
+ },
+ {
   "id": "707c9315",
   "voice": "el_crew_rocco",
   "text": "We never even checked in properly. Front desk, come on.",
@@ -5181,6 +5229,12 @@
   "id": "7818a6e0",
   "voice": "el_crew_rocco",
   "text": "What? Say it again, brother, I can't hear a thing!",
+  "p": 1
+ },
+ {
+  "id": "781d4cf3",
+  "voice": "el_crew_rocco",
+  "text": "So we do it all again. The craps table. The piano bar. Bowling. The suite on thirty-two!",
   "p": 1
  },
  {
@@ -5355,6 +5409,12 @@
   "id": "a02f6d87",
   "voice": "el_crew_rocco",
   "text": "Every drink's ten percent more luck, up to five. Don't do six. Trust me.",
+  "p": 1
+ },
+ {
+  "id": "a0bac5ed",
+  "voice": "el_crew_rocco",
+  "text": "And your money's in your left hand. Palm up, that's your bank. At a table, palm up to bet.",
   "p": 1
  },
  {
@@ -5568,6 +5628,12 @@
   "p": 1
  },
  {
+  "id": "d4e10eca",
+  "voice": "el_crew_rocco",
+  "text": "Our driver hasn't said a single word the whole ride.",
+  "p": 1
+ },
+ {
   "id": "d4f66aa3",
   "voice": "el_crew_rocco",
   "text": "Oof. Brutal.",
@@ -5625,6 +5691,12 @@
   "id": "e6651b85",
   "voice": "el_crew_rocco",
   "text": "[roaring] YEAHHH! That's what I'm talkin' about!",
+  "p": 1
+ },
+ {
+  "id": "e74b71dd",
+  "voice": "el_crew_rocco",
+  "text": "Then nobody sleeps. Not one minute wasted!",
   "p": 1
  },
  {

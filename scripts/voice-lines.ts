@@ -327,6 +327,12 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     }
     for (const b of [INTRO.lead, INTRO.list, INTRO.close]) addEl(elVoice('crew_' + b.who.toLowerCase()), b.line);
   }
+  // The opening (cutscene/script.ts): the ride in with the crew, the valet at the door, Dev at the curb. Priority 1:
+  // until recorded they're captions with still mouths (the take lengths then set the timing).
+  {
+    const { SCRIPT, CURB_LINE, SPEAKER } = await import('../src/client/cutscene/script');
+    for (const l of [...SCRIPT, CURB_LINE]) addEl(elVoice(SPEAKER[l.who]), l.text);
+  }
   const elLines = [...el.values()].sort((x, y) => (x.voice + x.id).localeCompare(y.voice + y.id));
   writeFileSync('tools/voices/eleven-lines.json', JSON.stringify(elLines, null, 1));
   const chars = elLines.reduce((n, l) => n + l.text.length, 0);

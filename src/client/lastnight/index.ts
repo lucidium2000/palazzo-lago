@@ -179,6 +179,11 @@ export class LastNight {
     else this.showIntroCard();
   }
 
+  /** The opening (cutscene/) told the premise already: no lobby intro this night. */
+  introSeen() {
+    if (this.introT === -1) this.introT = Infinity;
+  }
+
   /** Cut the intro short (its card goes, the lines not yet said aren't). */
   skipIntro() {
     if (!this.introRunning) return;

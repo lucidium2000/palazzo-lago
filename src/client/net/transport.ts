@@ -96,6 +96,8 @@ export interface PlayerState {
   rf?: string;
   /** Chips won (+) or lost (−) tonight. */
   nt?: number;
+  /** Seconds since your opening ended (cutscene/: you're at the curb, playing); −1 while it's still running. A friend joining a room where someone's past this goes straight to the curb. */
+  pt?: number;
   /** On the pool stage's mic: friends hear their voice through the PA (party/stagemic.ts), not from their avatar. */
   onMic?: boolean;
   /** Dancing: move × 10 + how much (1-9); move 0 = legs only (a VR player's real hands do the arms). */
