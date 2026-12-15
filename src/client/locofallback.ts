@@ -5,9 +5,8 @@
  * circle, read by `padToLoco` exactly like a single touchpad (padmove.ts):
  * up walks, to the edge runs, sideways turns.
  *
- *  - FistWalk: hand tracking (XREAL Aura and other hands-only sessions). A
- *    closed left fist held in view walks you where you look; a quick left
- *    squeeze jumps.
+ *  - Hand tracking (XREAL Aura and other hands-only sessions) walks with the
+ *    left thumb: thumbwalk.ts (its own steering, not a virtual pad).
  *  - DragStick: a press-and-drag (a transient pointer's ray, a DOM pointer,
  *    a left-hand pinch) acts as a stick once it has moved past a tap
  *    threshold, so a quick tap is still a click.
@@ -315,154 +314,19 @@ export class PinchDrag {
   }
 }
 
-// --- Left fist walks -----------------------------------------------------------------
+// --- Hand-tracking walking (thumbwalk.ts) ---------------------------------------------
 
+/** Shared limits for walking with a hand (thumbwalk.ts). */
 export const FIST = {
-  /** The fist has to be within this of where you're looking (degrees). */
+  /** The hand has to be within this of where you're looking (degrees). */
   cone: 60,
-  /** Held (a fist with the thumb out, in view, still enough) this long before you walk (s). */
-  hold: 0.15,
-  /** A squeeze (fist closed then opened, not walking) shorter than this jumps (s). */
-  squeeze: 0.4,
-  /** A fist moving faster than this (m/s, relative to you) is a punch: no walking (bodies.ts PUNCH_SPEED). */
+  /** A hand moving faster than this (m/s, relative to you) is a punch: no walking (bodies.ts PUNCH_SPEED). */
   punch: 1.9,
-  /** While walking, opening the hand and closing it again within this (s) jumps and walks on. */
-  regrip: 0.3,
-  /** Push the fist this much further out (m) than where it started the walk to run... */
-  run: 0.15,
-  /** ...and back inside this to walk again. */
-  runOut: 0.1,
-  /** Ease in and out (s to full / to nothing). */
-  easeIn: 0.15,
-  easeOut: 0.12,
 } as const;
-
-export interface FistFrame {
-  /** The left hand is tracked (hand tracking) and its fingers are curled into a fist. */
-  fist: boolean;
-  /** Fist (palm) and head position, and the head's look direction: all in the same frame (the rig's). */
-  at: V3;
-  head: V3;
-  look: V3;
-  /** Fist speed relative to you (m/s). */
-  speed: number;
-  /** A fight is on (fight mode). */
-  fighting: boolean;
-  /** The hand holds something. */
-  holding: boolean;
-  /** The fist is within reach of somebody's head (a slap, a punch, a fist bump). */
-  nearHead: boolean;
-  /** The thumb: tucked in, stuck out level (walk) or up (run). Missing = tucked. */
-  thumb?: 'in' | 'side' | 'up';
-}
-
-/**
- * Left fist = walk, and a quick left squeeze = jump (hand tracking): a closed
- * left fist held in view (within FIST.cone° of where you look) for FIST.hold
- * seconds walks you forward where you look; open the hand or drop it out of
- * view to stop. Push the fist a hand's width further out than where it started
- * to run. A fist closed and opened again before the walk starts (under
- * FIST.hold) jumps; while walking, opening the hand and closing it again within
- * FIST.regrip seconds jumps and keeps walking (no new hold).
- *
- * It stays out of fighting's way: a fist moving at punch speed neither starts
- * nor keeps a walk (and has to be held again) and never jumps, and nothing
- * happens in a fight, with the fist by somebody's head, or while the hand
- * holds something.
- */
-export class FistWalk {
-  private t = 0;
-  /** Seconds the fist has been held (in view, still, allowed); -1 when it isn't closed. */
-  private held = -1;
-  /** This squeeze has been disqualified (moved fast, left view...): it won't jump. */
-  private spoiled = false;
-  /** Walking on the fist (past the hold). */
-  private walking = false;
-  /** When the hand opened while walking (for the re-grip jump); -1 none. */
-  private openedAt = -1;
-  private running = false;
-  /** 0..1: how much of a walk (eased). */
-  level = 0;
-  /** Set for the frame a quick squeeze asks for a jump. */
-  jumped = false;
-  /** Why it isn't walking (for the controls test): '' when it is. */
-  why = 'no fist';
-
-  /** Is the gesture allowed and made this frame (before the hold time)? */
-  gate(f: FistFrame): boolean {
-    this.why = !f.fist ? 'no fist' : this.blocker(f);
-    return this.why === '';
-  }
-
-  /** What stops the gesture apart from the hand being open ('' nothing). */
-  private blocker(f: FistFrame): string {
-    return f.fighting ? 'fight' : f.holding ? 'holding' : f.nearHead ? 'near a head' : f.speed > FIST.punch ? 'punch speed' : !inView(f) ? 'out of view' : '';
-  }
-
-  update(dt: number, f: FistFrame): LocoPart {
-    this.t += dt;
-    this.jumped = false;
-    const ok = this.gate(f);
-    const thumbOut = f.thumb === 'side' || f.thumb === 'up';
-    if (ok) {
-      if (this.held < 0) {
-        // A new squeeze. Re-gripping straight after letting go of a walk: jump and walk on.
-        this.held = 0;
-        this.spoiled = false;
-        if (this.openedAt >= 0 && this.t - this.openedAt <= FIST.regrip) {
-          this.jumped = true;
-          this.held = FIST.hold;
-          this.spoiled = true; // this squeeze already jumped
-        }
-        this.openedAt = -1;
-      } else this.held += dt;
-      // Walk on a fist with the thumb stuck out (level: walk; up: run). A fist with the thumb
-      // tucked in doesn't walk (and stops a walk): it's just a fist.
-      if (!this.walking && thumbOut && this.held >= FIST.hold) {
-        this.walking = true;
-      } else if (this.walking && !thumbOut) {
-        this.walking = false;
-        this.spoiled = true;
-      }
-      if (!this.walking) this.why = thumbOut ? 'holding…' : 'thumb in';
-    } else {
-      // Opened cleanly (nothing else wrong) before the walk started: a quick squeeze jumps.
-      if (this.held >= 0 && this.held < FIST.squeeze && !this.walking && !this.spoiled && !f.fist && this.blocker(f) === '') this.jumped = true;
-      if (this.held >= 0 && this.walking && !f.fist && this.blocker(f) === '') this.openedAt = this.t;
-      if (f.fist && this.held >= 0 && !this.walking) {
-        // Still a fist, but out of view / too fast: it has to be held again, and won't jump.
-        this.spoiled = true;
-        this.held = 0;
-      }
-      if (!f.fist || this.walking) {
-        this.held = -1;
-        this.walking = false;
-      }
-      this.running = false;
-    }
-    if (this.walking) this.running = f.thumb === 'up';
-    this.level = this.walking ? Math.min(1, this.level + dt / FIST.easeIn) : Math.max(0, this.level - dt / FIST.easeOut);
-    if (this.level <= 0) return { ...NO_LOCO };
-    return { moveX: 0, moveY: -1, turnX: 0, gait: this.running ? 'run' : 'walk', walkK: this.level };
-  }
-
-  get walkingNow() {
-    return this.walking;
-  }
-
-  reset() {
-    this.held = -1;
-    this.walking = false;
-    this.openedAt = -1;
-    this.level = 0;
-    this.running = false;
-    this.jumped = false;
-  }
-}
 
 /**
  * The controller jump button: A (button 4) on the right controller. Hands never
- * jump this way (hand tracking jumps with a quick left squeeze: FistWalk), so
+ * jump this way (hand tracking jumps with a quick left squeeze: thumbwalk.ts), so
  * the right hand is free for grabbing and fighting.
  */
 export function controllerJump(sources: readonly { handedness: string; isHand?: boolean; gamepad: { buttons: readonly ({ pressed: boolean } | null | undefined)[] } }[]): boolean {
@@ -470,7 +334,7 @@ export function controllerJump(sources: readonly { handedness: string; isHand?: 
 }
 
 /** Is the point within FIST.cone° of the look direction? */
-export function inView(f: Pick<FistFrame, 'at' | 'head' | 'look'>, coneDeg: number = FIST.cone): boolean {
+export function inView(f: { at: V3; head: V3; look: V3 }, coneDeg: number = FIST.cone): boolean {
   const dx = f.at.x - f.head.x,
     dy = f.at.y - f.head.y,
     dz = f.at.z - f.head.z;

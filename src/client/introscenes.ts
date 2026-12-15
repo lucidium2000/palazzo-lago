@@ -185,7 +185,7 @@ export function tipsFor(device: 'vr' | 'touch' | 'desktop'): string[] {
   ];
   const by = {
     vr: [
-      'Tip: with hand tracking, walk in place to move where you look.',
+      'Tip: with hand tracking, thumbs up on your left hand to walk; open the hand to run.',
       'Tip: look at the watch on your left wrist and tap it for the menu.',
       'Tip: press buttons by touching them with your index finger.',
       'Tip: swing and let go to throw a drink. Glasses break!',

@@ -3,7 +3,6 @@ import { PadLocomotion, PAD_STALE, type PadSource } from '../src/client/padmove'
 import {
   controllerJump,
   DragStick,
-  FistWalk,
   inView,
   keysLoco,
   locoActive,
@@ -12,9 +11,7 @@ import {
   PinchDrag,
   rayOffset,
   RAY_FULL_ANGLE,
-  stickDir,
   WheelStick,
-  type FistFrame,
 } from '../src/client/locofallback';
 
 const btn = (touched = false, pressed = false) => ({ pressed, touched, value: pressed ? 1 : 0 });
@@ -195,149 +192,16 @@ describe('left pinch and drag', () => {
   });
 });
 
-// --- Left fist -------------------------------------------------------------------
+// --- Hand walking helpers (thumbwalk.ts has its own tests) -------------------------
 
-const frame = (over: Partial<FistFrame> = {}): FistFrame => ({
-  fist: true,
-  // 40 cm ahead of the eyes, a little low and left: in view.
-  at: { x: -0.1, y: 1.4, z: -0.4 },
-  head: { x: 0, y: 1.6, z: 0 },
-  look: { x: 0, y: 0, z: -1 },
-  speed: 0.2,
-  fighting: false,
-  holding: false,
-  nearHead: false,
-  thumb: 'side',
-  ...over,
-});
-const DT = 1 / 60;
-function run(w: FistWalk, seconds: number, f: Partial<FistFrame> = {}) {
-  let out = w.update(DT, frame(f));
-  let jumped = w.jumped;
-  for (let t = DT; t < seconds - 1e-9; t += DT) {
-    out = w.update(DT, frame(f));
-    jumped ||= w.jumped;
-  }
-  return { out, jumped };
-}
+const view = { head: { x: 0, y: 1.6, z: 0 }, look: { x: 0, y: 0, z: -1 } };
 
-describe('left fist walks', () => {
+describe('hand walking: in view, and the controller jump', () => {
   it('in view: about 60° from where you look', () => {
-    expect(inView(frame())).toBe(true);
-    expect(inView(frame({ at: { x: -0.5, y: 1.0, z: 0.1 } }))).toBe(false); // down by your side
-    expect(inView(frame({ at: { x: -0.4, y: 1.6, z: -0.4 } }))).toBe(true); // 45° off
-    expect(inView(frame({ at: { x: -0.4, y: 1.6, z: 0.1 } }))).toBe(false); // beside you
-  });
-
-  it('walks after it has been held a moment, eases in, stops when opened', () => {
-    const w = new FistWalk();
-    expect(run(w, 0.1).out.gait).toBeNull();
-    let r = run(w, 0.1).out;
-    expect(r.gait).toBe('walk');
-    expect(r.moveY).toBe(-1);
-    expect(r.walkK).toBeLessThan(1); // easing in
-    r = run(w, 0.3).out;
-    expect(r.walkK).toBe(1);
-    // Opened: eases out over a moment, then stops.
-    expect(run(w, 0.05, { fist: false }).out.gait).toBe('walk');
-    expect(run(w, 0.2, { fist: false }).out.gait).toBeNull();
-  });
-
-  it('out of view: no walk', () => {
-    const w = new FistWalk();
-    expect(run(w, 1, { at: { x: -0.4, y: 1.0, z: 0 } }).out.gait).toBeNull();
-    expect(w.why).toBe('out of view');
-  });
-
-  it('a punch-speed fist neither starts nor keeps a walk, and has to be held again', () => {
-    const w = new FistWalk();
-    expect(run(w, 1, { speed: 3 }).out.gait).toBeNull();
-    run(w, 0.5);
-    expect(w.walkingNow).toBe(true);
-    run(w, 0.05, { speed: 2.5 });
-    expect(w.walkingNow).toBe(false);
-    run(w, 0.15);
-    expect(w.walkingNow).toBe(false); // the hold starts over
-    run(w, 0.15);
-    expect(w.walkingNow).toBe(true);
-  });
-
-  it('stands down in a fight, holding something, or by somebody’s head', () => {
-    for (const over of [{ fighting: true }, { holding: true }, { nearHead: true }]) {
-      const w = new FistWalk();
-      expect(run(w, 1, over).out.gait).toBeNull();
-      run(w, 0.5);
-      expect(w.walkingNow).toBe(true);
-      run(w, 0.05, over);
-      expect(w.walkingNow).toBe(false);
-    }
-  });
-
-  it('walks where you look', () => {
-    const w = new FistWalk();
-    const r = run(w, 0.6).out;
-    // Looking toward -Z (yaw 0) and toward +X (yaw -90°).
-    const [x0, z0] = stickDir(0, r.moveX, r.moveY);
-    expect(x0).toBeCloseTo(0);
-    expect(z0).toBeCloseTo(-1);
-    const [x1, z1] = stickDir(-Math.PI / 2, r.moveX, r.moveY);
-    expect(x1).toBeCloseTo(1);
-    expect(z1).toBeCloseTo(0);
-  });
-
-  it('thumb level walks, thumb up runs, thumb back level walks', () => {
-    const w = new FistWalk();
-    expect(run(w, 0.6).out.gait).toBe('walk');
-    expect(run(w, 0.2, { thumb: 'up' }).out.gait).toBe('run');
-    expect(run(w, 0.2).out.gait).toBe('walk');
-  });
-
-  it('a fist with the thumb tucked in does not walk, and tucking it stops a walk', () => {
-    const w = new FistWalk();
-    expect(run(w, 1, { thumb: 'in' }).out.walkK ?? 0).toBe(0);
-    const w2 = new FistWalk();
-    expect(run(w2, 0.6).out.gait).toBe('walk');
-    run(w2, 0.5, { thumb: 'in' });
-    expect(w2.walkingNow).toBe(false);
-  });
-});
-
-describe('left squeeze jumps (hand tracking)', () => {
-  it('a quick squeeze jumps; a hold walks and does not jump', () => {
-    const w = new FistWalk();
-    expect(run(w, 0.15).jumped).toBe(false);
-    expect(run(w, DT, { fist: false }).jumped).toBe(true);
-    // Held past the hold time: a walk, and letting go is no jump.
-    const w2 = new FistWalk();
-    expect(run(w2, 0.4).jumped).toBe(false);
-    expect(run(w2, DT, { fist: false }).jumped).toBe(false);
-  });
-
-  it('a squeeze that moved fast (a punch) or left view does not jump', () => {
-    const w = new FistWalk();
-    run(w, 0.05);
-    run(w, 0.05, { speed: 3 });
-    run(w, 0.05);
-    expect(run(w, DT, { fist: false }).jumped).toBe(false);
-    const w2 = new FistWalk();
-    run(w2, 0.1, { fighting: true });
-    expect(run(w2, DT, { fist: false, fighting: true }).jumped).toBe(false);
-  });
-
-  it('while walking: open and close again quickly to jump and keep walking', () => {
-    const w = new FistWalk();
-    run(w, 0.5);
-    expect(w.walkingNow).toBe(true);
-    run(w, 0.15, { fist: false });
-    const r = run(w, DT);
-    expect(r.jumped).toBe(true);
-    expect(w.walkingNow).toBe(true); // no new hold
-    expect(r.out.gait).toBe('walk');
-    // Too slow a re-grip: no jump, and the hold starts over.
-    run(w, 0.4, { fist: false });
-    const r2 = run(w, DT);
-    expect(r2.jumped).toBe(false);
-    expect(w.walkingNow).toBe(false);
+    expect(inView({ ...view, at: { x: -0.1, y: 1.4, z: -0.4 } })).toBe(true);
+    expect(inView({ ...view, at: { x: -0.5, y: 1.0, z: 0.1 } })).toBe(false); // down by your side
+    expect(inView({ ...view, at: { x: -0.4, y: 1.6, z: -0.4 } })).toBe(true); // 45° off
+    expect(inView({ ...view, at: { x: -0.4, y: 1.6, z: 0.1 } })).toBe(false); // beside you
   });
 
   it('the right squeeze no longer jumps under hand tracking; controllers keep A', () => {

@@ -14,16 +14,16 @@ const { Player, REACH_RADIUS } = await import('../src/client/player');
 const DT = 1 / 72;
 const TAU = Math.PI * 2;
 
-/** Hand tracking, no controller: xrlocoinput.ts as the player sees it (a left fist can be made). */
+/** Hand tracking, no controller: xrlocoinput.ts as the player sees it (the left thumb can walk). */
 function handsOnly() {
-  const s = { hands: true, noCtl: false, fist: null as LocoPart | null };
+  const s = { hands: true, noCtl: false, thumb: null as LocoPart | null };
   const loco = {
     sources: () => [],
-    read: () => s.fist,
+    read: () => s.thumb,
     handsOnly: () => s.hands,
     noControllers: () => s.hands || s.noCtl,
-    hintMethod: () => (s.hands ? 'fist' : null),
-    fist: { jumped: false },
+    hintMethod: () => (s.hands ? 'thumb' : null),
+    thumb: { jumped: false },
   };
   return { s, loco };
 }
@@ -139,7 +139,7 @@ describe('Player: walking in place (hand tracking only)', () => {
     const r = make();
     expect(r.p.locoHint()?.key).toBe('walk-bob');
     r.p.comfort.walkInPlace = false;
-    expect(r.p.locoHint()?.key).toBe('walk-fist');
+    expect(r.p.locoHint()?.key).toBe('walk-thumb');
   });
 
   it('really walking in the room (the head travels): the rig stays put', () => {
@@ -161,9 +161,9 @@ describe('Player: walking in place (hand tracking only)', () => {
     expect(nod.d.length() + dip.d.length() + crouch.d.length()).toBe(0);
   });
 
-  it('a left fist still walks (and wins) while walking in place is on', () => {
+  it('the left thumb still walks (and wins) while walking in place is on', () => {
     const r = make();
-    r.h.s.fist = { moveX: 0, moveY: -1, turnX: 0, gait: 'walk', walkK: 1 };
+    r.h.s.thumb = { moveX: 0, moveY: -1, turnX: 0, gait: 'walk', walkK: 1 };
     const d = r.run(2).d;
     expect(d.z).toBeLessThan(-1.5);
   });
@@ -201,11 +201,11 @@ describe('Player: walking in place (hand tracking only)', () => {
     w.addWalkable(-6, 6, -6, 6);
     w.addBox(0, 0, 3.75, 1.7, 0, 'table');
     const r = make(w);
-    // Walk up to the +Z rail (looking -Z) with a left fist, and stop.
+    // Walk up to the +Z rail (looking -Z) with the thumb, and stop.
     r.p.place({ id: 't', label: '', position: new THREE.Vector3(0.3, 0, 3), yaw: 0, pitch: 0, eye: 1.65 });
-    r.h.s.fist = { moveX: 0, moveY: -1, turnX: 0, gait: 'walk', walkK: 1 };
+    r.h.s.thumb = { moveX: 0, moveY: -1, turnX: 0, gait: 'walk', walkK: 1 };
     r.run(3);
-    r.h.s.fist = null;
+    r.h.s.thumb = null;
     r.run(1.5);
     expect(r.p.station.engaged?.kind).toBe('table');
     expect(r.head().z - 0.85).toBeCloseTo(REACH_RADIUS, 2);
@@ -223,5 +223,65 @@ describe('Player: walking in place (hand tracking only)', () => {
       r.cam.rotation.y = Math.PI;
     });
     expect(r.head().z).toBeGreaterThan(1.5);
+  });
+});
+
+describe('Player: walking with the thumb (hand tracking only)', () => {
+  it('walking in place is off by default now; a saved "on" from before the thumb is dropped, a new one kept', async () => {
+    const store = new Map<string, string>();
+    const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    const was = g.localStorage;
+    g.localStorage = ls;
+    try {
+      const { loadComfort, saveComfort } = await import('../src/client/player');
+      expect(loadComfort().walkInPlace).toBe(false);
+      // Saved by an older build (everything saved, walking in place on by default).
+      store.set('palazzo-lago.comfort', JSON.stringify({ walkInPlace: true, vignette: false }));
+      const old = loadComfort();
+      expect(old.walkInPlace).toBe(false);
+      expect(old.vignette).toBe(false);
+      // Switched on in the VR menu since: kept.
+      saveComfort({ ...old, walkInPlace: true });
+      expect(loadComfort().walkInPlace).toBe(true);
+      saveComfort({ ...old, walkInPlace: false });
+      expect(loadComfort().walkInPlace).toBe(false);
+    } finally {
+      g.localStorage = was;
+    }
+  });
+
+  it('a sidestep moves you sideways to where you look, and stops when the thumb does', () => {
+    const r = make();
+    r.p.comfort.walkInPlace = false;
+    // Looking toward -X (yaw +90°): right of you is -Z... thumb right sidesteps that way.
+    r.cam.rotation.set(0, Math.PI / 2, 0, 'YXZ');
+    r.h.s.thumb = { moveX: 1, moveY: 0, turnX: 0, gait: 'walk', walkK: 1 };
+    const d = r.run(1.5).d;
+    expect(d.z).toBeLessThan(-0.8);
+    expect(Math.abs(d.x)).toBeLessThan(0.05);
+    r.h.s.thumb = null;
+    r.run(0.4);
+    expect(r.p.speed).toBeLessThan(0.05);
+    // Diagonal forward-left: both.
+    r.cam.rotation.set(0, 0, 0, 'YXZ');
+    r.h.s.thumb = { moveX: -Math.SQRT1_2, moveY: -Math.SQRT1_2, turnX: 0, gait: 'run', walkK: 1 };
+    const g2 = r.run(1).d;
+    expect(g2.x).toBeLessThan(-0.5);
+    expect(g2.z).toBeLessThan(-0.5);
+    expect(Math.abs(g2.x / g2.z)).toBeCloseTo(1, 1);
+  });
+
+  it('a squeeze jumps (not while playing at a station)', () => {
+    const r = make();
+    r.p.comfort.walkInPlace = false;
+    const spy = { n: 0 };
+    const orig = r.p.jump.bind(r.p);
+    r.p.jump = () => {
+      spy.n++;
+      orig();
+    };
+    (r.h.loco.thumb as { jumped: boolean }).jumped = true;
+    r.run(DT);
+    expect(spy.n).toBe(1);
   });
 });

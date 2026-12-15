@@ -22,7 +22,7 @@ import { replyPrompt } from './replyhud';
  * off; "Reset hints" lets every one of them show again.
  */
 
-export type HintIcon = 'point' | 'palm' | 'stick' | 'crouch' | 'keys' | 'record' | 'joystick' | 'mouth' | 'wear' | 'fist' | 'wipe' | 'watch' | 'feet';
+export type HintIcon = 'point' | 'palm' | 'stick' | 'crouch' | 'keys' | 'record' | 'joystick' | 'mouth' | 'wear' | 'fist' | 'wipe' | 'watch' | 'feet' | 'thumb';
 
 interface HintData {
   text: string;
@@ -204,9 +204,9 @@ export class Hints {
     const p = d.player;
     const ctl = this.controllers();
     const station = d.station() ?? '';
-    // No thumbstick: how to walk here (a left fist with hand tracking, a touchpad, a drag...).
+    // No thumbstick: how to walk here (the left thumb with hand tracking, a touchpad, a drag...).
     const walk = d.locoHint?.() ?? (d.padOnly?.() ? { key: 'touchpad', text: 'Slide up on the touchpad to walk, to the edge to run, sideways to turn' } : null);
-    if (walk) this.ask(walk.key, walk.text, walk.key === 'walk-fist' ? 'fist' : walk.key === 'walk-bob' ? 'feet' : 'stick');
+    if (walk) this.ask(walk.key, walk.text, walk.key === 'walk-thumb' ? 'thumb' : walk.key === 'walk-bob' ? 'feet' : 'stick');
     // The watch: when you look at it (or after a while, wherever your wrist is).
     if (d.watch.lookedAt || this.xrTime > 25) this.ask('watch', ctl ? 'Tap your watch (or press Y) for the menu' : 'Tap your watch for the menu', 'watch', () => (d.watch.group.visible ? d.watch.group.getWorldPosition(new THREE.Vector3()) : null), 0.05);
     // At a table: bet with a fingertip, the wallet on your palm.
@@ -465,6 +465,16 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: HintIcon, x: number,
       line(-14, -3, 14, -3);
       line(-5, -12, -5, -3);
       line(4, -12, 4, -3);
+      break;
+    case 'thumb':
+      // A thumbs-up: a fist with the thumb straight up, and an arrow over it.
+      roundRect(g, -14, -4, 24, 22, 7);
+      g.stroke();
+      line(-14, 5, 10, 5);
+      line(-10, -4, -10, -20);
+      line(-16, -14, -10, -20, -4, -14);
+      line(14, -8, 20, -8);
+      line(17, -11, 20, -8, 17, -5);
       break;
     case 'wipe':
       // A napkin rubbing back and forth.

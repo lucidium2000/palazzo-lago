@@ -279,6 +279,12 @@ export class Session {
   }
 
   /** Each friend's latest state, by their id. */
+  /** Is one of a friend's hands within `r` (m) of this world point (a high five, a fist bump, a handshake coming)? */
+  friendHandNear(p: THREE.Vector3, r: number): boolean {
+    for (const f of this.remotes.values()) for (const h of [f.hands.l, f.hands.r]) if (h && h.distanceToSquared(p) < r * r) return true;
+    return false;
+  }
+
   friendStates(): { id: string; state: PlayerState }[] {
     return [...this.remotes.values()].map((r) => ({ id: r.id, state: r.state }));
   }

@@ -6,6 +6,7 @@ import { GRAVITY, MAX_SWIM_SPEED, StrokeHand, floatFeet, isDeep, newVState, stro
 import { replyPrompt } from './replyhud';
 import { PadLocomotion } from './padmove';
 import { controllerJump, keysLoco, locoActive, stickDir } from './locofallback';
+import { THUMB_HINT } from './thumbwalk';
 import type { XrLocoInput } from './xrlocoinput';
 import { IntentGate, StationLock, type Engaged, type StationEvent } from './station';
 import { deskLieView, GetUpIntent, vrLieDrop, vrLieYaw, type LieSpot } from './bed';
@@ -21,7 +22,7 @@ import { Course, HeadWalk, headWalkSpeed } from './headwalk';
  * inside the rig; the left stick walks (with a comfort vignette), the right
  * stick snap-turns (a touchpad without a stick works as the left stick:
  * padmove.ts), and pointing at the floor still teleports. Hand tracking with
- * no controller: walk in place (headwalk.ts) or with a left fist. Hold the right
+ * no controller: walk with the left thumb (thumbwalk.ts) or in place (headwalk.ts). Hold the right
  * stick in (desktop: C) to crouch, or in deep water to swim down.
  */
 
@@ -1175,7 +1176,7 @@ export class Player {
   padOnly = false;
   private xrDir = new THREE.Vector2(0, -1);
 
-  /** Walking without a thumbstick (left fist, transient pointer, DOM trackpad, pinch drag): xrlocoinput.ts. */
+  /** Walking without a thumbstick (the left thumb, transient pointer, DOM trackpad, pinch drag): xrlocoinput.ts. */
   xrLoco: XrLocoInput | null = null;
   private jumpWas = false;
   /**
@@ -1242,9 +1243,9 @@ export class Player {
     if (this.padOnly) return { key: 'touchpad', text: 'Slide up on the touchpad to walk, to the edge to run, sideways to turn' };
     if (this.pad.anyStick) return null;
     switch (this.xrLoco?.hintMethod()) {
-      case 'fist':
-        if (this.headWalkOn()) return { key: 'walk-bob', text: "Walk in place to move: bob like you're walking, faster to run (a left fist walks too)" };
-        return { key: 'walk-fist', text: 'Left fist, thumb out sideways: walk. Thumb up: run. Quick squeeze: jump' };
+      case 'thumb':
+        if (this.headWalkOn()) return { key: 'walk-bob', text: `Walk in place to move: bob like you're walking, faster to run (or the left hand: ${THUMB_HINT})` };
+        return { key: 'walk-thumb', text: `Left hand: ${THUMB_HINT}` };
       case 'pointer':
         return { key: 'walk-pointer', text: 'Touch and drag to walk: up walks, further runs, sideways turns (a quick tap still clicks)' };
       case 'drag':
@@ -1275,10 +1276,10 @@ export class Player {
       moveY = padMove ? pl.moveY : loco.moveY,
       turnX = Math.abs(pl.turnX) > Math.abs(loco.turnX) ? pl.turnX : loco.turnX;
     // Jump: A on the right controller (not while A answers a reply, see replyhud.ts). Hand tracking:
-    // a quick left squeeze (xrlocoinput.ts / FistWalk); the right hand never jumps.
+    // a quick left squeeze (thumbwalk.ts); the right hand never jumps.
     const a = controllerJump(interaction.gamepads());
     // (A quick squeeze while you play at a station is handling chips, not a jump.)
-    if (((a && !this.jumpWas) || (this.xrLoco?.fist.jumped && !this.station.engaged)) && !replyPrompt.busy()) this.jump();
+    if (((a && !this.jumpWas) || (this.xrLoco?.thumb.jumped && !this.station.engaged)) && !replyPrompt.busy()) this.jump();
     this.jumpWas = a;
     // Turning on the right stick: snap (default) or smooth, as chosen in comfort settings.
     if (this.comfort.smoothTurn) {
@@ -1303,7 +1304,7 @@ export class Player {
     for (const { handedness, gamepad } of interaction.gamepads()) if (handedness === 'left' && gamepad.buttons[3]?.pressed) sprint = true;
     if (padMove && pl.sprint) sprint = true;
     let target = 0;
-    // Walking in place (hand tracking): sampled every frame; a stick, a pad or a fist goes first.
+    // Walking in place (hand tracking): sampled every frame; a stick, a pad or the thumb goes first.
     const bob = this.headWalkStep(dt);
     if ((loco.gait && !padMove) || mag > dead) {
       const k = (mag - dead) / (1 - dead);
@@ -1312,7 +1313,7 @@ export class Player {
       else target = k < 0.8 ? 0.35 + (WALK - 0.35) * (k / 0.8) : WALK + (RUN - WALK) * ((k - 0.8) / 0.2);
       if (sprint) target = RUN * 1.25;
       const yaw = this.headYaw();
-      // Where you look is forward (a left fist walks straight ahead of your gaze).
+      // Where you look is forward (the thumb steers relative to it: up ahead, left/right sidesteps).
       const [dx, dz] = stickDir(yaw, moveX / Math.max(mag, 1e-4), moveY / Math.max(mag, 1e-4));
       // Playing at a station: only a clear push (or one held a moment) walks you; along the rail a
       // short one does; the walk eases in (station.ts IntentGate). Stick drift and stray gestures stay put.
@@ -1325,7 +1326,7 @@ export class Player {
       this.bobDrove = false;
     } else if (bob > 0) {
       this.bobDrove = true;
-      // Walking in place: along your course. At a station it must get through the gate like a fist does.
+      // Walking in place: along your course. At a station it must get through the gate like the thumb does.
       target = bob;
       if (this.station.engaged || this.gate.open) target *= this.gate.filter(dt, 1, 1, true);
       if (target > 0) this.xrDir.copy(this.hwDir);
@@ -1409,19 +1410,26 @@ export interface Comfort {
   drunkFx: DrunkFxMode;
   /** Show mood changes: a tiny face over someone's head for a moment when their mood with you changes (moodmark.ts). */
   moodMarks: boolean;
-  /** Hand tracking with no controller: walking in place (bobbing as you step) walks you, faster runs (headwalk.ts). */
+  /**
+   * Hand tracking with no controller: walking in place (bobbing as you step) walks you, faster runs
+   * (headwalk.ts). Off by default: the left thumb walks (thumbwalk.ts); an option in the VR menu.
+   */
   walkInPlace: boolean;
   /** The evacuation alarm's strobes and flicker (finale/alarm.ts): full, gentle or off (a headset gets gentle at most). */
   flashes: 'full' | 'gentle' | 'off';
 }
 
 export function loadComfort(): Comfort {
-  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, tablePointer: 'auto', drunkFx: 'full', moodMarks: true, walkInPlace: true, flashes: 'full' };
+  const d: Comfort = { smoothTurn: false, turnSpeed: 2.2, snapAngle: Math.PI / 6, vignette: true, lasers: false, tablePointer: 'auto', drunkFx: 'full', moodMarks: true, walkInPlace: false, flashes: 'full' };
   try {
-    const c = { ...d, ...JSON.parse(localStorage.getItem('palazzo-lago.comfort') || '{}') } as Comfort;
+    const saved = JSON.parse(localStorage.getItem('palazzo-lago.comfort') || '{}') as Partial<Comfort> & { walkInPlaceOptIn?: boolean };
+    const c = { ...d, ...saved } as Comfort & { walkInPlaceOptIn?: boolean };
+    // Walking in place used to be on by default (and saved with everything else): it's on now only
+    // if you've switched it on since the thumb took over (saveComfort marks that).
+    c.walkInPlace = saved.walkInPlaceOptIn === true && saved.walkInPlace === true;
+    delete c.walkInPlaceOptIn;
     if (!DRUNK_FX_MODES.includes(c.drunkFx)) c.drunkFx = 'full';
     if (typeof c.moodMarks !== 'boolean') c.moodMarks = true;
-    if (typeof c.walkInPlace !== 'boolean') c.walkInPlace = true;
     if (!['full', 'gentle', 'off'].includes(c.flashes)) c.flashes = 'full';
     if (c.tablePointer !== 'off') c.tablePointer = 'auto';
     return c;
@@ -1432,7 +1440,7 @@ export function loadComfort(): Comfort {
 
 export function saveComfort(c: Comfort) {
   try {
-    localStorage.setItem('palazzo-lago.comfort', JSON.stringify(c));
+    localStorage.setItem('palazzo-lago.comfort', JSON.stringify({ ...c, walkInPlaceOptIn: c.walkInPlace }));
   } catch {
     /* private mode */
   }

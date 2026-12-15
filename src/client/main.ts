@@ -1537,7 +1537,7 @@ async function main() {
   const xrMode: XRSessionMode | null = tier.signals.xrVR ? 'immersive-vr' : tier.standalone && tier.signals.xrAR ? 'immersive-ar' : null;
   const vrCapable = !!xr && !!xrMode;
 
-  // --- Walking without a thumbstick (a left fist with hand tracking, pointers, a DOM trackpad): xrlocoinput.ts.
+  // --- Walking without a thumbstick (the left thumb with hand tracking, pointers, a DOM trackpad): xrlocoinput.ts.
   const headTmp = new THREE.Vector3();
   const xrLoco = new XrLocoInput({
     renderer,
@@ -1546,8 +1546,11 @@ async function main() {
     rig: player.rig,
     camera,
     fighting: () => fights.active,
-    // Within reach of somebody's head: slaps, punches and fist bumps, not a walk.
+    // The opening cutscene, or playing the piano or one of the band's instruments: your hands are busy.
+    busy: () => (inOpening() ? 'cutscene' : piano?.mine ? 'piano' : bandPlay && [0, 1, 2].some((k) => bandPlay!.mine(k)) ? 'instrument' : null),
+    // Within reach of somebody's head or a friend's hand: slaps, punches, fist bumps, high fives and handshakes, not a walk.
     nearHead: (p) => {
+      if (session?.friendHandNear(p, 0.3)) return true;
       for (const person of crowd.people) {
         const hb = person.rig?.bones.Head;
         if (hb) hb.getWorldPosition(headTmp);
@@ -3202,7 +3205,7 @@ async function main() {
     }
     showNearHeard();
   });
-  // Walking in place (hand tracking with no controller: headwalk.ts), the same setting as the VR menu's.
+  // Walking in place (hand tracking with no controller: headwalk.ts; off by default, the thumb walks), the same setting as the VR menu's.
   const walkInPlaceBtn = document.getElementById('walk-in-place-toggle');
   function showWalkInPlace() {
     if (walkInPlaceBtn) walkInPlaceBtn.textContent = player.comfort.walkInPlace ? 'Walk in place on' : 'Walk in place off';
@@ -3728,12 +3731,14 @@ async function main() {
     }
     cutscene?.update(dt);
     if (walkCheck.left > 0 && renderer.xr.isPresenting) {
-      // Walking in place, live (the VR menu's check): for tuning on a headset.
+      // Walking with the thumb and in place, live (the VR menu's check): for tuning on a headset.
       walkCheck.left -= dt;
       if ((walkCheck.t += dt) >= 1) {
         walkCheck.t = 0;
+        // The thumb (thumbwalk.ts: what it reads, or why it's still) and walking in place (headwalk.ts).
         const why = player.headWalkWhy();
-        hud.vrInfo(why ? `Walk in place is off: ${why}` : player.headWalk.describe());
+        const bob = why ? `Walk in place (bob) is off: ${why}` : player.headWalk.describe();
+        hud.vrInfo(xrLoco.handsOnly() ? `${xrLoco.thumb.describe()} · ${bob}` : bob);
       }
     }
     {
