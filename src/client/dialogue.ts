@@ -1169,7 +1169,7 @@ export class Dialogue {
   }
 
   /** Whose lines a person speaks with (cast.ts / smalltalk.ts / reactlines.ts ids), and their two voices. */
-  private speakerOf(p: Person): { id: string; voice: VoiceId; alt: VoiceId } | null {
+  speakerOf(p: Person): { id: string; voice: VoiceId; alt: VoiceId } | null {
     const crew = p.role === 'buddy' ? this.d.crewOf?.(p) : null;
     if (crew) {
       const id = 'crew_' + crew.name.toLowerCase();

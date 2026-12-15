@@ -18,6 +18,14 @@
  *    (a witness, within ~6 feet)   -2   (once per 6 s per person)
  *  - you beat them in a fight       → 1
  *  - they beat you                  → 5 (they've had their say: back to neutral)
+ *  - your finger in their mouth    -3   (mouthplay.ts: a mild assault; once per 2 s)
+ *  - your hand over their mouth
+ *    again (smothered)             -2   (the first time: -1, `gag`)
+ *  - something odd put in their
+ *    mouth, or pestered to eat     -1   (`gag`, once per 2 s)
+ *  - fed a bite / given a sip they
+ *    wanted                        +1   (`fed`, once per 12 s)
+ *  - a drink poured down them      -2   (`splutter`, once per 4 s)
  *
  * Clamped to 1..10. Bands: 1–3 unhappy, 4–7 neutral, 8–10 happy. Very slowly
  * they drift back toward 5 on their own (one point per three minutes without
@@ -27,8 +35,9 @@
  * mirror it sets values into (and predicts its own player's moves in).
  */
 
-export type MoodEvent = 'bump' | 'nice' | 'insult' | 'slap' | 'punch' | 'steal' | 'witness' | 'fightWin' | 'fightLoss';
-export const MOOD_EVENTS: readonly MoodEvent[] = ['bump', 'nice', 'insult', 'slap', 'punch', 'steal', 'witness', 'fightWin', 'fightLoss'];
+export type MoodEvent = 'bump' | 'nice' | 'insult' | 'slap' | 'punch' | 'steal' | 'witness' | 'fightWin' | 'fightLoss' | 'finger' | 'smother' | 'gag' | 'fed' | 'splutter';
+/** (Sent by index: new events go on the end.) */
+export const MOOD_EVENTS: readonly MoodEvent[] = ['bump', 'nice', 'insult', 'slap', 'punch', 'steal', 'witness', 'fightWin', 'fightLoss', 'finger', 'smother', 'gag', 'fed', 'splutter'];
 
 export type MoodBand = 'unhappy' | 'neutral' | 'happy';
 
@@ -47,6 +56,11 @@ export const MOOD_RULES: Record<MoodEvent, { delta?: number; to?: number; gap: n
   witness: { delta: -2, gap: 6 },
   fightWin: { to: 1, gap: 0 },
   fightLoss: { to: 5, gap: 0 },
+  finger: { delta: -3, gap: 2 },
+  smother: { delta: -2, gap: 2 },
+  gag: { delta: -1, gap: 2 },
+  fed: { delta: +1, gap: 12 },
+  splutter: { delta: -2, gap: 4 },
 };
 
 /** Drift back toward 5: one point per this long (s) with nothing happening to them. */
@@ -107,7 +121,7 @@ export class MoodBook {
   apply(uid: number, ev: MoodEvent, who: string, now: number): number | null {
     const r = MOOD_RULES[ev];
     if (r.gap > 0) {
-      const key = `${uid}|${ev === 'nice' || ev === 'witness' ? '*' : who}|${ev}`;
+      const key = `${uid}|${ev === 'nice' || ev === 'witness' || ev === 'fed' ? '*' : who}|${ev}`;
       const was = this.last.get(key);
       if (was !== undefined && now - was < r.gap && now >= was) return null;
       this.last.set(key, now);

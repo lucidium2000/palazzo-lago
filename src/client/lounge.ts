@@ -174,6 +174,8 @@ export class Drink {
   strength: number;
   /** Being drunk from right now (held to your mouth, or the desktop sip): it doesn't pour or spill. */
   drinking = false;
+  /** Held to someone else's lips and they're drinking from it (mouthplay.ts): it doesn't pour either. */
+  feeding = false;
   /** Every glass in the game (physics checks the ones currently in the scene). */
   static readonly all = new Set<Drink>();
   /** Height of the rim above the glass's base, and its radius. */
@@ -1648,8 +1650,9 @@ export class Lounge {
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(drink.group.getWorldQuaternion(new THREE.Quaternion()));
       const rate = drinkingRate(rim, up, drink.level, lips, { shot: drink.kind.glass === 'shot' });
       const was = drink.drinking;
-      drink.drinking = rate > 0;
-      if (!drink.drinking) continue;
+      // (At someone else's lips, they're the one drinking: it doesn't pour.)
+      drink.drinking = rate > 0 || drink.feeding;
+      if (rate <= 0) continue;
       any = true;
       const amt = swallow(drink.level, rate, dt);
       drink.setLevel(drink.level - amt);

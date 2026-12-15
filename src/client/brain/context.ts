@@ -9,7 +9,7 @@
 import { LIMITS, type BrainTurn } from './wire';
 
 /** Things that happen to one person (mood.ts events, and a drink handed over). */
-export type PersonEvent = 'bump' | 'nice' | 'insult' | 'slap' | 'punch' | 'steal' | 'witness' | 'fightWin' | 'fightLoss' | 'gave';
+export type PersonEvent = 'bump' | 'nice' | 'insult' | 'slap' | 'punch' | 'steal' | 'witness' | 'fightWin' | 'fightLoss' | 'gave' | 'finger' | 'smother' | 'gag' | 'fed' | 'splutter';
 
 const PERSON_TEXT: Partial<Record<PersonEvent, string>> = {
   bump: 'the player bumped into you',
@@ -17,6 +17,11 @@ const PERSON_TEXT: Partial<Record<PersonEvent, string>> = {
   slap: 'the player slapped you',
   punch: 'the player punched you',
   steal: 'the player took your drink',
+  finger: 'the player put a finger in your mouth',
+  smother: 'the player kept clamping a hand over your mouth',
+  gag: 'the player shoved something into your mouth',
+  fed: 'the player fed you something tasty',
+  splutter: 'the player poured a drink down your throat until you choked',
   witness: 'you saw the player hurt someone next to you',
   fightWin: 'the player beat you in a fight',
   fightLoss: 'you beat the player in a fight',
