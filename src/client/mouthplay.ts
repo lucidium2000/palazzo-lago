@@ -29,7 +29,7 @@ export interface MouthPlayDeps {
   faces: Faces;
   loose: LooseObjects;
   dialogue: Dialogue;
-  sound: { play(name: SoundName, at?: THREE.Vector3, opts?: { volume?: number; rate?: number }): unknown; playLocal(name: SoundName, volume?: number, rate?: number): void };
+  sound: { play(name: SoundName, at?: THREE.Vector3, opts?: { volume?: number; rate?: number; female?: boolean }): unknown; playLocal(name: SoundName, volume?: number, rate?: number): void };
   hud: { toast(text: string, kind?: 'info' | 'win' | 'warn'): void };
   inXR(): boolean;
   /** Where you are (feet): who's close enough to hear. */
@@ -264,7 +264,7 @@ export class MouthPlay {
         break;
     }
     if (r.react === 'sip' && r.alcohol) this.tipsy.set(p, tipsyAfter(this.tipsyOf(p), 0.4));
-    if (near && o.sfx) this.d.sound.play(o.sfx as SoundName, at, { volume: o.sfx === 'chew' ? 0.45 : o.sfx === 'swallow' ? 0.55 : 0.8, rate: o.sfx === 'chew' || o.sfx === 'swallow' ? 1 : pitch });
+    if (near && o.sfx) this.d.sound.play(o.sfx as SoundName, at, { volume: o.sfx === 'chew' ? 0.45 : o.sfx === 'swallow' ? 0.55 : 0.8, rate: o.sfx === 'chew' || o.sfx === 'swallow' ? 1 : pitch, female });
     // Their line (after the sound), or their laugh.
     if (near) {
       if (r.line) this.later.push({ at: this.time + delay, p, text: r.line });
@@ -326,7 +326,7 @@ export class MouthPlay {
     p.snapX = Math.max(p.snapX, obj === 'finger' || obj === 'hand' ? 0.22 : 0.1);
     p.gaspT = Math.max(p.gaspT, 0.4);
     const z = this.zoneOf(p, this.zone);
-    if (p.pos.distanceTo(this.d.feet()) < MAX_SPEAK_R) this.d.sound.play(sfx, z.c.clone(), { volume: 0.6 });
+    if (p.pos.distanceTo(this.d.feet()) < MAX_SPEAK_R) this.d.sound.play(sfx, z.c.clone(), { volume: 0.6, female: bodySex(p.look) === 'female' });
   }
 
   // ---------------------------------------------------------------------------

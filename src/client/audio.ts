@@ -79,6 +79,17 @@ const SAMPLE_FILES: Record<SampleName, string> = { jackpot: 'jackpot', crowdChee
  * uppercut that knocks someone out (fight/finisher.ts) the owner's knockout hit, and the final uppercut on
  * someone already going down (fight/final.ts) the owner's announcer clip ("Uppercut!").
  */
+/** The recorded mouth sounds (public/audio/mouth/<file>.mp3; `_f_` = a woman's take, `_m_` = a man's). */
+export const MOUTH_REC_FILES: Record<MouthSfx, readonly string[]> = {
+  mmph: ['mmph_m_0', 'mmph_m_1', 'mmph_f_0', 'mmph_f_1'],
+  spit: ['spit_0', 'spit_1'],
+  cough: ['cough_m_0', 'cough_m_1', 'cough_f_0', 'cough_f_1'],
+  swallow: ['swallow_0', 'swallow_1'],
+  chew: ['chew_0', 'chew_1'],
+};
+/** Levels the recordings against each other (mmphs come in hot, chewing very quiet: mean ≈ −11 / −17 / −24 / −34 dB). */
+export const MOUTH_REC_GAIN: Record<MouthSfx, number> = { mmph: 0.4, spit: 0.85, cough: 0.85, swallow: 1.6, chew: 2.6 };
+
 const RECORDED = { slap: 'slap', uppercutKO: 'uppercut_ko', uppercutFinal: 'uppercut_final' } as const;
 type RecordedName = keyof typeof RECORDED;
 /** Recorded-only sounds (nothing synthesized of their own) and what stands in until the file is in. */
@@ -743,6 +754,37 @@ export class Sound {
     return pick(this.ensure(), name as Exclude<SoundName, SampleName | CrowdSfx | FightSfx | MouthSfx | RecordedOnly>);
   }
 
+  /**
+   * Things in people's mouths, recorded (public/audio/mouth/, MOUTH_REC_FILES): fetched the first time any is
+   * wanted; until they're in (or if they fail) the synthesized ones below play. Mmph and cough come in a man's
+   * and a woman's take (`female`; unknown: either).
+   */
+  private mouthRec: Partial<Record<MouthSfx, { m: AudioBuffer[]; f: AudioBuffer[] }>> = {};
+  private mouthRecAsked = false;
+  private mouthRecorded(name: SoundName, female?: boolean): AudioBuffer | null {
+    if (!(MOUTH_SFX as readonly string[]).includes(name)) return null;
+    if (!this.mouthRecAsked) {
+      this.mouthRecAsked = true;
+      const sr = this.listener.context.sampleRate;
+      for (const k of MOUTH_SFX) {
+        for (const f of MOUTH_REC_FILES[k]) {
+          decodeAudio(`mouth/${f}`, sr).then(
+            (b) => {
+              const e = (this.mouthRec[k] ??= { m: [], f: [] });
+              (/_f_/.test(f) ? e.f : e.m).push(b);
+            },
+            (err) => console.warn('Sound: no recording for', f, err),
+          );
+        }
+      }
+    }
+    const e = this.mouthRec[name as MouthSfx];
+    if (!e) return null;
+    const gendered = MOUTH_REC_FILES[name as MouthSfx].some((f) => /_f_/.test(f));
+    const set = !gendered ? e.m : female === undefined ? [...e.m, ...e.f] : female ? e.f : e.m;
+    return set.length ? set[Math.floor(Math.random() * set.length)] : null;
+  }
+
   /** Things in people's mouths (mouthsfx.ts): synthesized the first time one is wanted. */
   private mouthBufs = new Map<MouthSfx, AudioBuffer[]>();
   private mouthVariants(name: MouthSfx): AudioBuffer[] {
@@ -865,7 +907,7 @@ export class Sound {
   }
 
   /** Plays a one-shot at a world position (or attached to an object); `loud`: through the limiter (volume over 1). */
-  play(name: SoundName, at?: THREE.Vector3 | THREE.Object3D, opts: { volume?: number; rate?: number; ref?: number; rolloff?: number; loud?: boolean } = {}) {
+  play(name: SoundName, at?: THREE.Vector3 | THREE.Object3D, opts: { volume?: number; rate?: number; ref?: number; rolloff?: number; loud?: boolean; female?: boolean } = {}) {
     if (this.listener.context.state !== 'running') return null;
     let a = this.pool.find((p) => !p.isPlaying);
     if (!a) {
@@ -891,10 +933,12 @@ export class Sound {
       a.gain.connect(route);
     }
     this.routed.set(a, route);
-    a.setBuffer(this.bufferOf(name));
+    const rec = this.mouthRecorded(name, opts.female);
+    a.setBuffer(rec ?? this.bufferOf(name));
     a.setLoop(false);
-    a.setVolume(opts.volume ?? 1);
-    a.setPlaybackRate(opts.rate ?? 1);
+    // A recorded mouth sound: levelled per kind, already the right voice (no pitching by sex, a touch of variety).
+    a.setVolume((opts.volume ?? 1) * (rec ? MOUTH_REC_GAIN[name as MouthSfx] : 1));
+    a.setPlaybackRate(rec ? 0.96 + Math.random() * 0.08 : (opts.rate ?? 1));
     a.play();
     return a;
   }
@@ -902,7 +946,7 @@ export class Sound {
   private local: THREE.Audio[] = [];
 
   /** A one-shot that is not placed in the world (your own footsteps). */
-  playLocal(name: SoundName, volume = 1, rate = 1) {
+  playLocal(name: SoundName, volume = 1, rate = 1, female?: boolean) {
     if (this.listener.context.state !== 'running') return;
     let a = this.local.find((p) => !p.isPlaying);
     if (!a) {
@@ -910,9 +954,10 @@ export class Sound {
       a = new THREE.Audio(this.listener);
       this.local.push(a);
     }
-    a.setBuffer(this.bufferOf(name));
-    a.setVolume(volume);
-    a.setPlaybackRate(rate);
+    const rec = this.mouthRecorded(name, female);
+    a.setBuffer(rec ?? this.bufferOf(name));
+    a.setVolume(volume * (rec ? MOUTH_REC_GAIN[name as MouthSfx] : 1));
+    a.setPlaybackRate(rec ? 0.96 + Math.random() * 0.08 : rate);
     a.play();
   }
 
