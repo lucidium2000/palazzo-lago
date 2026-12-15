@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { attend, type Gazer } from '../gaze';
+import type { Interactable } from '../interaction';
 import { NOD_T, type Person } from '../people';
 import { CutsceneFlow, type CutEvent } from './flow';
-import { FLOOR_Y, Limo, SEAT_TOP, SEATS, type SeatName } from './limo';
+import { FLOOR_Y, Limo, SEATS, type SeatName } from './limo';
 import { carAt, planRide, STOP, type CarPose, type Ride } from './route';
 import { buildTimeline, CURB_LINE, TITLE, type Act, type Beat, type CrewWho, type Line, type LookAt, type ShotId, type Who } from './script';
-import { aim, carPoint, easeAim, seatEye, shotCamera } from './shots';
+import { aim, easeAim, seatEye, shotCamera } from './shots';
+import { handsOnWheel, legs, seatIn } from './seating';
 import { MARQUEE, Signs } from './signs';
 
 /**
@@ -20,7 +22,11 @@ import { MARQUEE, Signs } from './signs';
  * at one constant crawl with one soft stop, turning only as gently as the car
  * does (route.ts: under 10° a second, no roll or pitch, ever), inside a
  * cabin that's always around you. It fades in from black and out to black.
- * Hold A, B, X or Y (or pinch and hold, with hand tracking) to skip.
+ * To skip: a "Skip ▸" button floats in the cabin in reach ahead of you (poke
+ * it, or point at it and pinch / pull the trigger: the table pointer is on in
+ * the car, so Quest controllers, Quest hands and transient pointers all
+ * reach it), or hold A, B, X or Y (or pinch and hold, with hand tracking).
+ * A one-line hint says so for the first few seconds.
  *
  * A screen: a few cinematic shots (shots.ts) with letterbox bars and
  * subtitles, the sound always heard from your seat. Skip with the button,
@@ -78,12 +84,23 @@ export interface CutsceneDeps {
   doorSound?(at: { x: number; z: number; yaw: number }, kind: 'open' | 'close'): void;
   /** The controllers and hands (XR): to skip by holding a button or a pinch. */
   gamepads(): { handedness: string; gamepad: Gamepad; isHand: boolean }[];
+  /** Makes the cabin's skip button pressable (interaction.ts: poked, or pointed at and pinched / triggered). */
+  register?(item: Interactable): void;
   /** It's over: whether it was skipped, whether a friend joined late, which lines were heard. */
   onDone?(r: { skipped: boolean; late: boolean; heard: string[] }): void;
 }
 
 /** Hold this long to skip in VR (s): a button, or a pinch. */
 export const HOLD_SKIP = { button: 1.0, pinch: 1.3 } as const;
+
+/**
+ * The skip button in the cabin (VR), car frame: a little pill in reach ahead
+ * of you, low and a touch to your right (over your knees, under the boys'
+ * faces), turned to your eyes; its hint line just above it for the first
+ * seconds.
+ */
+export const SKIP_BTN = { x: SEATS.you.x - 0.1, y: SEATS.you.eye - 0.33, z: SEATS.you.eyeZ + 0.42, w: 0.15, h: 0.056 } as const;
+export const SKIP_HINT = { text: 'Hold A / pinch-hold or press Skip', seconds: 5 } as const;
 
 const ORDER: CrewWho[] = ['Rocco', 'Dev', 'Mikey'];
 
@@ -120,11 +137,16 @@ export class Cutscene {
   private fadeMat: THREE.MeshBasicMaterial;
   private title: THREE.Mesh;
   private titleMat: THREE.MeshBasicMaterial;
-  private plaque: THREE.Mesh;
-  private plaqueMat: THREE.MeshBasicMaterial;
-  private plaqueCtx: CanvasRenderingContext2D | null = null;
-  private plaqueTex: THREE.CanvasTexture | null = null;
-  private plaqueDrawn = -1;
+  /** The skip button (VR) and the hint over it. */
+  readonly skipBtn: THREE.Mesh;
+  readonly skipItem: Interactable;
+  private btnMat: THREE.MeshBasicMaterial;
+  private btnCtx: CanvasRenderingContext2D | null = null;
+  private btnTex: THREE.CanvasTexture | null = null;
+  private btnDrawn = '';
+  private btnHover = false;
+  private hint: THREE.Mesh;
+  private hintMat: THREE.MeshBasicMaterial;
   private ear = new THREE.Object3D();
   private dom: CutsceneDom | null = null;
   private you = new Spot();
@@ -132,7 +154,7 @@ export class Cutscene {
   private t = 0;
   private held = false;
   private finished = false;
-  private seatsWere = new Map<Person, { seatY: number; keepSeat: boolean; placed: boolean }>();
+  private seatsWere = new Map<Person, { y: number; seatY: number; keepSeat: boolean; placed: boolean; onPose: Person['onPose'] }>();
 
   constructor(private d: CutsceneDeps) {
     this.flow = new CutsceneFlow(buildTimeline(() => null));
@@ -141,7 +163,7 @@ export class Cutscene {
     this.shotFrom = this.car;
     d.root.add(this.limo.group, this.signs.group);
     this.limo.group.add(this.ear);
-    this.ear.position.set(SEATS.you.x, SEATS.you.eye, SEATS.you.z);
+    this.ear.position.set(SEATS.you.x, SEATS.you.eye, SEATS.you.eyeZ);
     this.ear.rotation.y = Math.PI;
     // The fade (a black shell round your head) and the title in front of it (VR; a screen uses the page).
     this.fadeMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false });
@@ -156,22 +178,50 @@ export class Cutscene {
     this.title.frustumCulled = false;
     this.title.visible = false;
     d.root.add(this.title);
-    // "Hold A to skip": a little plaque floating over your knees in the cabin (VR).
-    const pc = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-    if (pc) {
-      pc.width = 512;
-      pc.height = 96;
-      this.plaqueCtx = pc.getContext('2d');
-      this.plaqueTex = new THREE.CanvasTexture(pc);
-      this.plaqueTex.colorSpace = THREE.SRGBColorSpace;
+    // The skip button: a pill in the cabin in reach ahead of you, turned to your eyes (VR).
+    const bc = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (bc) {
+      bc.width = 320;
+      bc.height = 120;
+      this.btnCtx = bc.getContext('2d');
+      this.btnTex = new THREE.CanvasTexture(bc);
+      this.btnTex.colorSpace = THREE.SRGBColorSpace;
     }
-    this.plaqueMat = new THREE.MeshBasicMaterial({ map: this.plaqueTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-    this.plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.0675), this.plaqueMat);
-    this.plaque.position.set(SEATS.you.x, 1.02, SEATS.you.z + 0.78);
-    this.plaque.rotation.set(-0.7, Math.PI, 0);
-    this.plaque.renderOrder = 3;
-    this.limo.group.add(this.plaque);
-    for (const o of [this.fade, this.title, this.plaque]) {
+    this.btnMat = new THREE.MeshBasicMaterial({ map: this.btnTex, color: this.btnTex ? 0xffffff : 0x2a1e12, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    this.skipBtn = new THREE.Mesh(new THREE.PlaneGeometry(SKIP_BTN.w, SKIP_BTN.h), this.btnMat);
+    this.skipBtn.name = 'cutscene-skip';
+    this.skipBtn.position.set(SKIP_BTN.x, SKIP_BTN.y, SKIP_BTN.z);
+    {
+      const dx = SEATS.you.x - SKIP_BTN.x,
+        dy = SEATS.you.eye - SKIP_BTN.y,
+        dz = SEATS.you.eyeZ - SKIP_BTN.z;
+      this.skipBtn.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0, 'YXZ');
+    }
+    this.skipBtn.renderOrder = 3;
+    this.skipBtn.visible = false;
+    this.skipBtn.userData.noLand = true;
+    this.limo.group.add(this.skipBtn);
+    this.skipItem = {
+      object: this.skipBtn,
+      kind: 'button',
+      pointable: true,
+      label: 'Skip the intro',
+      enabled: () => this.flow.inCar && this.d.inXR(),
+      onHover: (e) => (this.btnHover = !!e),
+      onSelect: () => {
+        if (this.flow.inCar && this.d.inXR()) this.skip();
+      },
+    };
+    d.register?.(this.skipItem);
+    // The hint, one line just over it, for the first seconds.
+    this.hintMat = new THREE.MeshBasicMaterial({ map: hintTexture(), transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    this.hint = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.04), this.hintMat);
+    this.hint.name = 'cutscene-skip-hint';
+    this.hint.position.set(0, SKIP_BTN.h / 2 + 0.03, 0);
+    this.hint.renderOrder = 3;
+    this.hint.visible = false;
+    this.skipBtn.add(this.hint);
+    for (const o of [this.fade, this.title, this.hint]) {
       o.raycast = () => {};
       o.userData.noLand = true;
     }
@@ -333,17 +383,19 @@ export class Cutscene {
   }
 
   private sit(p: Person, name: SeatName) {
-    const s = SEATS[name];
-    const w = carPoint(this.car, s.x, FLOOR_Y, s.z);
-    if (!this.seatsWere.has(p)) this.seatsWere.set(p, { seatY: p.seatY, keepSeat: p.keepSeat, placed: p.placed });
-    p.pos.set(w.x, FLOOR_Y, w.z);
-    p.yaw = p.homeYaw = this.car.yaw + s.yaw;
-    p.seated = true;
-    p.keepSeat = true;
-    p.placed = true;
-    p.seatY = SEAT_TOP - FLOOR_Y;
-    p.moving = 0;
-    p.away = false;
+    const seat = SEATS[name];
+    if (!this.seatsWere.has(p)) {
+      this.seatsWere.set(p, { y: p.pos.y, seatY: p.seatY, keepSeat: p.keepSeat, placed: p.placed, onPose: p.onPose });
+      // Legs posed for the car after the crowd's pose (and the driver's hands on the wheel).
+      const prev = p.onPose;
+      p.onPose = (q) => {
+        prev?.(q);
+        if (!q.seated) return;
+        legs(q, seat, FLOOR_Y);
+        if (name === 'driver') handsOnWheel(q, this.car);
+      };
+    }
+    seatIn(p, this.car, seat);
   }
 
   /** Who looks where: at whoever's talking (the speaker at you), out at the sign, at the driver. */
@@ -442,10 +494,11 @@ export class Cutscene {
       this.holdT = 0;
       this.skip();
     }
-    this.plaqueK = need ? Math.min(1, this.holdT / need) : 0;
+    this.holdK = need ? Math.min(1, this.holdT / need) : 0;
   }
 
-  private plaqueK = 0;
+  /** How far a hold to skip has got (0..1). */
+  holdK = 0;
 
   // ---- the curb ----------------------------------------------------------------------------------
 
@@ -454,9 +507,14 @@ export class Cutscene {
     this.d.seatCrew(null);
     for (const [p, w] of this.seatsWere) {
       p.seated = false;
+      // (Back down from the cabin floor to the ground they stood on.)
+      p.pos.y = w.y;
       p.seatY = w.seatY;
       p.keepSeat = w.keepSeat;
       p.placed = w.placed;
+      p.onPose = w.onPose;
+      // Posed standing at once, wherever they are (not left sitting in the air until they're next seen).
+      p.posed = false;
     }
     this.seatsWere.clear();
     if (this.d.driver) this.d.driver.away = true;
@@ -492,7 +550,7 @@ export class Cutscene {
     }
   }
 
-  // ---- fades, the title, the plaque ------------------------------------------------------------
+  // ---- fades, the title, the skip button -------------------------------------------------------
 
   private titlePlaced = false;
 
@@ -520,36 +578,52 @@ export class Cutscene {
     if (ta <= 0) this.titlePlaced = false;
     this.titleMat.opacity = xr ? ta : 0;
     this.title.visible = xr && ta > 0.002;
-    // The plaque: up for the first few seconds, faint after, bright while you hold.
-    const want = this.flow.inCar && xr ? (this.t < 9 ? 0.9 : 0.25) + this.plaqueK : 0;
-    this.plaqueMat.opacity = Math.min(1, want);
-    this.plaque.visible = want > 0.01;
-    const kk = Math.round(this.plaqueK * 20);
-    if (this.plaque.visible && kk !== this.plaqueDrawn) this.drawPlaque(kk / 20);
+    // The skip button: in the car in VR; brighter while it's pointed at or held. Its hint the first few seconds.
+    const on = this.flow.inCar && xr;
+    this.skipBtn.visible = on;
+    this.btnMat.opacity = on ? (this.btnHover || this.holdK > 0 ? 1 : this.t < SKIP_HINT.seconds ? 0.95 : 0.7) : 0;
+    const ha = on ? THREE.MathUtils.clamp((SKIP_HINT.seconds + 0.8 - this.t) / 0.8, 0, 1) : 0;
+    this.hintMat.opacity = ha;
+    this.hint.visible = ha > 0.01;
+    if (on) this.drawButton();
   }
 
-  private drawPlaque(k: number) {
-    this.plaqueDrawn = Math.round(k * 20);
-    const g = this.plaqueCtx;
-    if (!g || !this.plaqueTex) return;
-    g.clearRect(0, 0, 512, 96);
-    g.fillStyle = 'rgba(14,10,8,0.82)';
-    roundRect(g, 4, 4, 504, 88, 44);
+  /** The hint's showing (VR, the first few seconds in the car). */
+  get hintOn(): boolean {
+    return this.hint.visible;
+  }
+
+  private drawButton() {
+    const k = Math.round(this.holdK * 20) / 20;
+    const key = `${k}|${this.btnHover}`;
+    if (key === this.btnDrawn) return;
+    this.btnDrawn = key;
+    const g = this.btnCtx;
+    if (!g || !this.btnTex) return;
+    const W = 320,
+      H = 120;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = this.btnHover ? 'rgba(40,28,14,0.92)' : 'rgba(14,10,8,0.85)';
+    roundRect(g, 4, 4, W - 8, H - 8, (H - 8) / 2);
     g.fill();
-    g.strokeStyle = 'rgba(216,178,90,0.8)';
-    g.lineWidth = 3;
-    g.stroke();
     if (k > 0) {
-      g.fillStyle = 'rgba(216,178,90,0.35)';
-      roundRect(g, 4, 4, 504 * k, 88, 44);
-      g.fill();
+      g.save();
+      roundRect(g, 4, 4, W - 8, H - 8, (H - 8) / 2);
+      g.clip();
+      g.fillStyle = 'rgba(216,178,90,0.45)';
+      g.fillRect(4, 4, (W - 8) * k, H - 8);
+      g.restore();
     }
+    roundRect(g, 4, 4, W - 8, H - 8, (H - 8) / 2);
+    g.strokeStyle = this.btnHover ? '#ffe3a0' : 'rgba(216,178,90,0.9)';
+    g.lineWidth = 6;
+    g.stroke();
     g.fillStyle = '#fbf1d6';
-    g.font = '600 36px Helvetica, Arial, sans-serif';
+    g.font = '600 58px Helvetica, Arial, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(k > 0 ? 'Skipping…' : 'Hold A or X (or pinch) to skip', 256, 50, 480);
-    this.plaqueTex.needsUpdate = true;
+    g.fillText(k > 0 ? 'Skipping…' : 'Skip ▸', W / 2, H / 2 + 3, W - 40);
+    this.btnTex.needsUpdate = true;
   }
 
   /** Jumps ahead to `t` s into the ride (screenshots, the console): the lines on the way start (and are cut off). */
@@ -572,6 +646,26 @@ function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number,
   g.arcTo(x, y + h, x, y, rr);
   g.arcTo(x, y, x + w, y, rr);
   g.closePath();
+}
+
+function hintTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 102;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = 'rgba(8,6,4,0.7)';
+  roundRect(g, 0, 0, 1024, 102, 51);
+  g.fill();
+  g.fillStyle = '#f3e6c4';
+  g.font = '500 52px Helvetica, Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(SKIP_HINT.text, 512, 54, 980);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 function titleTexture(): THREE.Texture | null {

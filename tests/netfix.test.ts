@@ -28,7 +28,7 @@ beforeAll(() => installFakeDom());
 /** The venue's own people (staff, guests): what a real game's crowd holds before anyone joins (v287: 97 of 101 on 'mobile'). */
 const VENUE = 95;
 
-/** A crowd with the real one's limits (people.ts crowdLimit), already full of the venue's people, your crew and the guards. */
+/** A crowd with the real one's limits (people.ts crowdLimit), already full of the venue's people, your crew, the guards and the limo driver. */
 function fullCrowd() {
   const max = VENUE + ROOM_SHARE;
   const people: unknown[] = [];
@@ -46,6 +46,8 @@ function fullCrowd() {
   for (let i = 0; i < VENUE; i++) crowd.add('watch', null, new THREE.Vector3(), 0);
   for (let i = 0; i < 3; i++) crowd.add('buddy', null, new THREE.Vector3(), 0);
   for (let i = 0; i < 2; i++) crowd.add('guard', null, new THREE.Vector3(), 0);
+  // The opening's limo driver (his own place in the room's share).
+  if (people.length < crowdLimit('watch', false, max, 0, true)) people.push(fakePerson(new THREE.Vector3(), 0));
   return crowd;
 }
 
@@ -71,7 +73,8 @@ describe('everyone sees everyone (the third player was invisible)', () => {
     expect(crowdLimit('watch', false, max, 0)).toBe(VENUE);
     expect(crowdLimit('watch', true, max, 0)).toBe(VENUE);
     // ...which is your crew (3), the guards (2), and 7 friends with their crews (7 × 4).
-    expect(ROOM_SHARE).toBe(3 + 2 + (MAX_PLAYERS - 1) * 4);
+    // (+ 1: the opening's limo driver.)
+    expect(ROOM_SHARE).toBe(3 + 2 + 1 + (MAX_PLAYERS - 1) * 4);
     const c = fullCrowd();
     for (let i = 0; i < (MAX_PLAYERS - 1) * 4; i++) expect(c.add('buddy', null, new THREE.Vector3(), 0)).not.toBeNull();
     expect(c.add('buddy', null, new THREE.Vector3(), 0)).toBeNull();

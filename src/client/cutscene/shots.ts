@@ -51,7 +51,7 @@ export function carPoint(c: { x: number; z: number; yaw: number }, x: number, y:
 
 /** Your eyes in the back seat (world). */
 export function seatEye(c: { x: number; z: number; yaw: number }): V3 {
-  return carPoint(c, SEATS.you.x, SEATS.you.eye, SEATS.you.z);
+  return carPoint(c, SEATS.you.x, SEATS.you.eye, SEATS.you.eyeZ);
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -66,9 +66,9 @@ export function shotCamera(id: ShotId, o: ShotCtx): Shot {
       return { pos: p, look: carPoint(c, 0, 1.0, 1.2) };
     }
     case 'side': {
-      // Alongside on the car's right (the hotel side), drifting a little forward of it.
-      const p = carPoint(c, -5.8, 1.7, 0.6 + Math.sin(o.k * 0.25) * 0.8);
-      return { pos: p, look: carPoint(c, 0, 1.1, -0.3) };
+      // Alongside on the car's right (the hotel side), drifting a little forward of it: the whole 9 m of it.
+      const p = carPoint(c, -6.8, 1.6, -0.4 + Math.sin(o.k * 0.25) * 0.8);
+      return { pos: p, look: carPoint(c, 0, 0.95, -0.9) };
     }
     case 'window': {
       // On the sidewalk just past the marquee, looking back east: the sign and its countdown, the limo rolling up to it.
@@ -88,7 +88,7 @@ export function shotCamera(id: ShotId, o: ShotCtx): Shot {
     default: {
       const e = seatEye(c);
       // Ahead at the boys on the facing bench, leaning toward whoever's talking.
-      const ahead = carPoint(c, 0, 1.25, 1.6);
+      const ahead = carPoint(c, 0, 1.15, SEATS.Rocco.z + 0.3);
       const look = o.speaker ? clampLook(e, { x: lerp(ahead.x, o.speaker.x, 0.7), y: lerp(ahead.y, o.speaker.y, 0.7), z: lerp(ahead.z, o.speaker.z, 0.7) }, c, 1.1) : ahead;
       return { pos: e, look };
     }
