@@ -7,6 +7,7 @@ import { nearLines } from '../src/client/nearlines';
 import { talkLines } from '../src/client/talklines';
 import { moodLines } from '../src/client/moodlines';
 import { giveLines } from '../src/client/givelines';
+import { mouthLines } from '../src/client/mouthlines';
 import { CREW_DRUNK, GUEST_DRUNK } from '../src/client/drunklines';
 import { CREW_FIGHT, CROWD_FIGHT, FIGHTER_LINES, PLAYER_FIGHT } from '../src/client/fight/fightlines';
 import { promenadeLines } from '../src/client/promenadelines';
@@ -97,7 +98,7 @@ describe('voice profiles', () => {
 
   it('every line pool keyed by speaker names a voice with a profile', () => {
     const pools: Record<string, Record<string, unknown>> = {
-      REACTIONS, SLAPPED, near: nearLines(), talk: talkLines(), mood: moodLines(), give: giveLines(), CREW_DRUNK, GUEST_DRUNK,
+      REACTIONS, SLAPPED, near: nearLines(), talk: talkLines(), mood: moodLines(), give: giveLines(), mouth: mouthLines(), CREW_DRUNK, GUEST_DRUNK,
       FIGHTER_LINES, CREW_FIGHT, CROWD_FIGHT, PLAYER_FIGHT, promenade: promenadeLines(), desk: deskLines(), CONCERT,
     };
     const bad: string[] = [];

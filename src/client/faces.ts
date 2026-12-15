@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MOUTH, mouthShape, profileMouth } from './net/embody';
 import type { Person } from './people';
+import { chewOpen } from './mouthanim';
 
 /**
  * Faces that come alive up close: lips that move with the words people say,
@@ -341,6 +342,7 @@ const C = {
   teeth: new THREE.Color(MOUTH.teeth.color).multiplyScalar(1.1),
   glint: new THREE.Color(2.4, 2.4, 2.3),
   blush: new THREE.Color(0.85, 0.12, 0.1),
+  wet: new THREE.Color(0.85, 0.92, 1.0),
 };
 const SQUARE = 0,
   ROUND = 1,
@@ -592,6 +594,11 @@ export class Faces {
     // "Oh!" when startled.
     if (cheer > 0.2) want = Math.max(want, 0.35 * cheer);
     want = Math.max(want, 0.5 * gasp);
+    // Chewing a bite you fed them, lips parted at a glass they're drinking from, spluttering (mouthplay.ts).
+    if (p.chewT > 0) want = Math.max(want, chewOpen(p.chewT, time + p.seed));
+    const act = p.mouthAct?.kind;
+    if (act === 'sip') want = Math.max(want, 0.3);
+    else if (act === 'cough') want = Math.max(want, 0.25 + 0.4 * Math.abs(Math.sin(p.mouthAct!.t * 11)));
     st.open += (want - st.open) * Math.min(1, dt * (want > st.open ? 28 : 16));
     this.openOf.set(p, st.open);
 
@@ -667,6 +674,13 @@ export class Faces {
           const k = Math.min(1, p.blush / 2);
           this.cheek.copy(skin).lerp(C.blush, 0.6 * k);
           this.put(SOFT, e.c, e.x, e.y, e.n, e.w * 3.0, e.h * 2.8, this.cheek, (s === 0 ? 1 : -1) * e.w * 0.3, -e.h * 2.0, 0.0009);
+        }
+        // A drink down their front: the chin and mouth wet (a cool sheen under the lips), once, on the first eye's turn.
+        if (p.wetT > 0 && s === 0) {
+          const k = Math.min(1, p.wetT / 3);
+          this.cheek.copy(skin).lerp(C.wet, 0.45 * k);
+          const m = lay.mouth;
+          this.put(SOFT, m, X, Y, Z, e.w * 3.4, e.h * 3.2, this.cheek, 0, -e.h * 0.9, 0.0004);
         }
         // Brows lift (or come down, angry): skin over the model's brow, the brow drawn moved.
         if (Math.abs(st.brow) > 0.0004) {

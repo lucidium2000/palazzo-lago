@@ -228,6 +228,12 @@
   "p": 1
  },
  {
+  "id": "17f90e08",
+  "voice": "el_bartender",
+  "text": "[coughing] Hey! I pour the drinks, hon!",
+  "p": 1
+ },
+ {
   "id": "18713ca4",
   "voice": "el_bartender",
   "text": "Aw, thank you! Flattery gets you a bigger pour.",
@@ -522,6 +528,12 @@
   "p": 1
  },
  {
+  "id": "6e4b732b",
+  "voice": "el_bartender",
+  "text": "Ew! Hon, hands stay on your side of the bar.",
+  "p": 1
+ },
+ {
   "id": "71d0a2c4",
   "voice": "el_bartender",
   "text": "You're buying me one? Sweet. Thank you!",
@@ -636,9 +648,21 @@
   "p": 1
  },
  {
+  "id": "923da529",
+  "voice": "el_bartender",
+  "text": "Hey! Hands off the bartender!",
+  "p": 1
+ },
+ {
   "id": "92685a15",
   "voice": "el_bartender",
   "text": "Good to see you again, my friend. The usual, or something new?",
+  "p": 1
+ },
+ {
+  "id": "9309b21d",
+  "voice": "el_bartender",
+  "text": "[spits] Hon, that's not on the menu.",
   "p": 1
  },
  {
@@ -693,6 +717,12 @@
   "id": "9d5c0d0a",
   "voice": "el_bartender",
   "text": "Sure thing, slide on by.",
+  "p": 1
+ },
+ {
+  "id": "9e156653",
+  "voice": "el_bartender",
+  "text": "Not while I'm working, hon. But thanks.",
   "p": 1
  },
  {
@@ -2724,6 +2754,12 @@
   "p": 1
  },
  {
+  "id": "2612a96f",
+  "voice": "el_crew_dev",
+  "text": "Pass. I've seen where your hands have been.",
+  "p": 1
+ },
+ {
   "id": "27675f74",
   "voice": "el_crew_dev",
   "text": "[shouting] He's open! Why is he open and you're not hitting him?!",
@@ -2757,6 +2793,12 @@
   "id": "2d466bfa",
   "voice": "el_crew_dev",
   "text": "I heard she's opening with Chasing Dawn. Let's go!",
+  "p": 1
+ },
+ {
+  "id": "2f94ca0f",
+  "voice": "el_crew_dev",
+  "text": "Cool. Very normal. Hands off.",
   "p": 1
  },
  {
@@ -2805,6 +2847,12 @@
   "id": "3aaab37e",
   "voice": "el_crew_dev",
   "text": "Thirty-one years. One big button. Sunrise, she folds like a beach chair.",
+  "p": 1
+ },
+ {
+  "id": "3bb176f6",
+  "voice": "el_crew_dev",
+  "text": "[deadpan] That's the weirdest thing you've done tonight.",
   "p": 1
  },
  {
@@ -2871,6 +2919,12 @@
   "id": "4a2bad01",
   "voice": "el_crew_dev",
   "text": "Hey! Really?",
+  "p": 1
+ },
+ {
+  "id": "4a586aa0",
+  "voice": "el_crew_dev",
+  "text": "[coughing] Great. Now I'm wearing it.",
   "p": 1
  },
  {
@@ -3186,6 +3240,18 @@
   "p": 1
  },
  {
+  "id": "916c10c2",
+  "voice": "el_crew_dev",
+  "text": "I'm full. This is a hostage situation.",
+  "p": 1
+ },
+ {
+  "id": "9170b41f",
+  "voice": "el_crew_dev",
+  "text": "Mm. Hand-fed. This is my life now.",
+  "p": 1
+ },
+ {
   "id": "919c62ff",
   "voice": "el_crew_dev",
   "text": "Legendary night, boys. Legendary.",
@@ -3201,6 +3267,12 @@
   "id": "92daf7c5",
   "voice": "el_crew_dev",
   "text": "Oh it's happening!",
+  "p": 1
+ },
+ {
+  "id": "948349a8",
+  "voice": "el_crew_dev",
+  "text": "[spits] Ah yes. My favourite flavour. Regret.",
   "p": 1
  },
  {
@@ -3594,6 +3666,12 @@
   "p": 1
  },
  {
+  "id": "edce6b0b",
+  "voice": "el_crew_dev",
+  "text": "Mm. Service with no smile. Thanks.",
+  "p": 1
+ },
+ {
   "id": "f259c1f9",
   "voice": "el_crew_dev",
   "text": "Somebody's feeling good tonight!",
@@ -3645,6 +3723,12 @@
   "id": "01e9c74a",
   "voice": "el_crew_mikey",
   "text": "[whining] Hey! That's my face!",
+  "p": 1
+ },
+ {
+  "id": "026dd697",
+  "voice": "el_crew_mikey",
+  "text": "Whoa! Okay! Thanks, man! Woo!",
   "p": 1
  },
  {
@@ -3936,6 +4020,18 @@
   "p": 1
  },
  {
+  "id": "421aeb9f",
+  "voice": "el_crew_mikey",
+  "text": "No more! I'm gonna pop!",
+  "p": 1
+ },
+ {
+  "id": "43675c26",
+  "voice": "el_crew_mikey",
+  "text": "Ack! Gross! Is that a thing we do now?!",
+  "p": 1
+ },
+ {
   "id": "45006e61",
   "voice": "el_crew_mikey",
   "text": "I don't know, man. Do you ever look at your hands and they look kinda... low poly?",
@@ -4047,6 +4143,12 @@
   "id": "5f4dcdd5",
   "voice": "el_crew_mikey",
   "text": "First stop: the tables. Let's make some money.",
+  "p": 1
+ },
+ {
+  "id": "635fede3",
+  "voice": "el_crew_mikey",
+  "text": "[coughing] Too fast! It's coming out my nose!",
   "p": 1
  },
  {
@@ -4176,6 +4278,12 @@
   "p": 1
  },
  {
+  "id": "817720f2",
+  "voice": "el_crew_mikey",
+  "text": "I can't, man. I'm too nervous to eat.",
+  "p": 1
+ },
+ {
   "id": "81e13350",
   "voice": "el_crew_mikey",
   "text": "Bonus round!",
@@ -4245,6 +4353,12 @@
   "id": "8fef36db",
   "voice": "el_crew_mikey",
   "text": "Same time next year? ...Oh. Right.",
+  "p": 1
+ },
+ {
+  "id": "914bac88",
+  "voice": "el_crew_mikey",
+  "text": "Mm! Oh, that's so good! You're the best!",
   "p": 1
  },
  {
@@ -4626,6 +4740,12 @@
   "p": 1
  },
  {
+  "id": "e46258fc",
+  "voice": "el_crew_mikey",
+  "text": "[spits] Bleh! I almost swallowed it!",
+  "p": 1
+ },
+ {
   "id": "e4632b29",
   "voice": "el_crew_mikey",
   "text": "Big money, big money!",
@@ -4713,6 +4833,12 @@
   "id": "f800c347",
   "voice": "el_crew_mikey",
   "text": "Yes! Yes! I'm feeling it! Let's play!",
+  "p": 1
+ },
+ {
+  "id": "f8d8b7a6",
+  "voice": "el_crew_mikey",
+  "text": "Okay! Okay! I'll be quiet!",
   "p": 1
  },
  {
@@ -4827,6 +4953,12 @@
   "id": "1825bab6",
   "voice": "el_crew_rocco",
   "text": "[laughs] Shovin' me? Me?!",
+  "p": 1
+ },
+ {
+  "id": "188ea87b",
+  "voice": "el_crew_rocco",
+  "text": "Ha! Thanks, buddy!",
   "p": 1
  },
  {
@@ -5016,6 +5148,12 @@
   "p": 1
  },
  {
+  "id": "3940b250",
+  "voice": "el_crew_rocco",
+  "text": "[spits] Ha! That ain't a snack, buddy!",
+  "p": 1
+ },
+ {
   "id": "3a65f582",
   "voice": "el_crew_rocco",
   "text": "One minute, boys! You heard the man!",
@@ -5172,6 +5310,12 @@
   "p": 1
  },
  {
+  "id": "663d2ad0",
+  "voice": "el_crew_rocco",
+  "text": "Nah, I'm good, man. Maybe later.",
+  "p": 1
+ },
+ {
   "id": "66b2b248",
   "voice": "el_crew_rocco",
   "text": "Did you get the key card yet? Front desk, in the Lobby. Wait in line.",
@@ -5208,6 +5352,12 @@
   "p": 1
  },
  {
+  "id": "6eb7a564",
+  "voice": "el_crew_rocco",
+  "text": "Ha! Get off me, you animal!",
+  "p": 1
+ },
+ {
   "id": "6f9600ea",
   "voice": "el_crew_rocco",
   "text": "Palazzo Lago, one last time. Let's go say goodbye!",
@@ -5223,6 +5373,12 @@
   "id": "759bf50e",
   "voice": "el_crew_rocco",
   "text": "Now that's a view.",
+  "p": 1
+ },
+ {
+  "id": "76db92a4",
+  "voice": "el_crew_rocco",
+  "text": "Mm! Ha! Thanks, buddy! Keep 'em comin'!",
   "p": 1
  },
  {
@@ -5397,6 +5553,12 @@
   "id": "9740992c",
   "voice": "el_crew_rocco",
   "text": "[big laugh] HA! You're killin' me!",
+  "p": 1
+ },
+ {
+  "id": "99b47c8c",
+  "voice": "el_crew_rocco",
+  "text": "[coughing] Ha! Chug! No, wait, stop!",
   "p": 1
  },
  {
@@ -5622,6 +5784,12 @@
   "p": 1
  },
  {
+  "id": "d28146e5",
+  "voice": "el_crew_rocco",
+  "text": "[laughing] Ugh! Bro! You're washing that!",
+  "p": 1
+ },
+ {
   "id": "d312114e",
   "voice": "el_crew_rocco",
   "text": "[hyped] That's my boy! Get him!",
@@ -5667,6 +5835,12 @@
   "id": "e382f060",
   "voice": "el_crew_rocco",
   "text": "The kitchens are giving it all away up on the Promenade. Grab a bite.",
+  "p": 1
+ },
+ {
+  "id": "e4410fc3",
+  "voice": "el_crew_rocco",
+  "text": "Whoa, I'm stuffed, buddy! I'm done!",
   "p": 1
  },
  {
@@ -5949,6 +6123,12 @@
   "id": "1769f73f",
   "voice": "el_croupier",
   "text": "[light laugh] Très drôle.",
+  "p": 1
+ },
+ {
+  "id": "19a0c4d5",
+  "voice": "el_croupier",
+  "text": "Arrête! Please!",
   "p": 1
  },
  {
@@ -6324,6 +6504,12 @@
   "p": 1
  },
  {
+  "id": "86f4b1d3",
+  "voice": "el_croupier",
+  "text": "[coughing] Mon Dieu! Enough!",
+  "p": 1
+ },
+ {
   "id": "88d86f10",
   "voice": "el_croupier",
   "text": "Ask someone else.",
@@ -6408,6 +6594,12 @@
   "p": 1
  },
  {
+  "id": "a523ce8e",
+  "voice": "el_croupier",
+  "text": "[spits] Qu'est-ce que c'est?! Non!",
+  "p": 1
+ },
+ {
   "id": "a6214322",
   "voice": "el_croupier",
   "text": "Thirty-six, red.",
@@ -6417,6 +6609,12 @@
   "id": "a6334334",
   "voice": "el_croupier",
   "text": "Thirteen, black.",
+  "p": 1
+ },
+ {
+  "id": "a66299e4",
+  "voice": "el_croupier",
+  "text": "Non! Not in the mouth, mon ami!",
   "p": 1
  },
  {
@@ -6459,6 +6657,12 @@
   "id": "b3adaa2a",
   "voice": "el_croupier",
   "text": "Ah, mon ami! A pleasure, as always.",
+  "p": 1
+ },
+ {
+  "id": "b4d3cd71",
+  "voice": "el_croupier",
+  "text": "Merci, but not while I work.",
   "p": 1
  },
  {
@@ -7032,6 +7236,12 @@
   "p": 2
  },
  {
+  "id": "27b1da53",
+  "voice": "el_dale",
+  "text": "Ahh. Well, thank ya kindly.",
+  "p": 1
+ },
+ {
   "id": "27bec938",
   "voice": "el_dale",
   "text": "The one with the fat pigs?",
@@ -7584,6 +7794,12 @@
   "p": 2
  },
  {
+  "id": "629b369b",
+  "voice": "el_dale",
+  "text": "[coughing] Lord! Slow down, son!",
+  "p": 1
+ },
+ {
   "id": "63588be8",
   "voice": "el_dale",
   "text": "So, no.",
@@ -7692,6 +7908,12 @@
   "p": 2
  },
  {
+  "id": "702b0624",
+  "voice": "el_dale",
+  "text": "Get your hand off my face, son!",
+  "p": 1
+ },
+ {
   "id": "704a4506",
   "voice": "el_dale",
   "text": "The bartender made me something with gold flakes in it.",
@@ -7719,6 +7941,12 @@
   "id": "72cbd144",
   "voice": "el_dale",
   "text": "Well, good. That's real good.",
+  "p": 1
+ },
+ {
+  "id": "72df1835",
+  "voice": "el_dale",
+  "text": "Thank ya, but I'll pass.",
   "p": 1
  },
  {
@@ -8154,6 +8382,12 @@
   "p": 2
  },
  {
+  "id": "ab0ad1ac",
+  "voice": "el_dale",
+  "text": "[spits] Son, where has that finger been?",
+  "p": 1
+ },
+ {
   "id": "ab6a336b",
   "voice": "el_dale",
   "text": "Now that's a show worth stayin' up for.",
@@ -8259,6 +8493,12 @@
   "id": "b653d6b6",
   "voice": "el_dale",
   "text": "That's right, partner.",
+  "p": 1
+ },
+ {
+  "id": "b6a0d9a9",
+  "voice": "el_dale",
+  "text": "Mm-mm! Now that hits the spot.",
   "p": 1
  },
  {
@@ -8682,6 +8922,12 @@
   "p": 1
  },
  {
+  "id": "ea8318d0",
+  "voice": "el_dale",
+  "text": "[spits] What in tarnation was that?",
+  "p": 1
+ },
+ {
   "id": "eb2d7f58",
   "voice": "el_dale",
   "text": "Don't ask.",
@@ -8782,6 +9028,12 @@
   "voice": "el_dale",
   "text": "Was it good?",
   "p": 2
+ },
+ {
+  "id": "f836daae",
+  "voice": "el_dale",
+  "text": "Whoa there. I'm full as a tick.",
+  "p": 1
  },
  {
   "id": "f8b5f2a6",
@@ -8892,6 +9144,12 @@
   "p": 1
  },
  {
+  "id": "27c5dfcb",
+  "voice": "el_dealer",
+  "text": "Thank you, but not at the table.",
+  "p": 1
+ },
+ {
   "id": "28a24e2a",
   "voice": "el_dealer",
   "text": "I'd appreciate some space.",
@@ -8979,6 +9237,12 @@
   "id": "4156e723",
   "voice": "el_dealer",
   "text": "[shouting] SECURITY! Security to the blackjack table!",
+  "p": 1
+ },
+ {
+  "id": "41683127",
+  "voice": "el_dealer",
+  "text": "[spits] Please don't do that.",
   "p": 1
  },
  {
@@ -9288,6 +9552,18 @@
   "p": 1
  },
  {
+  "id": "bd712a9b",
+  "voice": "el_dealer",
+  "text": "[coughing] Please. Stop that.",
+  "p": 1
+ },
+ {
+  "id": "c03e9bf5",
+  "voice": "el_dealer",
+  "text": "Hands off, please.",
+  "p": 1
+ },
+ {
   "id": "c36bb878",
   "voice": "el_dealer",
   "text": "Mm-hm.",
@@ -9321,6 +9597,12 @@
   "id": "d1358e64",
   "voice": "el_dealer",
   "text": "That belongs to a player.",
+  "p": 1
+ },
+ {
+  "id": "d189b4e0",
+  "voice": "el_dealer",
+  "text": "Please keep your hands to yourself.",
   "p": 1
  },
  {
@@ -10308,6 +10590,12 @@
   "p": 2
  },
  {
+  "id": "05099b57",
+  "voice": "el_destiny",
+  "text": "[coughing] Oh my god, it's in my hair!",
+  "p": 1
+ },
+ {
   "id": "054bb861",
   "voice": "el_destiny",
   "text": "[shouting with the crowd] SIX!",
@@ -10684,6 +10972,12 @@
   "voice": "el_destiny",
   "text": "Through the hotel lobby, past the elevators.",
   "p": 2
+ },
+ {
+  "id": "37dcd7d7",
+  "voice": "el_destiny",
+  "text": "[spits] Ew! That's not a snack!",
+  "p": 1
  },
  {
   "id": "384d926a",
@@ -11406,6 +11700,12 @@
   "p": 2
  },
  {
+  "id": "8205fc91",
+  "voice": "el_destiny",
+  "text": "Stop! I'm so full!",
+  "p": 1
+ },
+ {
   "id": "82ac1ebf",
   "voice": "el_destiny",
   "text": "We passed the budget yesterday.",
@@ -11544,6 +11844,18 @@
   "p": 1
  },
  {
+  "id": "92266009",
+  "voice": "el_destiny",
+  "text": "No thanks! I'm saving room for tequila!",
+  "p": 1
+ },
+ {
+  "id": "93579885",
+  "voice": "el_destiny",
+  "text": "Woo! Thank you! Another one!",
+  "p": 1
+ },
+ {
   "id": "93be81d4",
   "voice": "el_destiny",
   "text": "Hang in there. The night is young!",
@@ -11662,6 +11974,12 @@
   "voice": "el_destiny",
   "text": "Mike lost his shoes.",
   "p": 2
+ },
+ {
+  "id": "a56d8078",
+  "voice": "el_destiny",
+  "text": "[giggling] Oh my god, you're so weird! I love it!",
+  "p": 1
  },
  {
   "id": "a7be66cb",
@@ -11838,6 +12156,12 @@
   "p": 2
  },
  {
+  "id": "b52f78a9",
+  "voice": "el_destiny",
+  "text": "Mm! Oh my god, carbs! Thank you!",
+  "p": 1
+ },
+ {
   "id": "b60b1897",
   "voice": "el_destiny",
   "text": "Selfie! Wait, get the sash in!",
@@ -11919,6 +12243,12 @@
   "id": "bfc46997",
   "voice": "el_destiny",
   "text": "[giggles] Okay, yeah. I'm still gonna try.",
+  "p": 1
+ },
+ {
+  "id": "bfdd2546",
+  "voice": "el_destiny",
+  "text": "Ew, ew, ew! Your finger was in my mouth!",
   "p": 1
  },
  {
@@ -12183,6 +12513,12 @@
   "id": "e9197d4d",
   "voice": "el_destiny",
   "text": "[squeals] Yes! Let's dance! Bachelorette!",
+  "p": 1
+ },
+ {
+  "id": "e9542336",
+  "voice": "el_destiny",
+  "text": "Hey! Not the makeup!",
   "p": 1
  },
  {
@@ -12528,6 +12864,12 @@
   "p": 1
  },
  {
+  "id": "0f652ac0",
+  "voice": "el_eleanor",
+  "text": "[appalled] Young man! Fingers out of my mouth!",
+  "p": 1
+ },
+ {
   "id": "0f85055d",
   "voice": "el_eleanor",
   "text": "Mind the speakers, dear. They're terribly enthusiastic.",
@@ -12562,6 +12904,12 @@
   "voice": "el_eleanor",
   "text": "You said that last year.",
   "p": 2
+ },
+ {
+  "id": "123baf33",
+  "voice": "el_eleanor",
+  "text": "Goodness! Let go of me!",
+  "p": 1
  },
  {
   "id": "1262c973",
@@ -13332,6 +13680,12 @@
   "p": 1
  },
  {
+  "id": "700a90d0",
+  "voice": "el_eleanor",
+  "text": "Oh, no more, dear. I'm stuffed.",
+  "p": 1
+ },
+ {
   "id": "72280af3",
   "voice": "el_eleanor",
   "text": "Ten thirty. We have time for one more drink.",
@@ -13632,6 +13986,12 @@
   "p": 2
  },
  {
+  "id": "96dc9f83",
+  "voice": "el_eleanor",
+  "text": "No, thank you, dear. I'm quite all right.",
+  "p": 1
+ },
+ {
   "id": "971f0862",
   "voice": "el_eleanor",
   "text": "That's the guy from before!",
@@ -13830,6 +14190,12 @@
   "p": 1
  },
  {
+  "id": "b1996bc9",
+  "voice": "el_eleanor",
+  "text": "[spits] Good gracious, what was that?",
+  "p": 1
+ },
+ {
   "id": "b19f3e06",
   "voice": "el_eleanor",
   "text": "Hey there! Having a good night?",
@@ -13926,6 +14292,12 @@
   "p": 2
  },
  {
+  "id": "c5e57fb7",
+  "voice": "el_eleanor",
+  "text": "Mm! Oh, how lovely. Thank you, dear.",
+  "p": 1
+ },
+ {
   "id": "c5fb5174",
   "voice": "el_eleanor",
   "text": "Living large!",
@@ -13990,6 +14362,12 @@
   "voice": "el_eleanor",
   "text": "Ha! Famous last words. Good luck!",
   "p": 2
+ },
+ {
+  "id": "cd2d2b66",
+  "voice": "el_eleanor",
+  "text": "Oh! Well, thank you, dear.",
+  "p": 1
  },
  {
   "id": "cd5fae32",
@@ -14116,6 +14494,12 @@
   "voice": "el_eleanor",
   "text": "A free drink.",
   "p": 2
+ },
+ {
+  "id": "db3a360c",
+  "voice": "el_eleanor",
+  "text": "[coughing] Oh! Oh my! Stop, dear!",
+  "p": 1
  },
  {
   "id": "dc15f2ea",
@@ -15240,6 +15624,12 @@
   "p": 2
  },
  {
+  "id": "65d8b4cc",
+  "voice": "el_kayla",
+  "text": "No thanks. I don't take food from strangers.",
+  "p": 1
+ },
+ {
   "id": "6694c286",
   "voice": "el_kayla",
   "text": "Whoa! Did you see that?",
@@ -15328,6 +15718,12 @@
   "voice": "el_kayla",
   "text": "Through the hotel lobby, past the elevators.",
   "p": 2
+ },
+ {
+  "id": "6f663d3b",
+  "voice": "el_kayla",
+  "text": "Mm! Okay, I needed that. Thanks!",
+  "p": 1
  },
  {
   "id": "6f7cc4b8",
@@ -15462,6 +15858,12 @@
   "p": 2
  },
  {
+  "id": "7f582200",
+  "voice": "el_kayla",
+  "text": "Ew! Do you know how many germs are on that?!",
+  "p": 1
+ },
+ {
   "id": "80061ad2",
   "voice": "el_kayla",
   "text": "You love casinos.",
@@ -15576,6 +15978,12 @@
   "p": 1
  },
  {
+  "id": "8a17a212",
+  "voice": "el_kayla",
+  "text": "Okay, I'm full. Seriously, I'm full.",
+  "p": 1
+ },
+ {
   "id": "8a33bd70",
   "voice": "el_kayla",
   "text": "Buffet. Crab legs.",
@@ -15586,6 +15994,12 @@
   "voice": "el_kayla",
   "text": "Over by the entrance. Cashing out?",
   "p": 2
+ },
+ {
+  "id": "8bd0100c",
+  "voice": "el_kayla",
+  "text": "[spits] Do you know how dirty that is?!",
+  "p": 1
  },
  {
   "id": "8c5a3150",
@@ -16002,6 +16416,12 @@
   "p": 2
  },
  {
+  "id": "bbb56617",
+  "voice": "el_kayla",
+  "text": "Hand off my face! Seriously!",
+  "p": 1
+ },
+ {
   "id": "bc67eefc",
   "voice": "el_kayla",
   "text": "Have you seen the bathrooms?",
@@ -16035,6 +16455,12 @@
   "id": "c2fd6cbd",
   "voice": "el_kayla",
   "text": "Oh my gosh, it's so warm in here, ya?",
+  "p": 1
+ },
+ {
+  "id": "c32c9a88",
+  "voice": "el_kayla",
+  "text": "Ha! Okay! Thank you!",
   "p": 1
  },
  {
@@ -16332,6 +16758,12 @@
   "p": 1
  },
  {
+  "id": "e1cecab0",
+  "voice": "el_kayla",
+  "text": "[coughing] Ugh! Wrong pipe!",
+  "p": 1
+ },
+ {
   "id": "e3ac3890",
   "voice": "el_kayla",
   "text": "Very carefully.",
@@ -16566,6 +16998,12 @@
   "p": 1
  },
  {
+  "id": "00f94480",
+  "voice": "el_marcus",
+  "text": "Yo! Ew! Finger out of my mouth, man!",
+  "p": 1
+ },
+ {
   "id": "01c762b4",
   "voice": "el_marcus",
   "text": "Bro, that's mine!",
@@ -16713,6 +17151,12 @@
   "id": "119d027c",
   "voice": "el_marcus",
   "text": "Real talk. Real talk.",
+  "p": 1
+ },
+ {
+  "id": "13404656",
+  "voice": "el_marcus",
+  "text": "Bro! Hands off!",
   "p": 1
  },
  {
@@ -17472,6 +17916,12 @@
   "p": 1
  },
  {
+  "id": "68d7305e",
+  "voice": "el_marcus",
+  "text": "[coughing] Bro! Too much! Too much!",
+  "p": 1
+ },
+ {
   "id": "6981e063",
   "voice": "el_marcus",
   "text": "Wait until the blue one is huge. Trust me.",
@@ -17560,6 +18010,12 @@
   "voice": "el_marcus",
   "text": "Don't say it like that.",
   "p": 2
+ },
+ {
+  "id": "7175e580",
+  "voice": "el_marcus",
+  "text": "Nah, I'm good. Did you just try to feed me?",
+  "p": 1
  },
  {
   "id": "717afa97",
@@ -17685,6 +18141,12 @@
   "id": "7fc5cdf3",
   "voice": "el_marcus",
   "text": "Then you know! Lead the way to the front, my guy!",
+  "p": 1
+ },
+ {
+  "id": "80547fcd",
+  "voice": "el_marcus",
+  "text": "[spits] What was that?! No!",
   "p": 1
  },
  {
@@ -18063,6 +18525,12 @@
   "id": "aa5ed965",
   "voice": "el_marcus",
   "text": "[shouting back with the crowd] HEY!",
+  "p": 1
+ },
+ {
+  "id": "aaeba90e",
+  "voice": "el_marcus",
+  "text": "Bro, I'm stuffed. I'm done.",
   "p": 1
  },
  {
@@ -18630,6 +19098,12 @@
   "p": 1
  },
  {
+  "id": "ee0b728f",
+  "voice": "el_marcus",
+  "text": "Ayy! Okay, good lookin' out!",
+  "p": 1
+ },
+ {
   "id": "ee70a6f6",
   "voice": "el_marcus",
   "text": "The pool party's going till two.",
@@ -18675,6 +19149,12 @@
   "id": "f42b2e0a",
   "voice": "el_marcus",
   "text": "[shouting back with the crowd] YEAH!",
+  "p": 1
+ },
+ {
+  "id": "f50da9cd",
+  "voice": "el_marcus",
+  "text": "Mm! Okay, okay. That's actually fire.",
   "p": 1
  },
  {
@@ -18978,6 +19458,12 @@
   "p": 2
  },
  {
+  "id": "1ad7245a",
+  "voice": "el_margo",
+  "text": "Not tonight, honey. I'm watching my figure.",
+  "p": 1
+ },
+ {
   "id": "1beaa399",
   "voice": "el_margo",
   "text": "Anytime, darling.",
@@ -19242,6 +19728,12 @@
   "p": 1
  },
  {
+  "id": "3b9edb20",
+  "voice": "el_margo",
+  "text": "Ew! Honey, I don't know where that's been!",
+  "p": 1
+ },
+ {
   "id": "3bd6c166",
   "voice": "el_margo",
   "text": "Honey, that's my drink!",
@@ -19443,6 +19935,12 @@
   "id": "51b75df1",
   "voice": "el_margo",
   "text": "Happy birthday, darling! Never tell them your age.",
+  "p": 1
+ },
+ {
+  "id": "51bf58a7",
+  "voice": "el_margo",
+  "text": "[laughs] Oh, honey. Buy me dinner first.",
   "p": 1
  },
  {
@@ -19716,6 +20214,12 @@
   "p": 2
  },
  {
+  "id": "7418c456",
+  "voice": "el_margo",
+  "text": "Watch the lipstick, honey!",
+  "p": 1
+ },
+ {
   "id": "7623f34b",
   "voice": "el_margo",
   "text": "I'm holding you to that!",
@@ -19726,6 +20230,12 @@
   "voice": "el_margo",
   "text": "Happy anniversary, by the way.",
   "p": 2
+ },
+ {
+  "id": "767b29ea",
+  "voice": "el_margo",
+  "text": "Mm! A girl could get used to this.",
+  "p": 1
  },
  {
   "id": "76ad0e81",
@@ -19750,6 +20260,12 @@
   "voice": "el_margo",
   "text": "Are you having fun?",
   "p": 2
+ },
+ {
+  "id": "78b5165d",
+  "voice": "el_margo",
+  "text": "[spits] Honey, that is not edible!",
+  "p": 1
  },
  {
   "id": "79d60345",
@@ -19872,6 +20388,12 @@
   "p": 2
  },
  {
+  "id": "8460c318",
+  "voice": "el_margo",
+  "text": "Honey, no more! The dress won't zip!",
+  "p": 1
+ },
+ {
   "id": "853c9d5b",
   "voice": "el_margo",
   "text": "No way! Drinks are on you, then!",
@@ -19923,6 +20445,12 @@
   "id": "8abe50eb",
   "voice": "el_margo",
   "text": "Ta-ta, darling.",
+  "p": 1
+ },
+ {
+  "id": "8b2ff727",
+  "voice": "el_margo",
+  "text": "[coughing] My makeup! Honey, really?!",
   "p": 1
  },
  {
@@ -20223,6 +20751,12 @@
   "id": "af8bfccc",
   "voice": "el_margo",
   "text": "Now THAT is a showstopper!",
+  "p": 1
+ },
+ {
+  "id": "afe18fd0",
+  "voice": "el_margo",
+  "text": "Mm! Oh, you spoil me, darling.",
   "p": 1
  },
  {
@@ -21630,6 +22164,12 @@
   "p": 1
  },
  {
+  "id": "38db8410",
+  "voice": "el_priya",
+  "text": "Okay, no more. I'm so full.",
+  "p": 1
+ },
+ {
   "id": "39c906b6",
   "voice": "el_priya",
   "text": "Let's go! I've done the math. We're due.",
@@ -22128,6 +22668,12 @@
   "p": 2
  },
  {
+  "id": "7b570ef9",
+  "voice": "el_priya",
+  "text": "Um, no thanks. Did you just try to feed me?",
+  "p": 1
+ },
+ {
   "id": "7d407655",
   "voice": "el_priya",
   "text": "[breathing hard] And that's the quarterly results.",
@@ -22158,6 +22704,12 @@
   "p": 1
  },
  {
+  "id": "7e9917b3",
+  "voice": "el_priya",
+  "text": "[spits] What?! No! Why?!",
+  "p": 1
+ },
+ {
   "id": "7eebb035",
   "voice": "el_priya",
   "text": "Sorry, the bass is drowning you out. I'll assume yes.",
@@ -22174,6 +22726,12 @@
   "voice": "el_priya",
   "text": "Up three hundred on blackjack. Down four on craps.",
   "p": 2
+ },
+ {
+  "id": "7fb86e0a",
+  "voice": "el_priya",
+  "text": "[coughing] Stop! It's all over me!",
+  "p": 1
  },
  {
   "id": "80fa5ce7",
@@ -22372,6 +22930,12 @@
   "voice": "el_priya",
   "text": "Sure you are.",
   "p": 2
+ },
+ {
+  "id": "95708cfe",
+  "voice": "el_priya",
+  "text": "Mm! Okay, that's really good.",
+  "p": 1
  },
  {
   "id": "9583cbbe",
@@ -22920,6 +23484,12 @@
   "p": 1
  },
  {
+  "id": "d034a7ca",
+  "voice": "el_priya",
+  "text": "Oh! Okay, thank you! Ha!",
+  "p": 1
+ },
+ {
   "id": "d05fdd0b",
   "voice": "el_priya",
   "text": "Lucky!",
@@ -22989,6 +23559,12 @@
   "id": "d67041ce",
   "voice": "el_priya",
   "text": "Not my problem. Go away.",
+  "p": 1
+ },
+ {
+  "id": "d69f82f8",
+  "voice": "el_priya",
+  "text": "Ew! Did you just put your finger in my mouth?!",
   "p": 1
  },
  {
@@ -23268,6 +23844,12 @@
   "p": 1
  },
  {
+  "id": "f7f6e446",
+  "voice": "el_priya",
+  "text": "What are you doing?! Hands off!",
+  "p": 1
+ },
+ {
   "id": "f84e306d",
   "voice": "el_priya",
   "text": "Steakhouse or the buffet?",
@@ -23403,6 +23985,12 @@
   "id": "01439d43",
   "voice": "el_reggie",
   "text": "[calling out] Queensberry rules, gentlemen! Queensberry rules!",
+  "p": 1
+ },
+ {
+  "id": "02263971",
+  "voice": "el_reggie",
+  "text": "No, thank you. I can feed myself.",
   "p": 1
  },
  {
@@ -23830,6 +24418,18 @@
   "voice": "el_reggie",
   "text": "Through the hotel lobby, past the elevators.",
   "p": 2
+ },
+ {
+  "id": "3b81dbd3",
+  "voice": "el_reggie",
+  "text": "[spits] What on earth was that?",
+  "p": 1
+ },
+ {
+  "id": "3baaca4e",
+  "voice": "el_reggie",
+  "text": "Mm! Oh. Rather good, actually.",
+  "p": 1
  },
  {
   "id": "3c59e96b",
@@ -24270,6 +24870,12 @@
   "p": 2
  },
  {
+  "id": "6f7d8c73",
+  "voice": "el_reggie",
+  "text": "Ahh. How very kind. Cheers.",
+  "p": 1
+ },
+ {
   "id": "6fa11adc",
   "voice": "el_reggie",
   "text": "Want to get in the water? It is actually warm.",
@@ -24654,6 +25260,12 @@
   "p": 2
  },
  {
+  "id": "9e58990c",
+  "voice": "el_reggie",
+  "text": "No more, I beg you. I'm quite full.",
+  "p": 1
+ },
+ {
   "id": "9ecbf6fb",
   "voice": "el_reggie",
   "text": "We're on thirty two. The view of the Strip is insane.",
@@ -24706,6 +25318,12 @@
   "voice": "el_reggie",
   "text": "That's the point, honey.",
   "p": 2
+ },
+ {
+  "id": "a741e4dc",
+  "voice": "el_reggie",
+  "text": "[sputters] I say! Remove your finger at once!",
+  "p": 1
  },
  {
   "id": "a7718a2c",
@@ -25188,6 +25806,12 @@
   "p": 2
  },
  {
+  "id": "e824b40c",
+  "voice": "el_reggie",
+  "text": "[spluttering] Good heavens! I'm soaked!",
+  "p": 1
+ },
+ {
   "id": "e890c23f",
   "voice": "el_reggie",
   "text": "When's the next one?",
@@ -25276,6 +25900,12 @@
   "voice": "el_reggie",
   "text": "Wait until the blue one is huge. Trust me.",
   "p": 2
+ },
+ {
+  "id": "f247836d",
+  "voice": "el_reggie",
+  "text": "Unhand my face this instant!",
+  "p": 1
  },
  {
   "id": "f28f065d",
@@ -25734,6 +26364,12 @@
   "p": 2
  },
  {
+  "id": "2a2dcef3",
+  "voice": "el_rosa",
+  "text": "Mm! Ay, qué rico! Thank you!",
+  "p": 1
+ },
+ {
   "id": "2b7372e8",
   "voice": "el_rosa",
   "text": "It's a hundred and four outside.",
@@ -26166,6 +26802,12 @@
   "p": 2
  },
  {
+  "id": "65e64940",
+  "voice": "el_rosa",
+  "text": "[coughing] Ay! Despacio! Slow down!",
+  "p": 1
+ },
+ {
   "id": "6602b034",
   "voice": "el_rosa",
   "text": "Then that's where I'm headed. Good luck!",
@@ -26178,10 +26820,22 @@
   "p": 2
  },
  {
+  "id": "67a4b35f",
+  "voice": "el_rosa",
+  "text": "[spits] Ay! What is that?!",
+  "p": 1
+ },
+ {
   "id": "6926dd7a",
   "voice": "el_rosa",
   "text": "Is this your first time in Vegas?",
   "p": 2
+ },
+ {
+  "id": "6941c3b6",
+  "voice": "el_rosa",
+  "text": "Ay! Gracias, cariño!",
+  "p": 1
  },
  {
   "id": "6a17a6f4",
@@ -26730,6 +27384,12 @@
   "p": 2
  },
  {
+  "id": "aa9e2c65",
+  "voice": "el_rosa",
+  "text": "No, gracias, mijo. I'm okay.",
+  "p": 1
+ },
+ {
   "id": "aad9ecea",
   "voice": "el_rosa",
   "text": "No way! Drinks are on you, then!",
@@ -26946,6 +27606,12 @@
   "p": 2
  },
  {
+  "id": "c1224244",
+  "voice": "el_rosa",
+  "text": "Ay! Let go, mijo!",
+  "p": 1
+ },
+ {
   "id": "c19ca449",
   "voice": "el_rosa",
   "text": "Mm. Yes.",
@@ -27052,6 +27718,12 @@
   "voice": "el_rosa",
   "text": "Okay, one more hand and then dinner.",
   "p": 2
+ },
+ {
+  "id": "d16e07bd",
+  "voice": "el_rosa",
+  "text": "[spits] Ay, qué asco! Get that finger away!",
+  "p": 1
  },
  {
   "id": "d1e3a6ce",
@@ -27498,6 +28170,12 @@
   "p": 1
  },
  {
+  "id": "f645220b",
+  "voice": "el_rosa",
+  "text": "Ay, no más! I'm full!",
+  "p": 1
+ },
+ {
   "id": "f65fb6e4",
   "voice": "el_rosa",
   "text": "She started it.",
@@ -27699,6 +28377,12 @@
   "id": "06d644e1",
   "voice": "el_sal",
   "text": "To the good old days. And these ones.",
+  "p": 1
+ },
+ {
+  "id": "07422dfe",
+  "voice": "el_sal",
+  "text": "[spits] You trying to poison me?",
   "p": 1
  },
  {
@@ -28006,6 +28690,12 @@
   "voice": "el_sal",
   "text": "Over by the entrance. Cashing out?",
   "p": 2
+ },
+ {
+  "id": "2f73bd70",
+  "voice": "el_sal",
+  "text": "Take your hand off my face. Now.",
+  "p": 1
  },
  {
   "id": "2fc061ee",
@@ -28530,6 +29220,12 @@
   "p": 1
  },
  {
+  "id": "7332a1bf",
+  "voice": "el_sal",
+  "text": "Mm. Not bad. Not bad at all.",
+  "p": 1
+ },
+ {
   "id": "7338a3aa",
   "voice": "el_sal",
   "text": "[snarls] Sit DOWN.",
@@ -28570,6 +29266,12 @@
   "voice": "el_sal",
   "text": "I bought earplugs.",
   "p": 2
+ },
+ {
+  "id": "7a8ecacf",
+  "voice": "el_sal",
+  "text": "Enough, kid. I'm stuffed.",
+  "p": 1
  },
  {
   "id": "7ad987bb",
@@ -28962,6 +29664,12 @@
   "p": 1
  },
  {
+  "id": "9f2bede5",
+  "voice": "el_sal",
+  "text": "[coughing] You tryin' to drown me, kid?",
+  "p": 1
+ },
+ {
   "id": "9fd2f5de",
   "voice": "el_sal",
   "text": "Mm. That's right, kid.",
@@ -29133,6 +29841,12 @@
   "id": "ae0774f5",
   "voice": "el_sal",
   "text": "Conferences. In my day, this town had class. Now it has lanyards.",
+  "p": 1
+ },
+ {
+  "id": "afe209d8",
+  "voice": "el_sal",
+  "text": "I don't eat off strangers, kid.",
   "p": 1
  },
  {
@@ -29496,6 +30210,12 @@
   "p": 2
  },
  {
+  "id": "dabbdefb",
+  "voice": "el_sal",
+  "text": "[spits] A finger in my mouth? Bad idea, kid.",
+  "p": 1
+ },
+ {
   "id": "db057bbe",
   "voice": "el_sal",
   "text": "Whoa! Did you see that?",
@@ -29662,6 +30382,12 @@
   "voice": "el_sal",
   "text": "Last year it was a waiter.",
   "p": 2
+ },
+ {
+  "id": "edadbad9",
+  "voice": "el_sal",
+  "text": "Ahh. Thanks, kid.",
+  "p": 1
  },
  {
   "id": "ee45b635",
@@ -29940,6 +30666,12 @@
   "p": 1
  },
  {
+  "id": "2edda88b",
+  "voice": "el_security",
+  "text": "No. Step back, please.",
+  "p": 1
+ },
+ {
   "id": "300a4c28",
   "voice": "el_security",
   "text": "[firm] Somebody get him some water. Then the door.",
@@ -29974,6 +30706,12 @@
   "voice": "el_security",
   "text": "The elevators are in the hotel lobby, just east of the casino floor.",
   "p": 2
+ },
+ {
+  "id": "42a4a562",
+  "voice": "el_security",
+  "text": "[spits] Put it down. Now.",
+  "p": 1
  },
  {
   "id": "458866ca",
@@ -30123,6 +30861,12 @@
   "id": "7ab47aa2",
   "voice": "el_security",
   "text": "[roaring] OW! Alright, that's it!",
+  "p": 1
+ },
+ {
+  "id": "7cdba4a1",
+  "voice": "el_security",
+  "text": "Hands down. Last warning.",
   "p": 1
  },
  {
@@ -30324,6 +31068,12 @@
   "p": 1
  },
  {
+  "id": "ba47cba8",
+  "voice": "el_security",
+  "text": "[coughing] That's enough. Put it down.",
+  "p": 1
+ },
+ {
   "id": "bb3159da",
   "voice": "el_security",
   "text": "Understood.",
@@ -30417,6 +31167,12 @@
   "id": "d6d7a681",
   "voice": "el_security",
   "text": "Mm-hm. Have a good night.",
+  "p": 1
+ },
+ {
+  "id": "d878f34f",
+  "voice": "el_security",
+  "text": "Do that again and you're leaving. Understood?",
   "p": 1
  },
  {
@@ -30753,6 +31509,12 @@
   "id": "34a99eb5",
   "voice": "el_stickman",
   "text": "The cashier is over by the entrance.",
+  "p": 1
+ },
+ {
+  "id": "38bfb608",
+  "voice": "el_stickman",
+  "text": "Can't, pal! Gotta keep the game movin'!",
   "p": 1
  },
  {
@@ -31128,6 +31890,12 @@
   "p": 1
  },
  {
+  "id": "845c09d7",
+  "voice": "el_stickman",
+  "text": "Hey! I gotta call the dice here!",
+  "p": 1
+ },
+ {
   "id": "845f1879",
   "voice": "el_stickman",
   "text": "The blackjack tables are right in the middle of the pit.",
@@ -31194,6 +31962,12 @@
   "p": 1
  },
  {
+  "id": "9913922f",
+  "voice": "el_stickman",
+  "text": "[spits] Hey! I don't eat the merchandise!",
+  "p": 1
+ },
+ {
   "id": "997d9225",
   "voice": "el_stickman",
   "text": "First light, baby! Boom! So roll 'em while you can!",
@@ -31203,6 +31977,12 @@
   "id": "999e7175",
   "voice": "el_stickman",
   "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
+  "p": 1
+ },
+ {
+  "id": "99b0d113",
+  "voice": "el_stickman",
+  "text": "[coughing] Whoa! Easy on the pour, pal!",
   "p": 1
  },
  {
@@ -31584,6 +32364,12 @@
   "p": 1
  },
  {
+  "id": "dd78a7cc",
+  "voice": "el_stickman",
+  "text": "Whoa! Fingers on the felt, not in my face!",
+  "p": 1
+ },
+ {
   "id": "de423afd",
   "voice": "el_stickman",
   "text": "The point is 6. Mark it!",
@@ -31731,6 +32517,12 @@
   "id": "012f8753",
   "voice": "el_tommy",
   "text": "One minute? Oh gosh. Okay. Okay! Where do I stand?",
+  "p": 1
+ },
+ {
+  "id": "01e06c3b",
+  "voice": "el_tommy",
+  "text": "Mm! Oh my gosh, that's so good!",
   "p": 1
  },
  {
@@ -31906,6 +32698,12 @@
   "voice": "el_tommy",
   "text": "Whoa! Did you see that?",
   "p": 2
+ },
+ {
+  "id": "1af7afca",
+  "voice": "el_tommy",
+  "text": "Oh, um, I'm good, thanks!",
+  "p": 1
  },
  {
   "id": "1b3794bf",
@@ -32226,6 +33024,12 @@
   "p": 2
  },
  {
+  "id": "3efe2de8",
+  "voice": "el_tommy",
+  "text": "Dude! I can't breathe!",
+  "p": 1
+ },
+ {
   "id": "40a43f7e",
   "voice": "el_tommy",
   "text": "Did you see that guy at roulette?",
@@ -32514,6 +33318,12 @@
   "p": 1
  },
  {
+  "id": "5f65eab9",
+  "voice": "el_tommy",
+  "text": "Dude! Ew! Was that your finger?!",
+  "p": 1
+ },
+ {
   "id": "60387a0d",
   "voice": "el_tommy",
   "text": "The bartender here is a legend. Ask for something off menu.",
@@ -32553,6 +33363,12 @@
   "id": "67915a42",
   "voice": "el_tommy",
   "text": "Oh, gosh, I don't know. Maybe ask someone else?",
+  "p": 1
+ },
+ {
+  "id": "67917532",
+  "voice": "el_tommy",
+  "text": "[coughing] Dude! It's up my nose!",
   "p": 1
  },
  {
@@ -32602,6 +33418,12 @@
   "voice": "el_tommy",
   "text": "You just don't know when to stop.",
   "p": 2
+ },
+ {
+  "id": "6df75623",
+  "voice": "el_tommy",
+  "text": "Dude, I'm so full. I can't.",
+  "p": 1
  },
  {
   "id": "6e0fa19a",
@@ -33058,6 +33880,12 @@
   "voice": "el_tommy",
   "text": "Up three hundred on blackjack. Down four on craps.",
   "p": 2
+ },
+ {
+  "id": "9ccf2068",
+  "voice": "el_tommy",
+  "text": "Whoa! Okay! Thanks, dude!",
+  "p": 1
  },
  {
   "id": "9d456d3d",
@@ -33582,6 +34410,12 @@
   "p": 1
  },
  {
+  "id": "df7a0aad",
+  "voice": "el_tommy",
+  "text": "[spits] Ugh! What was that?!",
+  "p": 1
+ },
+ {
   "id": "dfe33f8d",
   "voice": "el_tommy",
   "text": "[shouting with the crowd] NINE!",
@@ -33867,6 +34701,12 @@
   "id": "0323f16e",
   "voice": "el_vinnie",
   "text": "[shouting with the crowd] NINE!",
+  "p": 1
+ },
+ {
+  "id": "038ae4b1",
+  "voice": "el_vinnie",
+  "text": "[spits] What is that?! That ain't food!",
   "p": 1
  },
  {
@@ -34428,6 +35268,12 @@
   "p": 2
  },
  {
+  "id": "4ccfacfd",
+  "voice": "el_vinnie",
+  "text": "Ahh! Salute! You're all right.",
+  "p": 1
+ },
+ {
   "id": "4cf85eeb",
   "voice": "el_vinnie",
   "text": "[big laugh] Ha! You're killin' me, my friend!",
@@ -34722,6 +35568,12 @@
   "p": 1
  },
  {
+  "id": "6a915a8e",
+  "voice": "el_vinnie",
+  "text": "Mm! Oh, that's good! Gimme another!",
+  "p": 1
+ },
+ {
   "id": "6ac8c370",
   "voice": "el_vinnie",
   "text": "We're on six. We see a parking lot.",
@@ -35010,6 +35862,12 @@
   "p": 1
  },
  {
+  "id": "8a208a86",
+  "voice": "el_vinnie",
+  "text": "Oof. Enough, enough! I'm stuffed!",
+  "p": 1
+ },
+ {
   "id": "8b28402e",
   "voice": "el_vinnie",
   "text": "[shouting] OW! What the hell?!",
@@ -35238,6 +36096,12 @@
   "p": 1
  },
  {
+  "id": "a6b15b74",
+  "voice": "el_vinnie",
+  "text": "Nah, I'm good, my friend. Thanks.",
+  "p": 1
+ },
+ {
   "id": "a72f4c01",
   "voice": "el_vinnie",
   "text": "Have you tried the new piggy bank slot?",
@@ -35442,6 +36306,12 @@
   "p": 1
  },
  {
+  "id": "b7a26e4c",
+  "voice": "el_vinnie",
+  "text": "Hey! Hands off the face, pal!",
+  "p": 1
+ },
+ {
   "id": "b7d89ef5",
   "voice": "el_vinnie",
   "text": "Hey! What's the rush?",
@@ -35458,6 +36328,12 @@
   "voice": "el_vinnie",
   "text": "Sure thing, my friend.",
   "p": 2
+ },
+ {
+  "id": "b8e2b9c5",
+  "voice": "el_vinnie",
+  "text": "[spits] Hey! Get your finger outta my mouth!",
+  "p": 1
  },
  {
   "id": "b95defe8",
@@ -35904,6 +36780,12 @@
   "p": 2
  },
  {
+  "id": "ef6ddf2d",
+  "voice": "el_vinnie",
+  "text": "[coughing] Easy! You're drownin' me!",
+  "p": 1
+ },
+ {
   "id": "f0451725",
   "voice": "el_vinnie",
   "text": "Sure, sure, go ahead, my friend.",
@@ -36270,6 +37152,12 @@
   "p": 1
  },
  {
+  "id": "618e09fe",
+  "voice": "el_waiter",
+  "text": "Most kind, but not while on duty.",
+  "p": 1
+ },
+ {
   "id": "6530995b",
   "voice": "el_waiter",
   "text": "Most kind of you. Thank you.",
@@ -36360,6 +37248,12 @@
   "p": 1
  },
  {
+  "id": "8bb481ad",
+  "voice": "el_waiter",
+  "text": "I must ask you to stop that.",
+  "p": 1
+ },
+ {
   "id": "8e46de65",
   "voice": "el_waiter",
   "text": "[polite laugh] I'm flattered. And on duty, I'm afraid.",
@@ -36408,9 +37302,21 @@
   "p": 1
  },
  {
+  "id": "9a3514e7",
+  "voice": "el_waiter",
+  "text": "[recoiling] I beg your pardon. Fingers, please.",
+  "p": 1
+ },
+ {
   "id": "9b648003",
   "voice": "el_waiter",
   "text": "No idea, sorry. The front desk would know.",
+  "p": 1
+ },
+ {
+  "id": "a1b966e7",
+  "voice": "el_waiter",
+  "text": "[spits] I'll pretend that didn't happen.",
   "p": 1
  },
  {
@@ -36459,6 +37365,12 @@
   "id": "b1e6b07c",
   "voice": "el_waiter",
   "text": "[sighs] That will not be reflected well in your tip, I imagine.",
+  "p": 1
+ },
+ {
+  "id": "b33e8716",
+  "voice": "el_waiter",
+  "text": "[coughing] Really, now. My jacket.",
   "p": 1
  },
  {
@@ -36876,6 +37788,12 @@
   "p": 1
  },
  {
+  "id": "6bcd62a0",
+  "voice": "el_waitress",
+  "text": "Ew! Hey! Keep your fingers to yourself!",
+  "p": 1
+ },
+ {
   "id": "6d16b3e0",
   "voice": "el_waitress",
   "text": "Say that again? Actually, never mind. Good luck out there!",
@@ -37062,6 +37980,18 @@
   "p": 1
  },
  {
+  "id": "b39b1e49",
+  "voice": "el_waitress",
+  "text": "[coughing] Hey! My uniform!",
+  "p": 1
+ },
+ {
+  "id": "b39f8998",
+  "voice": "el_waitress",
+  "text": "Aw, thanks, but I'm on shift!",
+  "p": 1
+ },
+ {
   "id": "b80a1dd3",
   "voice": "el_waitress",
   "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
@@ -37077,6 +38007,12 @@
   "id": "c3059841",
   "voice": "el_waitress",
   "text": "You're welcome, sweetie!",
+  "p": 1
+ },
+ {
+  "id": "c3593d87",
+  "voice": "el_waitress",
+  "text": "[spits] Ew! What was that?!",
   "p": 1
  },
  {
@@ -37143,6 +38079,12 @@
   "id": "d633a1d3",
   "voice": "el_waitress",
   "text": "I'm working. Back off.",
+  "p": 1
+ },
+ {
+  "id": "d76e2b61",
+  "voice": "el_waitress",
+  "text": "Hey! Not cool!",
   "p": 1
  },
  {

@@ -108,6 +108,7 @@ export interface Look {
 }
 
 export { fightPose, type FightPose } from './fightanim';
+import { mouthPose, stepMouth, type MouthAct } from './mouthanim';
 
 /** How long a nod lasts (s): Person.nodT. */
 export const NOD_T = 0.9;
@@ -301,6 +302,10 @@ export class Person {
   /** Head knocked back (pitch) and sideways (yaw) by a hit or a slap, radians (springs back). */
   snapX = 0;
   snapY = 0;
+  /** Something put in their mouth (mouthplay.ts): what their body's doing about it (mouthanim.ts), and how long they chew, and stay wet in the face. */
+  mouthAct: MouthAct | null = null;
+  chewT = 0;
+  wetT = 0;
 
   constructor(
     readonly role: Role,
@@ -960,6 +965,7 @@ export class Crowd {
         }
       }
       p.blush = Math.max(0, p.blush - dt);
+      if (p.mouthAct || p.chewT > 0 || p.wetT > 0) stepMouth(p, dt);
       if (p.fight) p.fight.hitT += dt;
       if (p.snapX !== 0 || p.snapY !== 0) {
         const k = Math.max(0, 1 - dt * 5);
@@ -1544,6 +1550,8 @@ export class Crowd {
       b.Neck?.rotateX(-p.snapX * 0.5);
       b.Neck?.rotateY(p.snapY * 0.4);
     }
+    // Something in their mouth (mouthanim.ts): a recoil, a swat, chewing, a sip, a cough.
+    if ((p.mouthAct || p.chewT > 0) && !(p.fight && fightW > 0.5)) mouthPose(p, b, this.time, p.seated);
     if (p.fight && fightW > 0.01) {
       rig.root.updateMatrixWorld(true);
       fightAim(p, rig, sc);

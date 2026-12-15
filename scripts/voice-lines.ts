@@ -291,6 +291,13 @@ console.log(lines.length, 'lines;', JSON.stringify(per));
     const { moodLines } = await import('../src/client/moodlines');
     for (const [id, list] of Object.entries(moodLines())) for (const t of list) addEl(elVoice(id), t);
   }
+  // Things put in their mouths (mouthlines.ts, mouthplay.ts): a finger, a hand over the mouth, a bite they wanted or
+  // didn't, "I'm stuffed", a sip, a drink poured down them, "what is that?!". Priority 1: until recorded, captions only
+  // (the spit, the "mmph", the chewing and the cough are sound effects: mouthsfx.ts).
+  {
+    const { mouthLines } = await import('../src/client/mouthlines');
+    for (const [id, list] of Object.entries(mouthLines())) for (const t of list) addEl(elVoice(id), t);
+  }
   // Thanks for a drink you hand someone (givelines.ts, stock.ts give): in each speaker's own voice.
   {
     const { giveLines } = await import('../src/client/givelines');

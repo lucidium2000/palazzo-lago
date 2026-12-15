@@ -26,4 +26,4 @@ All third-party assets are CC0 1.0 (public domain; no attribution is required, b
 
 Built people assets come from `scripts/build-people.mjs` (props removed, colours baked to vertex colours with each body region in the alpha, flat-shaded normals smoothed with creases, meshopt-compressed).
 The fight clips come from `scripts/build-fight-anims.mjs`: the library's moves retargeted onto the Ultimate Modular rig, plus a hook, block, stagger, footwork, lying and the get-up hand-keyed in that script.
-Everything else (carpet pattern, backlit onyx, wall panelling, the 3D skyline and its window atlas, felt layout, chips, slot symbols, sounds, music) is generated in code, or made for the game with ElevenLabs (`tools/audio/`), apart from the owner's own music logged above.
+Everything else (carpet pattern, backlit onyx, wall panelling, the 3D skyline and its window atlas, felt layout, chips, slot symbols, sounds (the mouth sounds too: the muffled "mmph", spit, cough, swallow and chewing in `src/client/mouthsfx.ts`, synthesized, no samples), music) is generated in code, or made for the game with ElevenLabs (`tools/audio/`), apart from the owner's own music logged above.

@@ -6,6 +6,7 @@ import { TRACKS } from './party/setlist';
 import type { MeasuredTrack } from './party/beat';
 import { CROWD_SFX, renderCrowdSfx, type CrowdSfx } from './party/crowdsfx';
 import { FIGHT_SFX, renderFightSfx, type FightSfx } from './fight/fightsfx';
+import { MOUTH_SFX, renderMouthSfx, type MouthSfx } from './mouthsfx';
 
 /**
  * The game's sound. Most effects are synthesized in code at startup; a few
@@ -65,6 +66,7 @@ type SoundName =
   | 'adlib'
   | CrowdSfx
   | FightSfx
+  | MouthSfx
   | SampleName
   | RecordedOnly;
 
@@ -105,7 +107,7 @@ function bell(f: number, t: number, decay = 0.4) {
   return (Math.sin(2 * Math.PI * f * t) + 0.35 * Math.sin(2 * Math.PI * f * 2.01 * t) + 0.15 * Math.sin(2 * Math.PI * f * 3.02 * t)) * env(t, 0.004, decay);
 }
 
-type Buffers = Record<Exclude<SoundName, SampleName | CrowdSfx | FightSfx | RecordedOnly>, AudioBuffer> & { variants: Partial<Record<SoundName, AudioBuffer[]>> };
+type Buffers = Record<Exclude<SoundName, SampleName | CrowdSfx | FightSfx | MouthSfx | RecordedOnly>, AudioBuffer> & { variants: Partial<Record<SoundName, AudioBuffer[]>> };
 
 function buildBuffers(ctx: BaseAudioContext): Buffers {
   // One-pole filters, stateful per buffer.
@@ -599,7 +601,7 @@ const AMB_FLOOR = 0.115;
 /** The recorded room under the procedural floor (floor_loop.mp3), mixed low. */
 const AMB_ROOM = 0.06;
 
-const pick = (b: Buffers, name: Exclude<SoundName, SampleName | CrowdSfx | FightSfx | RecordedOnly>) => {
+const pick = (b: Buffers, name: Exclude<SoundName, SampleName | CrowdSfx | FightSfx | MouthSfx | RecordedOnly>) => {
   const v = b.variants[name];
   return v ? v[Math.floor(Math.random() * v.length)] : b[name];
 };
@@ -734,7 +736,27 @@ export class Sound {
       const v = this.fightVariants(name as FightSfx);
       return v[Math.floor(Math.random() * v.length)];
     }
-    return pick(this.ensure(), name as Exclude<SoundName, SampleName | CrowdSfx | FightSfx | RecordedOnly>);
+    if ((MOUTH_SFX as readonly string[]).includes(name)) {
+      const v = this.mouthVariants(name as MouthSfx);
+      return v[Math.floor(Math.random() * v.length)];
+    }
+    return pick(this.ensure(), name as Exclude<SoundName, SampleName | CrowdSfx | FightSfx | MouthSfx | RecordedOnly>);
+  }
+
+  /** Things in people's mouths (mouthsfx.ts): synthesized the first time one is wanted. */
+  private mouthBufs = new Map<MouthSfx, AudioBuffer[]>();
+  private mouthVariants(name: MouthSfx): AudioBuffer[] {
+    let v = this.mouthBufs.get(name);
+    if (!v) {
+      const ctx = this.listener.context;
+      v = renderMouthSfx(name, ctx.sampleRate).map((d) => {
+        const b = ctx.createBuffer(1, d.length, ctx.sampleRate);
+        b.getChannelData(0).set(d);
+        return b;
+      });
+      this.mouthBufs.set(name, v);
+    }
+    return v;
   }
 
   /** The concert crowd's sounds (party/crowdsfx.ts): synthesized the first time the party wants them. */

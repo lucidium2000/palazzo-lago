@@ -167,6 +167,8 @@ export interface Item {
   reachT?: number;
   /** A bottle held to your mouth and tipped (VR): you're drinking from it, it doesn't pour. */
   drinking?: boolean;
+  /** Held to someone else's lips and they're drinking from it (mouthplay.ts): it doesn't pour either. */
+  feeding?: boolean;
 }
 
 /** Something you can swig from and pour (a bottle, a decanter). */
@@ -1116,7 +1118,7 @@ export class LooseObjects {
         capacity: it.kind.capacity,
         strength: BOTTLE_STRENGTH,
         get drinking() {
-          return !!self.drinking;
+          return !!self.drinking || !!self.feeding;
         },
       });
     }
@@ -1666,6 +1668,43 @@ export class LooseObjects {
     this.sim.hold(it.body);
     it.body.pos.copy(at).add(new THREE.Vector3(0, -0.03, 0));
     return this.d.hands.grabWith(hand, g);
+  }
+
+  /** The loose thing in your hand that's this object (a proxy you carry), if it is one. */
+  itemOf(obj: THREE.Object3D | null): Item | null {
+    if (!obj?.userData.loose) return null;
+    for (const it of this.items.values()) if (it.proxy === obj && !it.gone) return it;
+    return null;
+  }
+
+  /** What a loose thing is called (a half-eaten burger, an empty bottle of rum). */
+  labelFor(it: Item): string {
+    return this.labelOf(it);
+  }
+
+  /**
+   * Someone takes a bite of the food you hold to their mouth (mouthplay.ts): it gets smaller (your
+   * friends see it: the same bite as yours), and the last bite finishes it. The crunch comes from them.
+   * True if there was a bite to take.
+   */
+  feed(it: Item, at: THREE.Vector3, who: string): boolean {
+    if (!it.kind.food || it.bites <= 0 || it.gone) return false;
+    it.bites--;
+    this.stats.bites++;
+    const soft = it.kind.key === 'gelato' || it.kind.key === 'noodles';
+    this.d.sound.play(soft ? 'munch' : 'crunch', at, { volume: soft ? 0.5 : 0.65, rate: 0.85 + Math.random() * 0.2 });
+    this.send(it, { k: 'bite', id: it.id, n: it.bites }, 'follow');
+    if (it.proxy) {
+      const s = this.scaleOf(it);
+      it.proxy.setMatrixAt(0, tmpM.makeScale(s, s, s));
+      it.proxy.instanceMatrix.needsUpdate = true;
+    }
+    if (it.bites <= 0) {
+      this.leaveHand(it);
+      this.collect(it);
+      this.d.hud.toast(`${who} finished the ${it.kind.label}.`, 'info');
+    }
+    return true;
   }
 
   /** A bite of the food in your hand (crunch, it gets smaller; the last bite finishes it). */

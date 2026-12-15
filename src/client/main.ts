@@ -64,6 +64,7 @@ import { Interaction } from './interaction';
 import { Drink, Lounge } from './lounge';
 import { WaiterTrays } from './waitertray';
 import { Napkins } from './napkins';
+import { MouthPlay } from './mouthplay';
 import { showVersion } from './version';
 import { holdSong, introProgress, introSong } from './intro';
 import { Cutscene } from './cutscene';
@@ -413,6 +414,21 @@ async function main() {
   const hitBy = new WeakMap<object, Person>();
   // Napkins wipe up spills, your face, and (gently) the person you soaked.
   let napkins: Napkins | null = null;
+  // Fingers, hands, food and drinks in people's mouths (mouthplay.ts): made on first use (everything it needs exists by then).
+  let mouthPlay: MouthPlay | null = null;
+  const mouths = (): MouthPlay =>
+    (mouthPlay ??= new MouthPlay({
+      hands, crowd, faces, loose, dialogue, sound, hud,
+      inXR: () => player.inXR,
+      feet: () => player.feet(),
+      moodOf: (p) => moodOf(p),
+      moodEvent: (p, ev) => moodEvent(p, ev),
+      crewName: (p) => crew.buddies.find((b) => b.person === p)?.name ?? null,
+      friends: () => session?.friendList() ?? [],
+      spill: (at, c) => throwables.spill(at.setY(world.groundAt(at.x, at.z)), c, 0.04),
+    }));
+  // Debugging and the headless check: casino.mouth.poke(person, 'finger'), .log, .stats.
+  Object.defineProperty((window as unknown as { casino: Record<string, unknown> }).casino, 'mouth', { get: mouths, configurable: true });
   // Your chips end to end (the wallet tray, the fingertip chip, the books): made once the tables exist.
   let chips: ChipSystem | null = null;
   const loose = new LooseObjects({ scene, camera, world, sound, hands, interaction, hud, player, lounge, throwables, drinkPhysics, roulette: roulette.group, craps: craps.group,
@@ -2206,6 +2222,7 @@ async function main() {
     // After the drinks and loose things: fights add to what you publish (extraState chains).
     fights.connect(session);
     moods.connect(session);
+    mouths().connect(session);
     session.onCheers = (at, name) => {
       lounge.cheers(at, undefined, true);
       hud.toast(`Cheers with ${name}!`, 'win');
@@ -2977,6 +2994,7 @@ async function main() {
       npcSync?.dispose();
       npcSync = null;
       moods.disconnect();
+      mouthPlay?.disconnect();
       fights.onProvoke = null;
       fights.boxing = null;
       fights.disconnect();
@@ -3983,6 +4001,7 @@ async function main() {
     }
     crowd.update(peopleDt, t, feet, head);
     faces.update(dt, t, crowd.people, head);
+    mouths().update(dt);
     beachBalls.update(dt);
     poolSync?.update(dt);
     casino.update(t, feet);
