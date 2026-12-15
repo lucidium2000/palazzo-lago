@@ -119,7 +119,7 @@ describe('the trip on the loading screen: stages and scenes', () => {
     expect(svg).not.toMatch(/<image|href=|url\((?!#)/);
     expect(STAGE_LINES.length).toBe(TRIP.length + 1);
     for (const l of STAGE_LINES) expect(l.length).toBeGreaterThan(0);
-    expect(tipsFor('vr').join(' ')).toMatch(/walk in place/i);
+    expect(tipsFor('vr').join(' ')).toMatch(/thumbs up/i);
     expect(tipsFor('desktop').join(' ')).toMatch(/WASD/);
     expect(tipsFor('touch').join(' ')).toMatch(/drag/i);
     for (const d of ['vr', 'touch', 'desktop'] as const) expect(tipsFor(d).join(' ')).toMatch(/craps table and call your number/);

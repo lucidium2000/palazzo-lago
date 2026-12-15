@@ -45,7 +45,7 @@ export const INTENT = {
   holdSide: 0.08,
   /** ...or at once when it's at least this firm. */
   strong: 0.85,
-  /** Walking gestures with no strength (a left fist, a touchpad slide) must be held this long (s). */
+  /** Walking gestures with no strength (the left thumb, a touchpad slide) must be held this long (s). */
   gaitHold: 0.4,
   /** Once walking, it keeps going until the push drops below this. */
   release: 0.2,

@@ -216,8 +216,8 @@ export class VrMenu {
           if (c.smoothTurn) d.setComfort({ turnSpeed: [1.4, 2.2, 3.2][(speedIx(c.turnSpeed) + 1) % 3] });
           else d.setComfort({ snapAngle: Math.abs(c.snapAngle - Math.PI / 6) < 0.01 ? Math.PI / 4 : Math.abs(c.snapAngle - Math.PI / 4) < 0.01 ? Math.PI / 8 : Math.PI / 6 });
         }],
-        // Hand tracking with no controller: bob on the spot to walk (headwalk.ts).
-        ['walkinplace', () => (d.comfort().walkInPlace ? 'Walk in place: on' : 'Walk in place: off'), () => d.setComfort({ walkInPlace: !d.comfort().walkInPlace })],
+        // Hand tracking with no controller: the left thumb walks (thumbwalk.ts); bobbing on the spot can too (headwalk.ts, off by default).
+        ['walkinplace', () => (d.comfort().walkInPlace ? 'Walk in place (bob): on' : 'Walk in place (bob): off'), () => d.setComfort({ walkInPlace: !d.comfort().walkInPlace })],
         ['vignette', () => (d.comfort().vignette ? 'Comfort vignette: on' : 'Comfort vignette: off'), () => d.setComfort({ vignette: !d.comfort().vignette })],
         ['lasers', () => (d.comfort().lasers ? 'Laser pointers: on' : 'Hands only (no lasers)'), () => d.setComfort({ lasers: !d.comfort().lasers })],
         // At betting / card tables: point and pinch (or pull the trigger) to bet and play (tablepointer.ts).
@@ -240,7 +240,7 @@ export class VrMenu {
         ...(d.voiceUpgrade ? ([['voiceupgrade', () => d.voiceUpgrade!.label(), () => d.voiceUpgrade!.toggle()]] as [string, () => string, () => void][]) : []),
         ...(d.aiTalk ? ([['aitalk', () => d.aiTalk!.label(), () => d.aiTalk!.toggle()]] as [string, () => string, () => void][]) : []),
         ...(d.padCheck ? ([['padcheck', () => 'Controller check', () => d.padCheck!()]] as [string, () => string, () => void][]) : []),
-        ...(d.walkCheck ? ([['walkcheck', () => 'Walk-in-place check', () => d.walkCheck!()]] as [string, () => string, () => void][]) : []),
+        ...(d.walkCheck ? ([['walkcheck', () => 'Hand walk check', () => d.walkCheck!()]] as [string, () => string, () => void][]) : []),
         ['help', () => 'Help', () => this.toggleHelp()],
         ['reset', () => 'Reset chips', () => d.resetChips()],
         ['exit', () => 'Exit VR', () => d.exitVR()],

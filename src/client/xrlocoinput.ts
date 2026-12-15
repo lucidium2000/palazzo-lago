@@ -3,14 +3,18 @@ import type { Interaction } from './interaction';
 import type { Hands } from './hands';
 import type { PadSource } from './padmove';
 import { replyPrompt } from './replyhud';
-import { DragStick, FistWalk, PinchDrag, WheelStick, locoActive, padToLoco, rayOffset, type FistFrame, type LocoPart, type RunLatch, type V3 } from './locofallback';
+import { DragStick, PinchDrag, WheelStick, locoActive, padToLoco, rayOffset, type LocoPart, type RunLatch, type V3 } from './locofallback';
+import { THUMB_JOINTS, ThumbWalk, readHand, type ThumbFrame } from './thumbwalk';
+import { ThumbArrow } from './thumbarrow';
 
 /**
  * Walking in VR without a thumbstick: the wiring for locofallback.ts.
  *
  *  - Hand tracking only (XREAL Aura, whose touchpad goes dark in VR; any
- *    hands-only session): a left fist held in view walks where you look, a
- *    quick left squeeze jumps (FistWalk). A left pinch in empty space dragged
+ *    hands-only session): the left thumb steers (thumbwalk.ts): thumbs up
+ *    walks where you look, an open hand with the thumb up runs, the thumb to
+ *    the left or right sidesteps, a quick squeeze jumps; a little arrow by
+ *    the thumb shows it (thumbarrow.ts). A left pinch in empty space dragged
  *    more than 6 cm also works as a joystick (PinchDrag), with a faint ring
  *    where you pinched.
  *  - A transient pointer / screen input: holding a select and moving it (the
@@ -24,7 +28,7 @@ import { DragStick, FistWalk, PinchDrag, WheelStick, locoActive, padToLoco, rayO
  * controller slot for (a third source next to two hands) still counts.
  */
 
-export type LocoMethod = 'fist' | 'pointer' | 'drag' | 'wheel' | 'pinch' | null;
+export type LocoMethod = 'thumb' | 'pointer' | 'drag' | 'wheel' | 'pinch' | null;
 
 export interface XrLocoDeps {
   renderer: THREE.WebGLRenderer;
@@ -32,10 +36,12 @@ export interface XrLocoDeps {
   hands: Hands;
   rig: THREE.Object3D;
   camera: THREE.Camera;
-  /** A fight is on (fight mode): the fist doesn't walk. */
+  /** A fight is on (fight mode): the thumb doesn't walk. */
   fighting(): boolean;
-  /** Is this world point within reach of somebody's head (slaps, punches, fist bumps)? */
+  /** Is this world point within reach of somebody's head or a friend's hand (slaps, punches, fist bumps, high fives, handshakes)? */
   nearHead(p: THREE.Vector3): boolean;
+  /** Something else owns your hands now (the cutscene, an instrument): why ('' or null: nothing). */
+  busy?(): string | null;
 }
 
 /** Fingers curled past this (average of index..pinky) is a fist (main.ts handIsFist uses the same). */
@@ -51,7 +57,8 @@ interface HeldSelect {
 }
 
 export class XrLocoInput {
-  readonly fist = new FistWalk();
+  /** Walking with the left thumb (hand tracking). */
+  readonly thumb = new ThumbWalk();
   readonly pinch = new PinchDrag();
   private wheel = new WheelStick(150, 0.25);
   private glide = new WheelStick(200, 0.2);
@@ -60,8 +67,10 @@ export class XrLocoInput {
   private latches: Record<string, RunLatch> = {};
   private session: XRSession | null = null;
   private ring: THREE.Mesh;
-  private prevFist: THREE.Vector3 | null = null;
-  private fistSpeed = 0;
+  private prevPalm: THREE.Vector3 | null = null;
+  private palmSpeed = 0;
+  private joints: Record<string, THREE.Vector3> = {};
+  private arrow: ThumbArrow;
   private tmpQ = new THREE.Quaternion();
   private tmpV = new THREE.Vector3();
   /** Seen this session (for the hint). */
@@ -118,6 +127,8 @@ export class XrLocoInput {
     this.ring.renderOrder = 998;
     this.ring.raycast = () => {};
     d.rig.add(this.ring);
+    this.arrow = new ThumbArrow();
+    d.rig.add(this.arrow.group);
   }
 
   private get presenting() {
@@ -127,7 +138,7 @@ export class XrLocoInput {
   private attach(s: XRSession | null) {
     this.session = s;
     this.seen = { pointer: false, drag: false, wheel: false };
-    this.fist.reset();
+    this.thumb.reset();
     if (!s) return;
     s.addEventListener('selectstart', (e) => {
       const src = (e as XRInputSourceEvent).inputSource;
@@ -143,6 +154,7 @@ export class XrLocoInput {
     this.pinch.end();
     this.domDrag.end();
     this.ring.visible = false;
+    this.arrow.hide();
   }
 
   /** Every input source with a gamepad, straight from the session (for padmove.ts). */
@@ -177,13 +189,13 @@ export class XrLocoInput {
       else if (src.targetRayMode === 'tracked-pointer') return false;
     }
     // A tracked left hand is enough: with one hand out of view some runtimes report the missing
-    // hand as a plain pointer, which must not switch fist-walking off.
+    // hand as a plain pointer, which must not switch thumb-walking off.
     return this.d.hands.tracked('left') || hand;
   }
 
   /** The hint's method: how you can walk here. */
   hintMethod(): LocoMethod {
-    if (this.handsOnly()) return 'fist';
+    if (this.handsOnly()) return 'thumb';
     if (this.seen.pointer) return 'pointer';
     if (this.seen.drag) return 'drag';
     if (this.seen.wheel) return 'wheel';
@@ -232,7 +244,7 @@ export class XrLocoInput {
 
   /**
    * This frame's fallback walking (null: nothing). `anyStick`: a thumbstick is
-   * connected, so everything here stands down. Read `fist.jumped` after it.
+   * connected, so everything here stands down. Read `thumb.jumped` after it.
    */
   read(dt: number, anyStick: boolean): LocoPart | null {
     this.wheel.update(dt);
@@ -242,18 +254,23 @@ export class XrLocoInput {
     this.method = null;
     this.status = anyStick ? 'thumbstick' : '';
     if (anyStick || !this.presenting) {
-      this.fist.reset();
+      this.thumb.reset();
+      this.arrow.hide();
       return null;
     }
     const cands: [Exclude<LocoMethod, null>, LocoPart][] = [];
-    // Left fist (hand tracking only).
+    // The left thumb (hand tracking only).
     if (this.handsOnly()) {
-      const f = this.fistFrame();
-      cands.push(['fist', this.fist.update(dt, f)]);
-      this.status = `fist: ${this.fist.walkingNow ? 'walking' : this.fist.why || 'ready'}`;
+      const f = this.thumbFrame();
+      cands.push(['thumb', this.thumb.update(dt, f)]);
+      this.status = this.thumb.describe();
       const h = this.leftHand();
-      if (h && this.fist.walkingNow) h.ctrl.userData.locoDrag = true;
-    } else this.fist.reset();
+      if (h && this.thumb.walkingNow) h.ctrl.userData.locoDrag = true;
+      this.showArrow(dt, f);
+    } else {
+      this.thumb.reset();
+      this.arrow.hide();
+    }
     // A held transient pointer / screen touch.
     for (const s of this.selects.values()) {
       if (s.src.hand || (s.src.targetRayMode !== 'transient-pointer' && s.src.targetRayMode !== 'screen')) continue;
@@ -281,39 +298,62 @@ export class XrLocoInput {
     for (const [m, l] of cands)
       if (locoActive(l)) {
         this.method = m;
-        if (m !== 'fist') this.status = `${m}: moving`;
+        if (m !== 'thumb') this.status = `${m}: moving`;
         return l;
       }
     return null;
   }
 
-  private fistFrame(): FistFrame {
+  /** This frame's left hand for the thumb walker (world frame). */
+  private thumbFrame(): ThumbFrame {
     const d = this.d;
     const h = this.leftHand();
-    const tracked = d.hands.tracked('left');
-    const at = new THREE.Vector3();
-    if (h) d.hands.palmPos(h, at);
-    const world = at.clone();
-    d.rig.worldToLocal(at);
+    const tracked = d.hands.joints('left', THUMB_JOINTS, this.joints);
+    const look = d.camera.getWorldDirection(new THREE.Vector3());
+    const head = d.camera.getWorldPosition(new THREE.Vector3());
+    const read = tracked ? readHand(this.joints, 'left', Math.atan2(-look.x, -look.z)) : null;
     // Speed relative to you (the rig's frame: walking doesn't count), smoothed over a few frames.
-    if (this.prevFist && tracked) {
-      const v = at.distanceTo(this.prevFist) / Math.max(1 / 120, this.lastDt);
-      this.fistSpeed += (v - this.fistSpeed) * 0.5;
-    } else this.fistSpeed = 0;
-    this.prevFist = tracked ? at.clone() : null;
-    const head = d.camera.position.clone();
-    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(d.camera.quaternion);
+    const at = read ? d.rig.worldToLocal(new THREE.Vector3(read.at.x, read.at.y, read.at.z)) : null;
+    if (this.prevPalm && at) {
+      const v = at.distanceTo(this.prevPalm) / Math.max(1 / 120, this.lastDt);
+      this.palmSpeed += (v - this.palmSpeed) * 0.5;
+    } else this.palmSpeed = 0;
+    this.prevPalm = at;
+    const u = h?.ctrl.userData;
+    // The palm up with the chips on it (the tray and the table options pane): that's the bank, not a walk.
+    const busy = d.busy?.() || (d.interaction.palmUp('left') ? 'chip tray' : '');
+    // By something you could grab, or the table pointer on a spot: don't start (a walk already going carries on).
+    const noStart = u?.nearGrab || u?.grabbing ? 'by something to grab' : h && d.interaction.tableBusy(h.ctrl) ? 'table pointer' : '';
     return {
-      fist: tracked && this.leftFist(),
-      thumb: tracked ? this.d.hands.thumbPose('left') : 'in',
-      at,
+      read,
       head,
       look,
-      speed: this.fistSpeed,
+      speed: this.palmSpeed,
       fighting: d.fighting(),
-      holding: !!h?.held,
-      nearHead: tracked && d.nearHead(world),
+      holding: !!h?.held || !!u?.grabbing,
+      nearHead: !!read && d.nearHead(new THREE.Vector3(read.at.x, read.at.y, read.at.z)),
+      busy,
+      noStart,
     };
+  }
+
+  /** The little arrow by your thumb: which way, and walk or run (faint while you hold the pose). */
+  private showArrow(dt: number, f: ThumbFrame) {
+    const w = this.thumb;
+    const r = f.read;
+    if (!r) return this.arrow.update(dt, null, this.d.rig);
+    const arming = !w.walkingNow && !!w.pose.gait;
+    this.arrow.update(
+      dt,
+      {
+        at: r.tip,
+        head: f.head,
+        heading: w.walkingNow ? w.heading : w.pose.heading,
+        run: (w.walkingNow ? w.gaitNow : w.pose.gait) === 'run',
+        on: w.walkingNow ? 1 : arming ? 0.35 : 0,
+      },
+      this.d.rig,
+    );
   }
 
   private lastDt = 1 / 60;
