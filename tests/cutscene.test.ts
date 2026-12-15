@@ -11,7 +11,7 @@ import { CURB_LINE, GAP, PHASES, SCRIPT, SPEAKER, buildTimeline, estimate, toRec
 import { CutsceneFlow, SKIP_TITLE, type CutEvent } from '../src/client/cutscene/flow';
 import { BRAKE_S, SPEED, STOP, carAt, planRide, rideAt, rideComfort, routePath, routePose } from '../src/client/cutscene/route';
 import { aim, seatEye, shotCamera } from '../src/client/cutscene/shots';
-import { SEATS, LIMO } from '../src/client/cutscene/limo';
+import { BENCH, DOOR, DRIVER_TOP, FLOOR_Y, HEADLINER, LIMO, Limo, SEAT_TOP, SEATS } from '../src/client/cutscene/limo';
 import { Cutscene, HOLD_SKIP, type CutsceneDeps } from '../src/client/cutscene';
 import { clock } from '../src/client/cutscene/signs';
 
@@ -233,6 +233,107 @@ describe('the ride (VR comfort)', () => {
   });
 });
 
+describe('the limo: a real stretch limousine, in proportion', () => {
+  const car = new Limo();
+  car.group.updateMatrixWorld(true);
+  const box = (name: string) => new THREE.Box3().setFromObject(car.group.getObjectByName(name)!);
+
+  it('9 m long, 2 m wide, a raised roof at 1.70 m; the body is built to those numbers', () => {
+    expect(LIMO.len).toBeGreaterThanOrEqual(8.5);
+    expect(LIMO.len).toBeLessThanOrEqual(9.5);
+    expect(LIMO.front - LIMO.rear).toBeCloseTo(LIMO.len, 6);
+    const b = box('limo-body');
+    expect(b.max.z - b.min.z).toBeCloseTo(LIMO.len, 2);
+    // Width at the body (the mirrors stick out a little past it).
+    const body = new THREE.Box3();
+    const pos = (car.group.getObjectByName('limo-body') as THREE.Mesh).geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) if (pos.getY(i) < 1.0) body.expandByPoint(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)));
+    expect(body.max.x - body.min.x).toBeCloseTo(LIMO.wid, 2);
+    expect(LIMO.wid).toBeGreaterThanOrEqual(1.9);
+    expect(LIMO.wid).toBeLessThanOrEqual(2.1);
+    // Mirrors: out past the body, not much.
+    expect(b.max.x - LIMO.wid / 2).toBeGreaterThan(0.1);
+    expect(b.max.x - LIMO.wid / 2).toBeLessThan(0.25);
+    // Height: a sedan's 1.5 m plus a limo builder's raised roof, no more.
+    expect(b.max.y).toBeCloseTo(LIMO.roof, 2);
+    expect(LIMO.roof).toBeGreaterThanOrEqual(1.5);
+    expect(LIMO.roof).toBeLessThanOrEqual(1.72);
+    // Long and low: over five times as long as it's tall.
+    expect(LIMO.len / LIMO.roof).toBeGreaterThan(5);
+  });
+
+  it('wheels 0.7 m across near the ends, in arches: a 1.0 m front overhang, 1.2 m at the back', () => {
+    expect(2 * LIMO.wheelR).toBeCloseTo(0.7, 2);
+    expect(LIMO.front - LIMO.axleF).toBeCloseTo(1.0, 2);
+    expect(LIMO.axleR - LIMO.rear).toBeCloseTo(1.2, 2);
+    expect(LIMO.axleF - LIMO.axleR).toBeGreaterThan(6);
+    const t = box('limo-tyres');
+    expect(t.min.y).toBeCloseTo(0, 3);
+    expect(t.max.y).toBeCloseTo(2 * LIMO.wheelR, 2);
+    expect(t.max.z).toBeCloseTo(LIMO.axleF + LIMO.wheelR, 2);
+    expect(t.min.z).toBeCloseTo(LIMO.axleR - LIMO.wheelR, 2);
+    // Tucked inside the body's sides, with daylight between tyre and arch.
+    expect(t.max.x).toBeLessThan(LIMO.wid / 2);
+    expect(LIMO.archR - LIMO.wheelR).toBeGreaterThan(0.03);
+    // The body is cut away over each wheel: nothing of it between the tyre's top and the arch.
+    const pos = (car.group.getObjectByName('limo-body') as THREE.Mesh).geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i);
+      for (const za of [LIMO.axleF, LIMO.axleR]) if (Math.abs(x) > 0.75 && Math.abs(x) < 0.97 && Math.hypot(z - za, y - LIMO.wheelR) < LIMO.wheelR + 0.02) throw new Error(`body through a wheel at ${x},${y},${z}`);
+    }
+  });
+
+  it('a long hood, a raked windscreen, a long flat roof, a short trunk deck, glass the length of the cabin', () => {
+    expect(LIMO.hoodEdge - LIMO.cowl).toBeGreaterThan(1.3);
+    expect(LIMO.hoodEdge - LIMO.cowl).toBeLessThan(1.6);
+    // The windscreen leans back well past 45°.
+    const rake = Math.atan2(LIMO.cowl - LIMO.roofF, 1.675 - LIMO.beltF);
+    expect((rake * 180) / Math.PI).toBeGreaterThan(50);
+    expect(LIMO.roofF - LIMO.roofR).toBeGreaterThan(4.5);
+    expect(LIMO.deck - LIMO.deckEnd).toBeGreaterThan(0.5);
+    expect(LIMO.deck - LIMO.deckEnd).toBeLessThan(0.9);
+    const g = box('limo-glass');
+    expect(g.max.z - g.min.z).toBeGreaterThan(6);
+    // The beltline low enough to see out of from the seat.
+    expect(SEATS.you.eye - LIMO.beltR).toBeGreaterThan(0.3);
+  });
+
+  it('inside: the floor low, seats at a sitting height, a metre of headroom over the cushion', () => {
+    expect(FLOOR_Y).toBeGreaterThan(0.12);
+    expect(FLOOR_Y).toBeLessThan(0.4);
+    for (const s of [SEATS.you, SEATS.Dev, SEATS.Rocco, SEATS.Mikey]) {
+      expect(s.top - FLOOR_Y).toBeGreaterThanOrEqual(0.4);
+      expect(s.top - FLOOR_Y).toBeLessThanOrEqual(0.48);
+      expect(s.top).toBe(SEAT_TOP);
+    }
+    expect(DRIVER_TOP - FLOOR_Y).toBeGreaterThanOrEqual(0.38);
+    expect(HEADLINER - SEAT_TOP).toBeGreaterThanOrEqual(1.0);
+    expect(HEADLINER - SEAT_TOP).toBeLessThanOrEqual(1.1);
+    expect(HEADLINER).toBeLessThan(LIMO.roof - 0.02);
+    // Facing benches 1.6–2.0 m backrest to backrest; the hips in front of the backrests, on the cushions.
+    expect(BENCH.facing.face - BENCH.rear.face).toBeGreaterThanOrEqual(1.6);
+    expect(BENCH.facing.face - BENCH.rear.face).toBeLessThanOrEqual(2.0);
+    for (const s of [SEATS.you, SEATS.Dev]) expect(s.z).toBeGreaterThan(BENCH.rear.face);
+    for (const s of [SEATS.Rocco, SEATS.Mikey]) expect(s.z).toBeLessThan(BENCH.facing.face);
+    // Your door opens just ahead of your seat.
+    expect(DOOR.z - DOOR.len).toBeGreaterThan(SEATS.you.z);
+    expect(DOOR.z - DOOR.len - SEATS.you.z).toBeLessThan(0.5);
+  });
+
+  it('few draws: one mesh a material, and its door swings out to the curb', () => {
+    let meshes = 0;
+    car.group.traverse((o) => (o as THREE.Mesh).isMesh && meshes++);
+    expect(meshes).toBeLessThanOrEqual(26);
+    car.openDoor(true);
+    for (let i = 0; i < 120; i++) car.update(1 / 60, 0, 0, 0, 0);
+    car.group.updateMatrixWorld(true);
+    const back = new THREE.Vector3(0, 0, -DOOR.len).applyMatrix4(car.door.matrixWorld);
+    expect(back.x).toBeLessThan(-LIMO.wid / 2 - 0.6);
+  });
+});
+
 describe('the camera on a screen', () => {
   it('every shot keeps the horizon level and looks somewhere sensible', () => {
     const r = planRide(70);
@@ -338,6 +439,9 @@ describe('the cutscene in the game', () => {
       expect(cs.active).toBe(false);
       expect(cs.limo.group.visible).toBe(false);
       for (const c of crew) expect(c.person.seated).toBe(false);
+      // Back on the ground (not left at the cabin floor's height: standing in the air), their legs their own again.
+      for (const c of crew) expect(c.person.pos.y).toBe(0);
+      for (const c of crew) expect(c.person.onPose).toBeUndefined();
       expect(log.done!.skipped || at > cs.flow.tl.out).toBe(true);
     }
   });

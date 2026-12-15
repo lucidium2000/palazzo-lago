@@ -69,6 +69,7 @@ import { showVersion } from './version';
 import { holdSong, introProgress, introSong } from './intro';
 import { Cutscene } from './cutscene';
 import { SPEAKER as OPENING_SPEAKER } from './cutscene/script';
+import { SEAT_TOP as OPENING_SEAT_TOP } from './cutscene/limo';
 import { replyPrompt } from './replyhud';
 import { OnboardView } from './onboardview';
 import { BAR as POOL_BAR } from './areas/pool';
@@ -2373,8 +2374,8 @@ async function main() {
   (window as unknown as { casino: Record<string, unknown> }).casino.luggage = luggage;
   // The opening (cutscene/): the ride in with the boys, the premise, the essentials on your left hand; then the curb.
   {
-    // The driver (he says nothing: that's the joke), seated only while it runs.
-    const driver = crowd.add('watch', { ...staffLook('bar'), kind: 'male_suit', dress: false, main: 0x0e0e10, second: 0xf2f0ea, accent: 0x0e0e10, height: 1.8 }, new THREE.Vector3(300, 0, -4000), 0);
+    // The driver (he says nothing: that's the joke), seated only while it runs. (His place is kept: people.ts ROOM_SHARE.)
+    const driver = crowd.add('watch', { ...staffLook('bar'), kind: 'male_suit', dress: false, main: 0x0e0e10, second: 0xf2f0ea, accent: 0x0e0e10, height: 1.8 }, new THREE.Vector3(300, 0, -4000), 0, { room: true });
     if (driver) driver.away = true;
     cutscene = new Cutscene({
       root: areas.entrance.root,
@@ -2424,6 +2425,7 @@ async function main() {
       song: { duck: (level, s) => introSong()?.duck(level, s), leave: () => {} },
       doorSound: (at, kind) => areas.entrance.sound.door(kind, at),
       gamepads: () => interaction.gamepads(),
+      register: (item) => interaction.register(item),
       onDone: (r) => {
         playingSince = performance.now() / 1000;
         // The premise told in the limo: no lobby intro; the valet welcomed you from the curb already.
@@ -3112,16 +3114,20 @@ async function main() {
     onPress: () => sound.playLocal('click', 0.3, 1.2),
   });
   interaction.tableMode = () => tablePointerOn;
+  const OPENING_LAP_Y = OPENING_SEAT_TOP + 0.2;
   interaction.onTableSelect = () => sound.playLocal('click', 0.25, 1.4);
   // The ray comes out of your index fingertip; not from a hand turned palm up (your bank's open on it).
   interaction.fingerAim = handsFingerAim(hands);
   interaction.palmUp = (side) => side === 'left' && !!chips?.tray.open;
   interaction.surfaceY = () => {
     const st = hud.station;
+    // (In the limo: over your lap. The car's on the road.)
+    if (cutscene?.inCar) return OPENING_LAP_Y;
     return st === 'craps' ? craps.group.position.y + FELT_Y : st === 'roulette' ? 0.8 : st?.startsWith('pk') ? PK_TOP : BJ_TOP;
   };
   const updateTablePointer = (dt: number) => {
-    const on = tablePointerActive({ xr: player.inXR, pref: player.comfort.tablePointer, station: hud.station });
+    // (And in the limo: it reaches the opening's skip button.)
+    const on = tablePointerActive({ xr: player.inXR, pref: player.comfort.tablePointer, station: hud.station }) || (player.inXR && !!cutscene?.inCar);
     if (on !== tablePointerOn) crapsCallMenu.open = false;
     tablePointerOn = on;
     chipSystem.tableMode = on;

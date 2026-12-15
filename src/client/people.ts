@@ -52,17 +52,23 @@ const CREW_SIZE = 3;
 /** The fight guards (fight/fights.ts). */
 const GUARDS = 2;
 /**
+ * The opening's limo driver (cutscene/): only there while it runs, but the
+ * venue's people had always filled the crowd by the time he was added, so
+ * nobody was ever at the wheel.
+ */
+const OPENING = 1;
+/**
  * People kept back from the venue's own for the room: your crew, the guards,
  * and every friend who can join (seven) with their crew drawn here too
  * (net/crewsync.ts). Only one friend used to fit: in a room of three, the
  * second friend's avatar never got a body (`add` returned null), so they
  * walked around invisible.
  */
-export const ROOM_SHARE = CREW_SIZE + GUARDS + (MAX_PLAYERS - 1) * (1 + CREW_SIZE);
+export const ROOM_SHARE = CREW_SIZE + GUARDS + OPENING + (MAX_PLAYERS - 1) * (1 + CREW_SIZE);
 
-/** Most people of this role the crowd lets in (`max`: everyone, room share included). */
-export function crowdLimit(role: Role, reserved: boolean, max: number, stageReserve: number): number {
-  if (role === 'buddy' || role === 'guard') return max;
+/** Most people of this role the crowd lets in (`max`: everyone, room share included; `room`: one of the room share's own). */
+export function crowdLimit(role: Role, reserved: boolean, max: number, stageReserve: number, room = false): number {
+  if (room || role === 'buddy' || role === 'guard') return max;
   return reserved ? max - ROOM_SHARE : max - ROOM_SHARE - stageReserve;
 }
 
@@ -759,9 +765,9 @@ export class Crowd {
     return this.max - ROOM_SHARE;
   }
 
-  add(role: Role, look: Look, at: THREE.Vector3, yaw = 0, opts: { reserved?: boolean } = {}): Person | null {
+  add(role: Role, look: Look, at: THREE.Vector3, yaw = 0, opts: { reserved?: boolean; room?: boolean } = {}): Person | null {
     // (The pool stage's share is held back from everyone else: her band and her concert-goers draw on it.)
-    const limit = crowdLimit(role, !!opts.reserved, this.max, this.reserve);
+    const limit = crowdLimit(role, !!opts.reserved, this.max, this.reserve, !!opts.room);
     if (this.people.length >= limit) return null;
     if (opts.reserved) this.reserve = Math.max(0, this.reserve - 1);
     const p = new Person(role, look);
