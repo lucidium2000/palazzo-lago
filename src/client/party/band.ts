@@ -17,21 +17,22 @@ import type { SongMaps } from './songmaps';
  * what they hit is read from the recording itself (songmaps.ts, worked out
  * when her set loads), so each stick comes down on its drum on the hit you hear:
  *
- * - the drummer, at a right-handed kit (bandhit.ts KIT): the sticks in his
- *   fists (fingers closed round them), arms crossed the way it's played: the
- *   right reaching over to the hi-hat on his left (the crash above it on the
- *   big drops), the left under it on the snare, both round the toms where
- *   the snare hits bunch up into a fill, the right foot on the kick pedal on
- *   each kick, the left keeping time on the hi-hat pedal; the cymbals he
+ * - the drummer, at a right-handed kit (bandhit.ts KIT), sitting back on its
+ *   throne: a stick in each fist the way drummers hold them, each coming
+ *   down on its drum on the hit (lifted before it by the wrist, more by the
+ *   arm for an accent or a crash), the right crossed over to the hi-hat,
+ *   both round the toms in a fill, his feet on the pedals; the cymbals he
  *   hits swing and the heads shiver;
- * - the keys player: the left hand pressing a new chord where the harmony
- *   changes (moving along the keys with it), the right playing the synths'
- *   own hits, each finger going down on its own and the keys under them with
- *   it, a sway with the phrase;
- * - the guitarist: her guitar on its strap over her left shoulder, the
- *   fretting hand round the neck sliding to each new note, the picking hand
- *   strumming at the strings, down and up, on the bass's notes, bobbing with
- *   the beat.
+ * - the keys player: the left hand's triad on each chord, the right hand's
+ *   notes over it, a finger for each, the keys under them going down;
+ * - the guitarist: her guitar on its strap, moving with her, the fretting
+ *   hand round the neck at the chord's place, the picking hand strumming
+ *   through the strings on the guitar's notes, down and up.
+ *
+ * How they move is bandact.ts (with bandmotion.ts's timing and
+ * bandpose.ts's limbs): a groove through their bodies a moment after each
+ * beat, each their own; heads and eyes to their instrument, the crowd, each
+ * other.
  *
  * Push any of them (bodies.ts says so: `shoved`) and they're off their spot
  * (bandspot.ts): a stumble aside, then they stand by; take the spot and the
@@ -39,9 +40,8 @@ import type { SongMaps } from './songmaps';
  * they walk back and play on. The guitar stays at the spot: on whoever has
  * it, else on its stand, where she picks it up again.
  *
- * Until the maps are in (a second or two), they play to the beat clock
- * instead. All of them breathe and nod between hits, and between her sets
- * they're on the stage, standing easy.
+ * Until the maps are in (a second or two), they play a steady groove to the
+ * beat clock instead. Between her sets they're on the stage, standing easy.
  *
  * Draws: the drum kit and keyboard rig and the guitar stand (one merged mesh,
  * vertex colours), the drum heads and cymbals (two instanced meshes: they

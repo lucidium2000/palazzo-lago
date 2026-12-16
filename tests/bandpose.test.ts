@@ -303,3 +303,28 @@ describe('alignQ', () => {
     expect(b.dot(b2)).toBeGreaterThan(0.99);
   });
 });
+
+describe('posing costs nothing per frame (no allocation)', () => {
+  it('poses all three for many frames without the heap growing', () => {
+    const { scene, host } = stage();
+    const ms = [member('female_casual', 0, scene), member('male_casual_2', 1, scene), member('female_casual', 2, scene)];
+    const act = new Performers(host);
+    const m = song();
+    const roles = ['keys', 'drums', 'bass'] as const;
+    const run = (n: number, t0: number) => {
+      for (let i = 0; i < n; i++) {
+        const T = t0 + i / 60;
+        for (let k = 0; k < 3; k++) act.pose(ms[k].p, roles[k], m, T, m.beat, 1, T, 1 / 60, 0.7);
+      }
+    };
+    // (Warm up: the first frames calibrate the hands and make each song's plan, once.)
+    run(120, 2);
+    const g = (globalThis as { gc?: () => void }).gc;
+    g?.();
+    const before = process.memoryUsage().heapUsed;
+    run(600, 4);
+    g?.();
+    // Six hundred frames of three players: well under a few hundred bytes a frame (V8's own noise aside).
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(4e6);
+  });
+});

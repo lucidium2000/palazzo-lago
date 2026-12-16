@@ -264,7 +264,7 @@ for (const p of PADS) {
 
 /** The fingers round a stick (index, middle, ring, little, thumb: the index and thumb the fulcrum, the back fingers wrapped); round a pick. */
 const STICK_FINGERS = Float32Array.from([0.88, 0.95, 1, 1, 0.85]);
-const PICK_FINGERS = Float32Array.from([0.72, 0.6, 0.66, 0.7, 0.75]);
+const PICK_FINGERS = Float32Array.from([0.78, 0.82, 0.92, 0.95, 0.8]);
 /** The right hand's fingers from the thumb (low) to the little finger (high), as `per` indexes them. */
 const RH_ORDER = [4, 0, 1, 2, 3];
 /** Who the others are for each player (keys, drums, guitar), the nearest first. */
@@ -778,7 +778,7 @@ export function setKeysMid(x: number) {
 }
 
 /** How the guitar hangs on a player: the neck up this much (rad) from level, and forward this much from straight out to the side. */
-export const HANG = { up: 0.38, forward: 0.2, faceUp: 0.12 };
+export const HANG = { up: 0.55, forward: 0.28, faceUp: 0.12 };
 
 /**
  * The guitar's frame on someone whose belly is at `belly` (world) facing
