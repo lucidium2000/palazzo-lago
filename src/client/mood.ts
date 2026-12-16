@@ -13,7 +13,10 @@
  *  - an insult                     -1   (once per 4 s)
  *  - a slap                        -4   (every one that lands: one slap and a neutral guest is fed up)
  *  - a punch                       -5   (every one that lands)
- *  - taking their drink or food    -4   (one theft, one hit: 3 s per person per player)
+ *  - taking their drink, food or
+ *    money (out of their hand, or
+ *    from in front of them: theft.ts) -4  (one theft, one hit: 3 s per person per player)
+ *  - giving it back quickly        +3   (`returned`: they calm down)
  *  - hurting someone near them
  *    (a witness, within ~6 feet)   -2   (once per 6 s per person)
  *  - you beat them in a fight       → 1
@@ -35,9 +38,9 @@
  * mirror it sets values into (and predicts its own player's moves in).
  */
 
-export type MoodEvent = 'bump' | 'nice' | 'insult' | 'slap' | 'punch' | 'steal' | 'witness' | 'fightWin' | 'fightLoss' | 'finger' | 'smother' | 'gag' | 'fed' | 'splutter';
+export type MoodEvent = 'bump' | 'nice' | 'insult' | 'slap' | 'punch' | 'steal' | 'witness' | 'fightWin' | 'fightLoss' | 'finger' | 'smother' | 'gag' | 'fed' | 'splutter' | 'returned';
 /** (Sent by index: new events go on the end.) */
-export const MOOD_EVENTS: readonly MoodEvent[] = ['bump', 'nice', 'insult', 'slap', 'punch', 'steal', 'witness', 'fightWin', 'fightLoss', 'finger', 'smother', 'gag', 'fed', 'splutter'];
+export const MOOD_EVENTS: readonly MoodEvent[] = ['bump', 'nice', 'insult', 'slap', 'punch', 'steal', 'witness', 'fightWin', 'fightLoss', 'finger', 'smother', 'gag', 'fed', 'splutter', 'returned'];
 
 export type MoodBand = 'unhappy' | 'neutral' | 'happy';
 
@@ -61,6 +64,7 @@ export const MOOD_RULES: Record<MoodEvent, { delta?: number; to?: number; gap: n
   gag: { delta: -1, gap: 2 },
   fed: { delta: +1, gap: 12 },
   splutter: { delta: -2, gap: 4 },
+  returned: { delta: +3, gap: 3 },
 };
 
 /** Drift back toward 5: one point per this long (s) with nothing happening to them. */

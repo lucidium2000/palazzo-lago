@@ -116,6 +116,7 @@ export const MOOD_KEY_TONE: Record<MoodKey, Tone> = {
   dunno_cold: 'unhappy',
   happy: 'happy',
   steal: 'unhappy',
+  steal_money: 'unhappy',
   witness: 'unhappy',
   offer: 'happy',
   offer_ok: 'happy',

@@ -1446,11 +1446,11 @@ export class Dialogue {
    * fine as a caption until it's recorded, like an offer of a drink) a caption with no moving mouth.
    * Returns how long they talk (0: nothing said).
    */
-  moodLine(p: Person, key: MoodKey, o: { caption?: boolean; near?: boolean; recorded?: boolean; group?: string } = {}): number {
+  moodLine(p: Person, key: MoodKey, o: { caption?: boolean; near?: boolean; recorded?: boolean; group?: string; only?: (line: string) => boolean } = {}): number {
     const sp = this.speakerOf(p);
     if (!sp || silent(p)) return 0;
     const has = (l: string) => voices.has(sp.voice, l) || voices.has(sp.alt, l);
-    const list = moodOwn(sp.id, key);
+    const list = o.only ? moodOwn(sp.id, key).filter(o.only) : moodOwn(sp.id, key);
     const rec = list.filter(has);
     const text = rec.length ? rec[Math.floor(Math.random() * rec.length)] : o.caption && !o.recorded && list.length ? list[Math.floor(Math.random() * list.length)] : null;
     if (!text) return 0;
@@ -1468,10 +1468,10 @@ export class Dialogue {
   lastMoodLine: { who: string; key: MoodKey; text: string; recorded: boolean } | null = null;
 
   /**
-   * You took their drink (or their dinner): they turn on you, arms out, a frown, and say so (their
+   * You took their drink (or their dinner, or their money: theftwatch.ts): they turn on you, arms out, a frown, and say so (their
    * "Hey! What do you think you're doing?" once it's recorded; until then their recorded "hey, watch it").
    */
-  stolenFrom(p: Person): number {
+  stolenFrom(p: Person, loot: 'drink' | 'money' = 'drink'): number {
     if (silent(p)) return 0;
     const now = this.d.crowd.now;
     attend(p, now, 4);
@@ -1479,7 +1479,8 @@ export class Dialogue {
     p.angry = Math.max(p.angry, 0.8);
     p.gaspT = Math.max(p.gaspT, 0.5);
     p.snapX = 0.1;
-    const dur = this.moodLine(p, 'steal');
+    // Their money: "Hey! That's my money!" once recorded; meanwhile their theft lines that don't name a drink.
+    const dur = loot === 'money' ? this.moodLine(p, 'steal_money') || this.moodLine(p, 'steal', { only: (l) => !/drink|water|glass/i.test(l) }) : this.moodLine(p, 'steal');
     if (dur > 0) return dur;
     return this.react(p, 'pushed');
   }

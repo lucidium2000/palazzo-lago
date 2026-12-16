@@ -7,7 +7,7 @@
  * Pure logic (no three.js) so it can be unit tested.
  */
 
-export type Provocation = 'pushed' | 'slapped' | 'punched' | 'doused' | 'hit' | 'seat';
+export type Provocation = 'pushed' | 'slapped' | 'punched' | 'doused' | 'hit' | 'seat' | 'stolen';
 
 /** What someone does once they've had enough. */
 export type Response =
@@ -92,6 +92,9 @@ export function provocation(kind: Provocation, power = 0.5): number {
       return 0.22 + 0.1 * power;
     case 'seat':
       return 0.3;
+    // Their drink or their money taken (theft.ts): worse than a shove, about a slap; hot-heads go for you there and then.
+    case 'stolen':
+      return 0.6 + 0.3 * power;
   }
 }
 
