@@ -179,7 +179,24 @@ function rig(o: { xr?: boolean; at?: THREE.Vector3; roomDone?: () => boolean; ro
   const left = mk(0, 'left'),
     right = mk(1, 'right');
   const items: Grabbable[] = [];
+  const lost = new Map<FakeHand, number>();
   const hands = {
+    /** Seconds this hand's been out of tracking's view (hands.ts lostFor). */
+    lostFor: (h: FakeHand) => lost.get(h) ?? 0,
+    lose(h: FakeHand, s: number) {
+      if (s > 0) lost.set(h, s);
+      else lost.delete(h);
+    },
+    /** The grip squeezed (squeezestart): on something sticky already in the hand, regrip. */
+    squeeze(h: FakeHand) {
+      if (h.held?.sticky) h.held.regrip?.(h);
+    },
+    /** The hand source went away (disconnected). */
+    disconnect(h: FakeHand) {
+      const g = h.held;
+      h.held = null;
+      g?.detach?.(h);
+    },
     hands: [left, right],
     register: (g: Grabbable) => (items.push(g), g),
     handFor: (s: 'left' | 'right') => (s === 'left' ? left : right),
@@ -203,7 +220,7 @@ function rig(o: { xr?: boolean; at?: THREE.Vector3; roomDone?: () => boolean; ro
       g.release?.(h, h.pos.clone(), null);
     },
     update() {
-      for (const h of [left, right]) if (h.held?.drag) h.held.drag(h, h.pos.clone());
+      for (const h of [left, right]) if (h.held?.drag && !lost.has(h)) h.held.drag(h, h.pos.clone());
     },
   };
   const world = { groundAt: () => 0, isFree: () => true, waterAt: () => null } as unknown as World;
@@ -304,7 +321,14 @@ describe('your bag (luggage.ts)', () => {
   it('in VR: let go and it stands where it is; grab its handle again to take it (a quick squeeze keeps it in hand)', () => {
     const e = rig({ xr: true });
     e.step(2, { vz: -1.2 });
-    // Squeeze and let go the grip: set down.
+    // Handed to you at the curb: your first squeeze-and-let-go is taking hold of it, not setting it down...
+    e.hands.squeeze(e.right);
+    e.bag.update(0.1);
+    e.hands.release(e.right);
+    expect(e.bag.held).toBe(true);
+    expect(e.right.held).toBe(e.bag.grabbable);
+    // ...the next one sets it down.
+    e.hands.squeeze(e.right);
     e.hands.release(e.right);
     expect(e.bag.held).toBe(false);
     expect(e.right.held).toBeNull();
@@ -330,6 +354,51 @@ describe('your bag (luggage.ts)', () => {
     // The next one sets it down.
     e.hands.release(e.right);
     expect(e.bag.held).toBe(false);
+  });
+
+  it('in VR: taken at the curb by holding the grip, it stays while held; let go of on purpose, it stands', () => {
+    const e = rig({ xr: true });
+    e.step(0.5);
+    e.hands.squeeze(e.right);
+    e.step(3, { vz: -1.2 });
+    expect(e.bag.held).toBe(true);
+    // A long hold then the grip let go (hands.ts only calls release once it's stayed open STICK.gripOff s): down.
+    e.hands.release(e.right);
+    expect(e.bag.held).toBe(false);
+  });
+
+  it('in VR: never dropped by a fast swing of the hand, walking, or the hand lost from view; at your side meanwhile, then back in the hand', () => {
+    const e = rig({ xr: true });
+    e.step(1, { vz: -1.2 });
+    // A wild swing: the hand flung 3 m away for a frame and back.
+    e.right.pos.set(e.feet.x + 3, 1.6, e.feet.z - 2);
+    e.hands.update();
+    e.bag.update(1 / 60);
+    e.step(0.5, { vz: -3 });
+    expect(e.bag.held).toBe(true);
+    expect(e.right.held).toBe(e.bag.grabbable);
+    // Out of view for a few seconds while you walk on: still yours, rolling along at your side (not left behind).
+    e.hands.lose(e.right, 2);
+    const from = e.feet.z;
+    e.step(3, { vz: -1.2 });
+    expect(e.bag.held).toBe(true);
+    expect(e.right.held).toBe(e.bag.grabbable);
+    expect(e.feet.z).toBeLessThan(from - 3);
+    expect(Math.hypot(e.bag.bag.x - e.feet.x, e.bag.bag.z - e.feet.z)).toBeLessThan(1.2);
+    // The hand's back: its grip in the hand again.
+    e.hands.lose(e.right, 0);
+    e.step(1, { vz: -1.2 });
+    expect(gripDistance(e.bag.bag, e.right.pos)).toBeLessThan(1e-6);
+  });
+
+  it('in VR: the hand source going away (switching to controllers) never drops it: it follows you into your right hand again', () => {
+    const e = rig({ xr: true });
+    e.step(1, { vz: -1.2 });
+    e.hands.disconnect(e.right);
+    expect(e.bag.held).toBe(true);
+    e.step(0.2, { vz: -1.2 });
+    expect(e.right.held).toBe(e.bag.grabbable);
+    expect(e.bag.held).toBe(true);
   });
 
   it('sitting down (or a fight, or the water) sets it down beside you; on a screen it comes along again once you are up', () => {

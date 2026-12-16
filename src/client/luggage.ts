@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bagParts, WHEEL_R } from './rollerbag';
 import { BAG_HOME, BAG_R, bagAt, carryBag, deskHand, GRAB_R, gripAt, inSuite, pullBag, standBag, type BagState, type BagWorld, type P3 } from './bagsim';
-import type { Grabbable, Hand, Hands } from './hands';
+import { STICK, type Grabbable, type Hand, type Hands } from './hands';
 import type { Interaction } from './interaction';
 import type { Player } from './player';
 import type { World } from './world';
@@ -14,10 +14,22 @@ import type { World } from './world';
  * VR: it's in your right hand (the watch is on the left), by the top of its
  * telescoped handle, and rolls along behind you on its wheels as you go
  * (bagsim.ts: a trailer behind your hand, round walls and people, never
- * tugging at you). Let go (open your hand, or press and let go the grip) and
- * it stands up on its wheels where it is; close your hand on its handle again
- * (grip, a fist or a pinch) to take it. A quick squeeze-and-let-go picks it
- * up for good (no need to hold the button); the next one sets it down.
+ * tugging at you). Once it's in your hand it sticks (hands.ts Grabbable.sticky):
+ * a loosened grip, a flicker of the grip button, a pinch ending, a fast swing,
+ * a lift ride, a turn or the other hand thumb-walking never drop it, and a hand
+ * lost from tracking keeps it (after a second out of view it rolls along at your
+ * side until the hand's back). Only letting go on purpose stands it up on its
+ * wheels where it is: a tracked hand opened out flat (every finger) for a
+ * moment, or a controller's grip let go of for a quarter second (a quick
+ * squeeze-and-let-go picks it up for good, no need to hold the button; the
+ * next one sets it down). Close your hand on its handle again (grip, a fist or
+ * a pinch) to take it. Handed to you at the curb, your first squeeze is taking
+ * hold of it, never setting it down.
+ *
+ * With the bag in your left hand, thumb-walking (thumbwalk.ts) is off (it
+ * doesn't start while that hand holds something, and its open-hand run would
+ * read as letting go); in your right hand (where it starts) the left hand walks
+ * freely.
  *
  * On a screen it rolls along behind you on its own; I (or clicking it) sets
  * it down or takes it again (within a couple of metres).
@@ -64,6 +76,8 @@ const TAG_COLOR = 0xe8c26a;
 const DESK_REACH = 2.3;
 /** A quick squeeze and let go (s): picks it up for good rather than for as long as you hold the grip. */
 const TAP_S = 0.35;
+/** A tracked hand out of view this long (s): the bag rolls along at your side until it's back (still yours). */
+const LOST_S = 1;
 /** A jump this far in a frame (m): a lift ride, a jump somewhere else. */
 const JUMP_M = 3;
 
@@ -131,6 +145,8 @@ export class Luggage {
   /** Picked up with a quick squeeze: stays in the hand until the next squeeze. */
   private sticky = false;
   private restick = false;
+  /** Put in your hand for you (the curb): the first squeeze takes hold of it, it doesn't set it down. */
+  private fresh = false;
   /** Set down for you (sitting, a fight): on a screen it comes along again once you're up. */
   private autoParked = false;
   private lastFeet: THREE.Vector3 | null = null;
@@ -164,6 +180,21 @@ export class Luggage {
       at: () => self.gripV.set(...xyz(gripAt(self.bag))),
       radius: GRAB_R,
       enabled: () => self.bag.mode !== 'home' && d.player.inXR && !(self.holder && self.holder !== 'desk'),
+      sticky: true,
+      regrip() {
+        // Handed to you, then squeezed: that's taking hold of it (held by the grip now, or for good with a quick squeeze).
+        if (!self.fresh) return;
+        self.fresh = false;
+        self.sticky = false;
+        self.grabbedAt = self.time;
+      },
+      detach(hand) {
+        // The controller or hand source went away: it follows you, and goes back into your right hand when one's there.
+        if (self.holder !== hand) return;
+        self.holder = 'desk';
+        self.sticky = false;
+        self.fresh = false;
+      },
       grab(hand) {
         if (self.bag.mode === 'home') return null;
         self.holder = hand;
@@ -172,6 +203,7 @@ export class Luggage {
         self.grabbedAt = self.time;
         if (!self.restick) self.sticky = false;
         self.restick = false;
+        self.fresh = false;
         d.hands.palmPos(hand, self.handAt);
         d.sound?.('take', self.mesh.position);
         return 'drag';
@@ -181,8 +213,10 @@ export class Luggage {
       },
       release(hand) {
         if (self.holder !== hand) return;
-        // A quick squeeze and let go: it stays in your hand (until the next one).
-        if (!self.sticky && self.time - self.grabbedAt < TAP_S && self.bag.mode === 'held') {
+        // A controller's quick squeeze and let go: it stays in your hand (until the next one). (The let-go comes
+        // STICK.gripOff s after the grip opened: hands.ts. A tracked hand only lets go by opening out: down it goes.)
+        const side = hand.ctrl.userData.handedness === 'left' ? 'left' : 'right';
+        if (!self.sticky && !d.hands.tracked(side) && self.time - self.grabbedAt < TAP_S + STICK.gripOff && self.bag.mode === 'held') {
           self.sticky = true;
           self.restick = true;
           // (Let go for a moment, so it may be taken: then straight back into the same hand.)
@@ -253,6 +287,7 @@ export class Luggage {
     const h = this.holder;
     this.holder = null;
     this.sticky = false;
+    this.fresh = false;
     if (h && h !== 'desk' && h.held === this.grabbable) {
       this.d.hands.empty(h);
       this.d.haptic?.(h, 0.3, 30);
@@ -274,6 +309,7 @@ export class Luggage {
     // (Held as if handed over: opening a tracked hand doesn't drop it until you've closed it on the handle.)
     h.ctrl.userData.given = true;
     this.sticky = true;
+    this.fresh = true;
     // Taken from following you (as you put the headset on): straight behind the hand, the way you face.
     this.placedAt = this.time;
     const yaw = this.facing();
@@ -282,7 +318,7 @@ export class Luggage {
     this.bag = pullBag(bagAt(hand.x - Math.sin(yaw) * 0.6, hand.z - Math.cos(yaw) * 0.6, yaw, fl, 'held'), hand, this.bw);
     if (!this.hinted) {
       this.hinted = true;
-      this.d.vrHint?.(hands.tracked('right') ? 'Your bag is in your right hand: close your hand on the handle, then open it to stand the bag up. Close it on the handle again to take it.' : 'Your bag is in your right hand: squeeze and let go the grip to stand it up; grip its handle to take it again.');
+      this.d.vrHint?.(hands.tracked('right') ? 'Your bag is in your right hand and stays there: to stand it up, open your hand out flat for a moment. Close your hand on the handle to take it again.' : 'Your bag is in your right hand and stays there: to stand it up, squeeze the grip and let go twice. Grip its handle to take it again.');
     }
     return true;
   }
@@ -351,7 +387,9 @@ export class Luggage {
 
     if (this.bag.mode === 'held' && this.holder) {
       let hand: P3;
-      if (this.holder === 'desk' || Math.hypot(this.handAt.x - feet.x, this.handAt.z - feet.z) > 2.5) hand = deskHand(feet.x, feet.z, this.facing(), feet.y);
+      // (Following you; your hand somewhere odd; or your hand out of view a while: at your side, still yours.)
+      const lost = this.holder !== 'desk' && (this.d.hands.lostFor?.(this.holder) ?? 0) > LOST_S;
+      if (this.holder === 'desk' || lost || Math.hypot(this.handAt.x - feet.x, this.handAt.z - feet.z) > 2.5) hand = deskHand(feet.x, feet.z, this.facing(), feet.y);
       else {
         // (Your hand's height over your own floor, put on the floor under the bag.)
         hand = { x: this.handAt.x, y: this.handAt.y - p.floorY + feet.y, z: this.handAt.z };
