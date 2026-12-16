@@ -56,6 +56,8 @@ export const KIT = {
   ride: { x: -0.6, y: 1.13, z: 0.62 },
   kick: { x: 0, y: 0.27, z: 0.835 },
 };
+/** The drum throne's seat (its top over the riser, m): the kit is set up for someone sitting on it. */
+export const THRONE_Y = 0.56;
 /** The pedals (kit frame, on the riser): the kick's under the right foot, the hi-hat's under the left. */
 export const PEDALS = { kick: { x: -0.04, z: 0.42 }, hat: { x: 0.43, z: 0.28 } };
 /** Each piece's tilt toward the drummer (radians: its head faces back toward the throne), as the meshes have it, and radius. */

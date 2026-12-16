@@ -8,10 +8,13 @@ import type { Person } from '../people';
 import type { Player, Viewpoint } from '../player';
 import { newFinger, stepFinger, typingNote, TYPING, type Finger, type FingerEvent } from '../pianokeys';
 import { replyPrompt } from '../replyhud';
-import { STAGE_KEYS, STAGE_KEYS_X, STICK, guitarFrame, type Band } from './band';
+import type { Grabbable } from '../hands';
+import { STICK_GRIP } from './bandpose';
+import { newHeldStick, placeHeld, stickFromGrip, stickFromWrist, stickStates, tipOf, type HeldStick, type StickState } from './drumsticks';
+import { STAGE_KEYS, STAGE_KEYS_X, guitarFrame, type Band } from './band';
 import { chordFromId, chordId, chordName, chordOn, fretting, neckChord, newFret, songKey, voicing, type Chord, type Fret, type Key } from './bandchords';
 import { followYaw, guitarHold } from './guitarhold';
-import { GUITAR, PAD, PADS, heightOver, newHit, newPick, newStriker, newStrum, neckPlace, radialOver, rebound, strike, strumStep, type Hit, type Strum } from './bandhit';
+import { GUITAR, KIT, PAD, PADS, heightOver, newHit, newPick, newStriker, newStrum, neckPlace, radialOver, rebound, strike, strumStep, type Hit, type Strum } from './bandhit';
 import { spotOpen, atSpot } from './bandspot';
 import { BandSynth } from './bandsynth';
 import { INST, drumCode, guitarCode, guitarForm, readDrum, readGuitar, type InstId } from '../net/bandwire';
@@ -116,6 +119,10 @@ export const DRUM_BUTTONS = [
 ] as const;
 const WHO = ['the keys player', 'the drummer', 'the guitarist'];
 const SIDES = ['left', 'right'] as const;
+/** Sat at the drums, the snare is this far under your eyes (m: a drummer's, on a throne). */
+const SNARE_BELOW_EYES = 0.55;
+/** Picked-up sticks go back on the snare when you're this far from the kit (m, your head). */
+const STICK_FAR = 2.5;
 /** Swept tests and fingertips only this close to an instrument (m, from your head). */
 const NEAR = { keys: 1.5, drums: 2.2, guitar: 1.8 };
 
@@ -157,7 +164,6 @@ export class BandPlay {
   private choked = [false, false];
   private gripPos = [new THREE.Vector3(), new THREE.Vector3()];
   private tipPos = [new THREE.Vector3(), new THREE.Vector3()];
-  private stickDir = new THREE.Vector3();
   // Fingertips.
   private tips = [Array.from({ length: 5 }, () => new THREE.Vector3()), Array.from({ length: 5 }, () => new THREE.Vector3())];
   private has = [[false, false, false, false, false], [false, false, false, false, false]];
@@ -250,6 +256,7 @@ export class BandPlay {
         onSelect: () => this.sit(k),
       });
     });
+    this.registerSticks();
     this.listen();
   }
 
@@ -430,7 +437,10 @@ export class BandPlay {
     const myDrums = this.mine(1);
     if (xr && nearKit) this.drumsVR(dt, myDrums);
     else this.liftDrums();
-    band.hideNpcSticks = myDrums ? this.sticks[0].visible || this.sticks[1].visible : !!this.owner[1];
+    this.seatHeight(dt, xr && myDrums);
+    // (A friend at the drums has the band's sticks in their hands; yours are drawn here, and the snare keeps what's left.)
+    band.hideNpcSticks = !!this.owner[1] && this.owner[1] !== this.selfId;
+    void myDrums;
     // Keys: fingertips (anyone's touch plays; the keys are the band's).
     if (xr && this.head.distanceTo(this.keysAt) < NEAR.keys) this.keysVR(dt);
     else this.liftKeys();
@@ -439,6 +449,39 @@ export class BandPlay {
     // Friends at the drums: sticks in their hands.
     this.friendDrums();
   }
+
+  /**
+   * VR at the drums: you're sat at the kit (on its throne), the kit at a
+   * drummer's height for you whether you're standing or sitting for real: the
+   * world comes up (or you come down) so the snare is `SNARE_BELOW_EYES` under
+   * your eyes. Measured when you sit, and again if you change posture (stand
+   * up or sit down for real) for more than a moment (as at the piano).
+   */
+  private seatHeight(dt: number, on: boolean) {
+    const p = this.d.player;
+    if (!on) {
+      if (!this.dropping) return;
+      this.headRef = -1;
+      this.dropWant = 0;
+    } else {
+      this.dropping = true;
+      const eyes = p.headUp;
+      if (this.headRef < 0 || Math.abs(eyes - this.headRef) < 0.2) {
+        if (this.headRef < 0) this.headRef = eyes;
+        this.headOff = 0;
+      } else if ((this.headOff += dt) > 1.5) this.headRef = eyes;
+      this.dropWant = THREE.MathUtils.clamp(this.headRef - (KIT.snare.y + SNARE_BELOW_EYES), 0, 0.7);
+    }
+    p.seatDrop += (this.dropWant - p.seatDrop) * Math.min(1, dt * 3);
+    if (Math.abs(p.seatDrop) < 1e-4) {
+      p.seatDrop = 0;
+      if (!on) this.dropping = false;
+    }
+  }
+  private dropping = false;
+  private dropWant = 0;
+  private headRef = -1;
+  private headOff = 0;
 
   private keyOf(m: SongMaps | null): Key {
     if (!m) return this.noMapKey;
@@ -469,28 +512,106 @@ export class BandPlay {
   // Drums.
   // ---------------------------------------------------------------------------
 
-  private gripOf(side: 'left' | 'right', pos: THREE.Vector3, dir: THREE.Vector3): boolean {
-    const h = this.d.hands.handFor(side);
-    if (!h || h.ctrl.userData.connected === false || h.ctrl.userData.isHand || !h.grip.visible) return false;
-    if (this.d.hands.tracked(side)) return false;
-    h.grip.updateMatrixWorld(true);
-    pos.setFromMatrixPosition(h.grip.matrixWorld);
-    this.q.setFromRotationMatrix(h.grip.matrixWorld);
-    // A stick held in the fist: out along the controller, tipped down a little (the grip space's -z).
-    dir.set(0, -0.42, -1).normalize().applyQuaternion(this.q);
-    return pos.lengthSq() > 0;
+  /**
+   * The sticks: who holds them (drumsticks.ts stickStates) and where they are in
+   * your hands this frame (`held`, false where there's none). Sitting at the
+   * drums puts one in each hand; walking off puts them back on the snare; off
+   * the throne you can pick them up off the snare (a grab) and play with them.
+   */
+  private sticksVR(mine: boolean): void {
+    const { hands } = this.d;
+    for (let s = 0; s < 2; s++) {
+      const side = SIDES[s];
+      const h = hands.handFor(side);
+      const live = !!h && h.ctrl.userData.connected !== false && (hands.tracked(side) || (!h.ctrl.userData.isHand && h.grip.visible));
+      this.handLive[s] = live;
+      this.handBusy[s] = !!h && !!h.held && h.held !== this.stickGrab;
+    }
+    const far = this.head.distanceTo(this.kitAt) > STICK_FAR;
+    const was0 = this.stickState[0],
+      was1 = this.stickState[1];
+    stickStates(this.stickState, { atDrums: mine, hand: this.handLive, busy: this.handBusy, far }, this.stickState);
+    // A picked-up stick put down (walked off with, the hand lost): out of the hand too.
+    for (let s = 0; s < 2; s++) {
+      const was = s ? was1 : was0;
+      if (was === 'picked' && this.stickState[s] === 'down') {
+        const h = this.grabbedBy[s];
+        if (h && h.held === this.stickGrab) hands.empty(h);
+        this.grabbedBy[s] = null;
+      }
+    }
+    for (let s = 0; s < 2; s++) {
+      this.holding[s] = false;
+      if (this.stickState[s] === 'down') continue;
+      const side = SIDES[s];
+      const hs = this.heldStick[s];
+      if (hands.trackedWrist(side, this.wp, this.wq)) stickFromWrist(this.wp, this.wq, side, hs);
+      else {
+        const h = hands.handFor(side);
+        if (!h || !h.grip.visible) continue;
+        h.grip.updateMatrixWorld(true);
+        h.grip.matrixWorld.decompose(this.wp, this.wq, this.v2);
+        stickFromGrip(this.wp, this.wq, hs);
+      }
+      this.holding[s] = true;
+    }
+    this.d.band.sticksTaken = (this.stickState[0] !== 'down' ? 1 : 0) + (this.stickState[1] !== 'down' ? 1 : 0);
+    hands.gripping.left = this.holding[0];
+    hands.gripping.right = this.holding[1];
+  }
+  private stickState: StickState[] = ['down', 'down'];
+  private heldStick: HeldStick[] = [newHeldStick(), newHeldStick()];
+  private holding = [false, false];
+  private handLive = [false, false];
+  private handBusy = [false, false];
+  private grabbedBy: (import('../hands').Hand | null)[] = [null, null];
+  private wp = new THREE.Vector3();
+  private wq = new THREE.Quaternion();
+  private stickGrab!: Grabbable;
+
+  /** How many sticks lie on the snare for you to pick up (none while someone's drumming with them). */
+  private sticksFree(): number {
+    const band = this.d.band;
+    if (this.d.people[1] && band.spots[1].phase === 'playing') return 0;
+    if (this.owner[1] && this.owner[1] !== this.selfId) return 0;
+    return 2 - band.sticksTaken;
+  }
+
+  /** The drumsticks lying on the snare, to pick up. */
+  private registerSticks() {
+    const at = new THREE.Vector3();
+    this.stickGrab = this.d.hands.register({
+      at: () => at.set(0.17, 0.72, 0.45).applyMatrix4(this.d.band.kitFrame),
+      radius: 0.2,
+      enabled: () => this.d.player.inXR && this.sticksFree() > 0,
+      grab: (hand) => {
+        const s = hand.ctrl.userData.handedness === 'left' ? 0 : 1;
+        if (this.stickState[s] !== 'down' || this.sticksFree() <= 0) return null;
+        this.stickState[s] = 'picked';
+        this.grabbedBy[s] = hand;
+        this.d.hud.toast('A drumstick: play the drums with it (or sit on the throne and they’re in both hands)', 'info');
+        return 'drag';
+      },
+      release: (hand) => {
+        const s = hand.ctrl.userData.handedness === 'left' ? 0 : 1;
+        // (At the drums it stays in your hand: you're playing.)
+        if (this.stickState[s] === 'picked') this.stickState[s] = this.mine(1) ? 'auto' : 'down';
+        this.grabbedBy[s] = null;
+      },
+    });
   }
 
   private drumsVR(dt: number, mine: boolean) {
     const pads = this.gamepads();
+    this.sticksVR(mine);
     for (let s = 0; s < 2; s++) {
       const side = SIDES[s];
       const st = this.sticks[s];
-      let present = false;
-      if (mine && this.gripOf(side, this.gripPos[s], this.stickDir)) {
-        // The stick's tip: STICK out from a little behind the grip.
-        const tip = this.tipPos[s].copy(this.gripPos[s]).addScaledVector(this.stickDir, STICK - 0.06);
-        present = true;
+      const present = this.holding[s];
+      if (present) {
+        // The stick's tip, swept through the kit since last frame.
+        const tip = tipOf(this.heldStick[s], this.tipPos[s]);
+        this.gripPos[s].copy(this.heldStick[s].fulcrum);
         const k = this.v.copy(tip).applyMatrix4(this.kitInv);
         const h = strike(this.stickStrikers[s], true, k.x, k.y, k.z, dt, this.time, this.hit);
         if (h.pad >= 0) this.onHit(h, side, true);
@@ -568,8 +689,13 @@ export class BandPlay {
       k.z += p.n.z * b;
     }
     const tip = k.applyMatrix4(this.d.band.kitFrame);
-    this.d.band.stickBetween(st, this.gripPos[s], tip);
+    // (Its full length from the hand, turned to the tip: never stretched.)
+    const hs = this.shown;
+    hs.fulcrum.copy(this.gripPos[s]);
+    hs.dir.copy(tip).sub(hs.fulcrum).normalize();
+    placeHeld(st, hs);
   }
+  private shown = newHeldStick();
 
   private chokeCheck(s: number, k: THREE.Vector3) {
     let on = false;
@@ -634,6 +760,17 @@ export class BandPlay {
     for (const s of this.stickStrikers) s.has = false;
     for (const s of this.handStrikers) s.has = false;
     if (this.sticks[0].visible || this.sticks[1].visible) this.sticks[0].visible = this.sticks[1].visible = false;
+    // Out of reach of the kit (or out of VR): any stick in your hand goes back on the snare.
+    if (this.stickState[0] !== 'down' || this.stickState[1] !== 'down') {
+      for (let s = 0; s < 2; s++) {
+        const h = this.grabbedBy[s];
+        if (h && h.held === this.stickGrab) this.d.hands.empty(h);
+        this.grabbedBy[s] = null;
+        this.stickState[s] = 'down';
+      }
+      this.d.band.sticksTaken = 0;
+      this.d.hands.gripping.left = this.d.hands.gripping.right = false;
+    }
   }
 
   /** A screen's drum hit: by key or tap. */
@@ -662,12 +799,12 @@ export class BandPlay {
         this.friendSticks[i].visible = false;
         continue;
       }
-      // Out of the fist on the thumb's side, pointing ahead and a little down.
-      this.v.copy(frame.across).multiplyScalar(0.75).addScaledVector(frame.fwd, 0.5);
-      this.v.y -= 0.25;
-      this.v.normalize();
-      this.v2.copy(frame.pos).addScaledVector(this.v, STICK - 0.06);
-      this.d.band.stickBetween(this.friendSticks[i], frame.pos, this.v2);
+      // In the fist as a drummer holds one (as the band's drummer does: bandpose.ts STICK_GRIP): across the
+      // palm from its heel, out between thumb and index, ahead of the knuckles.
+      const hs = this.shown;
+      hs.fulcrum.copy(frame.pos);
+      hs.dir.copy(frame.across).multiplyScalar(Math.cos(STICK_GRIP.across)).addScaledVector(frame.fwd, Math.sin(STICK_GRIP.across)).normalize();
+      placeHeld(this.friendSticks[i], hs);
     }
   }
 

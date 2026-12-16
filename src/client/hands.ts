@@ -171,6 +171,19 @@ export class Hands {
     return 'ctrl';
   }
 
+  /** Something held in the hand that isn't a grab (your drumsticks at the drums: party/bandplay.ts): the controller hand makes a fist round it. */
+  readonly gripping = { left: false, right: false };
+
+  /** The tracked wrist joint's world pose into `p`, `q` (hand tracking only; false otherwise). No allocation. */
+  trackedWrist(side: 'left' | 'right', p: THREE.Vector3, q: THREE.Quaternion): boolean {
+    const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
+    const j = hs?.joints?.['wrist'];
+    if (!j?.visible) return false;
+    j.updateWorldMatrix(true, false);
+    j.matrixWorld.decompose(p, q, _hp);
+    return true;
+  }
+
   /** The wrist's world pose (for the avatar's forearm, and for your friend's view of you). */
   wristPose(side: 'left' | 'right'): { p: THREE.Vector3; q: THREE.Quaternion } | null {
     const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
@@ -276,8 +289,9 @@ export class Hands {
     if (tracked) return tracked;
     const h = this.handFor(side);
     const pose = gamepad ? controllerPose(gamepad) : ([...OPEN] as FingerPose);
-    // Holding something: the hand closes around it.
+    // Holding something: the hand closes around it (a drumstick: a fist round it, the index and thumb the fulcrum).
     if (h?.carried || h?.held) for (let i = 0; i < 5; i++) pose[i] = Math.max(pose[i], i === 0 ? 0.55 : 0.6);
+    if (this.gripping[side]) for (let i = 0; i < 5; i++) pose[i] = Math.max(pose[i], i === 0 ? 0.7 : i === 1 ? 0.72 : 0.85);
     return pose;
   }
 

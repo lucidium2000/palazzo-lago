@@ -1,3 +1,4 @@
+import { THRONE_Y } from '../party/bandhit';
 import * as THREE from 'three';
 import { textSign } from '../panel';
 import type { Quality } from '../quality';
@@ -162,6 +163,8 @@ export function registerPool(world: World) {
     if (b.role === 'keys') world.addBox(b.x + Math.sin(b.yaw) * 0.42, b.z + Math.cos(b.yaw) * 0.42, 1.05, 0.34, b.yaw, 'band');
     // (The kit in front of the throne: the throne itself is free, so a player can take the drummer's place.)
     if (b.role === 'drums') world.addBox(b.x, b.z + 0.58, 1.45, 0.62, 0, 'band');
+    // (The throne's a seat: walk onto it and you sit at the kit, facing it; party/bandplay.ts brings the kit to your hands.)
+    if (b.role === 'drums') world.addSeat(b.x, b.z, 0.22, STAGE.y + b.riser + THRONE_Y, b.yaw, 'drum throne');
     // (No collider where they stand: push them aside and the spot's yours: party/band.ts.)
   }
   for (const [x, z] of TRUSS) world.addCircle(x, z, 0.09, 'stage');

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { STAGE } from '../areas/pool';
 import type { Person } from '../people';
 import { KEY_LAYOUT, LOW } from '../pianokeys';
-import { GUITAR, KIT as KITN, PAD, PADS, PEDALS } from './bandhit';
+import { GUITAR, KIT as KITN, PAD, PADS, PEDALS, THRONE_Y } from './bandhit';
 import { chordOn, songKey, type Chord, type Key } from './bandchords';
 import {
   LOOK,
@@ -79,7 +79,7 @@ export interface BandHost {
 }
 
 /** Seat height of the drum throne (its top, over the riser). */
-export const THRONE = 0.56;
+export const THRONE = THRONE_Y;
 /** The stick's length (m). */
 export const STICK_LEN = 0.4;
 /** The kit's keys origin offset (pianokeys' frame): the stage keyboard's middle. */

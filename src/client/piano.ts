@@ -607,9 +607,12 @@ export class Piano {
   private seatHeight(dt: number, on: boolean) {
     const p = this.d.player;
     if (!on) {
+      // (Only undoing our own drop: something else may be seating you, the drum throne: party/bandplay.ts.)
+      if (!this.dropping) return;
       this.headRef = -1;
       this.dropWant = 0;
     } else {
+      this.dropping = true;
       const eyes = p.headUp; // above your feet (the settled height: xrheight.ts)
       if (this.headRef < 0 || Math.abs(eyes - this.headRef) < 0.2) {
         if (this.headRef < 0) this.headRef = eyes;
@@ -619,8 +622,12 @@ export class Piano {
       this.dropWant = THREE.MathUtils.clamp(this.headRef - (this.keysAt.y + KEYS_BELOW_EYES), 0, 0.7);
     }
     p.seatDrop += (this.dropWant - p.seatDrop) * Math.min(1, dt * 3);
-    if (Math.abs(p.seatDrop) < 1e-4) p.seatDrop = 0;
+    if (Math.abs(p.seatDrop) < 1e-4) {
+      p.seatDrop = 0;
+      if (!on) this.dropping = false;
+    }
   }
+  private dropping = false;
 
   /** Every key you hold, let go (leaving, losing the hands). */
   allOff() {

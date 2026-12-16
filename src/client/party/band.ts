@@ -4,7 +4,7 @@ import { BAND, STAGE } from '../areas/pool';
 import type { Person } from '../people';
 import { BLACK_H, BLACK_L, BLACK_W, DIP, KEY_LAYOUT, LOW, WHITE_L, WHITE_W, isBlack } from '../pianokeys';
 import type { Beat } from './beat';
-import { GUITAR, KIT as KITN, PAD, PADS, PEDALS, RADIUS, flutter, wobble } from './bandhit';
+import { GUITAR, KIT as KITN, PAD, PADS, PEDALS, RADIUS, THRONE_Y, flutter, wobble } from './bandhit';
 import { guitarAt, newSpot, pushSpot, stepSpot, SPOT, type Spot } from './bandspot';
 import { Performers, setKeysMid } from './bandact';
 import { turnWorld } from './showanim';
@@ -80,7 +80,7 @@ const KIT = {
   ride: v3(KITN.ride),
 };
 /** The throne's height: a touch high (the kit is set up for standing players too). */
-export const SEAT_Y = 0.56;
+export const SEAT_Y = THRONE_Y;
 const UP = new THREE.Vector3(0, 1, 0);
 /** Turns geometry built upright (its axis along y) to face along pad `pad`'s normal. */
 const faceOf = (pad: number) => new THREE.Quaternion().setFromUnitVectors(UP, v3(PADS[pad].n));
@@ -726,7 +726,7 @@ export class Band {
     st.visible = true;
   }
 
-  /** He's off his stool: the sticks lie crossed on the snare (or a player has them). */
+  /** He's off his stool: the sticks lie crossed on the snare (less any a player has picked up; a friend at the drums has them). */
   private sticksDown() {
     if (this.hideNpcSticks) {
       this.sticks[0].visible = this.sticks[1].visible = false;
@@ -734,15 +734,20 @@ export class Band {
     }
     const c = this.t[0].copy(KIT.snare).applyMatrix4(this.kitFrame);
     for (let i = 0; i < 2; i++) {
+      if (i < this.sticksTaken) {
+        this.sticks[1 - i].visible = false;
+        continue;
+      }
       const a = (i ? -1 : 1) * 0.35;
       const dx = Math.sin(a) * STICK * 0.5,
         dz = Math.cos(a) * STICK * 0.5;
       this.t[1].set(c.x - dx, c.y + 0.01, c.z - dz);
       this.t[6].set(c.x + dx, c.y + 0.01 + (i ? 0.012 : 0), c.z + dz);
-      this.stickBetween(this.sticks[i], this.t[1], this.t[6]);
+      this.stickBetween(this.sticks[1 - i], this.t[1], this.t[6]);
     }
   }
-
+  /** How many of the sticks a player has picked up (bandplay.ts): the rest lie on the snare. */
+  sticksTaken = 0;
 
   /** Where the guitar is now. */
   get guitarWhere(): 'member' | 'player' | 'stand' {
