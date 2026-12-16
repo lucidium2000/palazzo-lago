@@ -50,10 +50,11 @@ const _w = new THREE.Vector3(),
 
 /** The hand's frame from its bones' world positions (null if the rig hasn't the bones). Bones' world matrices must be current. */
 export function palmFrame(b: Bones, side: 'L' | 'R', out?: PalmFrame): PalmFrame | null {
-  const wrist = b[`Wrist${side}`],
-    mid = b[`Middle2${side}`],
-    idx = b[`Index2${side}`],
-    pinky = b[`Pinky2${side}`];
+  const N = HAND_NAMES[side];
+  const wrist = b[N.wrist],
+    mid = b[N.mid2],
+    idx = b[N.idx2],
+    pinky = b[N.pinky2];
   if (!wrist || !mid || !idx || !pinky) return null;
   const o = out ?? { pos: new THREE.Vector3(), fwd: new THREE.Vector3(), across: new THREE.Vector3(), palm: new THREE.Vector3() };
   _w.setFromMatrixPosition(wrist.matrixWorld);
@@ -75,6 +76,23 @@ export function palmFrame(b: Bones, side: 'L' | 'R', out?: PalmFrame): PalmFrame
     .addScaledVector(o.palm, GRIP.out * (len / 0.148));
   return o;
 }
+
+/** The hand's bone names per side (looked up without building strings every frame). */
+const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'] as const;
+function names(S: 'L' | 'R') {
+  return {
+    wrist: `Wrist${S}`,
+    mid2: `Middle2${S}`,
+    idx2: `Index2${S}`,
+    pinky2: `Pinky2${S}`,
+    /** The palm's bones (Index1 .. Pinky1, Thumb1). */
+    meta: [...FINGERS.map((f) => `${f}1${S}`), `Thumb1${S}`],
+    /** Each finger's three segments (2, 3, 4). */
+    segs: FINGERS.map((f) => [2, 3, 4].map((k) => `${f}${k}${S}`)),
+    thumb: [`Thumb2${S}`, `Thumb3${S}`],
+  };
+}
+const HAND_NAMES = { L: names('L'), R: names('R') };
 
 const _f = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(), across: new THREE.Vector3(), palm: new THREE.Vector3() };
 const _x = new THREE.Vector3(),
@@ -183,6 +201,10 @@ function rest(b: THREE.Object3D): THREE.Quaternion {
   return (b.userData.rest ??= b.quaternion.clone().normalize()) as THREE.Quaternion;
 }
 
+function restP(b: THREE.Object3D): THREE.Vector3 {
+  return (b.userData.restP ??= b.position.clone()) as THREE.Vector3;
+}
+
 function turn(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
   _qa.setFromAxisAngle(axis, angle);
   bone.getWorldQuaternion(_qb).premultiply(_qa);
@@ -201,33 +223,39 @@ function turn(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
  */
 export function gripFingers(b: Bones, side: 'L' | 'R', amount: number, per?: ArrayLike<number>) {
   const k = Math.max(0, Math.min(1, amount));
-  const names = ['Index', 'Middle', 'Ring', 'Pinky'];
+  const N = HAND_NAMES[side];
   // (The palm's bones too, so the knuckles hold still on the wrist: the grip is measured from them.)
   // (Their positions too: some clips carry translation tracks that shift the knuckles a few mm.)
-  for (const n of [...names, 'Thumb']) {
-    const bone = b[`${n}1${side}`];
-    if (bone) bone.quaternion.copy(rest(bone));
-    for (const s of [1, 2]) {
-      const k = b[`${n}${s}${side}`];
-      if (k) k.position.copy((k.userData.restP ??= k.position.clone()) as THREE.Vector3);
+  for (let i = 0; i < 5; i++) {
+    const bone = b[N.meta[i]];
+    if (bone) {
+      bone.quaternion.copy(rest(bone));
+      bone.position.copy(restP(bone));
     }
   }
-  for (const n of names) for (const s of [2, 3, 4]) {
-    const bone = b[`${n}${s}${side}`];
-    if (bone) bone.quaternion.copy(rest(bone));
+  for (let f = 0; f < 4; f++)
+    for (let s = 0; s < 3; s++) {
+      const bone = b[N.segs[f][s]];
+      if (!bone) continue;
+      bone.quaternion.copy(rest(bone));
+      if (s === 0) bone.position.copy(restP(bone));
+    }
+  for (let s = 0; s < 2; s++) {
+    const bone = b[N.thumb[s]];
+    if (bone) {
+      bone.quaternion.copy(rest(bone));
+      if (s === 0) bone.position.copy(restP(bone));
+    }
   }
-  for (const s of [2, 3]) {
-    const bone = b[`Thumb${s}${side}`];
-    if (bone) bone.quaternion.copy(rest(bone));
-  }
-  const wrist = b[`Wrist${side}`];
+  const wrist = b[N.wrist];
   wrist?.updateMatrixWorld(true);
   if (k < 1e-3) return;
   const f = palmFrame(b, side, _f);
   if (!f) return;
-  for (const n of names) {
-    const segs = [2, 3, 4].map((s) => b[`${n}${s}${side}`]);
-    const [s2, s3] = segs;
+  for (let fi = 0; fi < 4; fi++) {
+    const segs = N.segs[fi];
+    const s2 = b[segs[0]],
+      s3 = b[segs[1]];
     if (!s2 || !s3) continue;
     // This finger's bend axis: square to its first segment and the palm's normal (tip toward the palm).
     _a.setFromMatrixPosition(s2.matrixWorld);
@@ -238,12 +266,15 @@ export function gripFingers(b: Bones, side: 'L' | 'R', amount: number, per?: Arr
     _u.normalize().cross(f.palm).normalize();
     // (u = dir × palm: turning about it by +θ swings dir toward the palm.)
     // (Each finger its own share of the curl, when given: index, middle, ring, pinky, thumb.)
-    const kf = per ? k * per[names.indexOf(n)] : k;
-    segs.forEach((bone, j) => bone && turn(bone, _u, CURL.fingers[j] * kf));
+    const kf = per ? k * per[fi] : k;
+    for (let j = 0; j < 3; j++) {
+      const bone = b[segs[j]];
+      if (bone) turn(bone, _u, CURL.fingers[j] * kf);
+    }
   }
   // The thumb: across the front of the fist.
-  const t2 = b[`Thumb2${side}`],
-    t3 = b[`Thumb3${side}`];
+  const t2 = b[N.thumb[0]],
+    t3 = b[N.thumb[1]];
   if (t2 && t3) {
     _a.setFromMatrixPosition(t2.matrixWorld);
     _b.setFromMatrixPosition(t3.matrixWorld);

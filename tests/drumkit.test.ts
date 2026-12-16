@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BAND } from '../src/client/areas/pool';
-import { Band } from '../src/client/party/band';
+import { Band, SEAT_Y } from '../src/client/party/band';
 import { BELL, KIT, PAD, PADS, RIM, newHit, newStriker, strike } from '../src/client/party/bandhit';
 import { DRUM_BUTTONS, DRUM_KEYMAP } from '../src/client/party/bandplay';
 import { ART, KIT_SOUNDS, MIX, RoundRobin, SIDESTICK_VEL, chokes, layerGain, manifestOk, pickLayer, planHit, soundFor, type KitManifest } from '../src/client/party/drumkit';
@@ -63,9 +63,9 @@ describe('the kit is laid out right-handed, as the drummer sees it', () => {
     expect(Math.sign(side(KIT.ride))).toBe(Math.sign(side(KIT.floor)));
   });
 
-  it('heights a standing player can reach too: the snare about hip height, hat above it, heads facing the throne', () => {
-    expect(KIT.snare.y).toBeGreaterThanOrEqual(0.72);
-    expect(KIT.snare.y).toBeLessThanOrEqual(0.85);
+  it('a sit-down kit for its throne: the snare a hand or so over the seat, hat above it, heads facing the throne', () => {
+    expect(KIT.snare.y - SEAT_Y).toBeGreaterThanOrEqual(0.1);
+    expect(KIT.snare.y - SEAT_Y).toBeLessThanOrEqual(0.2);
     expect(KIT.hat.y).toBeGreaterThan(KIT.snare.y + 0.12);
     for (const p of PADS) {
       if (p.id === PAD.kick) continue;

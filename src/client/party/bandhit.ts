@@ -9,8 +9,8 @@
  *   drummer sees it: the hi-hat on his left with the crash above it, the
  *   snare between his knees just left of centre, the kick in the middle with
  *   the two rack toms over it (high left, mid right), the floor tom on his
- *   right under the ride. Set a little higher than a sit-down kit, so a
- *   player standing at it (VR) reaches the snare too.
+ *   right under the ride. At a sit-down kit's height for its throne (in VR
+ *   the throne seats you: bandplay.ts brings the kit up to your hands).
  * - A strike is swept: the stick tip's (or a fingertip's) path from last
  *   frame to this one is tested against each disc, so a fast stick can't
  *   pass through a drum between two frames. It counts only coming down from
@@ -47,17 +47,17 @@ export const PAD_COUNT = 8;
 
 /** Where the drummer's sticks land (kit frame: +x his left): the heads' and cymbals' centres. */
 export const KIT = {
-  snare: { x: 0.17, y: 0.76, z: 0.37 },
-  hat: { x: 0.45, y: 0.98, z: 0.29 },
-  tom1: { x: 0.15, y: 0.97, z: 0.6 },
-  tom2: { x: -0.16, y: 0.97, z: 0.6 },
-  floor: { x: -0.45, y: 0.7, z: 0.36 },
-  crash: { x: 0.55, y: 1.33, z: 0.66 },
-  ride: { x: -0.58, y: 1.22, z: 0.56 },
+  snare: { x: 0.17, y: 0.7, z: 0.45 },
+  hat: { x: 0.46, y: 0.9, z: 0.37 },
+  tom1: { x: 0.15, y: 0.92, z: 0.66 },
+  tom2: { x: -0.16, y: 0.92, z: 0.66 },
+  floor: { x: -0.46, y: 0.66, z: 0.44 },
+  crash: { x: 0.56, y: 1.25, z: 0.72 },
+  ride: { x: -0.6, y: 1.13, z: 0.62 },
   kick: { x: 0, y: 0.27, z: 0.835 },
 };
 /** The pedals (kit frame, on the riser): the kick's under the right foot, the hi-hat's under the left. */
-export const PEDALS = { kick: { x: -0.04, z: 0.36 }, hat: { x: 0.42, z: 0.2 } };
+export const PEDALS = { kick: { x: -0.04, z: 0.42 }, hat: { x: 0.43, z: 0.28 } };
 /** Each piece's tilt toward the drummer (radians: its head faces back toward the throne), as the meshes have it, and radius. */
 export const TILT = { snare: 0.1, hat: 0.06, tom1: 0.32, tom2: 0.32, floor: 0.05, crash: 0.28, ride: 0.2 };
 export const RADIUS = { snare: 0.17, hat: 0.17, tom1: 0.13, tom2: 0.14, floor: 0.19, crash: 0.22, ride: 0.25, kick: 0.255 };

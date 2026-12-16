@@ -408,6 +408,7 @@ export class BandPlay {
     this.time += dt;
     const { player, band, camera } = this.d;
     camera.getWorldPosition(this.head);
+    band.viewer.copy(this.head);
     const near = this.head.distanceTo(this.kitAt) < 14;
     if (near) {
       this.synth.prepare();
