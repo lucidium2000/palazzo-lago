@@ -420,6 +420,12 @@
   "p": 1
  },
  {
+  "id": "42a945b4",
+  "voice": "el_bartender",
+  "text": "Hey! That's the tip jar. Put it back.",
+  "p": 1
+ },
+ {
   "id": "4318961b",
   "voice": "el_bartender",
   "text": "Can I get you something while you're here?",
@@ -6774,6 +6780,12 @@
   "p": 1
  },
  {
+  "id": "cf390152",
+  "voice": "el_croupier",
+  "text": "Monsieur! Those chips are not yours.",
+  "p": 1
+ },
+ {
   "id": "d1a054a2",
   "voice": "el_croupier",
   "text": "The blackjack tables are right in the middle of the pit.",
@@ -7774,6 +7786,12 @@
   "voice": "el_dale",
   "text": "We should go out on the terrace for the fountains.",
   "p": 2
+ },
+ {
+  "id": "5fdeea80",
+  "voice": "el_dale",
+  "text": "Those are my chips, son. Put 'em back.",
+  "p": 1
  },
  {
   "id": "60700ce2",
@@ -9198,6 +9216,12 @@
   "p": 1
  },
  {
+  "id": "337de4f1",
+  "voice": "el_dealer",
+  "text": "Hey! Those chips belong to a player. Put them back.",
+  "p": 1
+ },
+ {
   "id": "34da9d04",
   "voice": "el_dealer",
   "text": "You're welcome! Good luck.",
@@ -10128,6 +10152,12 @@
   "p": 1
  },
  {
+  "id": "fb3503ac",
+  "voice": "el_desk_elena",
+  "text": "Excuse me! That money isn't yours.",
+  "p": 1
+ },
+ {
   "id": "fb7531b1",
   "voice": "el_desk_elena",
   "text": "Very well, thank you. A lovely evening.",
@@ -10257,6 +10287,12 @@
   "id": "36f366c4",
   "voice": "el_desk_marco",
   "text": "Evening! Checking in?",
+  "p": 1
+ },
+ {
+  "id": "41c1fed4",
+  "voice": "el_desk_marco",
+  "text": "Hey! That money isn't yours.",
   "p": 1
  },
  {
@@ -10918,6 +10954,12 @@
   "voice": "el_destiny",
   "text": "Don't ask.",
   "p": 2
+ },
+ {
+  "id": "348ff832",
+  "voice": "el_destiny",
+  "text": "Excuse you! That's my money!",
+  "p": 1
  },
  {
   "id": "34bf88cb",
@@ -13570,6 +13612,12 @@
   "voice": "el_eleanor",
   "text": "Then I'm due!",
   "p": 2
+ },
+ {
+  "id": "62aad3fa",
+  "voice": "el_eleanor",
+  "text": "I beg your pardon! Those are my chips, young man.",
+  "p": 1
  },
  {
   "id": "63037edc",
@@ -16314,6 +16362,12 @@
   "p": 2
  },
  {
+  "id": "ae9725ea",
+  "voice": "el_kayla",
+  "text": "Hey! That's my money! Give it back!",
+  "p": 1
+ },
+ {
   "id": "aeaf1c4e",
   "voice": "el_kayla",
   "text": "Then I'm due!",
@@ -18828,6 +18882,12 @@
   "p": 2
  },
  {
+  "id": "ced73665",
+  "voice": "el_marcus",
+  "text": "Yo! Those are my chips, bro!",
+  "p": 1
+ },
+ {
   "id": "cf1837a5",
   "voice": "el_marcus",
   "text": "[yelling] Security! This guy's assaulting people!",
@@ -19648,6 +19708,12 @@
   "voice": "el_margo",
   "text": "Hand blown, every flower.",
   "p": 2
+ },
+ {
+  "id": "2ec3ca69",
+  "voice": "el_margo",
+  "text": "Honey, those are my chips!",
+  "p": 1
  },
  {
   "id": "3058b7bf",
@@ -21417,6 +21483,12 @@
   "id": "3e58dd94",
   "voice": "el_nixie",
   "text": "Yes! Quick, before they pull me back on!",
+  "p": 1
+ },
+ {
+  "id": "3f61fbdb",
+  "voice": "el_nixie",
+  "text": "Hey! That's my money! Give it back!",
   "p": 1
  },
  {
@@ -23316,6 +23388,12 @@
   "p": 1
  },
  {
+  "id": "c27a2712",
+  "voice": "el_priya",
+  "text": "Um, those are my chips. Put them back.",
+  "p": 1
+ },
+ {
   "id": "c28656cf",
   "voice": "el_priya",
   "text": "This carpet is wild.",
@@ -24909,6 +24987,12 @@
   "id": "74142bab",
   "voice": "el_reggie",
   "text": "[amused] Ah, someone enjoying their evening.",
+  "p": 1
+ },
+ {
+  "id": "745cef75",
+  "voice": "el_reggie",
+  "text": "I say! Those chips are mine!",
   "p": 1
  },
  {
@@ -27666,6 +27750,12 @@
   "p": 2
  },
  {
+  "id": "c8ffd5ba",
+  "voice": "el_rosa",
+  "text": "Oye! That's my money!",
+  "p": 1
+ },
+ {
   "id": "ca0f45fa",
   "voice": "el_rosa",
   "text": "Right on. Right on.",
@@ -29031,6 +29121,12 @@
   "id": "53743c55",
   "voice": "el_sal",
   "text": "A picture? Sure, kid. Old Sal still photographs good.",
+  "p": 1
+ },
+ {
+  "id": "54b4e6d6",
+  "voice": "el_sal",
+  "text": "Hey! That's my money, kid. Put it back.",
   "p": 1
  },
  {
@@ -30762,6 +30858,12 @@
   "p": 1
  },
  {
+  "id": "4f75dee2",
+  "voice": "el_security",
+  "text": "Those chips aren't yours. Put them back. Now.",
+  "p": 1
+ },
+ {
   "id": "50739bda",
   "voice": "el_security",
   "text": "Step back. Now.",
@@ -31228,6 +31330,12 @@
   "voice": "el_security",
   "text": "Craps is at the back of the pit, past roulette. Just follow the shouting.",
   "p": 2
+ },
+ {
+  "id": "026010ff",
+  "voice": "el_stickman",
+  "text": "Hey! Those chips ain't yours, pal!",
+  "p": 1
  },
  {
   "id": "027f6c18",
@@ -34554,6 +34662,12 @@
   "p": 1
  },
  {
+  "id": "f141b419",
+  "voice": "el_tommy",
+  "text": "Hey! That's my money! I need that!",
+  "p": 1
+ },
+ {
   "id": "f22f386d",
   "voice": "el_tommy",
   "text": "Ow! Dude, that hurt!",
@@ -35182,6 +35296,12 @@
   "voice": "el_vinnie",
   "text": "I'm betting seventeen next.",
   "p": 2
+ },
+ {
+  "id": "40e2a834",
+  "voice": "el_vinnie",
+  "text": "Hey! That's my money, pal! Put it back!",
+  "p": 1
  },
  {
   "id": "433e4520",
@@ -37230,6 +37350,12 @@
   "p": 1
  },
  {
+  "id": "834e0222",
+  "voice": "el_waiter",
+  "text": "Excuse me! That money belongs to a guest.",
+  "p": 1
+ },
+ {
   "id": "84f6259f",
   "voice": "el_waiter",
   "text": "[calling out] Security! Over here, quickly!",
@@ -37695,6 +37821,12 @@
   "id": "4343af70",
   "voice": "el_waitress",
   "text": "[laughs] Ha ha!",
+  "p": 1
+ },
+ {
+  "id": "4502794c",
+  "voice": "el_waitress",
+  "text": "Hey! That's somebody's money, mister!",
   "p": 1
  },
  {

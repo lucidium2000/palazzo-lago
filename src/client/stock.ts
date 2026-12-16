@@ -79,8 +79,8 @@ export interface StockDeps {
   /** Where you're standing (feet). */
   feet: () => THREE.Vector3;
   sound: { play(name: 'clink' | 'thunk', at: THREE.Vector3, opts?: { volume?: number; rate?: number }): unknown };
-  /** You took something of theirs (a diner's plate, the drink in a guest's hand): they react. */
-  onSnatch?: (p: Person) => void;
+  /** You took something of theirs (a diner's plate, the drink in a guest's hand): they react. `obj`: what's now in your hand. */
+  onSnatch?: (p: Person, obj?: Item | Drink) => void;
   /** You handed someone a drink (you bought it, now it's theirs): they thank you, the boys count it as a round. */
   onGive?: (p: Person) => void;
 }
@@ -302,7 +302,7 @@ export class Stock {
     this.stats.taken++;
     if (s.restock > 0) this.hide(s);
     const owner = s.owner?.();
-    if (owner && !owner.culled) this.d.onSnatch?.(owner);
+    if (owner && !owner.culled) this.d.onSnatch?.(owner, out.obj);
     this.capLive();
     return out;
   }
@@ -358,6 +358,11 @@ export class Stock {
     clear('drink', Stock.MAX_DRINKS);
   }
 
+  /** Taken off a display here (or a gift): free to take, nobody's in particular (theftwatch.ts). */
+  promoted(o: object): boolean {
+    return this.live.some((l) => l.it === o || l.drink === o);
+  }
+
   /** Promoted things of yours still about (tests, tuning). */
   get liveCount() {
     return { loose: this.live.filter((l) => l.it && !l.it.gone).length, drinks: this.live.filter((l) => l.drink?.group.parent).length };
@@ -391,7 +396,7 @@ export class Stock {
     this.snatched.set(p, this.time);
     this.live.push({ drink });
     this.stats.snatched++;
-    this.d.onSnatch?.(p);
+    this.d.onSnatch?.(p, drink);
     this.capLive();
     const g = Object.assign(Object.create(null), grab, { obj: drink }) as Grabbable & { obj: Drink };
     if (hand) return g;

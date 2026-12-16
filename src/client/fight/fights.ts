@@ -366,6 +366,19 @@ export class Fights {
     p.angry = Math.max(p.angry, Math.min(1, a.level));
   }
 
+  /** Given back what you took from them (theft.ts): they cool down (not mid-fight: that's settled with fists). */
+  calm(p: Person) {
+    if (this.local.has(p) || this.remoteBy.has(p)) return;
+    this.anger.get(p)?.vent(0.15);
+    p.angry = Math.min(p.angry, 0.15);
+  }
+
+  /** Staff whose takings (or a guest's chips by them) you pocketed: they call security over (unless it's on its way). */
+  summonSecurity(caller: Person) {
+    if (caller.driven || this.you.out) return;
+    this.callSecurity(caller);
+  }
+
   /** How wound up someone is here (0..2; tests, the debug view). */
   angerLevel(p: Person): number {
     return this.anger.get(p)?.level ?? 0;

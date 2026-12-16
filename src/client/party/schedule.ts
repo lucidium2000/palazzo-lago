@@ -4,18 +4,20 @@
  * The party starts when the first of you comes out to the pool. The night:
  *
  *   0:00  the DJ drops "No Tomorrow" (deck A) from its top
- *   1:29.25 the countdown board lights up and starts ticking, with the DJ's
- *         air horn (countAt: a beat before he speaks)
- *   1:30  the DJ on the mic, over the booth's stacks: "...in one minute... Nixie
+ *   ~0:59 the countdown board lights up at exactly 1:00 and starts ticking down
+ *         to her walk-on, with the DJ's air horn (countAt: a beat before he
+ *         speaks; her walk-on is COUNT_FROM_S after it, on the DJ's bar line)
+ *   ~1:00 the DJ on the mic, over the booth's stacks: "...in one minute... Nixie
  *         Vale!" (the music ducks under it; the crowd cheers, and its chatter
  *         turns to "one minute!"), the clock already running
- *   1:33  the dancers start drifting over to her stage, a few at a time, and
+ *   ~1:03 the dancers start drifting over to her stage, a few at a time, and
  *         more guests wander in from the deck's edges; all there by the fade
- *   2:30  the DJ pulls deck A's fader down over six seconds (FADE)
- *   2:36  the decks are silent: the crowd's noise, clapping, the band walking
- *         on, then her (the walk-on roar)
- *   ~2:44 her set (the concert's songs, from her stage's PA), on the DJ's bar
- *         line: `lead` after the party started (nightTimes)
+ *   ~1:50 the DJ pulls deck A's fader down over six seconds (FADE)
+ *   ~1:56 the decks are silent: the crowd's noise, clapping, the band walking
+ *         on, then her (the walk-on roar, as the board hits 0:00)
+ *   ~2:03 her set (the concert's songs, from her stage's PA), two of the DJ's
+ *         bars after her walk-on, on his bar line: `lead` after the party
+ *         started (nightTimes)
  *   +2:55 her song starts fading out (setlist.ts SET_FADE: 5 s) ...
  *   +3:00 ... and is gone (SET_CUT: her music is cut to 180 s, `liveLen`): she
  *         waves and walks off, and the whole crowd gives her a loud ovation
@@ -25,7 +27,7 @@
  *         (deck C) from the booth's stacks under the applause's tail, and the
  *         crowd drifts back to his floor
  *   then  the night goes round again: "No Tomorrow" from its top as One More
- *         Drop ends, the call at 1:30, her set...
+ *         Drop ends, the call at ~1:00, her set...
  *
  * A Plan is just the wall-clock time her first set starts (the party started
  * `lead` before it); every set after it follows a cycle later (`lead` + her
@@ -46,20 +48,24 @@
  * Pure (no three.js, no audio): unit-tested in tests/schedule.test.ts.
  */
 
+/** The board counts down from exactly this when it lights up (s: "1:00", the DJ's "in one minute"). */
+export const COUNT_FROM_S = 60;
+
 /** The night's moments (s after the party starts: "No Tomorrow" at its top). */
 export const NIGHT = {
-  /** The DJ calls her: "in one minute" (when his voice starts). */
-  announce: 90,
+  /** The DJ calls her: "in one minute" (when his voice starts; nightTimes puts it within half a bar of this, so her set lands on a bar line). */
+  announce: 60,
   /** The countdown board lights up (and his air horn sounds) this long before his voice: the clock's already running as he speaks (s). */
   countEarly: 0.75,
   /** The crowd starts drifting over this long after the call (a cheer first). */
   gatherAfter: 3,
-  /** The DJ starts fading the record out (a minute after the call), and takes this long (s). */
-  fadeAt: 150,
+  /** The DJ's fade takes this long (s); it ends `walkOn` s before her set. */
   fadeLen: 6,
-  /** At least this long between the decks falling silent and her set: the crowd, the band walking on, her walk-on. */
+  /** Between the decks falling silent and her set: the crowd, the band walking on, her walk-on (s). */
   walkOn: 7,
-  /** A record shorter than fadeAt + fadeLen: the fade ends this long before its end. */
+  /** She walks on this many of the DJ's bars before her set (stage.ts, countdown.ts): the board's 0:00. */
+  walkOnBars: 2,
+  /** A record shorter than the fade's end: the fade ends this long before its end. */
   tail: 0.5,
   /** After her slot the DJ brings the decks back up over this long (s: under the ovation's tail). */
   djIn: 3,
@@ -76,12 +82,14 @@ export const OVATION = { hold: 4, len: 8, gain: 1.6 };
 
 /** The night's moments for a house record `houseLen` s long (bars of `bar` s). */
 export interface NightTimes {
-  /** The countdown starts (and the air horn): a beat before `announce`. */
+  /** The countdown starts at exactly 1:00 (and the air horn): a beat before `announce`. */
   countAt: number;
   announce: number;
   gatherAt: number;
   fadeAt: number;
   fadeLen: number;
+  /** She walks on (the board's 0:00): `walkOnBars` bars before her set. */
+  walkOnAt: number;
   /** From the party starting to her set (s; whole bars of the house record). */
   lead: number;
   /** The DJ fading back in after her slot (s). */
@@ -89,19 +97,28 @@ export interface NightTimes {
 }
 
 /**
- * When everything happens (s after the party starts). A house record too short
- * to reach 2:30 plus the fade (dj_set.mp3 standing in, a shorter "No Tomorrow"
- * dropped in) has the fade end just before it does, and the call a minute
- * before that: the DJ never loops back to its top before her set.
+ * When everything happens (s after the party starts). Her set is on the
+ * house record's bar line nearest to the DJ's call (NIGHT.announce) plus the
+ * minute's countdown plus her walk-on bars; the countdown lights up exactly
+ * COUNT_FROM_S before her walk-on, his voice a beat after it, and the fade
+ * ends NIGHT.walkOn before her set. A house record too short to reach the
+ * fade's end (dj_set.mp3 standing in, a shorter "No Tomorrow" dropped in)
+ * brings the whole block forward by whole bars so the fade ends just before
+ * the record does: the DJ never loops back to its top before her set (and the
+ * countdown, if there isn't a whole minute left, starts at the top).
  */
 export function nightTimes(houseLen: number, bar: number): NightTimes {
   const N = NIGHT;
-  let fadeAt = N.fadeAt;
-  if (houseLen > 0 && houseLen < fadeAt + N.fadeLen + N.tail) fadeAt = Math.max(N.fadeLen, houseLen - N.fadeLen - N.tail);
-  const announce = Math.max(0, fadeAt - (N.fadeAt - N.announce));
   const b = bar > 0 ? bar : 2;
-  const lead = Math.ceil((fadeAt + N.fadeLen + N.walkOn) / b - 1e-9) * b;
-  return { countAt: Math.max(0, announce - N.countEarly), announce, gatherAt: announce + N.gatherAfter, fadeAt, fadeLen: N.fadeLen, lead, djIn: N.djIn };
+  const walkBars = N.walkOnBars * b;
+  let lead = Math.round((N.announce - N.countEarly + COUNT_FROM_S + walkBars) / b) * b;
+  // The fade must end before the record does.
+  if (houseLen > 0 && lead - N.walkOn > houseLen - N.tail) lead = Math.max(Math.ceil((N.walkOn + N.fadeLen) / b - 1e-9), Math.floor((houseLen - N.tail + N.walkOn) / b + 1e-9)) * b;
+  const walkOnAt = lead - walkBars;
+  const countAt = Math.max(0, walkOnAt - COUNT_FROM_S);
+  const announce = walkOnAt - COUNT_FROM_S >= 0 ? countAt + N.countEarly : 0;
+  const fadeAt = Math.max(0, lead - N.walkOn - N.fadeLen);
+  return { countAt, announce, gatherAt: announce + N.gatherAfter, fadeAt, fadeLen: N.fadeLen, walkOnAt, lead, djIn: N.djIn };
 }
 
 export interface Plan {

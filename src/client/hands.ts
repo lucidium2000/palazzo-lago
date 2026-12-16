@@ -40,6 +40,35 @@ export interface Grabbable {
   grab(hand: Hand): THREE.Object3D | 'drag' | null;
   drag?(hand: Hand, pos: THREE.Vector3): void;
   release?(hand: Hand, pos: THREE.Vector3, carried: THREE.Object3D | null): void;
+  /**
+   * Sticky (your roller bag): once taken it stays in the hand until you let go on purpose: a
+   * controller's grip let go for STICK.gripOff s (a dip and squeeze again keeps it), a tracked
+   * hand opened out flat for STICK.openFor s (a loosened grip or a pinch ending doesn't), and a
+   * hand lost from tracking never drops it (see Hands.lostFor).
+   */
+  sticky?: boolean;
+  /** Sticky: the grip squeezed again on it while it's already in that hand. */
+  regrip?(hand: Hand): void;
+  /** Sticky: the hand holding it went away (a controller or hand source disconnected): instead of a release. */
+  detach?(hand: Hand): void;
+}
+
+/** Letting go of something sticky (Grabbable.sticky), and riding out a hand lost from tracking (s). */
+export const STICK = {
+  /** A controller's grip let go of for this long drops it (a momentary dip doesn't). */
+  gripOff: 0.25,
+  /** A tracked hand open (clearlyOpen) for this long drops it. */
+  openFor: 0.3,
+  /** Something held by a hand gesture (fist or pinch, not sticky) is kept this long through a tracking dropout. */
+  lostGrace: 0.5,
+  /** Something sticky back in view after longer than this out of it (s): it stays until the hand's closed on it again. */
+  relost: 1,
+};
+
+/** A tracked hand clearly open (every finger out, not a loosened grip): index..pinky curls (FingerPose order, thumb first). */
+export function clearlyOpen(f: ArrayLike<number>): boolean {
+  const c = (f[1] + f[2] + f[3] + f[4]) / 4;
+  return c < 0.3 && Math.max(f[1], f[2], f[3], f[4]) < 0.45;
 }
 
 /**
@@ -386,18 +415,31 @@ export class Hands {
       const hand: Hand = { index: i, grip, ctrl, held: null, carried: null, pos: new THREE.Vector3() };
       this.hands.push(hand);
       ctrl.addEventListener('connected', (e: any) => (ctrl.userData.isHand = !!e.data?.hand));
-      ctrl.addEventListener('squeezestart', () => this.tryGrab(hand));
-      // A hand (or controller) that goes away drops what it held.
+      ctrl.addEventListener('squeezestart', () => this.squeezeOn(hand));
+      // A hand (or controller) that goes away drops what it held (something sticky is told instead: your bag follows you).
       ctrl.addEventListener('disconnected', () => {
         ctrl.userData.grabbedByFist = false;
         ctrl.userData.grabbedBySelect = false;
-        if (hand.held) this.release(hand);
+        ctrl.userData.letGoAt = -1;
+        ctrl.userData.openSince = -1;
+        const g = hand.held;
+        if (g?.sticky && g.detach) {
+          this.empty(hand);
+          g.detach(hand);
+        } else if (hand.held) this.release(hand);
       });
-      ctrl.addEventListener('squeezeend', () => this.release(hand));
+      ctrl.addEventListener('squeezeend', () => this.squeezeOff(hand));
       // Hand tracking has no grip button: a pinch near something grabs it.
       ctrl.addEventListener('selectstart', () => {
         // While a reply prompt is up, pinches answer it (replyhud.ts) instead of grabbing.
         if (ctrl.userData.isHand && replyPrompt.busy()) return;
+        // (A controller's trigger back on something sticky it's letting go of: kept.)
+        if (hand.held?.sticky && (ctrl.userData.letGoAt ?? -1) >= 0) {
+          ctrl.userData.letGoAt = -1;
+          ctrl.userData.suppressSelect = true;
+          ctrl.userData.grabbedBySelect = true;
+          return;
+        }
         if (this.nearest(hand)) {
           ctrl.userData.suppressSelect = true;
           ctrl.userData.grabbedBySelect = this.tryGrab(hand);
@@ -406,6 +448,11 @@ export class Hands {
       ctrl.addEventListener('selectend', () => {
         if (ctrl.userData.grabbedBySelect) {
           ctrl.userData.grabbedBySelect = false;
+          // Something sticky: a pinch ending isn't letting go (a tracked hand opens out to drop it); a trigger is a grip.
+          if (hand.held?.sticky) {
+            if (!ctrl.userData.isHand) ctrl.userData.letGoAt = performance.now() / 1000;
+            return;
+          }
           this.release(hand);
         }
       });
@@ -490,14 +537,55 @@ export class Hands {
    * like squeezing a controller's grip (some runtimes never send a squeeze for a hand, and a
    * pinch isn't how you'd grab dice). Fingers past 0.55 average curl close it; under 0.35 opens.
    */
-  private closeToGrab() {
+  private closeToGrab(now = performance.now() / 1000) {
     for (const hand of this.hands) {
       const u = hand.ctrl.userData;
       const side = u.handedness;
       const live = (side === 'left' || side === 'right') && u.connected !== false && this.tracked(side) && this.handFor(side) === hand;
+      // Hand tracking only (a controller's lostSince is never set here).
+      const lostFor = typeof u.lostSince === 'number' && u.lostSince >= 0 ? now - u.lostSince : 0;
+      if (!live && u.isHand) {
+        if (!(typeof u.lostSince === 'number' && u.lostSince >= 0)) u.lostSince = now;
+      } else u.lostSince = -1;
+      // Something sticky (your bag): never dropped by losing the hand, a loosened grip or a pinch
+      // ending; only by the hand opened out flat for STICK.openFor s (handed over into an open hand:
+      // once you've closed it on it).
+      if (hand.held?.sticky) {
+        if (!live) {
+          u.openSince = -1;
+          continue;
+        }
+        // Back after a long time out of view: kept until you've closed your hand on it again (it may have come back open).
+        if (lostFor > STICK.relost) u.given = true;
+        const f = this.fingerPose(side, undefined);
+        const c = (f[1] + f[2] + f[3] + f[4]) / 4;
+        if (u.given) {
+          u.openSince = -1;
+          if (c > 0.55) {
+            u.given = false;
+            u.grabbedByFist = true;
+            u.fistClosed = true;
+          }
+          continue;
+        }
+        if (c > 0.55) u.fistClosed = true;
+        if (clearlyOpen(f) && !this.pinching(side)) {
+          if (!(typeof u.openSince === 'number' && u.openSince >= 0)) u.openSince = now;
+          if (now - u.openSince >= STICK.openFor) {
+            u.openSince = -1;
+            u.fistClosed = false;
+            u.grabbedByFist = false;
+            u.grabbedBySelect = false;
+            this.release(hand);
+          }
+        } else u.openSince = -1;
+        continue;
+      }
+      u.openSince = -1;
       if (!live) {
         // Lost (out of view, dropped as a source): whatever a hand gesture was holding falls, rather
-        // than staying stuck to a hand that can no longer open.
+        // than staying stuck to a hand that can no longer open (after a moment: a blink of tracking keeps it).
+        if ((u.grabbedByFist || u.grabbedBySelect) && hand.held && u.connected !== false && now - u.lostSince < STICK.lostGrace) continue;
         u.fistClosed = false;
         if ((u.grabbedByFist || u.grabbedBySelect) && hand.held) this.release(hand);
         u.grabbedByFist = false;
@@ -589,6 +677,55 @@ export class Hands {
     return best;
   }
 
+  /**
+   * A controller's grip squeezed: grab what's in reach; or, holding something sticky, keep it (a
+   * let-go still pending is called off) and tell it it's gripped again.
+   */
+  squeezeOn(hand: Hand) {
+    const u = hand.ctrl.userData;
+    const g = hand.held;
+    if (g?.sticky) {
+      const pending = (u.letGoAt ?? -1) >= 0;
+      u.letGoAt = -1;
+      if (!pending && !u.isHand) g.regrip?.(hand);
+      return;
+    }
+    this.tryGrab(hand);
+  }
+
+  /** A controller's grip let go: what it holds goes, unless it's sticky (then only once the grip's stayed open STICK.gripOff s: settleGrips). */
+  squeezeOff(hand: Hand, now = performance.now() / 1000) {
+    const u = hand.ctrl.userData;
+    if (hand.held?.sticky) {
+      // (A tracked hand's runtime squeeze: the open hand decides, closeToGrab.)
+      if (!u.isHand) u.letGoAt = now;
+      return;
+    }
+    this.release(hand);
+  }
+
+  /** A sticky thing's grip left open long enough: let go now. */
+  settleGrips(now = performance.now() / 1000) {
+    for (const hand of this.hands) {
+      const u = hand.ctrl.userData;
+      if ((u.letGoAt ?? -1) < 0) continue;
+      if (!hand.held) u.letGoAt = -1;
+      else if (now - u.letGoAt >= STICK.gripOff) {
+        u.letGoAt = -1;
+        this.release(hand);
+      }
+    }
+  }
+
+  /**
+   * How long this hand's been lost from tracking (s; 0 while it's tracked, or a controller's
+   * there): something sticky in it is kept, and its holder decides what to do meanwhile.
+   */
+  lostFor(hand: Hand, now = performance.now() / 1000): number {
+    const t = hand.ctrl.userData.lostSince;
+    return typeof t === 'number' && t >= 0 ? Math.max(0, now - t) : 0;
+  }
+
   private tryGrab(hand: Hand): boolean {
     if (hand.held) return false;
     const g = this.nearest(hand);
@@ -625,6 +762,8 @@ export class Hands {
     hand.carried = null;
     hand.ctrl.userData.grabbing = false;
     hand.ctrl.userData.given = false;
+    hand.ctrl.userData.letGoAt = -1;
+    hand.ctrl.userData.openSince = -1;
     g.release?.(hand, pos, carried);
   }
 
@@ -673,8 +812,9 @@ export class Hands {
   update() {
     if (!this.renderer.xr.isPresenting) return;
     this.gripsFromJoints();
-    this.closeToGrab();
     const now = performance.now() / 1000;
+    this.closeToGrab(now);
+    this.settleGrips(now);
     for (const hand of this.hands) {
       const p = this.handPos(hand);
       let tr = this.trail.get(hand);
@@ -682,7 +822,8 @@ export class Hands {
       tr.push({ t: now, p: p.clone() });
       while (tr.length > 2 && now - tr[0].t > 0.2) tr.shift();
       hand.ctrl.userData.nearGrab = !hand.held && !!this.nearest(hand);
-      if (hand.held?.drag) hand.held.drag(hand, hand.held.pinch ? this.holdPos(hand, hand.held) : p);
+      // (Not from a hand lost from tracking: what it holds stays where the hand was last seen.)
+      if (hand.held?.drag && !(this.lostFor(hand, now) > 0)) hand.held.drag(hand, hand.held.pinch ? this.holdPos(hand, hand.held) : p);
     }
     this.wobbleHeld(now);
   }

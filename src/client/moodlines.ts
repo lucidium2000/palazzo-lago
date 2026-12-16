@@ -1,7 +1,8 @@
 /**
  * NEW lines for the mood system (mood.ts, talk.ts): what people say when
  * they're fed up with you, when you ask them something they don't know, when
- * they're glad to see you, when you take their drink, and when you hurt
+ * they're glad to see you, when you take their drink (or their money:
+ * `steal_money`, theftwatch.ts), and when you hurt
  * someone right next to them. Pure data, tone-tagged by key (tones.ts
  * MOOD_KEY_TONE). Each is recorded in its speaker's own ElevenLabs voice
  * (scripts/voice-lines.ts lists them in tools/voices/eleven-lines.json); until
@@ -13,8 +14,8 @@
  * the performers on stage don't keep a mood.
  */
 
-export type MoodKey = 'unhappy' | 'dunno' | 'dunno_cold' | 'happy' | 'steal' | 'witness' | 'offer' | 'offer_ok';
-export const MOOD_KEYS: readonly MoodKey[] = ['unhappy', 'dunno', 'dunno_cold', 'happy', 'steal', 'witness', 'offer', 'offer_ok'];
+export type MoodKey = 'unhappy' | 'dunno' | 'dunno_cold' | 'happy' | 'steal' | 'steal_money' | 'witness' | 'offer' | 'offer_ok';
+export const MOOD_KEYS: readonly MoodKey[] = ['unhappy', 'dunno', 'dunno_cold', 'happy', 'steal', 'steal_money', 'witness', 'offer', 'offer_ok'];
 
 export type MoodLines = Record<MoodKey, string[]>;
 
@@ -26,6 +27,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask somebody else.', 'Do I look like the information desk?'],
     happy: ['Hey! There he is! My favorite person in this whole place!'],
     steal: ['Hey! What do you think you\'re doin\'?', "That's mine, pal! Put it back!"],
+    steal_money: ["Hey! That's my money, pal! Put it back!"],
     witness: ['Whoa, whoa! Take it easy!', 'Hey! What is wrong with you?'],
     offer: ['Hey, let me buy you a drink, my friend!', "Next round's on Vinnie! What're you havin'?"],
     offer_ok: ["Atta boy! Here, this one's on me."],
@@ -36,6 +38,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask somebody else.', "Don't know. Don't care."],
     happy: ["Well, if it isn't my favorite person in Vegas. Good to see ya."],
     steal: ['Hey now! What do you think you\'re doin\'?', "That's my drink, son."],
+    steal_money: ["Those are my chips, son. Put 'em back."],
     witness: ['Whoa there! Easy!', 'Now that ain\'t right.'],
     offer: ['Let me buy you a drink, partner.', "Next round's on me, son."],
     offer_ok: ['Good man. Here ya go.'],
@@ -46,6 +49,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', "Why are you asking me? Go away."],
     happy: ['Ayy, my guy! You make this party better, for real!'],
     steal: ['Yo! What do you think you\'re doing?', "Bro, that's mine!"],
+    steal_money: ['Yo! Those are my chips, bro!'],
     witness: ['Whoa! Yo, chill!', 'Bro! Take it easy!'],
     offer: ['Yo, let me buy you a drink!', "Next round's on me, my guy!"],
     offer_ok: ["Let's go! Here, that's yours."],
@@ -56,6 +60,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'Do I look like a tourist information booth?'],
     happy: ['Ah, splendid! Delighted to see you again, truly.'],
     steal: ['I say! What do you think you\'re doing?', 'Excuse me, that is my drink.'],
+    steal_money: ['I say! Those chips are mine!'],
     witness: ['Good heavens! Steady on!', 'I say! That is quite enough!'],
     offer: ['Do let me buy you a drink.', 'The next round is on me, I insist.'],
     offer_ok: ['Splendid. Here you are. Cheers.'],
@@ -66,6 +71,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', "I don't know. Please go away."],
     happy: ["Oh hey! You're, like, my favorite person I've met here!"],
     steal: ['Hey! What are you doing? That\'s mine!', 'Um, excuse me, that\'s my drink!'],
+    steal_money: ["Hey! That's my money! I need that!"],
     witness: ['Whoa! Hey, take it easy!', 'Oh my gosh! Stop!'],
     offer: ["Can I buy you a drink? I mean, I'd like to!", "Next round's on me! Is that how you say it?"],
     offer_ok: ["Awesome! Here, this one's yours!"],
@@ -76,6 +82,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask somebody else.', "What am I, a tour guide? Scram."],
     happy: ["Kid! You're all right, you know that? You're all right."],
     steal: ['Hey! What do you think you\'re doin\'?', "That's my drink, kid. Hands off."],
+    steal_money: ["Hey! That's my money, kid. Put it back."],
     witness: ['Whoa! Easy, easy!', 'Hey! Knock it off!'],
     offer: ['Let me buy you a drink, kid.', "Next round's on me. Don't argue."],
     offer_ok: ['Atta kid. Here. Salute.'],
@@ -86,6 +93,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else, honey.', 'Do I look like I work here? Shoo.'],
     happy: ['Oh, darling! You always brighten my night!'],
     steal: ['Excuse me! What do you think you\'re doing?', "Honey, that's my drink!"],
+    steal_money: ['Honey, those are my chips!'],
     witness: ['Oh my! Take it easy!', 'Sweetie, stop that right now!'],
     offer: ['Honey, let me buy you a drink.', "Next round's on me, darling."],
     offer_ok: ['Wonderful. Here you go, sweetie.'],
@@ -96,6 +104,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', "Not my problem. Go away."],
     happy: ["Oh, it's you! Okay, you're my lucky charm tonight."],
     steal: ['Hey! What do you think you\'re doing?', "Um, that's mine."],
+    steal_money: ['Um, those are my chips. Put them back.'],
     witness: ['Whoa! Hey! Take it easy!', 'What is wrong with you?'],
     offer: ["Let me buy you a drink. I'm up, it's fine.", "Next round's on me!"],
     offer_ok: ["Nice. Here, that one's yours."],
@@ -106,6 +115,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', "Ugh. I don't know. Go away."],
     happy: ["Oh my god, hi! You're officially invited to my wedding!"],
     steal: ['Hey! What do you think you\'re doing?', "That's my drink! Excuse you!"],
+    steal_money: ["Excuse you! That's my money!"],
     witness: ['Whoa! Stop it!', 'Oh my god! Take it easy!'],
     offer: ["Let me buy you a drink! It's my party!", "Next round's on me! Wedding money!"],
     offer_ok: ['Yay! Here, cheers!'],
@@ -116,6 +126,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'I couldn\'t say. Please, go away.'],
     happy: ['Oh, how lovely to see you again, dear.'],
     steal: ['I beg your pardon! What do you think you\'re doing?', 'That is my glass, young man.'],
+    steal_money: ['I beg your pardon! Those are my chips, young man.'],
     witness: ['Oh, goodness! Stop that!', 'Gracious! Take it easy!'],
     offer: ['May I buy you a drink, dear?', 'The next round is on me, dear.'],
     offer_ok: ['Lovely. Here you are, dear.'],
@@ -126,6 +137,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'Not my job tonight. Go away.'],
     happy: ["Hey, you! You're honestly the best part of my night."],
     steal: ['Hey! What do you think you\'re doing?', "That's mine! Give it back!"],
+    steal_money: ["Hey! That's my money! Give it back!"],
     witness: ['Whoa! Hey, take it easy!', "Stop! You'll hurt someone!"],
     offer: ['Let me buy you a drink!', "Next round's on me, okay?"],
     offer_ok: ["Yay! Here, this one's yours."],
@@ -136,6 +148,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'No sé. Go away.'],
     happy: ['Ay, look who it is! Come here, you!'],
     steal: ['Oye! What do you think you\'re doing?', "That's my drink!"],
+    steal_money: ["Oye! That's my money!"],
     witness: ['Ay! Take it easy!', 'Oye! Stop that!'],
     offer: ['Let me buy you a drink, mijo!', "Next round's on me!"],
     offer_ok: ['Bueno! Here, salud!'],
@@ -147,6 +160,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', "Not my department."],
     happy: ['Hey, my favorite customer! Good to see you!'],
     steal: ['Hey! What do you think you\'re doing?', "That's not yours."],
+    steal_money: ["Hey! That's the tip jar. Put it back."],
     witness: ['Whoa! Take it easy!', 'Hey! Not in my bar!'],
     offer: ["This one's on the house. Want it?", 'How about a drink, on me?'],
     offer_ok: ['Here you go. On the house.'],
@@ -157,6 +171,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'I couldn\'t say.'],
     happy: ['Ah, a pleasure to see you again. Truly.'],
     steal: ['Excuse me! What do you think you\'re doing?', 'That belongs to a guest.'],
+    steal_money: ['Excuse me! That money belongs to a guest.'],
     witness: ['Goodness! Take it easy!', 'Please! Stop that!'],
     offer: ['May I bring you a drink, compliments of the house?', 'A drink on the house, perhaps?'],
     offer_ok: ['Very good. Here you are.'],
@@ -167,6 +182,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', "Don't know."],
     happy: ['Hey, you! You just made my shift better!'],
     steal: ['Hey! What do you think you\'re doing?', "That's not yours, mister!"],
+    steal_money: ["Hey! That's somebody's money, mister!"],
     witness: ['Whoa! Take it easy!', 'Hey! Stop!'],
     offer: ["Want a drink? This one's on me!", 'Can I get you a drink, on the house?'],
     offer_ok: ['Here you go, sweetie! Enjoy!'],
@@ -177,6 +193,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'Not my department.'],
     happy: ['Welcome back! Always nice to see you at my table.'],
     steal: ['Hey! What do you think you\'re doing?', 'That belongs to a player.'],
+    steal_money: ['Hey! Those chips belong to a player. Put them back.'],
     witness: ['Whoa! Easy!', 'Hey! Take it easy!'],
     offer: ['Let me get you a drink, on the house.', "How about a drink? It's on me."],
     offer_ok: ['Here you go. Enjoy.'],
@@ -187,6 +204,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'Not my concern.'],
     happy: ['Ah, mon ami! A pleasure, as always.'],
     steal: ['Monsieur! What do you think you are doing?', 'That is not yours.'],
+    steal_money: ['Monsieur! Those chips are not yours.'],
     witness: ['Mon dieu! Take it easy!', 'Monsieur! Stop!'],
     offer: ['A drink for you, monsieur? On the house.', 'Allow me to offer you a drink.'],
     offer_ok: ['Voilà. Santé.'],
@@ -197,6 +215,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask somebody else.', "What am I, a map?"],
     happy: ["Hey hey! Hot hands are back! Love you, baby!"],
     steal: ['Hey! What do you think you\'re doin\'?', "That ain't yours, pal!"],
+    steal_money: ["Hey! Those chips ain't yours, pal!"],
     witness: ['Whoa whoa! Easy!', 'Hey! Knock it off!'],
     offer: ['Let me get you a drink, champ!', "Next round's on Benny!"],
     offer_ok: ['There ya go, baby! Drink up!'],
@@ -207,6 +226,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'Move along.'],
     happy: ["You're alright. Enjoy your night."],
     steal: ['Hey. What do you think you\'re doing?', "That's not yours. Put it back."],
+    steal_money: ["Those chips aren't yours. Put them back. Now."],
     witness: ['Hey! Break it up!', 'Easy! Hands down!'],
     offer: ["You've been alright. Want a drink? On me.", 'Grab a drink, on me.'],
     offer_ok: ['Here. Enjoy your night.'],
@@ -217,6 +237,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', "I couldn't say."],
     happy: ["Welcome back! It's always a pleasure to see you."],
     steal: ['Excuse me! What do you think you\'re doing?', "That's not yours."],
+    steal_money: ["Excuse me! That money isn't yours."],
     witness: ['Oh! Please, take it easy!', 'Sir! Stop that!'],
     offer: ['May I offer you a drink, on the house?', 'A welcome drink, on us?'],
     offer_ok: ['Here you are. Enjoy your stay.'],
@@ -227,6 +248,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', 'Not my department.'],
     happy: ['Hey, welcome back! Great to see you.'],
     steal: ['Hey! What do you think you\'re doing?', "That's not yours."],
+    steal_money: ["Hey! That money isn't yours."],
     witness: ['Whoa! Easy!', 'Hey! Take it easy!'],
     offer: ['Can I get you a drink, on the house?', 'How about a welcome drink?'],
     offer_ok: ['Here you go. Enjoy!'],
@@ -237,6 +259,7 @@ export const MOOD_LINES: Record<string, MoodLines> = {
     dunno_cold: ['Ask someone else.', "I don't know. Sorry."],
     happy: ["You again! You're my favorite fan, I swear!"],
     steal: ['Hey! What are you doing? That\'s mine!', "That's my water! I need that!"],
+    steal_money: ["Hey! That's my money! Give it back!"],
     witness: ['Whoa! Hey! Stop!', 'Take it easy!'],
     offer: ['Let me buy you a drink after the set!', "Next round's on me!"],
     offer_ok: ['Yay! Here, cheers!'],

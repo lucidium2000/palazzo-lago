@@ -1102,6 +1102,8 @@ export class Lounge {
 
   /** A friend took a glass from somewhere (stock.ts hides it there). */
   onSpawnFrom: ((from: string) => void) | null = null;
+  /** You picked up a glass standing somewhere (VR or a screen), before it leaves where it stood (theftwatch.ts: whose was it?); `yours`: served to you. */
+  onTake: ((drink: Drink, yours: boolean) => void) | null = null;
 
   /** Your hands are full (desktop: a drink or something else in your hand). */
   get handsFull() {
@@ -1130,6 +1132,7 @@ export class Lounge {
           // your hand would put it straight back in it.
           if (this.falling.some((f) => f.obj === drink.group) || performance.now() - (this.letGo.get(drink) ?? -1e9) < 900) return;
           if (resting() && !this.holder(drink)) {
+            if (drink.group.parent === this.d.scene) this.onTake?.(drink, this.waiting === drink);
             if (this.handOver(drink, grab) && drink.id) this.dsend(drink, { k: 'take', id: drink.id }, 'take');
           }
           return;
@@ -1143,6 +1146,7 @@ export class Lounge {
       radius: 0.12,
       enabled: resting,
       grab: () => {
+        if (drink.group.parent === this.d.scene) this.onTake?.(drink, this.waiting === drink);
         if (this.waiting === drink) this.waiting = null;
         this.falling = this.falling.filter((f) => f.obj !== drink.group);
         // Caught out of the air.
@@ -1577,6 +1581,7 @@ export class Lounge {
 
   private pickUpDesktop(drink: Drink) {
     if (this.desktopDrink || this.d.player.inXR || this.otherHeld()) return;
+    if (drink.group.parent === this.d.scene) this.onTake?.(drink, this.waiting === drink);
     if (this.waiting === drink) this.waiting = null;
     this.d.throwables.catch(drink.group);
     this.desktopDrink = drink;

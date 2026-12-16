@@ -983,6 +983,8 @@ export class LooseObjects {
   /** Takes an item out of the world into a hand; returns the mesh to carry. */
   private take(it: Item, who: 'vr' | 'desk'): THREE.InstancedMesh {
     const from = it.holder === 'remote' ? it.heldBy : undefined;
+    // (Lying somewhere, not off a friend: whose was it? theftwatch.ts)
+    if (!it.holder) this.onTake?.(it);
     this.sim.hold(it.body);
     it.holder = who;
     it.heldBy = this.me;
@@ -1502,6 +1504,8 @@ export class LooseObjects {
   private readonly tag = Math.random().toString(36).slice(2, 7);
   /** You finished something (the last bite). */
   onAte: ((it: Item) => void) | null = null;
+  /** You picked up something lying about (VR or a screen), before it moves (theftwatch.ts: whose was it?). */
+  onTake: ((it: Item) => void) | null = null;
   /** Put on a hat or sunglasses: the wardrobe shows it on you (and your friends). False if it can't. */
   onWear: ((key: MerchKey, color: number, paid: boolean) => boolean) | null = null;
   /** May you try on stock you haven't paid for yet (you're in the boutique)? */

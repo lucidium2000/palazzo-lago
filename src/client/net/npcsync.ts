@@ -9,7 +9,7 @@ import { decodeNpcLine, encodeNpcLine, NPC_ROLES, resolveNpc, type NpcLine } fro
 import type { Provocation } from '../fight/anger';
 
 /** Provocations that go out as `npr` (what a friend did to a guest), and how far away they still show. */
-const PROVOKED: readonly Provocation[] = ['pushed', 'slapped', 'punched', 'doused', 'hit', 'seat'];
+const PROVOKED: readonly Provocation[] = ['pushed', 'slapped', 'punched', 'doused', 'hit', 'seat', 'stolen'];
 /** One stumble per guest per this long (a push's line and the push itself arrive separately). */
 const FLINCH_GAP = 0.6;
 

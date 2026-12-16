@@ -148,6 +148,7 @@ import { CrewSync } from './net/crewsync';
 import { SuiteSync } from './net/suitesync';
 import { BowlSync } from './net/bowlsync';
 import { Stock } from './stock';
+import { Thefts } from './theftwatch';
 import { setOutDisplays } from './stockdisplays';
 import { concertSet, silent } from './party/partytalk';
 import { reloadForUpdate } from './updatereload';
@@ -1908,23 +1909,34 @@ async function main() {
     sound,
     inXR: () => player.inXR,
     feet: () => player.feet(),
-    // Taking someone's dinner or their drink: they let you know (and the hot-headed take it badly).
-    onSnatch: (p) => {
-      fights.provoke(p, 'pushed', 0.35);
-      // Stealing: -2, and they turn on you ("Hey! What do you think you're doing?").
-      moodEvent(p, 'steal');
-      const b = crew.buddies.find((x) => x.person === p);
-      if (b) reactTo(p, 'pushed');
-      else dialogue.stolenFrom(p);
-    },
+    // Taking someone's dinner or their drink: they let you know (and the hot-headed take it badly: theftwatch.ts).
+    onSnatch: (p, obj) => thefts.snatched(p, obj),
     // Handing someone a drink: they're glad of it (a 'nice' +1), thank you, and one for the boys is the round.
     onGive: (p) => {
+      // (Theirs, taken a moment ago: they calm down.)
+      thefts.gave(p);
       brain.context.person(p.uid, 'gave', crowd.now);
       moodEvent(p, 'nice');
       if (crew.buddies.some((x) => x.person === p)) roundBought();
       else thankForDrink(p, dialogue, crowd);
     },
   });
+  // Their drink or their money from in front of them (theft.ts): carried off, drunk or pocketed, and noticed, it's stolen.
+  const thefts = new Thefts({
+    people: () => crowd.people,
+    isMine: (id) => !!chips?.ledger.loose.has(id),
+    free: (o) => stock.promoted(o),
+    moodEvent,
+    provoke: (p, kind, power) => fights.provoke(p, kind, power),
+    calm: (p) => fights.calm(p),
+    summonSecurity: (p) => fights.summonSecurity(p),
+    crew: (p) => !!crew.buddies.find((x) => x.person === p) && (reactTo(p, 'pushed'), true),
+    stolenFrom: (p, loot) => dialogue.stolenFrom(p, loot),
+    witnessed: (p, v, speak) => dialogue.witnessed(p, v, speak),
+  });
+  lounge.onTake = (d, yours) => thefts.tookDrink(d, yours);
+  loose.onTake = (it) => thefts.tookItem(it);
+  (window as unknown as { casino: Record<string, unknown> }).casino.thefts = thefts;
   // Let go of a glass held out to someone (VR), or Q facing them (desktop): it's theirs.
   lounge.giveTo = (_drink, at, reach) => !!stock.give(at, reach);
   setOutDisplays({ stock, loose, lounge, promenade, cast: () => areas.promenadeCast, pool: areas.pool });
@@ -3933,6 +3945,7 @@ async function main() {
     drinkPhysics.update(dt);
     loose.update(dt);
     stock.update(dt);
+    thefts.update(dt);
     // Moods: the drift and late joiners' snapshot (host or alone), and everyone's face showing theirs.
     moods.update();
     moodSyncT -= dt;

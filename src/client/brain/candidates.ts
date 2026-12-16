@@ -26,7 +26,7 @@ export interface Candidate {
 }
 
 /** Pools that aren't conversation (reactions to a shove or a slap, check-in beats, a show's set lines, offers of a drink). */
-const NOT_TALK = /^(desk:|react:|slapped:|concert:[^.]+\.(sets|react)|nixie:react|mood:[^.]+\.(offer|offer_ok|steal|witness)$|bartender:cutoff)/;
+const NOT_TALK = /^(desk:|react:|slapped:|concert:[^.]+\.(sets|react)|nixie:react|mood:[^.]+\.(offer|offer_ok|steal|steal_money|witness)$|bartender:cutoff)/;
 
 /** Pool keys (the last part of a pool's name) that suit an intent. */
 const INTENT_KEYS: Record<string, string[]> = {
