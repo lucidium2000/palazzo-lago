@@ -609,11 +609,19 @@ export class Faces {
       st.nextLookAway = time + 3 + Math.random() * 5;
     }
     const attending = time < p.attendUntil;
-    const atYou = !p.driven && (attending || (dist < 2.6 && inFront && time > st.lookAwayUntil));
+    const atYou = !p.driven && !p.lookAt && (attending || (dist < 2.6 && inFront && time > st.lookAwayUntil));
     let tx: number, ty: number;
     if (atYou && inFront) {
       tx = THREE.MathUtils.clamp(yawTo / 0.55, -1, 1);
       ty = THREE.MathUtils.clamp(pitchTo / 0.45, -1, 1);
+    } else if (p.lookAt) {
+      // Watching something (a band member: their instrument, the crowd, each other): the eyes on it.
+      this.lc.copy(p.lookAt).applyMatrix4(this.inv);
+      const lx = this.lc.x,
+        ly = this.lc.y - eyeY,
+        lz = this.lc.z - 0.1;
+      tx = THREE.MathUtils.clamp(Math.atan2(lx, Math.max(0.05, lz)) / 0.55, -1, 1);
+      ty = THREE.MathUtils.clamp(Math.atan2(ly, Math.hypot(lx, lz)) / 0.45, -1, 1);
     } else {
       // Little glances around (saccades): jump, hold, jump.
       if (time > st.nextSac) {

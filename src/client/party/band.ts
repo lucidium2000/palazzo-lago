@@ -4,12 +4,11 @@ import { BAND, STAGE } from '../areas/pool';
 import type { Person } from '../people';
 import { BLACK_H, BLACK_L, BLACK_W, DIP, KEY_LAYOUT, LOW, WHITE_L, WHITE_W, isBlack } from '../pianokeys';
 import type { Beat } from './beat';
-import { GUITAR, KIT as KITN, PAD, PADS, PEDALS, RADIUS, flutter, wobble } from './bandhit';
+import { GUITAR, KIT as KITN, PAD, PADS, PEDALS, RADIUS, THRONE_Y, flutter, wobble } from './bandhit';
 import { guitarAt, newSpot, pushSpot, stepSpot, SPOT, type Spot } from './bandspot';
-import { armTo, nudge } from './decks';
-import { gripFingers, palmFrame, type PalmFrame } from './micgrip';
+import { Performers, setKeysMid } from './bandact';
 import { turnWorld } from './showanim';
-import { DRUM, lastAt, strikeLift, type SongMaps } from './songmaps';
+import type { SongMaps } from './songmaps';
 
 /**
  * Her band on the pool stage (all original characters): a keyboard player at
@@ -18,21 +17,22 @@ import { DRUM, lastAt, strikeLift, type SongMaps } from './songmaps';
  * what they hit is read from the recording itself (songmaps.ts, worked out
  * when her set loads), so each stick comes down on its drum on the hit you hear:
  *
- * - the drummer, at a right-handed kit (bandhit.ts KIT): the sticks in his
- *   fists (fingers closed round them), arms crossed the way it's played: the
- *   right reaching over to the hi-hat on his left (the crash above it on the
- *   big drops), the left under it on the snare, both round the toms where
- *   the snare hits bunch up into a fill, the right foot on the kick pedal on
- *   each kick, the left keeping time on the hi-hat pedal; the cymbals he
+ * - the drummer, at a right-handed kit (bandhit.ts KIT), sitting back on its
+ *   throne: a stick in each fist the way drummers hold them, each coming
+ *   down on its drum on the hit (lifted before it by the wrist, more by the
+ *   arm for an accent or a crash), the right crossed over to the hi-hat,
+ *   both round the toms in a fill, his feet on the pedals; the cymbals he
  *   hits swing and the heads shiver;
- * - the keys player: the left hand pressing a new chord where the harmony
- *   changes (moving along the keys with it), the right playing the synths'
- *   own hits, each finger going down on its own and the keys under them with
- *   it, a sway with the phrase;
- * - the guitarist: her guitar on its strap over her left shoulder, the
- *   fretting hand round the neck sliding to each new note, the picking hand
- *   strumming at the strings, down and up, on the bass's notes, bobbing with
- *   the beat.
+ * - the keys player: the left hand's triad on each chord, the right hand's
+ *   notes over it, a finger for each, the keys under them going down;
+ * - the guitarist: her guitar on its strap, moving with her, the fretting
+ *   hand round the neck at the chord's place, the picking hand strumming
+ *   through the strings on the guitar's notes, down and up.
+ *
+ * How they move is bandact.ts (with bandmotion.ts's timing and
+ * bandpose.ts's limbs): a groove through their bodies a moment after each
+ * beat, each their own; heads and eyes to their instrument, the crowd, each
+ * other.
  *
  * Push any of them (bodies.ts says so: `shoved`) and they're off their spot
  * (bandspot.ts): a stumble aside, then they stand by; take the spot and the
@@ -40,9 +40,8 @@ import { DRUM, lastAt, strikeLift, type SongMaps } from './songmaps';
  * they walk back and play on. The guitar stays at the spot: on whoever has
  * it, else on its stand, where she picks it up again.
  *
- * Until the maps are in (a second or two), they play to the beat clock
- * instead. All of them breathe and nod between hits, and between her sets
- * they're on the stage, standing easy.
+ * Until the maps are in (a second or two), they play a steady groove to the
+ * beat clock instead. Between her sets they're on the stage, standing easy.
  *
  * Draws: the drum kit and keyboard rig and the guitar stand (one merged mesh,
  * vertex colours), the drum heads and cymbals (two instanced meshes: they
@@ -81,7 +80,7 @@ const KIT = {
   ride: v3(KITN.ride),
 };
 /** The throne's height: a touch high (the kit is set up for standing players too). */
-export const SEAT_Y = 0.56;
+export const SEAT_Y = THRONE_Y;
 const UP = new THREE.Vector3(0, 1, 0);
 /** Turns geometry built upright (its axis along y) to face along pad `pad`'s normal. */
 const faceOf = (pad: number) => new THREE.Quaternion().setFromUnitVectors(UP, v3(PADS[pad].n));
@@ -207,8 +206,7 @@ function guitar(): THREE.BufferGeometry {
   }
   P.push({ g: new THREE.BoxGeometry(0.17, 0.075, 0.016).translate(0.865, 0.008, 0.008), c: 0x101012 });
   for (let k = 0; k < 6; k++) P.push({ g: cyl(0.004, 0.02, 6).rotateX(Math.PI / 2).translate(0.81 + k * 0.022, 0.034, 0.016), c: 0xc8c8d0 });
-  // Six strings, bridge to nut, where bandhit.ts's strumming has them.
-  for (let k = 0; k < 6; k++) P.push({ g: new THREE.BoxGeometry(GUITAR.neck.x1 + 0.17, 0.0012 + (5 - k) * 0.0002, 0.0012).translate((GUITAR.neck.x1 - 0.17) / 2, GUITAR.string(k), 0.031), c: 0xd8d8de });
+  // (The six strings are their own mesh: they shimmer when played. Band.strings.)
   // Strap buttons.
   P.push({ g: cyl(0.006, 0.01, 8).rotateZ(Math.PI / 2).translate(-0.245, 0, 0), c: 0xc8c8d0 });
   return colored(P);
@@ -241,22 +239,7 @@ export const NECK_UP = 0.42;
 const DRUMS = [KIT.snare, KIT.hat, KIT.tom1, KIT.tom2, KIT.floor, KIT.crash, KIT.ride];
 export const STICK = 0.4;
 
-/** The keys player's chord hand: thumb, middle and pinky down (index, middle, ring, pinky, thumb). */
-const CHORD_HAND = Float32Array.from([0.35, 0.9, 0.35, 0.9, 0.8]);
-
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-
-/** The keys player's left-hand chords for a song: where the harmony changes, and each bar's downbeat. */
-const chordHits = new WeakMap<SongMaps, Float32Array>();
-function chordsOf(m: SongMaps): Float32Array {
-  let c = chordHits.get(m);
-  if (!c) {
-    const t: number[] = [];
-    for (let b = 0; b < m.chordChange.length; b++) if (m.chordChange[b] || b % 4 === 0) t.push(b * m.beat);
-    chordHits.set(m, (c = Float32Array.from(t)));
-  }
-  return c;
-}
 
 /** Where each of them goes when they're off their spot (stage floor), and the way there (a step back off the kit first). */
 const ASIDE: { x: number; z: number; via: { x: number; z: number } | null }[] = [
@@ -278,8 +261,14 @@ export class Band {
   /** The guitar (on her, on whoever has her spot, or on its stand). */
   readonly guitar: THREE.Mesh;
   private strap: THREE.InstancedMesh;
-  private sticks: THREE.Mesh[] = [];
+  /** The drummer's sticks (in his hands, or lying on the snare). */
+  readonly sticks: THREE.Mesh[] = [];
   private beat: Beat | null = null;
+  /** The players' posing (bandact.ts). */
+  private act: Performers;
+  /** Where you are (bandplay.ts sets it): the players are posed in full detail only near you. */
+  readonly viewer = new THREE.Vector3(0, -100, 0);
+  private posedAt = new Float32Array(3).fill(-1);
   /** 0..1: playing (eased: they start and stop on the beat, not with a jolt). */
   private play = 0;
   private live = false;
@@ -287,18 +276,17 @@ export class Band {
   private songT = -1;
   private maps: SongMaps | null = null;
   private time = 0;
-  private fret = 0.42;
   private t = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   private m = new THREE.Matrix4();
   private m2 = new THREE.Matrix4();
   private q = new THREE.Quaternion();
-  private rh = new THREE.Vector3();
   private fwd = new THREE.Vector3();
   private left = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
-  private pf: PalmFrame = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(), across: new THREE.Vector3(), palm: new THREE.Vector3() };
   /** The drummer's stick tips this frame: height over the drum they're on (m), and the song time (for the curious and the tests). */
-  readonly strike = { t: -1, r: 0, l: 0, kick: 0 };
+  get strike() {
+    return this.act.strike;
+  }
   /** Each member's spot (keys, drums, guitar: BAND's order), and who has it (bandplay.ts sets it each frame). */
   readonly spots: Spot[] = BAND.map(() => newSpot());
   readonly owners: string[] = BAND.map(() => '');
@@ -325,9 +313,7 @@ export class Band {
   readonly keyHold = new Int16Array(STAGE_KEYS.high - STAGE_KEYS.low + 1);
   private keyDip = new Float32Array(STAGE_KEYS.high - STAGE_KEYS.low + 1);
   /** The keys under the keys player's hands (her own presses: the keys go down with her). */
-  private npcKeys = new Int16Array(10).fill(-1);
-  private lastR = -1;
-  private lastL = -1;
+  readonly npcKeys = new Int16Array(10).fill(-1);
   /** A cymbal or drum hit by the band's drummer (bandplay.ts hears about it for nothing but the curious). */
   onDrummerHit: ((pad: number) => void) | null = null;
   /** Hand-off of the hands' frames for the sticks: hidden when a player has the drums and their own sticks. */
@@ -339,6 +325,8 @@ export class Band {
   ) {
     this.root.name = 'stage-band';
     scene.add(this.root);
+    setKeysMid(STAGE_KEYS_X);
+    this.act = new Performers(this);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 });
     const geos: THREE.BufferGeometry[] = [];
     this.info = BAND.map((b) => ({ home: new THREE.Vector3(b.x, STAGE.y + b.riser, b.z), yaw: b.yaw, role: b.role }));
@@ -418,6 +406,14 @@ export class Band {
     this.guitar.matrixAutoUpdate = false;
     this.guitar.raycast = () => {};
     this.root.add(this.guitar);
+    // The strings, bridge to nut where the picking has them (guitarplay.ts): each shimmers (a blur, wider) when plucked.
+    this.strings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xd8d8de, roughness: 0.25, metalness: 0.9 }), 6);
+    this.strings.name = 'band-strings';
+    this.strings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.strings.frustumCulled = false;
+    this.strings.raycast = () => {};
+    this.guitar.add(this.strings);
+    this.shimmer(true);
     this.strap = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 1, 0.006).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.8 }), 2);
     this.strap.name = 'band-strap';
     this.strap.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -467,6 +463,41 @@ export class Band {
       .multiply(new THREE.Matrix4().makeTranslation(at.x, at.y, at.z))
       .multiply(new THREE.Matrix4().makeRotationFromQuaternion(faceOf(pad)))
       .multiply(new THREE.Matrix4().makeScale(r, 1, r));
+  }
+
+  /** The guitar's strings (instanced; children of the guitar). */
+  private strings: THREE.InstancedMesh;
+  /** Each string's vibration (0..1) and when it was plucked. */
+  private stringAmp = new Float32Array(6);
+  private stringT = new Float32Array(6);
+  private shimmering = false;
+
+  /** A guitar string plucked (by anyone, or her strum): it shimmers, fading as the note does. */
+  pluckString(k: number, vel: number) {
+    if (k < 0 || k > 5) return;
+    this.stringAmp[k] = Math.max(0.15, Math.min(1, vel));
+    this.stringT[k] = this.time;
+    this.shimmering = true;
+  }
+
+  /** The strings this frame: a plucked one blurs wider and wavers, settling as it fades. */
+  private shimmer(force = false) {
+    if (!this.shimmering && !force) return;
+    let any = false;
+    const len = GUITAR.neck.x1 + 0.17;
+    for (let k = 0; k < 6; k++) {
+      const t = this.time - this.stringT[k];
+      const a = this.stringAmp[k] * Math.exp(-t * (1.1 + k * 0.25));
+      if (a > 0.004) any = true;
+      const thick = 0.0012 + (5 - k) * 0.0002;
+      const w = a > 0.004 ? a : 0;
+      // (Its blur: as wide as it swings, across the top (y) more than out of it; a waver so it never sits still.)
+      const wob = w * 0.0009 * Math.sin(t * 47 + k * 1.7);
+      this.m.compose(this.t[0].set((GUITAR.neck.x1 - 0.17) / 2, GUITAR.string(k) + wob, 0.031), this.q.identity(), this.t[1].set(len, thick * (1 + 5 * w), thick * (1 + 1.5 * w)));
+      this.strings.setMatrixAt(k, this.m);
+    }
+    this.strings.instanceMatrix.needsUpdate = true;
+    this.shimmering = any;
   }
 
   /** A drum or cymbal was hit (by anyone): it swings / shivers. */
@@ -620,12 +651,11 @@ export class Band {
     this.beat = b;
     this.live = live;
     this.time += dt;
-    this.dtGuess = Math.max(1e-3, dt);
     this.songT = songT;
     this.maps = songT >= 0 ? maps : null;
-    if (maps) this.beatLen = maps.beat;
     this.play += ((live ? 1 : 0) - this.play) * Math.min(1, dt * 3);
     this.animatePads();
+    this.shimmer();
     // The keys go down fast and come up a little slower (hers and anyone's).
     let w = false,
       bl = false;
@@ -699,162 +729,30 @@ export class Band {
     const role = BAND[k].role;
     const playing = this.spots[k].phase === 'playing';
     const w = playing ? this.play : 0;
-    const yaw = p.yaw;
-    const fx = Math.sin(yaw),
-      fz = Math.cos(yaw);
-    // Their left (facing the crowd).
-    const lx = fz,
-      lz = -fx;
-    const fwd = this.fwd.set(fx, 0, fz),
-      left = this.left.set(lx, 0, lz);
-    rig.root.updateMatrixWorld(true);
-    // Breathing, always (a slow rise and fall of the chest), and a little sway of the head.
-    turnWorld(bones.Chest, left, -0.025 * Math.sin(this.time * 1.8 + k * 2.1));
-    turnWorld(bones.Neck, fwd, 0.03 * Math.sin(this.time * 0.7 + k));
+    const dt = this.posedAt[k] < 0 ? 1 / 60 : Math.max(1e-3, this.time - this.posedAt[k]);
+    this.posedAt[k] = this.time;
     if (!playing) {
       // Off their spot: no instrument in their hands (the drummer keeps nothing; she's put the guitar down).
       if (role === 'keys') this.npcKeys.fill(-1);
+      this.act.rest(p);
+      const yaw = p.yaw;
+      rig.root.updateMatrixWorld(true);
+      // Breathing, and a little sway of the head.
+      turnWorld(bones.Chest, this.left.set(Math.cos(yaw), 0, -Math.sin(yaw)), -0.025 * Math.sin(this.time * 1.8 + k * 2.1));
+      turnWorld(bones.Neck, this.fwd.set(Math.sin(yaw), 0, Math.cos(yaw)), 0.03 * Math.sin(this.time * 0.7 + k));
       return;
     }
-    const m = this.maps;
-    const T = this.songT;
-    if (role === 'drums') {
-      if (w < 0.02) {
-        this.restSticks(bones, fwd);
-        return;
-      }
-      this.drums(k, p, b, m, T, w, fwd, left);
-    } else if (role === 'keys') this.keys(p, b, m, T, w, fwd, left);
-    else this.guitarist(p, b, m, T, w, fwd, left);
+    // Her song (its maps), or the night's beat clock while they're being worked out or between songs.
+    const beatLen = this.maps ? this.maps.beat : b.beats > 0.5 ? b.t / b.beats : 0.5;
+    const T = this.songT >= 0 && this.maps ? this.songT : b.t;
+    this.act.pose(p, role, this.songT >= 0 ? this.maps : null, T, beatLen, w, this.time, dt, b.intensity);
+    if (role === 'bass') this.strapOn(p);
   }
 
-  /** A point on the drum kit (its frame: KIT) for drummer `p`. */
-  private kit(k: number, p: Person, v: THREE.Vector3, out: THREE.Vector3) {
-    const lx = this.left.x,
-      lz = this.left.z,
-      fx = this.fwd.x,
-      fz = this.fwd.z;
-    return out.set(p.pos.x + v.x * lx + v.z * fx, BAND[k].riser + STAGE.y + v.y, p.pos.z + v.x * lz + v.z * fz);
-  }
-
-  private drums(k: number, p: Person, b: Beat, m: SongMaps | null, T: number, w: number, fwd: THREE.Vector3, left: THREE.Vector3) {
-    const rig = p.rig!,
-      bones = rig.bones,
-      yaw = p.yaw,
-      Tv = this.t;
-    nudge(bones.Chest, 0.12 * w);
-    if (m) {
-      // The kick pedal: the right foot's toes come up between kicks and stamp down on each one;
-      // the thigh lifts a touch with it (heel up), and the head nods on the kick.
-      const kick = strikeLift(m.kick, T, 1, 0.35);
-      this.strike.kick = kick;
-      turnWorld(bones.UpperLegR, left, -0.07 * kick * w);
-      turnWorld(bones.FootR, left, -0.32 * kick * w);
-      // The hi-hat pedal: the left foot keeps time, heel rocking on each beat.
-      const ph = ((T / m.beat) % 1 + 1) % 1;
-      const hatFoot = Math.min(1, ph * 4) * (1 - ph);
-      turnWorld(bones.UpperLegL, left, -0.03 * hatFoot * w);
-      turnWorld(bones.FootL, left, -0.22 * hatFoot * w);
-      const ki = lastAt(m.kick, T);
-      const since = ki >= 0 ? T - m.kick[ki] : 9;
-      turnWorld(bones.Head, left, 0.1 * Math.exp(-since * 7) * w);
-    } else {
-      bones.Head?.rotateX((0.06 + 0.1 * b.intensity * w) * Math.exp(-b.phase * 5));
-      const pump = Math.exp(-b.phase * 6);
-      turnWorld(bones.FootR, left, -0.3 * (1 - pump) * w);
-      turnWorld(bones.FootL, left, -0.2 * Math.min(1, b.phase * 3) * (1 - b.phase) * w);
-    }
-    rig.root.updateMatrixWorld(true);
-    const tipR = Tv[5],
-      tipL = Tv[6];
-    let R: THREE.Vector3, L: THREE.Vector3;
-    if (m) {
-      R = this.stickTo(k, p, m.rHits, m.rDrum, T, DRUM.hat, tipR, Tv[0]);
-      this.strike.r = tipR.y - this.surface;
-      L = this.stickTo(k, p, m.lHits, m.lDrum, T, DRUM.snare, tipL, Tv[1]);
-      this.strike.l = tipL.y - this.surface;
-      this.strike.t = T;
-      // Each strike as it lands: the cymbal swings, the head shivers.
-      const ri = lastAt(m.rHits, T),
-        li = lastAt(m.lHits, T);
-      if (ri !== this.lastR && ri >= 0 && T - m.rHits[ri] < 0.1) {
-        this.hitPad(m.rDrum[ri], 0.75);
-        this.onDrummerHit?.(m.rDrum[ri]);
-      }
-      if (li !== this.lastL && li >= 0 && T - m.lHits[li] < 0.1) {
-        this.hitPad(m.lDrum[li], 0.7);
-        this.onDrummerHit?.(m.lDrum[li]);
-      }
-      this.lastR = ri;
-      this.lastL = li;
-    } else {
-      // No map yet: to the beat clock (the right on the hats' eighths, the left on the backbeat).
-      const lift = (ph: number) => 0.13 * Math.min(1, ph * 3) * (1 - 0.35 * ph);
-      const ph8 = (b.phase * 2) % 1;
-      const crash = b.secBar === 0 && b.beatInBar === 0 && (b.section === 'drop' || b.part === 'chorus');
-      this.kit(k, p, crash ? KIT.crash : KIT.hat, tipR).y += lift(ph8);
-      this.kit(k, p, KIT.snare, tipL).y += b.beatInBar % 2 === 1 ? lift(b.phase) : 0.14;
-      R = this.handFor(p, tipR, 0.4, Tv[0]);
-      L = this.handFor(p, tipL, 0.4, Tv[1]);
-      this.strike.t = -1;
-    }
-    // Coming in / stopping: hands over the snare.
-    const rest = this.kit(k, p, KIT.snare, Tv[2]).setY(Tv[2].y + 0.25);
-    R.lerp(rest, 1 - w);
-    L.lerp(rest, 1 - w);
-    armTo(bones, 'R', R, yaw, Tv[4], w);
-    armTo(bones, 'L', L, yaw, Tv[4], w);
-    // The sticks in his fists, from each grip to its tip (the tip on the drum at the hit).
-    gripFingers(bones, 'R', 0.85);
-    gripFingers(bones, 'L', 0.85);
-    this.placeStick(0, bones, 'R', tipR);
-    this.placeStick(1, bones, 'L', tipL);
-  }
-  private surface = 0;
-  private beatLen = 0.5;
-
-  /**
-   * One stick's tip over a list of strikes (`hits`, on `drums`) at song time
-   * `T`: on the drum at each strike, lifting off after it and coming down on
-   * the next (moving over to the next drum while it's up). Returns where the
-   * hand goes; the tip in `tip`.
-   */
-  private stickTo(k: number, p: Person, hits: Float32Array, drums: Uint8Array, T: number, idleDrum: number, tip: THREE.Vector3, hand: THREE.Vector3): THREE.Vector3 {
-    const i = lastAt(hits, T);
-    const d0 = i >= 0 ? drums[i] : idleDrum,
-      d1 = i + 1 < hits.length ? drums[i + 1] : d0;
-    const t0 = i >= 0 ? hits[i] : -Infinity,
-      t1 = i + 1 < hits.length ? hits[i + 1] : Infinity;
-    const u = Number.isFinite(t0) && Number.isFinite(t1) ? (T - t0) / Math.max(1e-3, t1 - t0) : 0;
-    const a = this.kit(k, p, DRUMS[d0], this.t[3]);
-    const bpos = this.kit(k, p, DRUMS[d1], this.t[4]);
-    tip.copy(a).lerp(bpos, smooth((u - 0.1) / 0.55));
-    this.surface = tip.y;
-    const h = strikeLift(hits, T, 0.17, 0.1);
-    // Up between hits it isn't still: the stick bobs with the beat (zero on the hits themselves).
-    tip.y += h * (1 + 0.18 * Math.sin((T / this.beatLen) * Math.PI * 2 + k));
-
-    return this.handFor(p, tip, h, hand);
-  }
-
-  /** Where a hand holds a stick to put its tip at `tip`, the stick `lift` up (the wrist snaps: the hand rises less). */
-  private handFor(p: Person, tip: THREE.Vector3, lift: number, out: THREE.Vector3): THREE.Vector3 {
-    const dx = tip.x - p.pos.x,
-      dz = tip.z - p.pos.z;
-    const d = Math.hypot(dx, dz) || 1;
-    // The stick runs back toward the body from its tip, sloping up to the hand.
-    return out.set(tip.x - (dx / d) * 0.3, tip.y + 0.09 - lift * 0.55, tip.z - (dz / d) * 0.3);
-  }
-
-  /** A stick from the fist (its grip at the palm, where the fingers close) to its tip. */
-  private placeStick(i: number, bones: Record<string, THREE.Object3D | undefined>, S: 'L' | 'R', tip: THREE.Vector3) {
-    const st = this.sticks[i];
-    if (this.hideNpcSticks) return void (st.visible = false);
-    const f = palmFrame(bones, S, this.pf);
-    const wrist = bones[`Wrist${S}`] ?? bones[`Hand${S}`];
-    if (!f && !wrist) return void (st.visible = false);
-    const grip = f ? this.rh.copy(f.pos) : wrist!.getWorldPosition(this.rh);
-    this.stickBetween(st, grip, tip);
+  /** A strike of the drummer's (bandact.ts): the cymbal swings, the head shivers. */
+  struck(pad: number, vel: number) {
+    this.hitPad(pad, vel);
+    this.onDrummerHit?.(pad);
   }
 
   /** Places stick mesh `st` from a little behind `grip`, through it, to `tip`. */
@@ -871,21 +769,7 @@ export class Band {
     st.visible = true;
   }
 
-  /** Not playing: the sticks in his hands, tips down to the snare's rim. */
-  private restSticks(bones: Record<string, THREE.Object3D | undefined>, fwd: THREE.Vector3) {
-    for (let i = 0; i < 2; i++) {
-      const S = i === 0 ? 'R' : 'L';
-      const wr = bones[`Wrist${S}`] ?? bones[`Hand${S}`];
-      if (!wr) continue;
-      gripFingers(bones, S, 0.85);
-      const tip = wr.getWorldPosition(this.t[5]).addScaledVector(fwd, 0.3);
-      tip.y -= 0.2;
-      this.placeStick(i, bones, S, tip);
-    }
-    this.strike.t = -1;
-  }
-
-  /** He's off his stool: the sticks lie crossed on the snare (or a player has them). */
+  /** He's off his stool: the sticks lie crossed on the snare (less any a player has picked up; a friend at the drums has them). */
   private sticksDown() {
     if (this.hideNpcSticks) {
       this.sticks[0].visible = this.sticks[1].visible = false;
@@ -893,158 +777,20 @@ export class Band {
     }
     const c = this.t[0].copy(KIT.snare).applyMatrix4(this.kitFrame);
     for (let i = 0; i < 2; i++) {
+      if (i < this.sticksTaken) {
+        this.sticks[1 - i].visible = false;
+        continue;
+      }
       const a = (i ? -1 : 1) * 0.35;
       const dx = Math.sin(a) * STICK * 0.5,
         dz = Math.cos(a) * STICK * 0.5;
       this.t[1].set(c.x - dx, c.y + 0.01, c.z - dz);
       this.t[6].set(c.x + dx, c.y + 0.01 + (i ? 0.012 : 0), c.z + dz);
-      this.stickBetween(this.sticks[i], this.t[1], this.t[6]);
+      this.stickBetween(this.sticks[1 - i], this.t[1], this.t[6]);
     }
   }
-
-  private keys(p: Person, b: Beat, m: SongMaps | null, T: number, w: number, fwd: THREE.Vector3, left: THREE.Vector3) {
-    const rig = p.rig!,
-      bones = rig.bones,
-      yaw = p.yaw,
-      Tv = this.t;
-    // A sway with the phrase (two bars side to side), a dip into each bar, a nod on the beat.
-    const phrase = m ? T / (8 * m.beat) : b.beats / 8;
-    turnWorld(bones.Torso ?? bones.Abdomen, fwd, 0.05 * Math.sin(phrase * Math.PI * 2) * (0.4 + 0.6 * w));
-    bones.Head?.rotateX((0.05 + 0.08 * b.intensity * w) * Math.exp(-b.phase * 5));
-    this.npcKeys.fill(-1);
-    if (w < 0.02) return;
-    nudge(bones.Chest, (0.16 + 0.04 * Math.exp(-((b.beats % 4) / 4) * 6)) * w);
-    rig.root.updateMatrixWorld(true);
-    const top = p.pos.y + STAGE_KEYS_Y;
-    const keyAt = (across: number, depth: number, out: THREE.Vector3) => out.set(p.pos.x + across * left.x + depth * fwd.x, top + 0.012, p.pos.z + across * left.z + depth * fwd.z);
-    let L: THREE.Vector3, R: THREE.Vector3;
-    let pressL = 0,
-      pressR = 0,
-      acrossLv = 0.2,
-      acrossRv = -0.14,
-      seed = 0;
-    if (m) {
-      // Left hand: a chord where the harmony changes (and each bar), along the keys with its root.
-      const ch = chordsOf(m);
-      const li = lastAt(ch, T);
-      const beatOf = (t: number) => Math.max(0, Math.min(m.chord.length - 1, Math.round(t / m.beat)));
-      const acrossL = (j: number) => 0.08 + 0.22 * (m.chord[beatOf(j >= 0 && j < ch.length ? ch[j] : T)] / 11);
-      const lu = li >= 0 && li + 1 < ch.length ? (T - ch[li]) / Math.max(1e-3, ch[li + 1] - ch[li]) : 0;
-      acrossLv = acrossL(li) + (acrossL(li + 1) - acrossL(li)) * smooth((lu - 0.5) / 0.4);
-      const liftL = strikeLift(ch, T, 0.04, 0.03);
-      pressL = liftL < 0.012 ? 1 - liftL / 0.012 : 0;
-      L = keyAt(acrossLv, 0.37, Tv[0]);
-      L.y += 0.03 + liftL;
-      // Right hand: the synths' own hits, wandering up and down the upper keys.
-      const ri = lastAt(m.keys, T);
-      seed = ri;
-      const acrossR = (j: number) => -0.04 - 0.24 * ((((j * 5) % 7) + 7) % 7) / 6;
-      const ru = ri >= 0 && ri + 1 < m.keys.length ? (T - m.keys[ri]) / Math.max(1e-3, m.keys[ri + 1] - m.keys[ri]) : 0;
-      acrossRv = acrossR(ri) + (acrossR(ri + 1) - acrossR(ri)) * smooth((ru - 0.3) / 0.5);
-      const liftR = strikeLift(m.keys, T, 0.035, 0.025);
-      pressR = liftR < 0.01 ? 1 - liftR / 0.01 : 0;
-      R = keyAt(acrossRv, 0.37, Tv[1]);
-      R.y += 0.03 + liftR;
-    } else {
-      const press = Math.exp(-b.phase * 6);
-      const run = 0.12 * Math.sin(b.beats * Math.PI * 0.5);
-      acrossRv = -0.14 + run;
-      pressL = press;
-      pressR = Math.exp(-((b.phase * 2) % 1) * 6);
-      seed = Math.floor(b.beats * 2);
-      L = keyAt(acrossLv, 0.37, Tv[0]);
-      L.y += 0.03 + 0.025 * (1 - pressL);
-      R = keyAt(acrossRv, 0.37, Tv[1]);
-      R.y += 0.03 + 0.02 * (1 - pressR);
-    }
-    armTo(bones, 'L', L, yaw, Tv[4], w);
-    armTo(bones, 'R', R, yaw, Tv[4], w);
-    // Her fingers: a chord's three (thumb, middle, pinky) on the left; the right's fingers in turn.
-    const curlL = 0.25 + 0.35 * pressL;
-    const step = ((seed % 4) + 4) % 4;
-    gripFingers(bones, 'L', curlL, CHORD_HAND);
-    this.per.fill(0.3);
-    this.per[step === 3 ? 0 : step + 1] = 0.3 + 0.8 * pressR;
-    this.per[4] = 0.4;
-    gripFingers(bones, 'R', 0.6, this.per);
-    // The keys under them go down: three for the chord, one under the right hand's finger.
-    if (pressL > 0.4) {
-      const root = this.keyUnder(acrossLv, left);
-      this.npcKeys[0] = root;
-      this.npcKeys[1] = root + 4;
-      this.npcKeys[2] = root + 7;
-    }
-    if (pressR > 0.4) this.npcKeys[5] = this.keyUnder(acrossRv - 0.02 * step, left);
-  }
-  private per = new Float32Array(5);
-
-  /** The stage key (MIDI) a hand `across` m to the player's left of the keyboard's middle is over. */
-  private keyUnder(across: number, left: THREE.Vector3): number {
-    void left;
-    // Across to her left is down the keyboard (toward the low keys).
-    const x = -across + STAGE_KEYS_X;
-    let best = STAGE_KEYS.low,
-      bd = Infinity;
-    for (let m = STAGE_KEYS.low; m <= STAGE_KEYS.high; m++) {
-      if (isBlack(m)) continue;
-      const d = Math.abs(KEY_LAYOUT[m - LOW].x - x);
-      if (d < bd) {
-        bd = d;
-        best = m;
-      }
-    }
-    return best;
-  }
-
-  private guitarist(p: Person, b: Beat, m: SongMaps | null, T: number, w: number, fwd: THREE.Vector3, left: THREE.Vector3) {
-    const rig = p.rig!,
-      bones = rig.bones,
-      yaw = p.yaw,
-      Tv = this.t;
-    // A bob on the beat (knees), leaning into it with the song.
-    rig.root.position.y -= Math.exp(-b.phase * 4) * 0.022 * w;
-    turnWorld(bones.Abdomen ?? bones.Torso, left, (0.04 + 0.04 * b.intensity) * w * (0.6 + 0.4 * Math.exp(-b.phase * 4)));
-    bones.Head?.rotateX((0.05 + 0.1 * b.intensity * w) * Math.exp(-b.phase * 5));
-    rig.root.updateMatrixWorld(true);
-    guitarFrame(p, rig.root.position.y, rig.root.scale.x, this.m, Tv);
-    this.guitar.matrix.copy(this.m);
-    this.guitar.matrixWorldNeedsUpdate = true;
-    this.guitar.visible = true;
-    const body = Tv[0],
-      ax = Tv[1],
-      ay = Tv[3],
-      az = Tv[2];
-    let fret: number, pl: number, dir: number;
-    if (m) {
-      // Fretting hand: to each new note's place on the neck (sliding there just before it's played).
-      const i = lastAt(m.bass, T + 0.06);
-      const note = i >= 0 ? m.bassNote[i] : 40;
-      fret = 0.28 + 0.34 * ((((note - 28) % 12) + 12) % 12) / 11;
-      // Picking hand: through the strings on each note, alternating down and up.
-      pl = strikeLift(m.bass, T, 0.05, 0.025) * w;
-      const j = lastAt(m.bass, T);
-      dir = j % 2 === 0 ? 1 : -1;
-    } else {
-      fret = 0.36 + 0.12 * ((Math.floor(b.beats / 4) * 7) % 3) / 2;
-      pl = (0.045 - Math.exp(-((b.phase * 2) % 1) * 7) * 0.045) * w;
-      dir = Math.floor(b.beats * 2) % 2 === 0 ? 1 : -1;
-    }
-    this.fret += (fret - this.fret) * Math.min(1, this.dtGuess * 25);
-    // The fretting hand round the neck (behind it, the thumb over the top), the picking hand at the strings.
-    const Lh = Tv[4].copy(body).addScaledVector(ax, GUITAR.neck.x1 - this.fret * (GUITAR.neck.x1 - GUITAR.neck.x0) + 0.02).addScaledVector(az, -0.035).addScaledVector(ay, -0.03);
-    const Rh = this.rh
-      .copy(body)
-      .addScaledVector(ax, -0.06)
-      .addScaledVector(ay, 0.02 + dir * (0.04 - pl * 0.8))
-      .addScaledVector(az, 0.07);
-    armTo(bones, 'L', Lh, yaw, Tv[5], 1);
-    armTo(bones, 'R', Rh, yaw, Tv[6], 1);
-    gripFingers(bones, 'L', 0.55);
-    gripFingers(bones, 'R', 0.7);
-    this.strapOn(p);
-    void fwd;
-  }
-  private dtGuess = 1 / 60;
+  /** How many of the sticks a player has picked up (bandplay.ts): the rest lie on the snare. */
+  sticksTaken = 0;
 
   /** Where the guitar is now. */
   get guitarWhere(): 'member' | 'player' | 'stand' {

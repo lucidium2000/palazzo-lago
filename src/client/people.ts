@@ -289,6 +289,8 @@ export class Person {
   shakeT = 0;
   /** A beaming smile (seconds left): a wave from someone happy, or their mood rising to happy. */
   beamT = 0;
+  /** Something they're watching (world; set by whoever poses them, e.g. the band: party/bandact.ts): head and eyes to it. */
+  lookAt: THREE.Vector3 | null = null;
   /** Saying a line (outside a circle): talking gestures until then. */
   speakUntil = 0;
   /** In a fight (fight/): the fight module moves them and poses their arms; their usual walking stops. */
@@ -1101,6 +1103,11 @@ export class Crowd {
       return [THREE.MathUtils.clamp(r, -1.1, 1.1), dy];
     };
     if (p.photo) return [Math.sin(time * 0.4 + p.seed) * 0.25, 0.45];
+    if (p.lookAt) {
+      const q = p.lookAt;
+      const flat = Math.hypot(q.x - p.pos.x, q.z - p.pos.z);
+      return at(q, THREE.MathUtils.clamp(Math.atan2(q.y - (p.pos.y + (p.seated ? 1.2 : 1.6)), Math.max(0.2, flat)), -0.6, 0.4));
+    }
     if (p.talk) {
       const t = p.talk;
       const speaker = t.members[t.speaker];

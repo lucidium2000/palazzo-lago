@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PAD } from './bandhit';
 import { ART, type Art } from './drumkit';
 import { DrumSampler } from './drumsampler';
+import { GuitarSampler } from './guitarsampler';
 import { BAND_RATE, DRUM_SOUNDS, VoicePool, keyZoneOf, keyZones, renderDrum, renderEPiano, renderString, type DrumSound } from './bandtone';
 
 /**
@@ -54,6 +55,8 @@ export type BandInst = 'keys' | 'drums' | 'guitar';
 
 /** The sampled kit against the band's recorded music (-14 LUFS): about where a kit on the stage sits in the mix. */
 export const SAMPLE_LEVEL = 1.75;
+/** The recorded guitar against the band's music: about where a guitar on the stage sits. */
+export const GUITAR_LEVEL = 1.6;
 /** An open hat's voices are tagged apart from the hat's own (the closed hat and pedal choke them). */
 const OPEN_HAT = PAD.hat + 100;
 
@@ -62,6 +65,8 @@ export class BandSynth {
   private drums = new Map<DrumSound, AudioBuffer>();
   /** The recorded kit (the synth's drums until it's loaded). */
   readonly kit = new DrumSampler(typeof document !== 'undefined' ? document.baseURI : 'http://localhost/', (u) => fetch(u));
+  /** The recorded guitar (the synthesized strings until it's loaded). */
+  readonly guitarKit = new GuitarSampler(typeof document !== 'undefined' ? document.baseURI : 'http://localhost/', (u) => fetch(u));
   private strings = new Map<number, AudioBuffer>();
   private keyBufs = new Map<number, AudioBuffer>();
   private todo: (() => void)[] = [];
@@ -85,6 +90,7 @@ export class BandSynth {
     if (this.prepared) return;
     this.prepared = true;
     void this.kit.load(this.ctx);
+    void this.guitarKit.load(this.ctx);
     for (const d of DRUM_SOUNDS) this.todo.push(() => this.drums.set(d, this.buffer(renderDrum(d))));
     // The middle of the keys first.
     const zones = keyZones().sort((a, b) => Math.abs(a - 62) - Math.abs(b - 62));
@@ -289,21 +295,32 @@ export class BandSynth {
     for (let i = 0; i < g.slots.length; i++) if (g.slots[i].what === what && g.slots[i].src) this.fade(g, i, when, tau);
   }
 
-  /** A guitar string (0 low E .. 5) plucked at `midi`, velocity 0..1. */
-  pluck(string: number, midi: number, vel: number, delay = 0) {
+  /**
+   * A guitar string (0 low E .. 5) plucked at `midi`, velocity 0..1; muted:
+   * a palm mute (the recorded staccato, or the synth's note stopped short).
+   * Each string its own voice: a re-pluck stops the note it was ringing.
+   */
+  pluck(string: number, midi: number, vel: number, delay = 0, muted = false) {
     if (!this.canPlay() || string < 0 || string > 5) return;
+    const g = this.group('guitar');
+    const when = this.ctx.currentTime + Math.max(0, delay);
+    g.pool.note[string] = midi;
+    g.pool.start[string] = when;
+    const v = Math.max(0, Math.min(1, vel));
+    const p = this.guitarKit.note(midi, v, muted);
+    if (p && this.guitarKit.buffer) {
+      this.start(g, string, this.guitarKit.buffer, when, p.gain * GUITAR_LEVEL, p.cutoff, p.rate, string, p.take.at, p.take.len);
+      this.stats.plucks++;
+      this.stats.sampled++;
+      return;
+    }
     let buf = this.strings.get(midi);
     if (!buf) {
       buf = this.buffer(renderString(midi));
       this.strings.set(midi, buf);
     }
-    const g = this.group('guitar');
-    const when = this.ctx.currentTime + Math.max(0, delay);
-    // Each string its own voice: a re-pluck stops the note it was ringing.
-    g.pool.note[string] = midi;
-    g.pool.start[string] = when;
-    const v = Math.max(0, Math.min(1, vel));
     this.start(g, string, buf, when, 0.08 + 0.92 * v ** 1.4, 900 + 7000 * v ** 1.3, 1, string);
+    if (muted) this.fade(g, string, when + 0.06, 0.04);
     this.stats.plucks++;
   }
 

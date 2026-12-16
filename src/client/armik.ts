@@ -65,6 +65,8 @@ export const ARM = {
   swing: 5,
   /** The collarbone: at most this far round (rad), how far the reach must be (share of the arm) before it helps, and how fast it moves (1/s). */
   clavicle: { max: 0.3, from: 0.8, rate: 10 },
+  /** At most this much stretch for an arm that keeps its own length (`ArmBody.own`). */
+  ownStretch: 1.06,
 };
 
 /**
@@ -128,6 +130,11 @@ export interface ArmBody {
   bottom?: number;
   /** The eyes (your own body: arms keep out of your face). */
   eye?: THREE.Vector3 | null;
+  /**
+   * Keep the model's own arm length (a character posed by code, like the band's players): no
+   * lengthening toward a person's, only a touch of stretch (`ARM.ownStretch`) for a reach just out of range.
+   */
+  own?: boolean;
 }
 
 /** Bind-pose facts about one arm, from the skin. */
@@ -309,7 +316,7 @@ export class ArmIK {
     const a0 = b.lowerPos.length() * ws;
     const b0 = b.endPos.length() * ws;
     const own = a0 + b0;
-    const human = Math.max(own, Math.min(own * ARM.maxStretch, ARM.human * body.height * sc));
+    const human = body.own ? own : Math.max(own, Math.min(own * ARM.maxStretch, ARM.human * body.height * sc));
     this.clavicle(target, human, sc, dt);
     upper.updateWorldMatrix(true, false);
     S.setFromMatrixPosition(upper.matrixWorld);
@@ -319,10 +326,10 @@ export class ArmIK {
     let reach = dist;
     if (dist > human - soft) reach = human - soft + soft * (1 - Math.exp(-(dist - (human - soft)) / soft));
     let k = (human / own) * Math.max(1, dist / Math.max(1e-6, reach));
-    k = Math.min(k, (human / own) * ARM.softMax, ARM.maxStretch);
+    k = Math.min(k, body.own ? ARM.ownStretch : (human / own) * ARM.softMax, ARM.maxStretch);
     const la = a0 * k;
     // Past the stretch's cap, the forearm alone may give a few centimetres more: never a gap at the wrist.
-    const lb = b0 * k + THREE.MathUtils.clamp(dist - (a0 + b0) * k, 0, ARM.extra * sc);
+    const lb = b0 * k + THREE.MathUtils.clamp(dist - (a0 + b0) * k, 0, body.own ? 0 : ARM.extra * sc);
     const d = THREE.MathUtils.clamp(dist, Math.abs(la - lb) + 1e-4, la + lb - 1e-4);
     if (dist > 1e-6) DIR.divideScalar(dist);
     else DIR.set(0, -1, 0);

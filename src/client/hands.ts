@@ -93,6 +93,7 @@ export function nearestFreeHand<H extends Pick<Hand, 'held' | 'ctrl'>>(hands: re
 export const TIPS = ['thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip'] as const;
 
 const _hp = new THREE.Vector3();
+const _hq = new THREE.Quaternion();
 const _gp = new THREE.Vector3();
 const [_gw, _gm, _gi, _gk, _ga, _gf, _gx, _gy] = [0, 0, 0, 0, 0, 0, 0, 0].map(() => new THREE.Vector3());
 
@@ -200,6 +201,24 @@ export class Hands {
     return 'ctrl';
   }
 
+  /** A controller hand's finger pose set by what it's doing (the fretting hand's chord shape, a pick): instead of the touch sensors'. */
+  readonly poseOver: { left: FingerPose | null; right: FingerPose | null } = { left: null, right: null };
+  /** A controller hand drawn this far off the controller (world), onto what it's holding (the guitar's neck). */
+  readonly snap: { left: THREE.Vector3 | null; right: THREE.Vector3 | null } = { left: null, right: null };
+
+  /** Something held in the hand that isn't a grab (your drumsticks at the drums: party/bandplay.ts): the controller hand makes a fist round it. */
+  readonly gripping = { left: false, right: false };
+
+  /** The tracked wrist joint's world pose into `p`, `q` (hand tracking only; false otherwise). No allocation. */
+  trackedWrist(side: 'left' | 'right', p: THREE.Vector3, q: THREE.Quaternion): boolean {
+    const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
+    const j = hs?.joints?.['wrist'];
+    if (!j?.visible) return false;
+    j.updateWorldMatrix(true, false);
+    j.matrixWorld.decompose(p, q, _hp);
+    return true;
+  }
+
   /** The wrist's world pose (for the avatar's forearm, and for your friend's view of you). */
   wristPose(side: 'left' | 'right'): { p: THREE.Vector3; q: THREE.Quaternion } | null {
     const hs = this.handSpace(side) as (THREE.Object3D & { joints?: Record<string, THREE.Object3D> }) | undefined;
@@ -222,9 +241,23 @@ export class Hands {
       if (on && ph.root.parent !== h!.grip) {
         h!.grip.add(ph.root);
         ph.calibrateToGrip(GRIP_HOLD.fwd(), GRIP_HOLD.palm(side), GRIP_HOLD.fit);
+        (ph.root.userData.base ??= new THREE.Vector3()).copy(ph.root.position);
       }
       ph.visible = on;
-      if (on) ph.setPose(poses[side === 'left' ? 'l' : 'r'], { controller: true });
+      if (on) {
+        ph.setPose(this.poseOver[side] ?? poses[side === 'left' ? 'l' : 'r'], { controller: true });
+        // Drawn a little off the controller onto what the hand holds (a guitar's neck): `snap` (world).
+        const base = ph.root.userData.base as THREE.Vector3 | undefined;
+        const sn = this.snap[side];
+        if (base) {
+          ph.root.position.copy(base);
+          if (sn) {
+            h!.grip.updateMatrixWorld(true);
+            _hp.copy(sn).applyQuaternion(h!.grip.getWorldQuaternion(_hq).invert());
+            ph.root.position.add(_hp);
+          }
+        }
+      }
     }
     // Hand tracking: the real joints drive the same hand mesh (tinted to your skin).
     for (const hm of this.handModels)
@@ -305,8 +338,9 @@ export class Hands {
     if (tracked) return tracked;
     const h = this.handFor(side);
     const pose = gamepad ? controllerPose(gamepad) : ([...OPEN] as FingerPose);
-    // Holding something: the hand closes around it.
+    // Holding something: the hand closes around it (a drumstick: a fist round it, the index and thumb the fulcrum).
     if (h?.carried || h?.held) for (let i = 0; i < 5; i++) pose[i] = Math.max(pose[i], i === 0 ? 0.55 : 0.6);
+    if (this.gripping[side]) for (let i = 0; i < 5; i++) pose[i] = Math.max(pose[i], i === 0 ? 0.7 : i === 1 ? 0.72 : 0.85);
     return pose;
   }
 
