@@ -30,8 +30,8 @@ export function onStage(o: { ready: boolean; live: boolean; toLive: number; bar:
   return o.ready && (o.live || o.toLive <= WALK_ON_BARS * o.bar);
 }
 
-/** Her set is this close (s) when the DJ calls her ("in one minute"), unless told (`called`). */
-export const CALLED_BEFORE = 75;
+/** Her set is about this close (s) when the DJ calls her ("in one minute" to her walk-on, then two bars: schedule.ts), unless told (`called`). */
+export const CALLED_BEFORE = 66;
 
 /**
  * Where the night is: her set coming up (the DJ's called her: "one minute!"),

@@ -342,6 +342,9 @@ describe('the countdown to her walk-on', () => {
     expect(c.secs).toBe(Math.ceil(walkAt - n.announce - 0.5));
     expect(c.label).toBe(`NIXIE VALE IN ${clock(walkAt - n.announce - 0.5)}`);
     expect(cd(walkAt - 59.5).label).toBe('NIXIE VALE IN 1:00');
+    // Lit at exactly a minute to her walk-on.
+    expect(walkAt - n.countAt).toBeCloseTo(60, 9);
+    expect(cd(n.countAt + 1e-4).label).toBe('NIXIE VALE IN 1:00');
     expect(cd(walkAt - 58.5).label).toBe('NIXIE VALE IN 0:59');
     // Her walk-on: two bars before her set, where the stage puts it (and nowhere near a second either side).
     expect(walkAt).toBeCloseTo(n.lead - 2 * bar);

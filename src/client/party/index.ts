@@ -62,12 +62,12 @@ import { renderPartyRaw } from './track';
  * The night (schedule.ts: the plan rides in everyone's state as `pz`, so a
  * room shares one running order): the first of you out at the pool starts the
  * party, the DJ dropping "No Tomorrow" from its top; the countdown board lights
- * up with his air horn, and a beat later, at 1:30, he calls the
+ * up at exactly 1:00 with his air horn, and a beat later, about a minute in, he calls the
  * headliner over the booth's stacks ("in one minute...", the music ducked under
  * him: the take in his voice, el_dj, or until it's recorded a caption over an
  * air horn), the crowd cheers and starts drifting over to her stage
- * (audience.ts); at 2:30 he fades the decks out, the band walks on, she walks
- * on to a roar, and her set (concert_*.mp3) plays from her stage's PA (the
+ * (audience.ts); a few seconds before her walk-on he fades the decks out, the band walks on, she walks
+ * on to a roar as the board hits 0:00, and her set (concert_*.mp3) plays from her stage's PA (the
  * decks' engine has a bus for each) while the decks stay silent; her song
  * fades out 3:00 in (setlist.ts SET_CUT) and the crowd gives her a loud ovation
  * (hype.ts ovation()); then under its tail he fades back in with "One More

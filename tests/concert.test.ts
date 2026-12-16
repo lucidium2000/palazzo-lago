@@ -212,7 +212,9 @@ describe('the performers say nothing while they perform', () => {
     expect(phaseAt({ live: true, song: -1, toLive: 0, sinceEnd: Infinity })).toBe('after');
     expect(phaseAt({ live: false, song: -1, toLive: 200, sinceEnd: 20 })).toBe('after');
     // From the DJ's call ("in one minute"): told, or by the time left.
-    expect(phaseAt({ live: false, song: -1, toLive: 70, sinceEnd: Infinity })).toBe('soon');
+    // (The call: a minute to her walk-on, two bars before her set: ~64 s before it.)
+    expect(phaseAt({ live: false, song: -1, toLive: 64, sinceEnd: Infinity })).toBe('soon');
+    expect(phaseAt({ live: false, song: -1, toLive: 75, sinceEnd: Infinity })).toBe('dj');
     expect(phaseAt({ live: false, song: -1, toLive: 100, sinceEnd: Infinity })).toBe('dj');
     expect(phaseAt({ live: false, song: -1, toLive: 100, sinceEnd: Infinity, called: true })).toBe('soon');
     expect(phaseAt({ live: false, song: -1, toLive: 70, sinceEnd: Infinity, called: false })).toBe('dj');

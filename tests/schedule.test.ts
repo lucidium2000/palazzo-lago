@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { NIGHT, OVATION, afterAt, cycleLength, fadeGain, liveSlot, makePlan, needsPlan, newer, nightAt, nightTimes, ovationAt, ovationDue, packPlan, programAt, riseGain, unpackPlan, type Plan, type Timing } from '../src/client/party/schedule';
+import { COUNT_FROM_S, NIGHT, OVATION, afterAt, cycleLength, fadeGain, liveSlot, makePlan, needsPlan, newer, nightAt, nightTimes, ovationAt, ovationDue, packPlan, programAt, riseGain, unpackPlan, type Plan, type Timing } from '../src/client/party/schedule';
+import { countdownAt, toWalkOn } from '../src/client/party/countdown';
 import { packDecks, unpackDecks } from '../src/client/party/deckwire';
 import { measureTrack } from '../src/client/party/tempo';
 import { Audience, GATHER_OVER, audienceSpots } from '../src/client/party/audience';
@@ -10,7 +11,7 @@ import { STAGE } from '../src/client/areas/pool';
 import { Person } from '../src/client/people';
 
 const N = nightTimes(HOUSE_PLAN.length, HOUSE_PLAN.bar);
-// (As the party has it: her music cut to 2:30, the ovation's hold before the DJ's back.)
+// (As the party has it: her music cut at SET_CUT, the ovation's hold before the DJ's back.)
 const T: Timing = { bar: HOUSE_PLAN.bar, liveLen: setLength(INDEX_SONGS), lead: N.lead, after: AFTER_PLAN?.length ?? 0, ovation: OVATION.hold };
 
 describe('the night (schedule)', () => {
@@ -18,19 +19,43 @@ describe('the night (schedule)', () => {
   const plan = makePlan(now, T, '7');
   const at = (u: number) => nightAt(now + u, plan, T, N);
 
-  it('is "No Tomorrow", long enough for the call at 1:30 and the fade at 2:30', () => {
+  it('is "No Tomorrow": the countdown lights at exactly 1:00 a beat before the call (~1:00 in), her walk-on a minute later, her set on a bar line', () => {
     expect(HOUSE_PLAN.title).toBe('No Tomorrow');
     expect(AFTER_PLAN?.title).toBe('One More Drop');
-    expect(HOUSE_PLAN.length).toBeGreaterThan(150 + NIGHT.fadeLen);
-    expect(N.announce).toBe(90);
-    expect(N.fadeAt).toBe(150);
+    expect(HOUSE_PLAN.bpm).toBeCloseTo(132.823, 3);
+    // The exact night for "No Tomorrow" (bar 1.8069 s): the board at 59.26 s, his voice at 60.01 s (30 s sooner than
+    // the old 1:30), her walk-on at 1:59.26 (a minute after the board lit), her set at 2:02.87 (68 bars), the fade 1:49.87-1:55.87.
+    expect(N.countAt).toBeCloseTo(59.2565, 3);
+    expect(N.announce).toBeCloseTo(60.0065, 3);
+    expect(N.walkOnAt).toBeCloseTo(119.2565, 3);
+    expect(N.lead).toBeCloseTo(122.8703, 3);
+    expect(N.fadeAt).toBeCloseTo(109.8703, 3);
+    expect(Math.abs(N.announce - NIGHT.announce)).toBeLessThanOrEqual(HOUSE_PLAN.bar / 2);
+    expect(N.walkOnAt - N.countAt).toBeCloseTo(COUNT_FROM_S, 9);
+    expect(N.lead - N.walkOnAt).toBeCloseTo(NIGHT.walkOnBars * HOUSE_PLAN.bar, 9);
+    expect(HOUSE_PLAN.length).toBeGreaterThan(N.fadeAt + NIGHT.fadeLen);
     expect(N.fadeLen).toBeGreaterThanOrEqual(4);
     // A few seconds between the decks falling silent and her set (the crowd, the band, her walk-on): never dead air for long.
-    const gap = N.lead - N.fadeAt - N.fadeLen;
-    expect(gap).toBeGreaterThanOrEqual(NIGHT.walkOn);
-    expect(gap).toBeLessThan(NIGHT.walkOn + HOUSE_PLAN.bar + 1e-6);
+    expect(N.lead - N.fadeAt - N.fadeLen).toBeCloseTo(NIGHT.walkOn, 9);
+    // The fade ends before her walk-on.
+    expect(N.fadeAt + N.fadeLen).toBeLessThan(N.walkOnAt);
     // Her set on the house record's bar line, counted from its top.
     expect(Math.abs(N.lead / HOUSE_PLAN.bar - Math.round(N.lead / HOUSE_PLAN.bar))).toBeLessThan(1e-9);
+  });
+
+  it('the board reads exactly 1:00 as it lights up with the call, and counts a minute down to her walk-on', () => {
+    const bar = HOUSE_PLAN.bar;
+    const cd = (u: number) => countdownAt(at(u), bar, 'NIXIE VALE');
+    expect(cd(N.countAt - 0.02).on).toBe(false);
+    expect(cd(N.countAt + 1e-4).label).toBe('NIXIE VALE IN 1:00');
+    expect(cd(N.countAt + 1e-4).secs).toBe(60);
+    // As his voice starts ("in one minute"), the board still says 1:00.
+    expect(cd(N.announce + 1e-4).label).toBe('NIXIE VALE IN 1:00');
+    expect(cd(N.countAt + 1.01).label).toBe('NIXIE VALE IN 0:59');
+    expect(cd(N.countAt + 30.5).label).toBe('NIXIE VALE IN 0:30');
+    expect(cd(N.walkOnAt - 0.5).big).toBe(1);
+    expect(cd(N.walkOnAt + 0.01).now).toBe(true);
+    expect(toWalkOn(at(N.walkOnAt), bar)).toBeCloseTo(0, 6);
   });
 
   it('starts the party as the first of you arrives: "No Tomorrow" from its top, her set `lead` later', () => {
@@ -45,23 +70,25 @@ describe('the night (schedule)', () => {
     expect(nightAt(now, null, T, N).phase).toBe('none');
   });
 
-  it('calls her at 1:30, the crowd drifts over from a few seconds later, the fade at 2:30, her set, then One More Drop', () => {
-    // The countdown (and the call phase) a beat before his voice at 1:30.
-    expect(N.countAt).toBeCloseTo(90 - NIGHT.countEarly, 9);
+  it('calls her about a minute in, the crowd drifts over from a few seconds later, the fade, her set, then One More Drop', () => {
+    const A = N.announce,
+      F = N.fadeAt;
+    // The countdown (and the call phase) a beat before his voice.
+    expect(N.countAt).toBeCloseTo(A - NIGHT.countEarly, 9);
     expect(at(N.countAt - 0.1).phase).toBe('dj');
     expect(at(N.countAt + 0.01)).toMatchObject({ phase: 'called', sinceCall: -1 });
-    expect(at(90).phase).toBe('called');
-    expect(at(90).sinceCall).toBeCloseTo(0, 4);
-    expect(at(92.9).gather).toBe(-1);
-    expect(at(93.5).gather).toBeCloseTo(0.5, 4);
-    expect(at(149.9)).toMatchObject({ phase: 'called', gain: 1 });
-    // The fade: 2:30 to 2:36, a fader's curve, down to nothing.
-    expect(at(150)).toMatchObject({ phase: 'fade' });
-    expect(at(150).gain).toBeCloseTo(1, 4);
-    expect(at(153).gain).toBeCloseTo(0.25, 4);
-    expect(at(155.9).gain).toBeLessThan(0.01);
-    for (let u = 150; u < 156; u += 0.25) expect(at(u + 0.25).gain).toBeLessThanOrEqual(at(u).gain + 1e-12);
-    expect(at(156)).toMatchObject({ phase: 'walkon', gain: 0 });
+    expect(at(A + 1e-6).phase).toBe('called');
+    expect(at(A + 1e-6).sinceCall).toBeCloseTo(0, 4);
+    expect(at(A + 2.9).gather).toBe(-1);
+    expect(at(A + 3.5).gather).toBeCloseTo(0.5, 4);
+    expect(at(F - 0.1)).toMatchObject({ phase: 'called', gain: 1 });
+    // The fade: six seconds, a fader's curve, down to nothing.
+    expect(at(F + 0.001)).toMatchObject({ phase: 'fade' });
+    expect(at(F + 0.001).gain).toBeCloseTo(1, 3);
+    expect(at(F + 3).gain).toBeCloseTo(0.25, 4);
+    expect(at(F + 5.9).gain).toBeLessThan(0.01);
+    for (let u = F; u < F + 6; u += 0.25) expect(at(u + 0.25).gain).toBeLessThanOrEqual(at(u).gain + 1e-12);
+    expect(at(F + 6.001)).toMatchObject({ phase: 'walkon', gain: 0 });
     expect(at(N.lead - 0.01)).toMatchObject({ phase: 'walkon', gain: 0 });
     // Her set, on the stage's PA (the decks silent through it); the crowd still in front of her.
     const s = at(N.lead + 0.001);
@@ -81,7 +108,7 @@ describe('the night (schedule)', () => {
     expect(afterAt(now + N.lead + slot - 0.01, plan, T, T.after)).toBe(-1);
   });
 
-  it('goes round again: "No Tomorrow" from its top as One More Drop ends, the call at 1:30 again', () => {
+  it('goes round again: "No Tomorrow" from its top as One More Drop ends, the call about a minute in again', () => {
     const C = cycleLength(T);
     expect(C).toBeCloseTo(N.lead + liveSlot(T) + T.after, 4);
     // From the last second of her set the house record is on the next round's grid (silent under her).
@@ -92,32 +119,38 @@ describe('the night (schedule)', () => {
     const r = at(C + 0.01);
     expect(r).toMatchObject({ phase: 'dj', round: 1, gain: 1 });
     expect(r.party).toBeCloseTo(0.01, 4);
-    expect(at(C + 90.5)).toMatchObject({ phase: 'called', round: 1 });
+    expect(at(C + N.announce + 0.5)).toMatchObject({ phase: 'called', round: 1 });
     expect(programAt(now + C + N.lead + 1, plan, T)).toMatchObject({ live: true, set: 1 });
   });
 
   it('a late joiner lands where the night is: the same bar of the record, or her set in progress', () => {
-    // Someone arriving 2:05 in hears "No Tomorrow" 2:05 in (the house record plays from the anchor round its loop).
-    const late = nightAt(now + 125, unpackPlan(packPlan(plan)), T, N);
+    // Someone arriving 1:40 in hears "No Tomorrow" 1:40 in (the house record plays from the anchor round its loop).
+    const late = nightAt(now + 100, unpackPlan(packPlan(plan)), T, N);
     expect(late.phase).toBe('called');
-    expect(late.party).toBeCloseTo(125, 2);
-    expect(now + 125 - late.anchor).toBeCloseTo(125, 2);
-    expect(late.gather).toBeCloseTo(125 - N.gatherAt, 2);
+    expect(late.party).toBeCloseTo(100, 2);
+    expect(now + 100 - late.anchor).toBeCloseTo(100, 2);
+    expect(late.gather).toBeCloseTo(100 - N.gatherAt, 2);
     const mid = programAt(now + N.lead + 61, plan, T);
     expect(mid.live).toBe(true);
     expect(mid.into).toBeCloseTo(61, 2);
   });
 
-  it('copes with a house record too short for 2:30 and the fade: the fade ends just before the record does', () => {
-    const n = nightTimes(120, 2);
-    expect(n.fadeAt + n.fadeLen).toBeLessThanOrEqual(120);
-    expect(n.fadeAt + n.fadeLen).toBeGreaterThan(119);
-    expect(n.announce).toBeCloseTo(n.fadeAt - 60, 9);
-    expect(n.lead).toBeGreaterThanOrEqual(n.fadeAt + n.fadeLen + NIGHT.walkOn);
+  it('copes with a house record too short for the fade: the fade ends just before the record does', () => {
+    const n = nightTimes(110, 2);
+    expect(n.fadeAt + n.fadeLen).toBeLessThanOrEqual(110 - NIGHT.tail);
+    expect(n.fadeAt + n.fadeLen).toBeGreaterThan(110 - NIGHT.tail - 2);
+    // Still a whole minute's countdown, a beat before the call.
+    expect(n.walkOnAt - n.countAt).toBeCloseTo(60, 9);
+    expect(n.announce).toBeCloseTo(n.countAt + NIGHT.countEarly, 9);
+    expect(n.lead).toBeCloseTo(n.fadeAt + n.fadeLen + NIGHT.walkOn, 9);
+    expect(n.lead % 2).toBeCloseTo(0, 9);
+    // A long enough record isn't touched.
+    expect(nightTimes(400, 2)).toEqual(nightTimes(0, 2));
     expect(fadeGain(n.lead - n.fadeAt + 1, n)).toBe(1);
     expect(fadeGain(n.lead - n.fadeAt - n.fadeLen, n)).toBe(0);
     // Very short: the call at the top.
     expect(nightTimes(40, 2).announce).toBe(0);
+    expect(nightTimes(40, 2).countAt).toBe(0);
   });
 
   it('fades the booth\'s stacks on the audio thread on the same schedule, and keeps them silent through her set', () => {

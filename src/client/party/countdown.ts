@@ -1,4 +1,4 @@
-import type { NightState } from './schedule';
+import { NIGHT, type NightState } from './schedule';
 
 /**
  * The countdown to her walk-on, and the crowd's anticipation over its last
@@ -7,7 +7,7 @@ import type { NightState } from './schedule';
  *
  * A beat before the DJ's call ("in one minute...": schedule.ts NIGHT.countEarly,
  * with his air horn, so the clock's already running as he speaks) an LED
- * board on her stage's front truss counts down to the moment she walks on ("NIXIE VALE IN 0:59"); a line
+ * board on her stage's front truss counts down to the moment she walks on, from exactly "NIXIE VALE IN 1:00" as it lights up; a line
  * in the top-right corner too while you're out at the pool. Over the last ten
  * seconds the board shows each number huge and the crowd counts with it (their
  * recorded voices when the takes are in; until then claps, rising whoops and a
@@ -16,7 +16,7 @@ import type { NightState } from './schedule';
  */
 
 /** She walks on this many of the DJ's bars before her set (stage.ts). */
-export const WALK_ON_BARS = 2;
+export const WALK_ON_BARS = NIGHT.walkOnBars;
 /** The crowd counts down from this. */
 export const COUNT_FROM = 10;
 /** The board says she's on for this long after she walks on (s). */
@@ -43,7 +43,7 @@ export interface Countdown {
 
 /** Minutes and seconds, "0:59". */
 export function clock(secs: number): string {
-  const s = Math.max(0, Math.ceil(secs));
+  const s = Math.max(0, Math.ceil(secs - 1e-6));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
@@ -52,7 +52,7 @@ export function countdownAt(n: NightState, bar: number, name: string, sinceWalkO
   const w = toWalkOn(n, bar);
   const called = n.phase === 'called' || n.phase === 'fade' || n.phase === 'walkon';
   if (called && w > 0) {
-    const secs = Math.ceil(w);
+    const secs = Math.ceil(w - 1e-6);
     return { on: true, secs, label: `${name} IN ${clock(w)}`, big: w <= COUNT_FROM ? secs : null, now: false };
   }
   const walkedOn = (called && w <= 0) || (sinceWalkOn >= 0 && sinceWalkOn < NOW_FOR);
