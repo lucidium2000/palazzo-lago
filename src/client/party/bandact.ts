@@ -76,6 +76,8 @@ export interface BandHost {
   readonly viewer: THREE.Vector3;
   /** The drummer struck a drum or cymbal (it swings, it shivers). */
   struck(pad: number, vel: number): void;
+  /** A guitar string sounded (it shimmers). */
+  pluckString(k: number, vel: number): void;
 }
 
 /** Seat height of the drum throne (its top, over the riser). */
@@ -127,6 +129,8 @@ interface Member {
   /** Where the guitarist's pick is in her hand (the wrist's frame), once measured. */
   pick: THREE.Vector3;
   pickSet: boolean;
+  /** The guitarist's last strum (index into the plan). */
+  lastStrum: number;
   /** The drummer's last strikes seen (each hand). */
   lastR: number;
   lastL: number;
@@ -317,6 +321,7 @@ export class Performers {
       nextShape: newShape(),
       lastR: -1,
       lastL: -1,
+      lastStrum: -1,
       pick: new THREE.Vector3(),
       pickSet: false,
     };
@@ -622,6 +627,11 @@ export class Performers {
     L.frame(p.yaw);
     // The guitar on her: against her belly, moving with her (a little behind her chest's sway), the strum rocking it.
     strumAt(plan.strum, c.T, this.strum);
+    // Her strums set the strings shimmering (the sound is the recording's).
+    if (this.strum.k !== mb.lastStrum) {
+      if (mb.lastStrum >= 0 && this.strum.sound && w > 0.5 && c.detail >= 1) for (let k = 0; k < 6; k++) this.host.pluckString(k, 0.35 + 0.35 * c.energy);
+      mb.lastStrum = this.strum.k;
+    }
     const belly = (b.Abdomen ?? b.Hips)!.getWorldPosition(this.v[0]);
     guitarOn(belly, p.yaw - 0.06 * w + 0.03 * g.sway * w, lean * 0.85, 0.02 * this.strum.y * w, sc, this.m, this.v);
     this.host.guitar.matrix.copy(this.m);

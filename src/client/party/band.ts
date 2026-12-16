@@ -206,8 +206,7 @@ function guitar(): THREE.BufferGeometry {
   }
   P.push({ g: new THREE.BoxGeometry(0.17, 0.075, 0.016).translate(0.865, 0.008, 0.008), c: 0x101012 });
   for (let k = 0; k < 6; k++) P.push({ g: cyl(0.004, 0.02, 6).rotateX(Math.PI / 2).translate(0.81 + k * 0.022, 0.034, 0.016), c: 0xc8c8d0 });
-  // Six strings, bridge to nut, where bandhit.ts's strumming has them.
-  for (let k = 0; k < 6; k++) P.push({ g: new THREE.BoxGeometry(GUITAR.neck.x1 + 0.17, 0.0012 + (5 - k) * 0.0002, 0.0012).translate((GUITAR.neck.x1 - 0.17) / 2, GUITAR.string(k), 0.031), c: 0xd8d8de });
+  // (The six strings are their own mesh: they shimmer when played. Band.strings.)
   // Strap buttons.
   P.push({ g: cyl(0.006, 0.01, 8).rotateZ(Math.PI / 2).translate(-0.245, 0, 0), c: 0xc8c8d0 });
   return colored(P);
@@ -407,6 +406,14 @@ export class Band {
     this.guitar.matrixAutoUpdate = false;
     this.guitar.raycast = () => {};
     this.root.add(this.guitar);
+    // The strings, bridge to nut where the picking has them (guitarplay.ts): each shimmers (a blur, wider) when plucked.
+    this.strings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xd8d8de, roughness: 0.25, metalness: 0.9 }), 6);
+    this.strings.name = 'band-strings';
+    this.strings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.strings.frustumCulled = false;
+    this.strings.raycast = () => {};
+    this.guitar.add(this.strings);
+    this.shimmer(true);
     this.strap = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 1, 0.006).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.8 }), 2);
     this.strap.name = 'band-strap';
     this.strap.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -456,6 +463,41 @@ export class Band {
       .multiply(new THREE.Matrix4().makeTranslation(at.x, at.y, at.z))
       .multiply(new THREE.Matrix4().makeRotationFromQuaternion(faceOf(pad)))
       .multiply(new THREE.Matrix4().makeScale(r, 1, r));
+  }
+
+  /** The guitar's strings (instanced; children of the guitar). */
+  private strings: THREE.InstancedMesh;
+  /** Each string's vibration (0..1) and when it was plucked. */
+  private stringAmp = new Float32Array(6);
+  private stringT = new Float32Array(6);
+  private shimmering = false;
+
+  /** A guitar string plucked (by anyone, or her strum): it shimmers, fading as the note does. */
+  pluckString(k: number, vel: number) {
+    if (k < 0 || k > 5) return;
+    this.stringAmp[k] = Math.max(0.15, Math.min(1, vel));
+    this.stringT[k] = this.time;
+    this.shimmering = true;
+  }
+
+  /** The strings this frame: a plucked one blurs wider and wavers, settling as it fades. */
+  private shimmer(force = false) {
+    if (!this.shimmering && !force) return;
+    let any = false;
+    const len = GUITAR.neck.x1 + 0.17;
+    for (let k = 0; k < 6; k++) {
+      const t = this.time - this.stringT[k];
+      const a = this.stringAmp[k] * Math.exp(-t * (1.1 + k * 0.25));
+      if (a > 0.004) any = true;
+      const thick = 0.0012 + (5 - k) * 0.0002;
+      const w = a > 0.004 ? a : 0;
+      // (Its blur: as wide as it swings, across the top (y) more than out of it; a waver so it never sits still.)
+      const wob = w * 0.0009 * Math.sin(t * 47 + k * 1.7);
+      this.m.compose(this.t[0].set((GUITAR.neck.x1 - 0.17) / 2, GUITAR.string(k) + wob, 0.031), this.q.identity(), this.t[1].set(len, thick * (1 + 5 * w), thick * (1 + 1.5 * w)));
+      this.strings.setMatrixAt(k, this.m);
+    }
+    this.strings.instanceMatrix.needsUpdate = true;
+    this.shimmering = any;
   }
 
   /** A drum or cymbal was hit (by anyone): it swings / shivers. */
@@ -613,6 +655,7 @@ export class Band {
     this.maps = songT >= 0 ? maps : null;
     this.play += ((live ? 1 : 0) - this.play) * Math.min(1, dt * 3);
     this.animatePads();
+    this.shimmer();
     // The keys go down fast and come up a little slower (hers and anyone's).
     let w = false,
       bl = false;

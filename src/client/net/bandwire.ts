@@ -16,13 +16,21 @@
  *    (low E = bit 0), v = velocity 1..127. v2: the chord field carries how
  *    the fretting hand plays it, + 24 × form, form = seventh (1) + 2 ×
  *    position (fret 0..7), or 16 muted (a v1 client drops these strums).
+ *  - guitar strings (4, v3): one string at a time, as the pick crosses it:
+ *    a = (MIDI × 8 + string) × 2 + muted (a palm mute: short), v =
+ *    velocity 1..127; v 0 stops the string ringing (a = string × 2: the
+ *    fretting hand lifted or moved). Players since v3 send these for the
+ *    guitar (the strings each picked, a chord the fretting hand makes
+ *    anywhere on the neck); a v2 client drops them (an unknown instrument)
+ *    and still plays everything else, and v3 still plays a v2 friend's
+ *    strums (3).
  *
  * Who's at which instrument rides in each player's state (`bi`: instrument
  * and claim generation), not here.
  */
 
-export const INST = { keys: 1, drums: 2, guitar: 3 } as const;
-export type InstId = 1 | 2 | 3;
+export const INST = { keys: 1, drums: 2, guitar: 3, strings: 4 } as const;
+export type InstId = 1 | 2 | 3 | 4;
 
 export interface BandEvent {
   /** Milliseconds (sender's clock). */
@@ -51,6 +59,13 @@ export function readGuitar(a: number) {
   return { chord: field % 24, mask: x & 63, down, muted: form === 16, seventh: form < 16 && (form & 1) === 1, position: form < 16 ? form >> 1 : 0 };
 }
 
+/** A string picked (MIDI note on string 0..5; muted: a palm mute), or (midi -1) stopped. */
+export const stringCode = (string: number, midi: number, muted = false) => (midi < 0 ? string * 2 : ((midi * 8 + string) * 2 + (muted ? 1 : 0)));
+export function readString(a: number) {
+  const x = a >> 1;
+  return { string: x & 7, midi: x >> 3, muted: (a & 1) === 1 };
+}
+
 /** Packs a batch: { b: [dt, inst, a, v, …] }. */
 export function encodeBand(evs: readonly BandEvent[]): { b: number[] } {
   const b: number[] = [];
@@ -73,6 +88,13 @@ function valid(inst: number, a: number, v: number): boolean {
   if (inst === INST.guitar) {
     const g = readGuitar(a);
     return a >= 0 && a >> 7 < 24 * 17 && g.mask > 0 && v > 0;
+  }
+  if (inst === INST.strings) {
+    if (a < 0 || a >= 128 * 8 * 2) return false;
+    const n = readString(a);
+    if (n.string > 5) return false;
+    // A stop: no note; a pick: a note in the guitar's range.
+    return v === 0 ? n.midi === 0 && !n.muted : n.midi >= 28 && n.midi <= 100;
   }
   return false;
 }

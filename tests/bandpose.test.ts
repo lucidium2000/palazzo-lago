@@ -113,7 +113,7 @@ function stage() {
   const sticks = [new THREE.Mesh(), new THREE.Mesh()];
   for (const s of sticks) s.matrixAutoUpdate = false;
   const struck: number[] = [];
-  const host: BandHost = { kitFrame, keyFrame, guitar, sticks, npcKeys: new Int16Array(10), hideNpcSticks: false, viewer: new THREE.Vector3(b.x, 1.6, b.z + 2), struck: (pad) => struck.push(pad) };
+  const host: BandHost = { kitFrame, keyFrame, guitar, sticks, npcKeys: new Int16Array(10), hideNpcSticks: false, viewer: new THREE.Vector3(b.x, 1.6, b.z + 2), struck: (pad) => struck.push(pad), pluckString: () => {} };
   return { scene, host, struck };
 }
 
