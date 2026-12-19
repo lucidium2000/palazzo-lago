@@ -165,6 +165,7 @@ import { setupGamepad } from './padwire';
 import { ChipRail } from './chiprail';
 import { crapsPanelControls, handsFingerAim, PalmPanel, pointerControls, tablePointerActive } from './tablepointer';
 import { bodySex } from './voiceprofile';
+import { setupFirstPerson, type FirstPerson } from './fpwire';
 
 // A page left open across an update asks for the old build's code chunks, which are gone after the
 // deploy: load the new build instead (once a minute at most, so a real outage can't loop).
@@ -1603,6 +1604,16 @@ async function main() {
   };
   const touch = new TouchControls(player);
   const isTouch = touch.enabled;
+  /** Screens: tilt-look, your hands in view, the phone's action buttons (fpwire.ts; set up below). */
+  let firstPerson: FirstPerson | null = null;
+  // iOS asks for the motion sensor only from a tap: any button on the entry screen will do.
+  enter.addEventListener(
+    'click',
+    (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.('button')) firstPerson?.requestTilt();
+    },
+    true,
+  );
   // Once faded, remove the entry screen entirely so it can never catch a tap.
   new MutationObserver(() => {
     if (enter.classList.contains('done')) setTimeout(() => enter.classList.add('gone'), 450);
@@ -1868,8 +1879,10 @@ async function main() {
         if (session && !session.dap()) hud.toast('Get close to a friend to dab up', 'info');
       } else if (k === 'dab') {
         if (session && !session.dab()) hud.toast('Get close to a friend to dab', 'info');
-      } else if (k) session?.offer(k as 'highfive' | 'fistbump' | 'handshake' | 'wave');
-      else session?.say(b.textContent ?? '');
+      } else if (k) {
+        session?.offer(k as 'highfive' | 'fistbump' | 'handshake' | 'wave');
+        firstPerson?.gesture(k as 'highfive' | 'fistbump' | 'handshake' | 'wave');
+      } else session?.say(b.textContent ?? '');
       closeChat();
     });
   }
@@ -2014,10 +2027,11 @@ async function main() {
       scene,
       bankroll,
       listener: sound.listener,
-      hands: () => (player.inXR ? { l: hands.wrist('left'), r: hands.wrist('right') } : null),
-      wrists: () => (player.inXR ? { l: hands.wristPose('left'), r: hands.wristPose('right') } : null),
+      // (On a screen: your hand while it acts something out, fphands.ts, so friends see the arm swing.)
+      hands: () => (player.inXR ? { l: hands.wrist('left'), r: hands.wrist('right') } : (firstPerson?.syncHands() ?? null)),
+      wrists: () => (player.inXR ? { l: hands.wristPose('left'), r: hands.wristPose('right') } : (firstPerson?.syncWrists() ?? null)),
       grip: () => gripValues(),
-      fingers: () => fingerPoses(),
+      fingers: () => (player.inXR ? fingerPoses() : (firstPerson?.syncFingers() ?? fingerPoses())),
       knock: (at) => {
         sound.play('chips', at, { volume: 0.6, rate: 0.5 });
         sound.play('ballDrop', at, { volume: 0.9, rate: 0.35 });
@@ -2568,7 +2582,10 @@ async function main() {
   selfBody.root.userData.noLand = true;
   hands.posed.left.root.userData.noLand = true;
   hands.posed.right.root.userData.noLand = true;
-  selfBody.onSkin = (c) => hands.setSkin(c);
+  selfBody.onSkin = (c) => {
+    hands.setSkin(c);
+    firstPerson?.hands.setSkin(c);
+  };
   selfBody.onDance = (rig, yaw, dt) => party.danceSelf(rig, yaw, dt);
   selfBody.setAvatar(me.avatar);
   // The boutique's mirror: try on the sunglasses and see yourself in them.
@@ -3582,6 +3599,41 @@ async function main() {
   });
   (window as unknown as { casino: Record<string, unknown> }).casino.pad = pad;
 
+  // --- Screens: look by moving the phone, your hands in view, the phone's action buttons --------
+  firstPerson = setupFirstPerson({
+    camera,
+    scene,
+    player,
+    interaction,
+    fights,
+    lounge,
+    loose,
+    touch: isTouch,
+    touchRoot: document.getElementById('touch')!,
+    live: () => enter.classList.contains('done') && !inOpening() && chatForm.hidden && !help.classList.contains('open') && !document.getElementById('nav')?.classList.contains('open') && !document.body.classList.contains('arc-on'),
+    handsAllowed: () => enter.classList.contains('done') && !inOpening() && !cutscene?.inCar && !player.lying && !document.body.classList.contains('arc-on') && hud.station !== 'piano' && !player.seated?.id.startsWith('band'),
+    canJump: () => !player.seated && !hud.station && player.jumpAllowed(),
+    friendFace: () => boxing?.slapAt() ?? null,
+    friendJab: () => boxing?.jab(),
+    friendNear: (range) => {
+      const me = player.feet();
+      let best: Person | null = null,
+        bd = range;
+      for (const f of session?.friendList() ?? []) {
+        const p = f.person;
+        if (!p) continue;
+        const dd = Math.hypot(p.pos.x - me.x, p.pos.z - me.z);
+        if (dd < bd) (bd = dd), (best = p);
+      }
+      return best;
+    },
+    offer: (k) => session?.offer(k),
+    waveBack: (p) => dialogue.gesture(p, 'wave'),
+    toast: (t) => hud.toast(t, 'info'),
+  });
+  if (selfBody.skin) firstPerson.hands.setSkin(selfBody.skin);
+  (window as unknown as { casino: Record<string, unknown> }).casino.firstPerson = firstPerson;
+
   // --- Frame loop --------------------------------------------------------------
   const timer = new THREE.Timer();
   const stats = new URLSearchParams(location.search).has('stats') ? document.getElementById('stats') : null;
@@ -3851,9 +3903,12 @@ async function main() {
     // Walk up to craps in VR and the stickman slides you the dice.
     if (hud.station === 'craps') craps.standAt(stand);
     if (player.inXR && hud.station === 'craps' && craps.offerDice(stand, visit.may('dice'))) visit.did('dice');
+    // Your hands on a screen (fphands.ts) and the phone's buttons, before the body (its arms reach them).
+    firstPerson?.update(dt);
     {
       const on = player.inXR;
       hands.showControllers(!on);
+      const fp = !on && firstPerson?.hands.visible ? firstPerson.hands : null;
       if (on) {
         // Your hands first (they sit on the controllers), then the body's arms reach them.
         hands.poseHands(fingerPoses());
@@ -3862,6 +3917,15 @@ async function main() {
         const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
         selfBody.update(dt, { on, head, dir, up, floorY: player.floorY, hands: { l: hands.wrist('left'), r: hands.wrist('right') }, poses: fingerPoses(), wrists: { l: hands.wristPose('left'), r: hands.wristPose('right') }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, move: player.moveDir, swim: player.swimming ? 1 : 0, seat: player.stool, eyeY: party.selfEye(head.y), crouch: player.crouch.drop, lean: session?.selfLean() ?? drunk.selfLean(dir), lie: lieFor() });
+      } else if (fp && !player.seated) {
+        // On a screen with your hands showing: your body under you as in VR, its arms reaching your hands.
+        const head = camera.getWorldPosition(new THREE.Vector3());
+        const camQ = camera.getWorldQuaternion(new THREE.Quaternion());
+        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ);
+        const wl = fp.wrist('l'),
+          wr = fp.wrist('r');
+        selfBody.update(dt, { on: true, head, dir, up, floorY: player.floorY, hands: { l: wl?.p ?? null, r: wr?.p ?? null }, poses: { l: fp.fingers('l'), r: fp.fingers('r') }, wrists: { l: wl, r: wr }, speed: player.swimming ? Math.max(player.speed, player.swimSpeed) : player.speed, move: player.moveDir, swim: player.swimming ? 1 : 0, seat: player.stool, crouch: player.crouch.drop, lie: lieFor() });
       } else if (shopMirror.wantsSelf || photoCams.wantsSelf) {
         // On a screen in the boutique: your body, posed for its mirror only (shopmirror.ts shows it there).
         const head = camera.getWorldPosition(new THREE.Vector3());
@@ -4099,7 +4163,17 @@ async function main() {
       if (station?.startsWith('pk')) return `Hold'em $5/$10 · sit down to play`;
       return station ? `Betting ${money(betChip)} chips · ${money(bankroll.balance)} in your wallet` : '';
     };
-    if (!player.inXR) {
+    if (!player.inXR && firstPerson?.pad) {
+      // A phone: the action cluster (phonepad.ts, fpwire.ts) has punch, slap, sip, throw and jump; this button sits and stands.
+      hud.setControls(stationControls());
+      if (player.seated) touch.setAction('Stand', () => player.stand());
+      else {
+        const s = !lounge.holdingDrink && !loose.holding ? nearestSeat(1.8) : null;
+        if (s) touch.setAction(s.vp.id === 'roulette' || s.vp.id.startsWith('bj') || s.vp.id.startsWith('pk') ? 'Sit' : 'Play', () => player.sit(s.vp));
+        else touch.setAction(null, null);
+      }
+      touch.setJump(false);
+    } else if (!player.inXR) {
       hud.setControls(stationControls());
       if (fights.active) touch.setAction('Punch', () => fights.deskPunch());
       else if (lounge.holdingDrink) touch.setAction('Sip', () => lounge.sipHeld());

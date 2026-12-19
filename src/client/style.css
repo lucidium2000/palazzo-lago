@@ -830,6 +830,136 @@ body.touch #touch {
 #jump[hidden] {
   display: none;
 }
+/* ---------- Phone action buttons (phonepad.ts): a small thumb fan, bottom right, only what applies now ---------- */
+#touch {
+  --pr: max(16px, env(safe-area-inset-right, 0px));
+  --pb: max(18px, env(safe-area-inset-bottom, 0px));
+}
+.pp {
+  position: absolute;
+  right: var(--pr);
+  bottom: var(--pb);
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: rgba(20, 14, 10, 0.42);
+  color: #fbe7a6;
+  border: 1.5px solid rgba(216, 178, 90, 0.55);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  transform: scale(0.82);
+  pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s, background 0.1s;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pp.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.pp svg {
+  width: 21px;
+  height: 21px;
+}
+.pp span {
+  font-size: 9.5px;
+  line-height: 1;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.pp.down,
+.pp:active {
+  background: rgba(200, 151, 60, 0.6);
+  color: #1a1410;
+}
+.pp-jump {
+  width: 44px;
+  height: 44px;
+}
+.pp-jump span {
+  display: none;
+}
+.pp-punch {
+  width: 60px;
+  height: 60px;
+  right: calc(var(--pr) + 54px);
+  bottom: calc(var(--pb) + 2px);
+}
+.pp-punch svg {
+  width: 24px;
+  height: 24px;
+}
+.pp-slap {
+  width: 54px;
+  height: 54px;
+  right: calc(var(--pr) + 2px);
+  bottom: calc(var(--pb) + 56px);
+}
+.pp-block { right: calc(var(--pr) + 124px); bottom: calc(var(--pb) + 2px); }
+.pp-grab,
+.pp-use { right: calc(var(--pr) + 62px); bottom: calc(var(--pb) + 72px); }
+.pp-throw { width: 48px; height: 48px; right: calc(var(--pr) + 6px); bottom: calc(var(--pb) + 122px); }
+.pp-drop { width: 48px; height: 48px; right: calc(var(--pr) + 124px); bottom: calc(var(--pb) + 62px); }
+.pp-cheers { width: 48px; height: 48px; right: calc(var(--pr) + 68px); bottom: calc(var(--pb) + 134px); }
+.pp-highfive { width: 48px; height: 48px; right: calc(var(--pr) + 126px); bottom: calc(var(--pb) + 120px); }
+.pp-fistbump { width: 48px; height: 48px; right: calc(var(--pr) + 10px); bottom: calc(var(--pb) + 178px); }
+.pp-wave { width: 48px; height: 48px; right: calc(var(--pr) + 70px); bottom: calc(var(--pb) + 190px); }
+.pp-wave span,
+.pp-highfive span,
+.pp-fistbump span {
+  font-size: 8.5px;
+}
+/* At a game the table's controls run along the bottom: the fan sits above them. */
+body.touch.seated .pp { margin-bottom: 84px; }
+/* Recenter (tilt-look on): the way you hold the phone now is level. Small, over the joystick. */
+#recenter {
+  position: absolute;
+  left: calc(max(22px, env(safe-area-inset-left, 0px)) + 45px);
+  bottom: calc(max(26px, env(safe-area-inset-bottom, 0px)) + 142px);
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 14, 10, 0.4);
+  color: #fbe7a6;
+  border: 1.5px solid rgba(216, 178, 90, 0.5);
+  touch-action: none;
+}
+#recenter[hidden] {
+  display: none;
+}
+#recenter svg {
+  width: 20px;
+  height: 20px;
+}
+body.touch.seated #recenter {
+  display: none;
+}
+/* The sit / stand button, with the fan beside it: a small pill above it. */
+body.touch:not(.seated) #action {
+  right: var(--pr);
+  bottom: calc(var(--pb) + 248px);
+  min-width: 72px;
+  height: 44px;
+  border-radius: 22px;
+  font-size: 14px;
+  padding: 0 18px;
+}
 /* On touch screens the game controls replace the joystick while seated. */
 body.touch.seated #stick {
   display: none;
