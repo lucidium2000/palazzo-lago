@@ -5,6 +5,7 @@ import { Crouch } from './crouch';
 import { GRAVITY, MAX_SWIM_SPEED, StrokeHand, floatFeet, isDeep, newVState, strokeThrust, verticalStep, type VEvents } from './swimphys';
 import { replyPrompt } from './replyhud';
 import { PadLocomotion } from './padmove';
+import type { TiltLook } from './gyrolook';
 import { controllerJump, keysLoco, locoActive, stickDir } from './locofallback';
 import { THUMB_HINT } from './thumbwalk';
 import type { XrLocoInput } from './xrlocoinput';
@@ -321,10 +322,23 @@ export class Player {
     }
   }
 
+  /** Phone tilt-look (gyrolook.ts): while it's active the phone's own turn and tilt are the view's. Screens only. */
+  tilt: TiltLook | null = null;
+  private tiltOn = false;
+  private tiltExtra = new THREE.Quaternion();
+  private tiltEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
   attach(interaction: Interaction) {
     const look = (dx: number, dy: number, k: number) => {
       if (this.inXR) return;
       this.tween = null;
+      if (this.tiltOn && this.tilt) {
+        // Tilt-look: a sideways drag still turns you (no spinning round on the spot), an up / down one shifts level.
+        this.rig.rotation.y -= dx * k;
+        this.tilt.dragPitch(-dy * k);
+        this.applyDesktopCamera();
+        return;
+      }
       if (this.lookLag > 0.005) {
         // Drunk: the turn catches up a moment later (updateLookLag).
         this.lagYaw -= dx * k;
@@ -347,6 +361,13 @@ export class Player {
   private applyDesktopCamera() {
     if (this.inXR) return;
     this.camera.position.set(0, this.eye - this.crouch.drop + Math.sin(this.bob * 2) * 0.018 * Math.min(1, this.speedNow / WALK) + this.danceBob, 0);
+    if (this.tiltOn && this.tilt) {
+      // The phone's tilt (its turn is the rig's), then the same little extras: sway, a slap's jolt, the walk's roll.
+      this.pitch = this.tilt.pitch;
+      this.tiltEuler.set(this.swayPitch, this.joltYaw, Math.sin(this.bob) * 0.004 * Math.min(1, this.speedNow / WALK) + this.danceRoll + this.swayRoll, 'YXZ');
+      this.camera.quaternion.copy(this.tilt.local).multiply(this.tiltExtra.setFromEuler(this.tiltEuler));
+      return;
+    }
     this.camera.rotation.set(this.pitch + this.swayPitch, this.joltYaw, Math.sin(this.bob) * 0.004 * Math.min(1, this.speedNow / WALK) + this.danceRoll + this.swayRoll, 'YXZ');
   }
 
@@ -989,6 +1010,7 @@ export class Player {
   headTracked = true;
 
   update(dt: number, interaction: Interaction) {
+    this.updateTilt(dt);
     if (this.inXR) {
       // Your height settles (xrHeight.ts): sampled only while you stand on your own feet.
       const standing = !this.stool && !this.lying && !this.seated && !this.swimming && this.water === null && !this.airborne && this.seatDrop === 0 && this.crouch.drop < 0.01;
@@ -1036,6 +1058,33 @@ export class Player {
     if (!this.tween && !this.seated) this.updateVertical(dt, this.feet(), this.speedNow > 0.2);
     else this.updateCrouch(dt, false);
     if (!this.inXR && !this.tween) this.applyDesktopCamera();
+  }
+
+  /** Phone tilt-look: the phone's turn since last frame turns you (a tween in progress turns with it). */
+  private updateTilt(dt: number) {
+    const t = this.tilt;
+    if (!t || this.inXR) {
+      this.tiltOn = false;
+      return;
+    }
+    t.update(dt);
+    const was = this.tiltOn;
+    this.tiltOn = t.active;
+    if (!this.tiltOn) {
+      // (Back to drag-look: level, as it was.)
+      if (was) this.pitch = THREE.MathUtils.clamp(this.pitch, -1.3, 1.1);
+      return;
+    }
+    const dy = t.takeYaw();
+    if (this.tween) {
+      this.tween.from.yaw += dy;
+      this.tween.to.yaw += dy;
+    } else this.rig.rotation.y += dy;
+  }
+
+  /** The phone's tilt is turning the view now. */
+  get tilting() {
+    return this.tiltOn;
   }
 
   private updateDesktop(dt: number) {
