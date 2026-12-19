@@ -15,6 +15,17 @@ export const localToPx = (x: number, z: number): [number, number] => [(x / BED.w
 
 const PLACE_W = (724 - 225) / 6;
 const PLACE_NUMS = [4, 5, 6, 8, 9, 10];
+/**
+ * The number boxes read 4 5 6 8 9 10 left to right on BOTH halves, as on a real layout (the left half runs
+ * from the outer end inward, the right half from the middle outward). Box `i` counts from that half's outer end.
+ */
+const placeNumAt = (right: boolean, i: number) => PLACE_NUMS[right ? 5 - i : i];
+/** Centre x (canvas px) of number `n`'s box on the left or right half. */
+const placeX = (right: boolean, n: number) => {
+  const i = PLACE_NUMS.indexOf(n);
+  const xl = 225 + (right ? 5 - i : i) * PLACE_W + PLACE_W / 2;
+  return right ? 2048 - xl : xl;
+};
 const HARD_BOXES: [number, number, number][] = [
   [6, 744, 150],
   [8, 1024, 150],
@@ -43,7 +54,7 @@ export function regionAt(px: number, py: number): string | null {
   const y = py;
   if (inR(x, y, 40, 710, 724, 860) || inR(x, y, 0, 40, 130, 860)) return 'pass';
   if (inR(x, y, 130, 40, 225, 235)) return 'dontCome';
-  if (inR(x, y, 225, 40, 724, 235)) return `place${PLACE_NUMS[Math.min(5, Math.floor((x - 225) / PLACE_W))]}`;
+  if (inR(x, y, 225, 40, 724, 235)) return `place${placeNumAt(px > 1024, Math.min(5, Math.floor((x - 225) / PLACE_W)))}`;
   if (inR(x, y, 130, 235, 724, 400)) return 'come';
   if (inR(x, y, 130, 400, 225, 710)) return y < 555 ? 'big6' : 'big8';
   if (inR(x, y, 225, 400, 724, 615)) return 'field';
@@ -54,7 +65,8 @@ export function regionAt(px: number, py: number): string | null {
 /** Where a bet's chips sit (canvas px), on the half of the layout in front of the player (right half). */
 export function anchorPx(id: string): [number, number] {
   const R = (x: number, y: number): [number, number] => [2048 - x, y];
-  const box = (n: number) => 225 + PLACE_NUMS.indexOf(n) * PLACE_W + PLACE_W / 2;
+  // (R mirrors a left-half x; the boxes don't mirror their order, so work out the right half's box directly.)
+  const box = (n: number) => 2048 - placeX(true, n);
   const m = id.match(/^([a-zA-Z]+?)(\d+)?$/)!;
   const k = m[1];
   const n = m[2] ? Number(m[2]) : 0;
@@ -105,8 +117,7 @@ export function anchorPx(id: string): [number, number] {
 /** Puck spots: in the Don't Come bar when OFF, on the point's number box when ON (both halves). */
 export function puckPx(point: number | null): [[number, number], [number, number]] {
   if (!point) return [[177, 150], [2048 - 177, 150]];
-  const x = 225 + PLACE_NUMS.indexOf(point) * PLACE_W + PLACE_W / 2;
-  return [[x, 165], [2048 - x, 165]];
+  return [[placeX(false, point), 165], [placeX(true, point), 165]];
 }
 
 export function crapsFelt(): HTMLCanvasElement {
@@ -182,7 +193,9 @@ export function crapsFelt(): HTMLCanvasElement {
     die(X(194), 200, 6, 26);
 
     // Place numbers.
-    const nums = ['4', '5', 'SIX', '8', 'NINE', '10'];
+    const labels = ['4', '5', 'SIX', '8', 'NINE', '10'];
+    // (Both halves read 4 → 10 left to right: the right half's boxes run in reverse from its outer end.)
+    const nums = side < 0 ? labels : [...labels].reverse();
     const w = (724 - 225) / 6;
     nums.forEach((n, i) => {
       const x0 = 225 + i * w;
@@ -191,7 +204,7 @@ export function crapsFelt(): HTMLCanvasElement {
       g.lineWidth = 2;
       rect(x0 + 6, 76, x0 + w - 6, 106);
       g.lineWidth = 5;
-      text(n, X(x0 + w / 2), 170, n.length > 3 ? 32 : n.length > 2 ? 38 : 58, { color: n === 'SIX' || n === '8' ? YEL : INK });
+      text(n, X(x0 + w / 2), 170, n.length > 3 ? 28 : n.length > 2 ? 38 : 58, { color: n === 'SIX' || n === '8' ? YEL : INK });
     });
 
     // Come.
@@ -202,7 +215,9 @@ export function crapsFelt(): HTMLCanvasElement {
     rect(225, 400, 724, 615);
     text('FIELD', X(475), 590, 30, { color: YEL });
     const fx = [265, 335, 405, 475, 545, 615, 685];
-    ['2', '3', '4', '9', '10', '11', '12'].forEach((n, i) => {
+    // Read 2 → 12 left to right on both halves too.
+    const fieldNums = ['2', '3', '4', '9', '10', '11', '12'];
+    (side < 0 ? fieldNums : [...fieldNums].reverse()).forEach((n, i) => {
       const x = X(fx[i]);
       const circled = n === '2' || n === '12';
       if (circled) {
@@ -214,8 +229,9 @@ export function crapsFelt(): HTMLCanvasElement {
       }
       text(n, x, 490, 48, { color: circled ? YEL : INK });
     });
-    text('PAYS DOUBLE', X(fx[0] + 22), 436, 16, { color: YEL });
-    text('PAYS TRIPLE', X(fx[6] - 24), 436, 16, { color: YEL });
+    // Over the 2 and the 12, wherever they fall on this half.
+    text('PAYS DOUBLE', X(side < 0 ? fx[0] + 22 : fx[6] - 24), 436, 16, { color: YEL });
+    text('PAYS TRIPLE', X(side < 0 ? fx[6] - 24 : fx[0] + 22), 436, 16, { color: YEL });
 
     // Big 6 / Big 8.
     rect(130, 400, 225, 710);
