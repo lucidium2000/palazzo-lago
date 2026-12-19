@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heldX, heldY } from './heldfit';
 import { allLayers } from './cull';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { GameContext } from './game';
@@ -1511,9 +1512,10 @@ export class Lounge {
   pouringDesktop = false;
 
   /** Desktop/phone: throw the drink you're holding where you're looking. */
-  throwHeld() {
+  throwHeld(now = false) {
     const drink = this.desktopDrink;
     if (!drink) return;
+    if (!now && this.deskHand?.('throw', null, () => this.throwHeld(true))) return;
     const cam = this.d.player.camera;
     cam.updateMatrixWorld(true);
     const g = drink.group;
@@ -1552,8 +1554,9 @@ export class Lounge {
       this.d.sound.play('clink', drink.group, { volume: 0.4 });
       return true;
     }
-    if (this.desktopDrink) this.putDownDesktop();
-    this.pickUpDesktop(drink);
+    if (this.desktopDrink) this.putDownDesktop(true);
+    // (Handed to you: in your hand at once, no reaching for it.)
+    this.pickUpDesktop(drink, true);
     return this.desktopDrink === drink;
   }
 
@@ -1579,15 +1582,28 @@ export class Lounge {
     return true;
   }
 
-  private pickUpDesktop(drink: Drink) {
+  /**
+   * Screens: your hand acts it out first (fphands.ts) and `go` runs when it gets there:
+   * reaching for a glass (`at`, where it stands), a throw, handing it over or setting it down.
+   * False: no hands showing (it happens at once).
+   */
+  deskHand: ((kind: 'grab' | 'throw' | 'give', at: THREE.Vector3 | null, go: () => void) => boolean) | null = null;
+
+  /** The glass in your hand on a screen (a child of the camera), if any. */
+  get deskHeld(): THREE.Object3D | null {
+    return this.desktopDrink?.group ?? null;
+  }
+
+  private pickUpDesktop(drink: Drink, now = false) {
     if (this.desktopDrink || this.d.player.inXR || this.otherHeld()) return;
+    if (!now && this.deskHand?.('grab', drink.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.05, 0)), () => this.pickUpDesktop(drink, true))) return;
     if (drink.group.parent === this.d.scene) this.onTake?.(drink, this.waiting === drink);
     if (this.waiting === drink) this.waiting = null;
     this.d.throwables.catch(drink.group);
     this.desktopDrink = drink;
     if (drink.id) this.dsend(drink, { k: 'take', id: drink.id }, 'take');
     this.d.player.camera.add(drink.group);
-    drink.group.position.set(0.2, -0.2, -0.42);
+    drink.group.position.set(heldX(this.d.player.camera, 0.2, -0.42), heldY(this.d.player.camera, -0.2, -0.42), -0.42);
     drink.group.rotation.set(0.15, 0, 0);
     this.d.sound.play('clink', drink.group, { volume: 0.4 });
     this.d.hud.toast(`Holding a ${drink.kind.name} · F to sip · Q to set it down · X to throw`, 'info');
@@ -1622,13 +1638,15 @@ export class Lounge {
     // Up (0-35%), hold at the lips tipped (35-65%), back down.
     const k = t < 0.35 ? ease(t / 0.35) : t < 0.65 ? 1 : 1 - ease((t - 0.65) / 0.35);
     const g = drink.group;
-    g.position.set(0.2 + (0.04 - 0.2) * k, -0.2 + (-0.14 + 0.2) * k, -0.42 + (-0.24 + 0.42) * k);
+    const x0 = heldX(this.d.player.camera, 0.2, -0.42),
+      y0 = heldY(this.d.player.camera, -0.2, -0.42);
+    g.position.set(x0 + (0.04 - x0) * k, y0 + (-0.14 - y0) * k, -0.42 + (-0.24 + 0.42) * k);
     g.rotation.set(0.15 + (1.05 - 0.15) * k, 0, 0);
     drink.drinking = true;
     if (t >= 1) {
       this.sipAnim = -1;
       drink.drinking = false;
-      g.position.set(0.2, -0.2, -0.42);
+      g.position.set(x0, y0, -0.42);
       g.rotation.set(0.15, 0, 0);
     }
   }
@@ -1687,9 +1705,10 @@ export class Lounge {
     return this.buzz.phase !== 'ok' || this.buzz.level + this.buzz.stomach > 4.4;
   }
 
-  private putDownDesktop() {
+  private putDownDesktop(now = false) {
     const drink = this.desktopDrink;
     if (!drink) return;
+    if (!now && this.deskHand?.('give', null, () => this.putDownDesktop(true))) return;
     this.desktopDrink = null;
     const cam = this.d.player.camera;
     const at = new THREE.Vector3(0, -0.1, -0.6).applyMatrix4(cam.matrixWorld);

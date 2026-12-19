@@ -269,7 +269,7 @@ export class Stock {
     const o = g.obj;
     if (!o) return false;
     if ('kind' in o && 'body' in o) {
-      this.d.loose.pickUpDesk(o);
+      this.d.loose.pickUpDesk(o, true);
       return this.d.loose.holding;
     }
     return this.d.lounge.handOver(o as Drink, g);
