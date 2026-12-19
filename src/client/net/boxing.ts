@@ -177,6 +177,17 @@ export class Boxing {
     return this.ko <= 0 && !!this.inFront(1.1);
   }
 
+  /** The face of the friend right in front of you (for your hand to swing at), or null. */
+  slapAt(): THREE.Vector3 | null {
+    if (this.ko > 0) return null;
+    const t = this.inFront(1.1);
+    const p = t?.f.person;
+    if (!p) return null;
+    const h = p.rig?.bones.Head;
+    if (h) return h.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.08 * (p.look.height / 1.75), 0));
+    return new THREE.Vector3(p.pos.x, p.pos.y + 1.6 * (p.look.height / 1.75), p.pos.z);
+  }
+
   /** Desktop/phone: a slap (right hand, across their face) for the friend right in front of you. Whether there was one. */
   deskSlap(): boolean {
     if (this.ko > 0) return false;

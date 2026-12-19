@@ -1,5 +1,6 @@
 import { beats, next as nextClaim, readGen, UNCLAIMED, type Claim } from './net/claim';
 import * as THREE from 'three';
+import { heldX, heldY } from './heldfit';
 import { allLayers } from './cull';
 import type { Grabbable, Hand, Hands } from './hands';
 import type { Interaction } from './interaction';
@@ -1020,12 +1021,21 @@ export class LooseObjects {
     if (mine) this.woken.add(it.body);
   }
 
-  pickUpDesk(it: Item) {
+  /** Screens: your hand acts it out first (fphands.ts) and `go` runs when it gets there; false: it happens at once (lounge.ts deskHand). */
+  deskHand: ((kind: 'grab' | 'throw' | 'give', at: THREE.Vector3 | null, go: () => void) => boolean) | null = null;
+
+  /** What's in your hand on a screen (a child of the camera), if anything. */
+  get deskHeld(): THREE.Object3D | null {
+    return this.desk?.proxy ?? null;
+  }
+
+  pickUpDesk(it: Item, now = false) {
     if (this.desk || this.d.player.inXR || this.d.lounge.holdingDrink || it.holder || it.gone) return;
+    if (!now && this.deskHand?.('grab', it.body.pos.clone(), () => this.pickUpDesk(it, true))) return;
     const p = this.take(it, 'desk');
     this.desk = it;
     this.d.camera.add(p);
-    p.position.set(...it.kind.hold.p);
+    this.holdAt(p, it.kind.hold.p);
     p.rotation.set(...it.kind.hold.r);
     const m = it.kind.merch;
     const extra =
@@ -1041,10 +1051,16 @@ export class LooseObjects {
     this.d.hud.toast(`Holding the ${this.labelOf(it)} · X to throw · Q to set it down${extra}`, 'info');
   }
 
+  /** Where a thing sits in your hand on a screen (pulled into view on a narrow one: heldfit.ts). */
+  private holdAt(p: THREE.Object3D, at: readonly [number, number, number]) {
+    p.position.set(heldX(this.d.camera, at[0], at[2]), heldY(this.d.camera, at[1], at[2]), at[2]);
+  }
+
   /** Desktop/phone: throw what you're holding where you're looking. */
-  throwDesk() {
+  throwDesk(now = false) {
     const it = this.desk;
     if (!it || !it.proxy) return;
+    if (!now && this.deskHand?.('throw', null, () => this.throwDesk(true))) return;
     const cam = this.d.camera;
     cam.updateMatrixWorld(true);
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()));
@@ -1055,9 +1071,10 @@ export class LooseObjects {
   }
 
   /** Desktop: set it down on whatever is in front of you (gently). */
-  putDownDesk() {
+  putDownDesk(now = false) {
     const it = this.desk;
     if (!it || !it.proxy) return;
+    if (!now && this.deskHand?.('give', null, () => this.putDownDesk(true))) return;
     const cam = this.d.camera;
     cam.updateMatrixWorld(true);
     const at = new THREE.Vector3(0, -0.15, -0.6).applyMatrix4(cam.matrixWorld);
@@ -1092,7 +1109,7 @@ export class LooseObjects {
       p.rotation.set(1.3, 0, 0);
       setTimeout(() => {
         if (this.desk === it && it.proxy === p) {
-          p.position.set(...it.kind.hold.p);
+          this.holdAt(p, it.kind.hold.p);
           p.rotation.set(...it.kind.hold.r);
         }
       }, 700);
@@ -1732,7 +1749,7 @@ export class LooseObjects {
       const p = it.proxy;
       p.position.set(0.02, -0.09, -0.2);
       setTimeout(() => {
-        if (this.desk === it && it.proxy === p) p.position.set(...it.kind.hold.p);
+        if (this.desk === it && it.proxy === p) this.holdAt(p, it.kind.hold.p);
       }, 450);
     }
     if (it.bites <= 0) {
@@ -1785,7 +1802,7 @@ export class LooseObjects {
         it.proxy.position.set(0, 0.02, -0.06);
         it.proxy.quaternion.identity();
       }
-    } else this.pickUpDesk(it);
+    } else this.pickUpDesk(it, true);
     return it;
   }
 

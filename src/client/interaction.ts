@@ -227,7 +227,11 @@ export class Interaction {
     return { hit, source, local: item.object.worldToLocal(hit.point.clone()) };
   }
 
+  /** Screens: something was clicked or tapped (before it acts): your hand reaches for it (fphands.ts). */
+  onFire: ((item: Interactable, hit: THREE.Intersection, source: InputSource) => void) | null = null;
+
   private fire(r: { item: Interactable; hit: THREE.Intersection }, source: InputSource) {
+    if (source !== 'xr') this.onFire?.(r.item, r.hit, source);
     r.item.onSelect?.(this.event(r.item, r.hit, source));
   }
 
