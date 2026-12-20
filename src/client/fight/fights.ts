@@ -205,7 +205,7 @@ export class Fights {
   private q = new THREE.Quaternion();
   private fxOut: number[] = [];
   /** A boxing match with a friend (net/boxing.ts) shows up in the bars too. */
-  boxing: { current(): { name: string; frac: number } | null; deskSlap(): boolean; slapAt?(): THREE.Vector3 | null; their(id: string): number | null; theirKo(id: string): boolean; setTheirs(id: string, hp: number): void } | null = null;
+  boxing: { current(): { name: string; frac: number } | null; deskSlap(side?: 'l' | 'r'): boolean; slapAt?(): THREE.Vector3 | null; their(id: string): number | null; theirKo(id: string): boolean; setTheirs(id: string, hp: number): void } | null = null;
   /** Fight mode: the match, the power bars, the announcer, the music (fight/mode.ts). */
   readonly mode: FightMode;
   private sparks: HitSparks;
@@ -1371,6 +1371,8 @@ export class Fights {
       return;
     }
     // A click while squared up with someone right in front of you is a punch (not a click on the room).
+    // (A phone's finger fights by itself: touchfight.ts, a tap on the face punches, a swipe slaps.)
+    if (e.pointerType === 'touch' && this.touchGestures) return;
     if (e.button === 0 && this.active && (this.target(1.3) || this.finalTarget(2.4))) {
       e.stopImmediatePropagation();
       this.deskPunch();
@@ -1415,7 +1417,72 @@ export class Fights {
    * Screens: your hand acts the blow out (fphands.ts) and `land` runs when it gets there (once).
    * `at` is the head it's aimed at (world; null: nobody, a swing at the air). False: no hands showing, land it now.
    */
-  swing: ((kind: 'slap' | 'jab' | 'hook' | 'uppercut', at: THREE.Vector3 | null, land: () => void, side: 'l' | 'r') => boolean) | null = null;
+  swing: ((kind: 'slap' | 'jab' | 'hook' | 'uppercut', at: THREE.Vector3 | null, land: () => void, side: 'l' | 'r', o?: { rate?: number }) => boolean) | null = null;
+
+  /** A phone fights with the finger (touchfight.ts): a touch is never the fight's click-to-punch. */
+  touchGestures = false;
+
+  /** Where someone's head is (world), for aiming at it. */
+  headPos(p: Person, out = new THREE.Vector3()) {
+    return this.headOf(p, out);
+  }
+
+  /** Everyone within `range` of you, ahead of you (not straight behind), who can be hit: nearest first. */
+  reachable(range: number): Person[] {
+    const me = this.d.player.feet();
+    const look = this.v3.set(0, 0, -1).applyQuaternion(this.d.camera.getWorldQuaternion(this.q));
+    look.y = 0;
+    look.normalize();
+    const out: { p: Person; d: number }[] = [];
+    for (const p of this.d.crowd.people) {
+      if (p.culled || p.driven || p.fight?.down) continue;
+      const dx = p.pos.x - me.x,
+        dz = p.pos.z - me.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > range || dist < 0.05 || (dx * look.x + dz * look.z) / dist < 0.2) continue;
+      out.push({ p, d: dist });
+    }
+    return out.sort((a, b) => a.d - b.d).map((o) => o.p);
+  }
+
+  /**
+   * A phone's swipe across someone (touchfight.ts): a slap with this hand
+   * (`r`: swung right to left, forehand; `l`: left to right), this hard
+   * (0..1), played this fast. `p` null: the friend in front of you (boxing.ts),
+   * else a swing at the air. False on cooldown (nothing happens).
+   */
+  touchSlap(p: Person | null, side: 'l' | 'r', power: number, rate = 1): boolean {
+    if (this.you.out || this.deskCool > 0) return false;
+    this.deskCool = PUNCH_COOL;
+    const friend = p ? null : (this.boxing?.slapAt?.() ?? null);
+    const land = () => this.slapLands(p, side, 0.35 + 0.5 * power);
+    if (this.swing?.('slap', p ? this.headOf(p, this.v4) : friend, land, side, { rate })) return true;
+    land();
+    return true;
+  }
+
+  /**
+   * A phone's tap on someone's face (a jab), a tap on the body in a fight (a
+   * body shot), or a flick up from the chin (an uppercut): `at` is where the
+   * finger was on them (world), where the fist goes. `p` null: the friend in
+   * front of you (boxing.ts). False on cooldown.
+   */
+  touchPunch(p: Person | null, style: 'jab' | 'uppercut' | 'body', side: 'l' | 'r', at: THREE.Vector3 | null): boolean {
+    if (this.you.out || this.deskCool > 0) return false;
+    const heavy = style === 'uppercut';
+    this.deskCool = heavy ? HEAVY_COOL : PUNCH_COOL;
+    // Going down in front of you (the final uppercut's window): whatever the finger did, it's the uppercut.
+    const fin = p && this.finalTarget(2.4) === p ? p : null;
+    const kind = fin || heavy ? 'uppercut' : 'jab';
+    if (p && !fin) (this.local.get(p)?.brawl ?? this.remoteBy.get(p)?.puppet)?.threat(rnd);
+    const zone: Zone = style === 'body' ? 'body' : 'head';
+    const land = () => this.punchLands(p, fin, heavy, side, zone);
+    // The fist goes where the finger was (a body shot: their middle; no spot given: their head).
+    const aim = !p ? at : style === 'body' ? this.v4.set(p.pos.x, p.pos.y + 1.15 * (p.look.height / 1.75), p.pos.z) : at ? this.v4.copy(at) : this.headOf(p, this.v4);
+    if (this.swing?.(kind, aim, land, side)) return true;
+    land();
+    return true;
+  }
 
   /**
    * A jab at whoever is right in front of you (F, a click in a fight, the Punch button);
@@ -1436,8 +1503,8 @@ export class Fights {
     land();
   }
 
-  /** The punch arrives (on a screen, when your fist gets there). */
-  private punchLands(p: Person | null, fin: Person | null, heavy: boolean, side: 'l' | 'r') {
+  /** The punch arrives (on a screen, when your fist gets there). `zone`: where (else by where you're looking). */
+  private punchLands(p: Person | null, fin: Person | null, heavy: boolean, side: 'l' | 'r', zone?: Zone) {
     this.session?.emit('jab', { s: side });
     // (Gone down or out of reach while the fist was on its way: it whiffs.)
     if (p && (p.fight?.down && !fin)) p = null;
@@ -1461,7 +1528,9 @@ export class Fights {
       .multiplyScalar(heavy ? 6 : 4);
     // A jab's about 4 m/s at the fist, a thrown hook (G) a good deal more.
     const speed = heavy ? 6 + Math.random() * 0.8 : 3.9 + Math.random() * 0.8;
-    this.hitPerson(p, 0.65, pitch > -0.25 ? 'head' : 'body', this.v1, false, undefined, { speed });
+    // (An uppercut from a phone's flick: driven up into the chin.)
+    if (heavy && zone === 'head') this.v1.multiplyScalar(0.4).setY(5.5);
+    this.hitPerson(p, 0.65, zone ?? (pitch > -0.25 ? 'head' : 'body'), this.v1, false, undefined, { speed });
   }
 
   /** Someone to slap on a screen: a guest right in front of you (null if there's no one). */
@@ -1491,24 +1560,26 @@ export class Fights {
     land();
   }
 
-  /** The slap arrives. */
-  private slapLands(p: Person | null) {
+  /** The slap arrives: `side` the hand (right: swung to your left; left: to your right). */
+  private slapLands(p: Person | null, side: 'l' | 'r' = 'r', power = 0.55) {
     if (p && (p.fight?.down || p.culled || Math.hypot(p.pos.x - this.d.player.feet().x, p.pos.z - this.d.player.feet().z) > 1.5)) p = null;
     if (!p) {
-      if (this.boxing?.deskSlap()) return;
-      this.session?.emit('jab', { s: 'r' });
+      if (this.boxing?.deskSlap(side)) return;
+      this.session?.emit('jab', { s: side });
       this.d.sound.playLocal('whoosh', 0.4, 1.3);
       return;
     }
-    this.session?.emit('jab', { s: 'r' });
+    this.session?.emit('jab', { s: side });
     // Your right hand, swung across their face from your right to your left: their left cheek (slapSnap works it out).
     const me = this.d.player.feet();
     const fx = p.pos.x - me.x,
       fz = p.pos.z - me.z;
     const l = Math.hypot(fx, fz) || 1;
     // Your left, facing them, is (fz, -fx) (yaw = atan2(x, z)): the hand goes that way, and a little forward.
-    this.v1.set((fz * 3.2 + fx * 1.2) / l, 0, (-fx * 3.2 + fz * 1.2) / l);
-    this.hitPerson(p, 0.55, 'head', this.v1, true);
+    // (The left hand: the other way, to your right.)
+    const sx = side === 'r' ? 1 : -1;
+    this.v1.set((sx * fz * 3.2 + fx * 1.2) / l, 0, (-sx * fx * 3.2 + fz * 1.2) / l);
+    this.hitPerson(p, power, 'head', this.v1, true);
   }
 
   // ---------------------------------------------------------------------------

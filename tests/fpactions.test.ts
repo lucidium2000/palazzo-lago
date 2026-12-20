@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ACTS, ActClock, REST_DEPTH, actKeys, clampReach, newPose, restPose, samplePose, type HandAct, type Key } from '../src/client/fpactions';
-import { phoneButtons, punchKind, type PhoneCtx } from '../src/client/phonepad';
+import { phoneButtons, type PhoneCtx } from '../src/client/phonepad';
 import { HELD_FIT, heldX, heldY } from '../src/client/heldfit';
 
 /** The view at 1 m for a camera (half width, half height). */
@@ -174,14 +174,14 @@ describe('phone buttons', () => {
     expect(ids({})).toEqual(['jump']);
     expect(ids({ live: false })).toEqual([]);
   });
-  it('face to face: slap and punch; a little further: punch; further still: wave', () => {
-    expect(ids({ facing: true, near: true, see: true })).toEqual(['jump', 'slap', 'punch']);
-    expect(ids({ near: true, see: true })).toEqual(['jump', 'punch', 'wave']);
+  it('no slap or punch buttons (the finger on them does it, touchfight.ts): face to face just jump; further: wave', () => {
+    expect(ids({ facing: true, near: true, see: true })).toEqual(['jump']);
+    expect(ids({ near: true, see: true })).toEqual(['jump', 'wave']);
     expect(ids({ see: true })).toEqual(['jump', 'wave']);
   });
-  it('in a fight: punch and block (and slap up close), no waving', () => {
-    expect(ids({ fight: true, see: true, near: true })).toEqual(['jump', 'punch', 'block']);
-    expect(ids({ fight: true, facing: true, near: true })).toEqual(['jump', 'punch', 'block', 'slap']);
+  it('in a fight: block, no waving', () => {
+    expect(ids({ fight: true, see: true, near: true })).toEqual(['jump', 'block']);
+    expect(ids({ fight: true, facing: true, near: true })).toEqual(['jump', 'block']);
   });
   it('holding a drink: sip, throw, drop (give when facing someone), cheers by a guest with a glass', () => {
     const b = phoneButtons(ctx({ holding: true, use: 'Sip' }));
@@ -190,8 +190,7 @@ describe('phone buttons', () => {
     expect(b.find((x) => x.id === 'drop')!.label).toBe('Drop');
     const g = phoneButtons(ctx({ holding: true, use: 'Sip', give: true, facing: true, clinkable: true }));
     expect(g.find((x) => x.id === 'drop')!.label).toBe('Give');
-    // (No punching with a glass in your hand; a slap with the other.)
-    expect(g.map((x) => x.id)).toEqual(['jump', 'slap', 'use', 'throw', 'drop', 'cheers']);
+    expect(g.map((x) => x.id)).toEqual(['jump', 'use', 'throw', 'drop', 'cheers']);
     // A thing with no use (a menu): no use button.
     expect(ids({ holding: true, use: null })).toEqual(['jump', 'throw', 'drop']);
   });
@@ -201,17 +200,11 @@ describe('phone buttons', () => {
   });
   it('a friend close by: high five and fist bump', () => {
     expect(ids({ friend: true, see: true })).toEqual(['jump', 'highfive', 'fistbump', 'wave']);
-    expect(ids({ friend: true, fight: true })).toEqual(['jump', 'punch', 'block']);
+    expect(ids({ friend: true, fight: true })).toEqual(['jump', 'block']);
   });
   it('sitting at a game: no jump, no walking-about punches', () => {
     expect(ids({ seated: true, canJump: false, near: true, see: true })).toEqual([]);
     expect(ids({ seated: true, canJump: false, holding: true, use: 'Sip' })).toEqual(['use', 'throw', 'drop']);
-  });
-  it('the punch button: tap a jab, swipe up an uppercut, across or hold a hook', () => {
-    expect(punchKind(2, -3, 120)).toBe('jab');
-    expect(punchKind(5, -60, 150)).toBe('uppercut');
-    expect(punchKind(-50, -10, 150)).toBe('hook');
-    expect(punchKind(0, 0, 500)).toBe('hook');
   });
 });
 

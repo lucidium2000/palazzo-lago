@@ -85,6 +85,8 @@ const RELAXED: FingerPose = [0.25, 0.3, 0.38, 0.45, 0.5];
 const POINT: FingerPose = [0.7, 0, 1, 1, 1];
 const PINCH: FingerPose = [0.55, 0.55, 0.85, 0.9, 0.9];
 const GRIP: FingerPose = [0.55, 0.62, 0.66, 0.7, 0.74];
+/** Ready to slap or to make a fist: loosely open. */
+const READY: FingerPose = [0.15, 0.12, 0.14, 0.18, 0.22];
 
 /** The view's size at 1 m (half width, half height), for keeping the hands on screen. */
 export interface ViewSize {
@@ -123,6 +125,31 @@ export function guardPose(side: Side, out: HandPose): HandPose {
   out.palm.set(-s * 0.4, 0, 1);
   orthoPalm(out);
   for (let i = 0; i < 5; i++) out.fingers[i] = FIST[i];
+  return out;
+}
+
+/**
+ * A hand up and ready, aimed at `t` (camera frame): your finger's on someone
+ * (touchfight.ts), and the hand comes up toward them, open, palm across, a
+ * little out to its own side and short of them (cocked, not touching), kept
+ * in view whatever the screen's shape.
+ */
+export function readyPose(side: Side, t: THREE.Vector3, view: ViewSize, out: HandPose): HandPose {
+  const s = side === 'r' ? 1 : -1;
+  const d = Math.max(0.3, Math.min(0.5, -t.z * 0.6));
+  // Toward where the finger is, at about 60% of the way; out to this hand's side.
+  const k = d / Math.max(0.3, -t.z);
+  let x = t.x * k + s * 0.07;
+  let y = t.y * k - 0.05;
+  const mx = 0.8 * view.halfW * d,
+    my = 0.75 * view.halfH * d;
+  x = Math.max(-mx, Math.min(mx, x));
+  y = Math.max(-my, Math.min(my * 0.6, y));
+  out.p.set(x, y, -d);
+  out.fwd.set(-s * 0.2, 0.8, -0.7).normalize();
+  out.palm.set(-s, 0, 0.25);
+  orthoPalm(out);
+  for (let i = 0; i < 5; i++) out.fingers[i] = READY[i];
   return out;
 }
 
@@ -343,6 +370,8 @@ export class ActClock {
   kind: HandAct | null = null;
   side: Side = 'r';
   t = 0;
+  /** How fast it plays (a hard swipe slaps faster). */
+  rate = 1;
   private hit: (() => void) | null = null;
 
   get busy() {
@@ -354,12 +383,13 @@ export class ActClock {
     return !this.kind || this.t >= ACTS[this.kind].contact;
   }
 
-  start(kind: HandAct, side: Side, onContact: (() => void) | null) {
+  start(kind: HandAct, side: Side, onContact: (() => void) | null, rate = 1) {
     // A move cut short before its contact: it still lands (nothing's lost).
     this.flush();
     this.kind = kind;
     this.side = side;
     this.t = 0;
+    this.rate = rate;
     this.hit = onContact;
   }
 
@@ -367,7 +397,7 @@ export class ActClock {
   step(dt: number): boolean {
     if (!this.kind) return false;
     const spec = ACTS[this.kind];
-    this.t += dt;
+    this.t += dt * this.rate;
     if (this.hit && this.t >= spec.contact) this.flush();
     if (this.t >= spec.dur) {
       this.kind = null;

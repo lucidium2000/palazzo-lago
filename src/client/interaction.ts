@@ -118,6 +118,13 @@ export class Interaction {
   private tmpMat = new THREE.Matrix4();
   /** Called with pixel deltas when the user drags on the desktop canvas (look around). */
   onDrag: ((dx: number, dy: number, touch: boolean) => void) | null = null;
+  /**
+   * A finger going down (a phone): true takes it (touchfight.ts: it's on
+   * someone, a slap or a punch maybe), and it neither turns the view nor taps
+   * anything here unless it's handed back (`release`, `tapAt`).
+   */
+  claim: ((e: PointerEvent) => boolean) | null = null;
+  private claimed = new Set<number>();
   /** Called with mouse deltas while the pointer is locked (first-person look). */
   onLook: ((dx: number, dy: number) => void) | null = null;
 
@@ -144,6 +151,10 @@ export class Interaction {
     allLayers(this.raycaster);
     allLayers(this.pokeRay);
     dom.addEventListener('pointerdown', (e) => {
+      if ((e.pointerType === 'touch' || !this.locked) && this.claim?.(e)) {
+        this.claimed.add(e.pointerId);
+        return;
+      }
       this.pointerDown = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
       this.dragged = false;
     });
@@ -153,6 +164,7 @@ export class Interaction {
         this.ndc.set(0, 0);
         return;
       }
+      if (this.claimed.has(e.pointerId)) return;
       if (this.pointerDown && this.pointerDown.id === e.pointerId) {
         const dx = e.clientX - this.pointerDown.x,
           dy = e.clientY - this.pointerDown.y;
@@ -163,7 +175,14 @@ export class Interaction {
       }
       this.setNdc(e);
     });
+    const unclaim = (e: PointerEvent) => this.claimed.delete(e.pointerId);
+    dom.addEventListener('pointercancel', unclaim);
     dom.addEventListener('pointerup', (e) => {
+      if (this.claimed.has(e.pointerId)) {
+        // (After whoever claimed it has read the lift: they listen on the same element.)
+        queueMicrotask(() => this.claimed.delete(e.pointerId));
+        return;
+      }
       if (!this.pointerDown) return;
       this.pointerDown = null;
       if (this.dragged) return;
@@ -181,6 +200,22 @@ export class Interaction {
 
     // Two controllers or hands, and room for a gaze-and-pinch transient pointer (Android XR) beside them.
     for (let i = 0; i < 4; i++) this.addController(i, rig);
+  }
+
+  /** A claimed finger turned out to be a look round: from here its drag turns the view as any other. */
+  release(e: PointerEvent) {
+    if (!this.claimed.delete(e.pointerId)) return;
+    this.pointerDown = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+    this.dragged = true;
+  }
+
+  /** A claimed finger was an ordinary tap after all (on someone's body: talk to them): tap what's there. */
+  tapAt(clientX: number, clientY: number) {
+    const r = this.dom.getBoundingClientRect();
+    this.ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.updateMouseRay();
+    const hit = this.cast(this.mouse);
+    if (hit) this.fire(hit, 'touch');
   }
 
   register(item: Interactable): Interactable {

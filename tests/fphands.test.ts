@@ -44,6 +44,7 @@ function fakeEl(): Record<string, unknown> {
     textContent: '',
     innerHTML: '',
     appendChild() {},
+    setAttribute() {},
     remove() {},
     addEventListener() {},
     removeEventListener() {},
@@ -268,5 +269,171 @@ describe('fights wait for the hand (screens)', () => {
     expect(hits).toEqual([]);
     for (const l of lands) l();
     expect(hits).toEqual(['punch', 'punch', 'punch']);
+  });
+});
+
+describe('a finger on someone (phone): the hand comes up ready, and goes down', () => {
+  it('ready: up in view, toward the finger; let go: back down out of view', async () => {
+    const { hands, camera } = await rig();
+    const low = hands.wrist('r')!.p.clone().project(camera);
+    const at = new THREE.Vector3(0.1, 1.62, -0.8);
+    hands.ready('r', at);
+    for (let i = 0; i < 30; i++) hands.update(1 / 60, true);
+    expect(hands.readying).toBe('r');
+    expect(hands.readyAmount('r')).toBeGreaterThan(0.95);
+    expect(hands.readyAmount('l')).toBeLessThan(0.05);
+    const up = hands.wrist('r')!.p.clone().project(camera);
+    // Up into the view, inside it, nearer the finger than it was.
+    expect(up.y).toBeGreaterThan(low.y + 0.3);
+    expect(Math.abs(up.x)).toBeLessThan(1);
+    expect(up.y).toBeGreaterThan(-1);
+    // Following the finger: aimed further left, the hand goes left.
+    hands.ready('r', new THREE.Vector3(-0.3, 1.62, -0.8));
+    for (let i = 0; i < 30; i++) hands.update(1 / 60, true);
+    expect(hands.wrist('r')!.p.clone().project(camera).x).toBeLessThan(up.x - 0.05);
+    hands.ready(null);
+    for (let i = 0; i < 90; i++) hands.update(1 / 60, true);
+    expect(hands.readyAmount('r')).toBeLessThan(0.05);
+    expect(hands.wrist('r')!.p.clone().project(camera).y).toBeLessThan(up.y - 0.3);
+  });
+
+  it('from ready, a swipe’s slap: the other hand goes down, the blow lands once, sooner for a hard swipe', async () => {
+    const { hands } = await rig();
+    const face = new THREE.Vector3(0, 1.62, -0.75);
+    hands.ready('r', face);
+    for (let i = 0; i < 10; i++) hands.update(1 / 60, true);
+    let hits = 0,
+      at = 0,
+      t = 0;
+    hands.play('slap', { target: face, side: 'l', rate: 1.25, onContact: () => ((hits += 1), (at = t)) });
+    expect(hands.readying).toBeNull();
+    while (hands.acting && t < 3) {
+      hands.update(1 / 60, true);
+      t += 1 / 60;
+    }
+    expect(hits).toBe(1);
+    expect(at).toBeLessThan(0.25);
+    expect(hands.readyAmount('r')).toBeLessThan(0.2);
+  });
+});
+
+describe('finger fights (fights.touchSlap / touchPunch)', () => {
+  async function fightsAt(target: THREE.Vector3) {
+    const { Person } = await import('../src/client/people');
+    const { Fights } = await import('../src/client/fight/fights');
+    const look = { dress: false, main: 0, second: 0, skin: 0, hair: 0, hairStyle: 'short' as const, height: 1.8, kind: 'male_suit' };
+    const p = new Person('watch', look);
+    p.pos.copy(target);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 1.65, 0);
+    camera.updateMatrixWorld(true);
+    const feet = new THREE.Vector3();
+    const fights = new Fights({
+      crowd: { people: [p], now: 0, add: () => null, react() {}, speak() {}, setLook() {}, randomNode: () => new THREE.Vector3() } as never,
+      world: { move: (x: number, z: number, dx: number, dz: number) => [x + dx, z + dz], settle: (x: number, z: number) => [x, z], groundAt: () => 0 } as never,
+      player: { feet: () => feet, inXR: false, stunned: false } as never,
+      hands: { wrist: () => null } as never,
+      camera,
+      scene: new THREE.Scene(),
+      sound: { listener: null, play() {}, playLocal() {} } as never,
+      hud: { toast() {} } as never,
+      dialogue: { character: () => ({ id: 'sal', name: 'Sal', gender: 'male' }), voiceOf: () => 'el_x', voicesOf: () => ['el_x'], angryLines: () => ({ lines: [], voice: 'el_x', alt: 'el_x' }) } as never,
+      crew: { buddies: [], react() {} },
+      react: () => 0,
+      haptic() {},
+      handsBusy: () => false,
+      canvas: fakeEl() as never,
+    });
+    const hits: { slap: boolean; zone: string; v: THREE.Vector3; power: number }[] = [];
+    const orig = fights.hitPerson.bind(fights);
+    fights.hitPerson = ((...a: Parameters<typeof orig>) => {
+      hits.push({ slap: !!a[4], zone: a[2], v: a[3].clone(), power: a[1] });
+      return orig(...a);
+    }) as typeof orig;
+    return { fights, p, hits };
+  }
+
+  it('reachable: whoever is ahead within reach', async () => {
+    const { fights, p } = await fightsAt(new THREE.Vector3(0.4, 0, -0.9));
+    expect(fights.reachable(1.45)).toEqual([p]);
+    p.pos.set(0, 0, 2);
+    expect(fights.reachable(1.45)).toEqual([]);
+  });
+
+  it('a slap with the left hand goes the other way across the face from the right’s; a harder swipe, a harder slap', async () => {
+    const { fights, p, hits } = await fightsAt(new THREE.Vector3(0, 0, -0.8));
+    const cool = () => ((fights as unknown as { deskCool: number }).deskCool = 0);
+    let side = '';
+    let rate = 0;
+    fights.swing = (_k, _a, go, s, o) => ((side = s), (rate = o?.rate ?? 1), go(), true);
+    expect(fights.touchSlap(p, 'r', 0.3, 0.95)).toBe(true);
+    expect(side).toBe('r');
+    // On cooldown: nothing.
+    expect(fights.touchSlap(p, 'l', 1, 1.25)).toBe(false);
+    cool();
+    fights.touchSlap(p, 'l', 1, 1.25);
+    expect(side).toBe('l');
+    expect(rate).toBe(1.25);
+    expect(hits.map((h) => h.slap)).toEqual([true, true]);
+    // Facing them down -Z: your right hand goes to your left (-X), your left hand to your right (+X).
+    expect(hits[0].v.x).toBeLessThan(0);
+    expect(hits[1].v.x).toBeGreaterThan(0);
+    expect(hits[1].power).toBeGreaterThan(hits[0].power);
+  });
+
+  it('taps: a jab at the face, a body shot at the body, an uppercut from a flick; each at contact', async () => {
+    const { fights, p, hits } = await fightsAt(new THREE.Vector3(0, 0, -0.9));
+    const cool = () => ((fights as unknown as { deskCool: number }).deskCool = 0);
+    const kinds: string[] = [];
+    const aims: (THREE.Vector3 | null)[] = [];
+    const lands: (() => void)[] = [];
+    fights.swing = (k, a, go) => (kinds.push(k), aims.push(a?.clone() ?? null), lands.push(go), true);
+    fights.touchPunch(p, 'jab', 'l', new THREE.Vector3(0.02, 1.6, -0.85));
+    cool();
+    fights.touchPunch(p, 'body', 'r', new THREE.Vector3(0, 1.1, -0.85));
+    cool();
+    fights.touchPunch(p, 'uppercut', 'r', new THREE.Vector3(0, 1.5, -0.85));
+    expect(kinds).toEqual(['jab', 'jab', 'uppercut']);
+    // The jab goes where the finger was; the body shot at the body.
+    expect(aims[0]!.distanceTo(new THREE.Vector3(0.02, 1.6, -0.85))).toBeLessThan(1e-6);
+    expect(aims[1]!.y).toBeLessThan(1.3);
+    expect(hits).toEqual([]);
+    for (const l of lands) l();
+    expect(hits.map((h) => h.zone)).toEqual(['head', 'body', 'head']);
+    // The uppercut drives up.
+    expect(hits[2].v.y).toBeGreaterThan(3);
+  });
+});
+
+describe('the finger-fight hint (phone)', () => {
+  it('shows when you face someone within reach, and twice at most', async () => {
+    const { Hints, TOUCH_FIGHT_HINT } = await import('../src/client/hints');
+    const hints = new Hints({
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(),
+      hands: { tracked: () => false, hands: [] } as never,
+      interaction: { gamepads: () => [] } as never,
+      xr: () => false,
+      playing: () => true,
+      player: { swimming: false, seated: null, stool: null, feet: () => new THREE.Vector3(), floorY: 0 },
+      station: () => null,
+      piano: null,
+      decks: null,
+      arcade: null,
+      loose: { items: new Map(), deskUse: () => null },
+      fighting: () => false,
+      watch: { lookedAt: false, group: new THREE.Group() },
+      toast() {},
+      touchFight: () => true,
+      phone: true,
+    });
+    const shown: string[] = [];
+    for (let t = 0; t < 400; t += 0.1) {
+      hints.update(0.1);
+      const c = hints.queue.current;
+      if (c && shown[shown.length - 1] !== c.id) shown.push(c.id);
+      if (c) expect(c.data.text).toBe(TOUCH_FIGHT_HINT);
+    }
+    expect(shown).toEqual(['touchfight:desk', 'touchfight2:desk']);
   });
 });

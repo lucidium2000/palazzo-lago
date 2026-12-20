@@ -63,6 +63,10 @@ export interface HintDeps {
   crewToGive?(): string | null;
   /** VR: how to walk on this device when there's no thumbstick (player.ts locoHint): a hint key and its text. */
   locoHint?(): { key: string; text: string } | null;
+  /** A phone, facing someone within reach you haven't fought with your finger yet (fpwire.ts touchFightHint). */
+  touchFight?(): boolean;
+  /** A phone (touch fighting: no keys to name). */
+  phone?: boolean;
   /** VR: the info strip, lower centre of your view (hudcorner.ts). Tips show there instead of floating by the thing. */
   info?: { setTip(text: string | null, alpha?: number): void };
 }
@@ -71,6 +75,9 @@ export interface HintArcade {
   at: { cab: number; set: number } | null;
   cabinets: { sets: { stickAt: THREE.Vector3 }[] }[];
 }
+
+/** The phone's finger-fighting hint (touchfight.ts). */
+export const TOUCH_FIGHT_HINT = 'Swipe across someone to slap · tap their face to punch';
 
 /** Tables where your fingertip carries the chip and the palm tray works. */
 const BET_TABLE = /^(roulette|craps|bj\d+s\d+)$/;
@@ -86,6 +93,9 @@ export class Hints {
   private toastEl: HTMLDivElement;
   private shownText = '';
   private checkIn = 0;
+  /** Time on a screen, playing (s), and when the finger-fight hint was first seen showing (its second go is later). */
+  private deskTime = 0;
+  private touchFightAt: number | null = null;
   private xrTime = 0;
   private head = new THREE.Vector3();
   private fwd = new THREE.Vector3();
@@ -154,6 +164,7 @@ export class Hints {
     const xr = this.d.xr();
     // (Time in the game: not the opening's ride, cutscene/.)
     this.xrTime = xr ? this.xrTime + (this.d.playing() ? dt : 0) : 0;
+    if (!xr && this.d.playing()) this.deskTime += dt;
     if (this.d.playing() && this.queue.enabled && (this.checkIn -= dt) <= 0) {
       this.checkIn = 0.25;
       if (xr) this.checkVR();
@@ -263,7 +274,19 @@ export class Hints {
     const mate = d.crewToGive?.();
     if (mate && d.drinkToGive?.()) this.ask('givecrew', `That's ${mate}, your crew: face him and press Q to hand him your drink`, 'palm');
     else if (d.drinkToGive?.()) this.ask('givedrink', 'Face someone and press Q to hand them your drink', 'palm');
-    if (d.fighting()) this.ask('fight', 'Click or F to punch · G to hook · Y to slap · hold H or right-click to block', 'fist');
+    if (d.fighting()) {
+      if (d.phone) this.ask('fightphone', 'Swipe across them to slap · tap the face to punch · flick up to uppercut · hold Block', 'fist');
+      else this.ask('fight', 'Click or F to punch · G to hook · Y to slap · hold H or right-click to block', 'fist');
+    }
+    // A phone, someone within reach: fighting with your finger (touchfight.ts). Twice at most: again a while
+    // after the first, if you still haven't tried it.
+    if (d.touchFight?.()) {
+      if (!this.queue.seenBefore(`touchfight:desk`)) this.ask('touchfight', TOUCH_FIGHT_HINT, 'palm');
+      else {
+        this.touchFightAt ??= this.deskTime;
+        if (this.deskTime - this.touchFightAt > 90) this.ask('touchfight2', TOUCH_FIGHT_HINT, 'palm');
+      }
+    }
   }
 
   private near(at: THREE.Vector3, r: number) {

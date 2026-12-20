@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PosedHand } from './posedhand';
 import { HELD_FIT } from './heldfit';
 import type { FingerPose } from './fingers';
-import { ACTS, ActClock, actKeys, clampReach, copyPose, defaultTarget, guardPose, lerpPose, newPose, restPose, samplePose, type HandAct, type HandPose, type Side } from './fpactions';
+import { ACTS, ActClock, actKeys, clampReach, copyPose, defaultTarget, guardPose, lerpPose, newPose, readyPose, restPose, samplePose, type HandAct, type HandPose, type Side } from './fpactions';
 
 /**
  * Your hands on a screen (a phone above all; desktop too, when it's on): the
@@ -74,6 +74,9 @@ interface HandState {
   up: number;
   /** Scratch: the lowered pose. */
   low: HandPose;
+  /** 0..1: up and ready, aimed where your finger is on someone (touchfight.ts). */
+  ready: number;
+  readyPose: HandPose;
 }
 
 export class FpHands {
@@ -99,6 +102,10 @@ export class FpHands {
   private get lat() {
     return Math.min(1, this.view.halfW / 0.85);
   }
+  /** A finger on someone (phone): this hand up and ready, aimed at this spot (world), following the finger. */
+  private readySide: Side | null = null;
+  private readyWorld = new THREE.Vector3();
+  private readyCam = new THREE.Vector3(0, -0.05, -0.6);
   private fits = new WeakMap<THREE.Object3D, Fit>();
   /** Carrying: the held thing moves with the hand for a move (from its hold spot by the hand's offset). */
   private carry: { obj: THREE.Object3D; at: THREE.Vector3; from: THREE.Vector3 } | null = null;
@@ -114,7 +121,7 @@ export class FpHands {
       posed.root.visible = false;
       posed.root.renderOrder = 2;
       d.scene.add(posed.root);
-      return { side, posed, pose: newPose(), base: newPose(), rest: newPose(), guard: newPose(), qModelInv: null, palmAt: new THREE.Vector3(), shown: [-1, -1, -1, -1, -1], wristP: new THREE.Vector3(), wristQ: new THREE.Quaternion(), guardK: 0, up: 0, low: newPose() };
+      return { side, posed, pose: newPose(), base: newPose(), rest: newPose(), guard: newPose(), qModelInv: null, palmAt: new THREE.Vector3(), shown: [-1, -1, -1, -1, -1], wristP: new THREE.Vector3(), wristQ: new THREE.Quaternion(), guardK: 0, up: 0, low: newPose(), ready: 0, readyPose: newPose() };
     };
     this.hands = { l: make('l'), r: make('r') };
   }
@@ -122,6 +129,26 @@ export class FpHands {
   setSkin(c: THREE.Color) {
     this.hands.l.posed.setColor(c);
     this.hands.r.posed.setColor(c);
+  }
+
+  /**
+   * Your finger's on someone (touchfight.ts): this hand comes up, ready,
+   * aimed at `at` (world; call again as the finger moves and it follows).
+   * null: it goes back down.
+   */
+  ready(side: Side | null, at?: THREE.Vector3 | null) {
+    this.readySide = side;
+    if (side && at) this.readyWorld.copy(at);
+  }
+
+  /** The hand that's up and ready, if one is. */
+  get readying(): Side | null {
+    return this.visible ? this.readySide : null;
+  }
+
+  /** How far up (0..1) a hand's ready pose is (tests, the headless check). */
+  readyAmount(side: Side) {
+    return this.hands[side].ready;
   }
 
   /** A move is playing. */
@@ -139,8 +166,10 @@ export class FpHands {
    * arm's length); `onContact` runs once when the hand gets there. False if
    * the hands aren't showing (do it straight away instead).
    */
-  play(kind: HandAct, o: { target?: THREE.Vector3 | null; side?: Side; onContact?: (() => void) | null } = {}): boolean {
+  play(kind: HandAct, o: { target?: THREE.Vector3 | null; side?: Side; onContact?: (() => void) | null; rate?: number } = {}): boolean {
     if (!this.visible) return false;
+    // (A hand that was up and ready: this move takes over; the other goes down.)
+    this.readySide = null;
     const holding = !!this.d.held();
     const spec = ACTS[kind];
     // Something in your right hand: the other hand slaps, punches, presses, waves.
@@ -170,7 +199,7 @@ export class FpHands {
       };
     }
     this.endCarry();
-    this.clock.start(kind, side, hit);
+    this.clock.start(kind, side, hit, o.rate ?? 1);
     const h = this.hands[side];
     this.computeBase(h);
     this.nKeys = actKeys(kind, side, h.base, this.target, this.keys, this.lat);
@@ -236,6 +265,11 @@ export class FpHands {
       low.fwd.set(-s * 0.08, -0.25 + 0.3 * swing, -1).normalize();
       lerpPose(h.base, low, h.rest, h.up);
     } else copyPose(h.base, h.rest);
+    // Up and ready, aimed where your finger is on someone.
+    if (h.ready > 0.001) {
+      readyPose(h.side, this.readyCam, this.view, h.readyPose);
+      lerpPose(h.base, h.base, h.readyPose, h.ready);
+    }
     if (h.side === 'r') {
       const obj = this.d.held();
       if (obj && obj.parent === this.d.camera) this.gripPose(obj, h.base);
@@ -280,6 +314,8 @@ export class FpHands {
     HELD_FIT.on = this.visible;
     if (!this.visible) {
       if (this.clock.busy) this.stop();
+      this.readySide = null;
+      this.hands.l.ready = this.hands.r.ready = 0;
       if (this.carryIn) {
         this.carryIn.obj.position.copy(this.carryIn.to);
         this.carryIn = null;
@@ -311,12 +347,15 @@ export class FpHands {
       }
     }
     const guard = this.d.guard();
+    if (this.readySide) clampReach(this.toCamera(this.readyWorld, this.readyCam));
     for (const side of ['l', 'r'] as const) {
       const h = this.hands[side];
       h.guardK += ((guard ? 1 : 0) - h.guardK) * Math.min(1, dt * 14);
       // Up for an action (this hand's), guard, or holding something; down again a moment after.
       const held = side === 'r' && !!this.d.held()?.parent && this.d.held()!.parent === cam;
-      const wantUp = guard || held || (this.clock.busy && this.clock.side === side) ? 1 : 0;
+      const isReady = this.readySide === side && !(this.clock.busy && this.clock.side === side);
+      h.ready += ((isReady ? 1 : 0) - h.ready) * Math.min(1, dt * (isReady ? 14 : 6));
+      const wantUp = guard || held || isReady || (this.clock.busy && this.clock.side === side) ? 1 : 0;
       h.up += (wantUp - h.up) * Math.min(1, dt * (wantUp > h.up ? 14 : 3.5));
       this.computeBase(h);
       copyPose(h.pose, h.base);
@@ -325,7 +364,7 @@ export class FpHands {
     if (this.clock.busy) {
       const side = this.clock.side;
       const h = this.hands[side];
-      const t = this.clock.t + dt;
+      const t = this.clock.t + dt * this.clock.rate;
       this.nKeys = actKeys(this.clock.kind!, side, h.base, this.target, this.keys, this.lat);
       samplePose(this.keys, this.nKeys, Math.min(t, ACTS[this.clock.kind!].dur), h.pose);
       const c = this.carry;
