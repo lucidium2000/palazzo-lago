@@ -70,6 +70,10 @@ interface HandState {
   wristP: THREE.Vector3;
   wristQ: THREE.Quaternion;
   guardK: number;
+  /** 0: lowered out of view (only a stride's swing peeks in); 1: up in view (acting, guarding, holding). */
+  up: number;
+  /** Scratch: the lowered pose. */
+  low: HandPose;
 }
 
 export class FpHands {
@@ -110,7 +114,7 @@ export class FpHands {
       posed.root.visible = false;
       posed.root.renderOrder = 2;
       d.scene.add(posed.root);
-      return { side, posed, pose: newPose(), base: newPose(), rest: newPose(), guard: newPose(), qModelInv: null, palmAt: new THREE.Vector3(), shown: [-1, -1, -1, -1, -1], wristP: new THREE.Vector3(), wristQ: new THREE.Quaternion(), guardK: 0 };
+      return { side, posed, pose: newPose(), base: newPose(), rest: newPose(), guard: newPose(), qModelInv: null, palmAt: new THREE.Vector3(), shown: [-1, -1, -1, -1, -1], wristP: new THREE.Vector3(), wristQ: new THREE.Quaternion(), guardK: 0, up: 0, low: newPose() };
     };
     this.hands = { l: make('l'), r: make('r') };
   }
@@ -219,7 +223,19 @@ export class FpHands {
     h.rest.p.y += Math.sin(this.bob * 2) * 0.008 * sp;
     h.rest.p.x += Math.sin(this.bob) * 0.006 * sp * s;
     h.rest.p.z += Math.cos(this.bob) * 0.012 * sp * s;
-    copyPose(h.base, h.rest);
+    // At rest the hands are down by your sides, out of view (no arms held out in front): walking, each swings
+    // forward in turn with your stride so its fingers just show at the bottom edge. Acting, guarding or holding
+    // something brings the hand up (h.up).
+    if (h.up < 0.999) {
+      const low = h.low;
+      copyPose(low, h.rest);
+      const d = -h.rest.p.z;
+      const swing = sp * Math.max(0, Math.sin(this.bob + (h.side === 'r' ? 0 : Math.PI)));
+      low.p.y = -this.view.halfH * d - 0.13 + 0.085 * swing;
+      low.p.z = h.rest.p.z + 0.04 - 0.05 * swing;
+      low.fwd.set(-s * 0.08, -0.25 + 0.3 * swing, -1).normalize();
+      lerpPose(h.base, low, h.rest, h.up);
+    } else copyPose(h.base, h.rest);
     if (h.side === 'r') {
       const obj = this.d.held();
       if (obj && obj.parent === this.d.camera) this.gripPose(obj, h.base);
@@ -298,6 +314,10 @@ export class FpHands {
     for (const side of ['l', 'r'] as const) {
       const h = this.hands[side];
       h.guardK += ((guard ? 1 : 0) - h.guardK) * Math.min(1, dt * 14);
+      // Up for an action (this hand's), guard, or holding something; down again a moment after.
+      const held = side === 'r' && !!this.d.held()?.parent && this.d.held()!.parent === cam;
+      const wantUp = guard || held || (this.clock.busy && this.clock.side === side) ? 1 : 0;
+      h.up += (wantUp - h.up) * Math.min(1, dt * (wantUp > h.up ? 14 : 3.5));
       this.computeBase(h);
       copyPose(h.pose, h.base);
     }

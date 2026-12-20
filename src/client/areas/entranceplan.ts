@@ -40,7 +40,8 @@ export const SLIDE_DOORS = [
   { x: 293.2, half: 1.0 },
   { x: 302.8, half: 1.0 },
 ];
-export const REVOLVING = { x: ENT_X, r: 1.45 };
+/** The revolving door (a roomy drum: 3.4 m across, so its compartments are easy to walk into). */
+export const REVOLVING = { x: ENT_X, r: 1.7 };
 /** The covered sidewalk in front of the doors, and its curb. */
 export const SIDEWALK = { x0: 262, x1: 338, z0: 0, z1: 6.5 };
 export const CURB_Z = 6.5;

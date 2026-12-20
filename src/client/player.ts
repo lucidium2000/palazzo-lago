@@ -350,7 +350,9 @@ export class Player {
       this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.3, this.lying ? 1.55 : 1.1);
       this.applyDesktopCamera();
     };
-    interaction.onDrag = (dx, dy) => look(-dx, -dy, 0.004);
+    // A mouse drag grabs the world (drag right, the view swings left); a finger swipe steers the view
+    // the way it moves (swipe right looks right, swipe up looks up), as phone games do.
+    interaction.onDrag = (dx, dy, touch) => (touch ? look(dx, dy, 0.004) : look(-dx, -dy, 0.004));
     interaction.onLook = (dx, dy) => look(dx, dy, 0.0022);
     this.lookBy = (dyaw, dpitch) => look(dyaw, dpitch, 1);
   }

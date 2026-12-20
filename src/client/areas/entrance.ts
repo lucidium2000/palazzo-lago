@@ -40,7 +40,7 @@ import {
 import { EntranceSound } from '../entranceaudio';
 import { buildLobbyDesk, FrontDesk, registerLobbyDesk, type CardReceiver, type DeskLifts } from './lobbydesk';
 import { DESK_CARTS, doorWant, LOBBY_WALK_Z0 } from './lobbyplan';
-import { RevolvingDoor } from './revolvedoor';
+import { DOOR, RevolvingDoor } from './revolvedoor';
 import { CLEAR, keepClear } from './lobbyqueue';
 import { bagParts, defaultHand, pulledBag, stoodBag, WHEEL_R } from '../rollerbag';
 
@@ -777,17 +777,22 @@ export function buildEntrance(deps: {
     const R = REVOLVING.r,
       H = 2.7;
     const drum = new Batch();
+    // Smoked bronze glass for the drum and wings: shaded enough that you see where the glass is and where the
+    // openings are (the facade's clear glass made the door hard to read).
+    const doorGlass = new THREE.MeshStandardMaterial({ color: 0x6b5338, transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.2, envMapIntensity: 0.6, depthWrite: false, side: THREE.DoubleSide });
     const arc = (a0: number, a1: number) => new THREE.CylinderGeometry(R, R, H, 24, 1, true, a0, a1 - a0);
     // Glass drum walls on the two sides (open to the lobby and to the street).
-    drum.add(arc(Math.PI * 0.18, Math.PI * 0.82), glass, M(0, H / 2, 0));
-    drum.add(arc(Math.PI * 1.18, Math.PI * 1.82), glass, M(0, H / 2, 0));
+    // (The openings are ±DOOR.open either side of north and south: wide, so a compartment is easy to step into.)
+    const o = DOOR.open / Math.PI;
+    drum.add(arc(Math.PI * o, Math.PI * (1 - o)), doorGlass, M(0, H / 2, 0));
+    drum.add(arc(Math.PI * (1 + o), Math.PI * (2 - o)), doorGlass, M(0, H / 2, 0));
     drum.add(new THREE.CylinderGeometry(R + 0.1, R + 0.1, 0.35, 32), m.gold, M(0, H + 0.17, 0));
     drum.add(new THREE.CylinderGeometry(R, R, 0.02, 32), m.darkMarble, M(0, 0.01, 0));
     drum.build(root, 'revolving-drum').position.set(REVOLVING.x, 0, FACADE_Z);
     const wings = new Batch();
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2;
-      wings.add(new THREE.PlaneGeometry(R - 0.12, H - 0.15), glass, M(Math.cos(a) * (R / 2), H / 2, -Math.sin(a) * (R / 2), a));
+      wings.add(new THREE.PlaneGeometry(R - 0.12, H - 0.15), doorGlass, M(Math.cos(a) * (R / 2), H / 2, -Math.sin(a) * (R / 2), a));
       wings.add(new THREE.BoxGeometry(R - 0.1, 0.06, 0.05), m.gold, M(Math.cos(a) * (R / 2), 1.0, -Math.sin(a) * (R / 2), a));
       // A gilt edge down each wing's outer side, and along its foot (so you see them turn).
       wings.add(new THREE.BoxGeometry(0.05, H - 0.15, 0.05), m.gold, M(Math.cos(a) * (R - 0.09), H / 2, -Math.sin(a) * (R - 0.09), a));

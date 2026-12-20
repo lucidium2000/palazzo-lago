@@ -117,7 +117,7 @@ export class Interaction {
   private controllers: ControllerEntry[] = [];
   private tmpMat = new THREE.Matrix4();
   /** Called with pixel deltas when the user drags on the desktop canvas (look around). */
-  onDrag: ((dx: number, dy: number) => void) | null = null;
+  onDrag: ((dx: number, dy: number, touch: boolean) => void) | null = null;
   /** Called with mouse deltas while the pointer is locked (first-person look). */
   onLook: ((dx: number, dy: number) => void) | null = null;
 
@@ -158,7 +158,7 @@ export class Interaction {
           dy = e.clientY - this.pointerDown.y;
         if (this.dragged || Math.hypot(dx, dy) > 6) {
           this.dragged = true;
-          this.onDrag?.(e.movementX, e.movementY);
+          this.onDrag?.(e.movementX, e.movementY, e.pointerType === 'touch');
         }
       }
       this.setNdc(e);

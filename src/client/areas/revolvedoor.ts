@@ -30,7 +30,7 @@ export const Q = Math.PI / 2;
 export const DOOR = {
   R: REVOLVING.r,
   /** Half the angle of each opening (the drum's glass covers the rest). */
-  open: 0.18 * Math.PI,
+  open: 0.25 * Math.PI,
   /** Turning speeds (rad/s): idle, and with someone in it or stepping in (≈ 0.4 m/s at the middle of a compartment). */
   idle: 0.12,
   busy: 0.45,
