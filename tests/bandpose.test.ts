@@ -1,3 +1,5 @@
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
@@ -304,6 +306,16 @@ describe('alignQ', () => {
   });
 });
 
+/** V8's gc(), exposed on the spot (CI runs without --expose-gc). */
+function forceGc(): (() => void) | undefined {
+  try {
+    v8.setFlagsFromString('--expose-gc');
+    return vm.runInNewContext('gc') as () => void;
+  } catch {
+    return undefined;
+  }
+}
+
 describe('posing costs nothing per frame (no allocation)', () => {
   it('poses all three for many frames without the heap growing', () => {
     const { scene, host } = stage();
@@ -319,7 +331,8 @@ describe('posing costs nothing per frame (no allocation)', () => {
     };
     // (Warm up: the first frames calibrate the hands and make each song's plan, once.)
     run(120, 2);
-    const g = (globalThis as { gc?: () => void }).gc;
+    // A real collection before each reading (without one the heap holds garbage and the number is noise).
+    const g = (globalThis as { gc?: () => void }).gc ?? forceGc();
     g?.();
     const before = process.memoryUsage().heapUsed;
     run(600, 4);
