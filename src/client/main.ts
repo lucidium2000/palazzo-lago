@@ -2837,6 +2837,7 @@ async function main() {
     padOnly: () => player.padOnly,
     locoHint: () => player.locoHint(),
     touchFight: () => firstPerson?.touchFightHint() ?? false,
+    mouseFight: () => firstPerson?.mouseFightHint() ?? false,
     phone: isTouch,
     drinkToGive: () => {
       const g = lounge.glassInHand;

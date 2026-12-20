@@ -11,6 +11,7 @@ import type { LooseObjects as Loose } from './loose';
 import type { Person } from './people';
 import type { HandAct } from './fpactions';
 import { TouchFight, type TouchWho } from './touchfight';
+import { MouseFight } from './mousefight';
 import type { FingerPose } from './fingers';
 
 /**
@@ -66,10 +67,12 @@ export function setupFirstPerson(d: FirstPersonDeps) {
     speed: () => player.speed,
     guard: () => fights.active && fights.blocking,
   });
-  // On by default on a phone; on a desktop when you turn it on (the Hands button, saved).
-  let deskWant = false;
+  // On by default (a click on someone slaps them: you see the hand do it), on a desktop too;
+  // off when you've turned them off (the Hands button, saved) or ?hands=0.
+  let deskWant = true;
   try {
-    deskWant = localStorage.getItem(HANDS_KEY) === 'on' || new URLSearchParams(location.search).get('hands') === '1';
+    const q = new URLSearchParams(location.search).get('hands');
+    deskWant = q === '1' || (q !== '0' && localStorage.getItem(HANDS_KEY) !== 'off');
   } catch {
     /* not saved */
   }
@@ -174,6 +177,17 @@ export function setupFirstPerson(d: FirstPersonDeps) {
     return whoList;
   };
   const readyAt = new THREE.Vector3();
+  /** A slap at someone (`friend`: the friend in front of you, boxing.ts). False: on cooldown. */
+  const slapWho = (who: Who, side: 'l' | 'r', power: number, rate: number) => fights.touchSlap(who === 'friend' ? null : who, side, power, rate);
+  /** A punch at the screen spot (x, y) on them, `depth` from your eyes. */
+  const punchWho = (who: Who, style: 'jab' | 'uppercut' | 'body', side: 'l' | 'r', x: number, y: number, depth: number) => {
+    const at = pointAt(x, y, depth, new THREE.Vector3());
+    if (who === 'friend') {
+      if (!hands.play(style === 'uppercut' ? 'uppercut' : 'jab', { target: d.friendFace() ?? at, side, onContact: () => d.friendJab() })) d.friendJab();
+      return true;
+    }
+    return fights.touchPunch(who, style, side, at);
+  };
   const touchFight = new TouchFight<Who>({
     on: () => d.touch && hands.visible && d.live() && !player.inXR && !player.seated,
     people,
@@ -182,15 +196,10 @@ export function setupFirstPerson(d: FirstPersonDeps) {
     holding: () => !!held(),
     ready: (side, x, y, depth) => hands.ready(side, side && x !== undefined && y !== undefined && depth !== undefined ? pointAt(x, y, depth, readyAt) : null),
     slap: (who, side, power, rate) => {
-      if (!fights.touchSlap(who === 'friend' ? null : who, side, power, rate)) hands.ready(null);
+      if (!slapWho(who, side, power, rate)) hands.ready(null);
     },
     punch: (who, style, side, x, y, depth) => {
-      const at = pointAt(x, y, depth, new THREE.Vector3());
-      if (who === 'friend') {
-        if (!hands.play(style === 'uppercut' ? 'uppercut' : 'jab', { target: d.friendFace() ?? at, side, onContact: () => d.friendJab() })) d.friendJab();
-        return;
-      }
-      if (!fights.touchPunch(who, style, side, at)) hands.ready(null);
+      if (!punchWho(who, style, side, x, y, depth)) hands.ready(null);
     },
     tap: (x, y) => interaction.tapAt(x, y),
     release: (f) => interaction.release({ pointerId: f.id, clientX: f.x, clientY: f.y } as PointerEvent),
@@ -202,6 +211,48 @@ export function setupFirstPerson(d: FirstPersonDeps) {
     addEventListener('pointermove', (e) => touchFight.move(finger(e)), { passive: true });
     addEventListener('pointerup', (e) => touchFight.up(finger(e)), { passive: true });
     addEventListener('pointercancel', (e) => touchFight.cancel(finger(e)), { passive: true });
+  }
+
+  // --- Fighting with the mouse (mousefight.ts) -------------------------------------------------
+  // A left click on someone slaps them; in a fight, a click is a jab, a slap (flick sideways) or an
+  // uppercut (flick up). With the pointer locked it's whoever's under the crosshair.
+  const mouseFight = new MouseFight<Who>({
+    on: () => d.live() && !player.inXR && !player.seated,
+    people,
+    fight: () => fights.active,
+    foe: () => {
+      const p = fights.foe();
+      if (!p) return null;
+      const b = boxOf(fights.headPos(p), p.pos.y, p.look.height);
+      return b ? { who: p, ...b } : null;
+    },
+    holding: () => !!held(),
+    thingBefore: (x, y, depth) => {
+      const t = interaction.thingAt(x, y, player.pointerLocked);
+      return t !== null && t < depth;
+    },
+    slap: slapWho,
+    punch: punchWho,
+  });
+  {
+    const mouse = (e: PointerEvent) => e.pointerType === 'mouse' || e.pointerType === 'pen';
+    addEventListener(
+      'pointermove',
+      (e) => {
+        if (!mouse(e)) return;
+        mouseFight.move(e.movementX || 0, e.movementY || 0, e.timeStamp || performance.now());
+        // A free cursor pressed on someone and dragged: a look round after all.
+        if (mouseFight.holdingClick && !mouseFight.drag(e.pointerId, e.clientX, e.clientY)) interaction.release(e);
+      },
+      { passive: true },
+    );
+    addEventListener('pointerup', (e) => mouse(e) && e.button === 0 && mouseFight.up(e.pointerId), { passive: true });
+    addEventListener('pointercancel', () => mouseFight.cancel(), { passive: true });
+    // Pointer locked: the click goes at whoever's under the crosshair, right away.
+    fights.mouseClick = (e) => player.pointerLocked && mouseFight.click(innerWidth / 2, innerHeight / 2, e.timeStamp || performance.now());
+    // A free cursor: on someone, it's theirs (thrown when the button comes up, unless it's dragged to look round).
+    const touchClaim = interaction.claim;
+    interaction.claim = (e) => (mouse(e) ? e.button === 0 && mouseFight.down(e.pointerId, e.clientX, e.clientY, e.timeStamp || performance.now()) : (touchClaim?.(e) ?? false));
   }
 
   const press = (id: PadBtn) => {
@@ -309,6 +360,9 @@ export function setupFirstPerson(d: FirstPersonDeps) {
     touchFight,
     /** Facing someone you could fight with your finger (a phone; for the hint), until you've done it. */
     touchFightHint: () => d.touch && hands.visible && d.live() && !player.seated && !touchFight.used && (!!fights.slapTarget() || !!d.friendFace()),
+    mouseFight,
+    /** A computer, facing someone within reach, never having fought with the mouse (for the hint). */
+    mouseFightHint: () => !d.touch && !player.inXR && d.live() && !player.seated && !mouseFight.used && !fights.active && (!!fights.slapTarget() || !!d.friendFace()),
     update(dt: number) {
       const inXR = player.inXR;
       hands.update(dt, !inXR && d.handsAllowed());

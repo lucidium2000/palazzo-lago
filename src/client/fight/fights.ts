@@ -273,6 +273,7 @@ export class Fights {
     d.canvas.addEventListener('pointerdown', this.onPointer, { capture: true });
     addEventListener('pointerup', this.onPointerUp);
     d.canvas.addEventListener('contextmenu', this.onContext);
+    addEventListener('blur', this.onBlur);
   }
 
   // ---------------------------------------------------------------------------
@@ -1370,10 +1371,19 @@ export class Fights {
       this.blockMouse = true;
       return;
     }
-    // A click while squared up with someone right in front of you is a punch (not a click on the room).
     // (A phone's finger fights by itself: touchfight.ts, a tap on the face punches, a swipe slaps.)
     if (e.pointerType === 'touch' && this.touchGestures) return;
-    if (e.button === 0 && this.active && (this.target(1.3) || this.finalTarget(2.4))) {
+    if (e.button !== 0) return;
+    // The mouse (mousefight.ts): a click on someone slaps them; in a fight it's a jab, a slap or an uppercut by how the mouse moved.
+    if (e.pointerType !== 'touch' && this.mouseClick) {
+      if (this.mouseClick(e)) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }
+      return;
+    }
+    // A click while squared up with someone right in front of you is a punch (not a click on the room).
+    if (this.active && (this.target(1.3) || this.finalTarget(2.4))) {
       e.stopImmediatePropagation();
       this.deskPunch();
     }
@@ -1383,9 +1393,28 @@ export class Fights {
     if (e.button === 2) this.blockMouse = false;
   };
 
+  // (The right button is the block: never the browser's menu over the game.)
   private onContext = (e: Event) => {
-    if (this.active) e.preventDefault();
+    if (!this.d.player.inXR) e.preventDefault();
   };
+
+  /** The window lost focus with the right button held: the guard comes down. */
+  private onBlur = () => {
+    this.blockMouse = this.blockKey = false;
+  };
+
+  /**
+   * A left mouse click on the game (not a finger): true, it was a blow and the
+   * click is used up (fpwire.ts, mousefight.ts). Unset: the old click-to-punch in a fight.
+   */
+  mouseClick: ((e: PointerEvent) => boolean) | null = null;
+
+  /** Who a click in a fight goes at when it's not on anyone: someone going down in front of you, else who you're squared up with. */
+  foe(): Person | null {
+    const fin = this.finalTarget(2.4);
+    if (fin) return fin;
+    return this.active ? this.target(1.3) : null;
+  }
 
   /** Holding your guard up (screen): right mouse or H. */
   get blocking() {
@@ -2412,6 +2441,7 @@ export class Fights {
     });
     removeEventListener('pointerup', this.onPointerUp);
     this.d.canvas.removeEventListener('contextmenu', this.onContext);
+    removeEventListener('blur', this.onBlur);
     this.bars.dispose();
     this.you.dispose();
     this.mode.dispose();

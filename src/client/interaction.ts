@@ -218,6 +218,31 @@ export class Interaction {
     if (hit) this.fire(hit, 'touch');
   }
 
+  private probe = new THREE.Raycaster();
+  private probeNdc = new THREE.Vector2();
+
+  /**
+   * How far (m) the nearest clickable thing (not the floor) under the screen
+   * spot (x, y) is (CSS px; `center`: the crosshair), or null: nothing there.
+   * Doesn't touch the hover (mousefight.ts: a glass in someone's hand, a button in front of them).
+   */
+  thingAt(clientX: number, clientY: number, center = false): number | null {
+    const r = this.dom.getBoundingClientRect();
+    if (center) this.probeNdc.set(0, 0);
+    else this.probeNdc.set(((clientX - r.left) / (r.width || 1)) * 2 - 1, -((clientY - r.top) / (r.height || 1)) * 2 + 1);
+    this.camera.updateWorldMatrix(true, false);
+    this.probe.setFromCamera(this.probeNdc, this.camera);
+    this.probe.far = this.raycaster.far;
+    allLayers(this.probe);
+    const objs = this.items.filter((i) => i.kind !== 'floor' && i.object.visible && (i.enabled?.() ?? true)).map((i) => i.object);
+    for (const hit of this.probe.intersectObjects(objs, true)) {
+      let o: THREE.Object3D | null = hit.object;
+      while (o && !o.userData.interactable) o = o.parent;
+      if (o && (o.userData.interactable as Interactable).kind !== 'floor') return hit.distance;
+    }
+    return null;
+  }
+
   register(item: Interactable): Interactable {
     item.kind ??= 'button';
     this.items.push(item);
