@@ -189,13 +189,14 @@ export class Boxing {
   }
 
   /** Desktop/phone: a slap (right hand, across their face) for the friend right in front of you. Whether there was one. */
-  deskSlap(): boolean {
+  deskSlap(side: 'l' | 'r' = 'r'): boolean {
     if (this.ko > 0) return false;
     const t = this.inFront(1.1);
     if (!t) return false;
-    this.d.session.emit('jab', { s: 'r' });
-    // Your right hand going to your left, a little forward: (to.z, -to.x) is your left facing them.
-    const dir = new THREE.Vector3(t.to.z * 3.2 + t.to.x * 1.2, 0, -t.to.x * 3.2 + t.to.z * 1.2).normalize();
+    this.d.session.emit('jab', { s: side });
+    // Your right hand going to your left, a little forward: (to.z, -to.x) is your left facing them (the left hand: the other way).
+    const sx = side === 'r' ? 1 : -1;
+    const dir = new THREE.Vector3(sx * t.to.z * 3.2 + t.to.x * 1.2, 0, -sx * t.to.x * 3.2 + t.to.z * 1.2).normalize();
     this.land(t.f, 'head', 0.55, dir, false, null, true);
     return true;
   }

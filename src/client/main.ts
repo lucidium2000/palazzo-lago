@@ -2836,6 +2836,8 @@ async function main() {
     toast: (text) => hud.toast(text, 'info'),
     padOnly: () => player.padOnly,
     locoHint: () => player.locoHint(),
+    touchFight: () => firstPerson?.touchFightHint() ?? false,
+    phone: isTouch,
     drinkToGive: () => {
       const g = lounge.glassInHand;
       if (!g) return null;
@@ -3166,8 +3168,9 @@ async function main() {
     chipSystem.tableMode = on;
     tablePanel.update(dt, on);
   };
-  renderer.domElement.addEventListener('click', () => {
-    // Clicking the room in free-cursor mode while standing re-captures the mouse.
+  renderer.domElement.addEventListener('click', (e) => {
+    // Clicking the room in free-cursor mode while standing re-captures the mouse (not a finger's tap: no mouse to capture).
+    if ((e as PointerEvent).pointerType === 'touch') return;
     if (!player.seated && !player.pointerLocked && !player.inXR && enter.classList.contains('done') && !inOpening() && !interaction.hoverLabel()) lock();
   });
   const mapBtn = document.getElementById('map-btn')!;
@@ -4169,7 +4172,7 @@ async function main() {
       return station ? `Betting ${money(betChip)} chips · ${money(bankroll.balance)} in your wallet` : '';
     };
     if (!player.inXR && firstPerson?.pad) {
-      // A phone: the action cluster (phonepad.ts, fpwire.ts) has punch, slap, sip, throw and jump; this button sits and stands.
+      // A phone: the action cluster (phonepad.ts, fpwire.ts) has jump, block, sip, throw...; slaps and punches are the finger on them (touchfight.ts); this button sits and stands.
       hud.setControls(stationControls());
       if (player.seated) touch.setAction('Stand', () => player.stand());
       else {

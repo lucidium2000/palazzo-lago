@@ -10,12 +10,15 @@ import type { Lounge } from './lounge';
 import type { LooseObjects as Loose } from './loose';
 import type { Person } from './people';
 import type { HandAct } from './fpactions';
+import { TouchFight, type TouchWho } from './touchfight';
 import type { FingerPose } from './fingers';
 
 /**
  * Screens, a phone above all: looking round by moving the phone (gyrolook.ts),
- * your hands in view acting out what you do (fphands.ts), and the action
- * buttons under your thumb (phonepad.ts), wired to the game. Never in VR.
+ * your hands in view acting out what you do (fphands.ts), the action
+ * buttons under your thumb (phonepad.ts), and fighting with your finger on
+ * someone (touchfight.ts: swipe across to slap, tap the face to punch),
+ * wired to the game. Never in VR.
  */
 
 type Gesture = 'highfive' | 'fistbump' | 'handshake' | 'wave';
@@ -77,7 +80,7 @@ export function setupFirstPerson(d: FirstPersonDeps) {
   player.tilt = gyro;
 
   // Blows land when the hand gets there; grabs, throws and hand-overs too.
-  fights.swing = (kind, at, land, side) => hands.play(kind, { target: at, side, onContact: land });
+  fights.swing = (kind, at, land, side, o) => hands.play(kind, { target: at, side, onContact: land, rate: o?.rate });
   const deskHand = (kind: 'grab' | 'throw' | 'give', at: THREE.Vector3 | null, go: () => void) => {
     if (!hands.visible) return false;
     // Handing it over: to the person in front of you, if there is one.
@@ -115,21 +118,96 @@ export function setupFirstPerson(d: FirstPersonDeps) {
     } else d.toast('Get close to a friend');
   };
 
-  const press = (id: PadBtn, how?: 'jab' | 'uppercut' | 'hook') => {
+  // --- Fighting with your finger (touchfight.ts) -----------------------------------------------
+  // Someone a finger can be on: a guest (the Person), or the friend in front of you ('friend', boxing.ts).
+  type Who = Person | 'friend';
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const tv = new THREE.Vector3();
+  const tv2 = new THREE.Vector3();
+  const camRight = new THREE.Vector3();
+  const camPos = new THREE.Vector3();
+  const size = () => ({ w: innerWidth || 1, h: innerHeight || 1 });
+  /** World → screen (px); null behind you. */
+  const toScreen = (p: THREE.Vector3, out: { x: number; y: number }) => {
+    tv2.copy(p).project(d.camera);
+    if (tv2.z > 1 || tv2.z < -1) return null;
+    const { w, h } = size();
+    out.x = ((tv2.x + 1) / 2) * w;
+    out.y = ((1 - tv2.y) / 2) * h;
+    return out;
+  };
+  /** The world point under the screen spot (x, y), `depth` metres from your eyes. */
+  const pointAt = (x: number, y: number, depth: number, out: THREE.Vector3) => {
+    const { w, h } = size();
+    ndc.set((x / w) * 2 - 1, -(y / h) * 2 + 1);
+    d.camera.updateWorldMatrix(true, false);
+    ray.setFromCamera(ndc, d.camera);
+    return out.copy(ray.ray.origin).addScaledVector(ray.ray.direction, depth);
+  };
+  /** Someone's face and body on screen, from their head (world) and height. */
+  const boxOf = (head: THREE.Vector3, feetY: number, height: number): { body: TouchWho<Who>['body']; depth: number } | null => {
+    d.camera.getWorldPosition(camPos);
+    camRight.set(1, 0, 0).applyQuaternion(d.camera.getWorldQuaternion(new THREE.Quaternion()));
+    const hd = { x: 0, y: 0 },
+      side = { x: 0, y: 0 },
+      sh = { x: 0, y: 0 },
+      hip = { x: 0, y: 0 };
+    if (!toScreen(head, hd) || !toScreen(tv.copy(head).addScaledVector(camRight, 0.11), side)) return null;
+    const k = height / 1.75;
+    if (!toScreen(tv.copy(head).setY(head.y - 0.24 * k), sh) || !toScreen(tv.copy(head).setY(feetY + 0.85 * k), hip)) return null;
+    const headR = Math.hypot(side.x - hd.x, side.y - hd.y);
+    return { body: { headX: hd.x, headY: hd.y, headR, top: sh.y, bottom: hip.y, halfW: headR * 2.2 }, depth: camPos.distanceTo(head) };
+  };
+  const whoList: TouchWho<Who>[] = [];
+  const people = (): TouchWho<Who>[] => {
+    whoList.length = 0;
+    for (const p of fights.reachable(1.45)) {
+      const b = boxOf(fights.headPos(p), p.pos.y, p.look.height);
+      if (b) whoList.push({ who: p, ...b });
+    }
+    const face = d.friendFace();
+    if (face) {
+      const b = boxOf(face, face.y - 1.6, 1.75);
+      if (b) whoList.push({ who: 'friend', ...b });
+    }
+    return whoList;
+  };
+  const readyAt = new THREE.Vector3();
+  const touchFight = new TouchFight<Who>({
+    on: () => d.touch && hands.visible && d.live() && !player.inXR && !player.seated,
+    people,
+    size,
+    fight: () => fights.active,
+    holding: () => !!held(),
+    ready: (side, x, y, depth) => hands.ready(side, side && x !== undefined && y !== undefined && depth !== undefined ? pointAt(x, y, depth, readyAt) : null),
+    slap: (who, side, power, rate) => {
+      if (!fights.touchSlap(who === 'friend' ? null : who, side, power, rate)) hands.ready(null);
+    },
+    punch: (who, style, side, x, y, depth) => {
+      const at = pointAt(x, y, depth, new THREE.Vector3());
+      if (who === 'friend') {
+        if (!hands.play(style === 'uppercut' ? 'uppercut' : 'jab', { target: d.friendFace() ?? at, side, onContact: () => d.friendJab() })) d.friendJab();
+        return;
+      }
+      if (!fights.touchPunch(who, style, side, at)) hands.ready(null);
+    },
+    tap: (x, y) => interaction.tapAt(x, y),
+    release: (f) => interaction.release({ pointerId: f.id, clientX: f.x, clientY: f.y } as PointerEvent),
+  });
+  if (d.touch) {
+    fights.touchGestures = true;
+    const finger = (e: PointerEvent) => ({ id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now() });
+    interaction.claim = (e) => e.pointerType === 'touch' && touchFight.down(finger(e));
+    addEventListener('pointermove', (e) => touchFight.move(finger(e)), { passive: true });
+    addEventListener('pointerup', (e) => touchFight.up(finger(e)), { passive: true });
+    addEventListener('pointercancel', (e) => touchFight.cancel(finger(e)), { passive: true });
+  }
+
+  const press = (id: PadBtn) => {
     switch (id) {
       case 'jump':
         player.jump();
-        break;
-      case 'punch': {
-        // A friend in front of you, not a guest: a jab their way (boxing.ts); else the fight's punch.
-        if (!fights.inFront(1.25) && d.friendFace()) {
-          const at = d.friendFace();
-          if (!hands.play('jab', { target: at, onContact: () => d.friendJab() })) d.friendJab();
-        } else fights.deskPunch(how !== undefined && how !== 'jab', how === 'uppercut' ? 'uppercut' : 'hook');
-        break;
-      }
-      case 'slap':
-        fights.deskSlap();
         break;
       case 'grab':
         interaction.useAim();
@@ -228,6 +306,9 @@ export function setupFirstPerson(d: FirstPersonDeps) {
     requestTilt: () => void gyro.request(),
     /** A gesture offered from the chat's quick buttons: the hand acts it out too. */
     gesture: (k: Gesture) => hands.play(k, { target: null }),
+    touchFight,
+    /** Facing someone you could fight with your finger (a phone; for the hint), until you've done it. */
+    touchFightHint: () => d.touch && hands.visible && d.live() && !player.seated && !touchFight.used && (!!fights.slapTarget() || !!d.friendFace()),
     update(dt: number) {
       const inXR = player.inXR;
       hands.update(dt, !inXR && d.handsAllowed());

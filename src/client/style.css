@@ -891,23 +891,7 @@ body.touch #touch {
 .pp-jump span {
   display: none;
 }
-.pp-punch {
-  width: 60px;
-  height: 60px;
-  right: calc(var(--pr) + 54px);
-  bottom: calc(var(--pb) + 2px);
-}
-.pp-punch svg {
-  width: 24px;
-  height: 24px;
-}
-.pp-slap {
-  width: 54px;
-  height: 54px;
-  right: calc(var(--pr) + 2px);
-  bottom: calc(var(--pb) + 56px);
-}
-.pp-block { right: calc(var(--pr) + 124px); bottom: calc(var(--pb) + 2px); }
+.pp-block { width: 54px; height: 54px; right: calc(var(--pr) + 54px); bottom: calc(var(--pb) + 2px); }
 .pp-grab,
 .pp-use { right: calc(var(--pr) + 62px); bottom: calc(var(--pb) + 72px); }
 .pp-throw { width: 48px; height: 48px; right: calc(var(--pr) + 6px); bottom: calc(var(--pb) + 122px); }
