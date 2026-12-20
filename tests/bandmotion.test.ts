@@ -1,3 +1,5 @@
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   STROKE,
@@ -105,8 +107,13 @@ describe('drum strokes: lift, downstroke, strike on the onset, rebound', () => {
 
   it('allocates nothing per call', () => {
     // (A smoke check: a million calls with one output object stay well inside the heap.)
+    // (A real collection before each reading, or the heap's garbage makes the number noise.)
+    v8.setFlagsFromString('--expose-gc');
+    const gc = vm.runInNewContext('gc') as () => void;
+    gc();
     const before = process.memoryUsage().heapUsed;
     for (let k = 0; k < 200000; k++) stroke(hits, acc, (k % 6000) / 1000, s);
+    gc();
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(8e6);
   });
 });
