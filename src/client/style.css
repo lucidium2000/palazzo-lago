@@ -2146,3 +2146,35 @@ body.touch #keycard {
   color: var(--gold-light);
   white-space: nowrap;
 }
+
+/* The dice close-up (craps/dicecam.ts): the dice as they landed, the total and the call, a few seconds
+   after each roll you can see. Top centre under the toasts; in landscape, by the right edge. */
+#dicecam {
+  position: absolute;
+  left: 50%;
+  top: calc(max(12px, env(safe-area-inset-top, 0px)) + 216px);
+  transform: translateX(-50%);
+  width: clamp(176px, 44vmin, 300px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
+}
+#dicecam canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  #dicecam { top: 236px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #dicecam {
+    left: auto;
+    right: calc(max(12px, env(safe-area-inset-right, 0px)) + 8px);
+    /* (Below the Play button up in that corner, above the chip bar.) */
+    top: calc(50% + 22px);
+    transform: translateY(-50%);
+    width: clamp(150px, 40vmin, 200px);
+  }
+}
