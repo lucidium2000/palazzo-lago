@@ -94,6 +94,13 @@ export class CrapsTable {
   private last: RollResult | null = null;
   private puckMat: { on: THREE.Material; off: THREE.Material };
   private diceInHand = false;
+  /** The two dice and the felt, for the dice close-up (craps/dicecam.ts). */
+  get diceMeshes(): readonly THREE.Mesh[] {
+    return this.dice;
+  }
+  get feltMesh(): THREE.Mesh {
+    return this.felt;
+  }
   /** Where the stickman leaves the dice for the shooter (table-local, on the felt by the rail). */
   private diceHome = DICE_HOME.clone();
   private offeredAt = -1e9;

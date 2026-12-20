@@ -11,6 +11,7 @@ import { StickHold, STICK_GRIP_AT, stickAim } from './craps/stickgrip';
 import { CALL_MENU, CALL_WORDS, callLabel, parseCrapsCall } from '../rules/crapscalls';
 import { CALL_TIMING } from './craps/calldesk';
 import { CALL_LINES, callAck } from './craps/calllines';
+import { DiceCam } from './craps/dicecam';
 import { THROWN } from './chiptray';
 import { SuitePerks } from './suiteperks';
 import { npcsRideTo, strangersIn } from './crewlift';
@@ -695,8 +696,11 @@ async function main() {
     }
     if (near(craps.group.position, 4)) crew.react('spin', { chance: 0.5 });
   };
+  // The dice close-up (craps/dicecam.ts): the dice as they landed, the total and the call, for a few seconds.
+  const diceCam = new DiceCam({ scene });
   craps.onResult = (r) => {
     if (near(craps.group.position, 7)) stickSays(r.call);
+    diceCam.show(r, craps, { feet: player.feet(), head: camera.getWorldPosition(new THREE.Vector3()), xr: player.inXR, atTable: hud.station === 'craps' });
     for (const d of crapsDealers) {
       if (d && r.results.length) {
         d.actionKind = 'reach';
@@ -3875,6 +3879,7 @@ async function main() {
 
     roulette.update(dt);
     craps.update(dt);
+    diceCam.update(dt, player.inXR);
     session?.update(dt);
     // The room's scoreboard and where everyone is (twice a second on screen; the wrist menu once a second).
     if (session && (boardT -= dt) <= 0) {
@@ -4264,7 +4269,7 @@ async function main() {
   });
 
   const colliders = new ColliderDebug(scene, world, renderer, [crowd.group, selfBody.root, player.rig]);
-  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, bandPlay, Drink, drunk, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco, tablePanel });
+  Object.assign((window as unknown as { casino: Record<string, unknown> }).casino, { corner, piano, bandPlay, Drink, drunk, waiterTrays, napkins: () => napkins, hall: casino, zoneCulling, party, colliders, scene, renderer, player, areas, roulette, craps, diceCam, machines, piggy, bankroll, hud, quality, crowd, world, lounge, hands, interaction, crew, night, touch, sound, POSE, FINGER, THUMB, curlFingers, setFingers, dialogue, selfBody, voices, throwables, makeMouth, setOpen, bodies, fights, drinkPhysics, loose, beachBalls, slotRows, blackjacks, watch, faces, bjSeats, camera, photoCams, poker, pokerRoom, pkSeats, chips: chipSystem, foodCourt, boutique, wardrobe, wearView, shopMirror, arcade, promenade, hints, stock, culler, xrLoco, tablePanel });
   (window as unknown as { casino: Record<string, unknown> }).casino.promSound = promSound;
   // The celebrations, and where each game's goes (tests, the console: casino.celebrate.fire('big', 'craps')).
   {
