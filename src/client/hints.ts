@@ -65,6 +65,8 @@ export interface HintDeps {
   locoHint?(): { key: string; text: string } | null;
   /** A phone, facing someone within reach you haven't fought with your finger yet (fpwire.ts touchFightHint). */
   touchFight?(): boolean;
+  /** A computer, facing someone within reach, never having fought with the mouse (fpwire.ts mouseFightHint). */
+  mouseFight?(): boolean;
   /** A phone (touch fighting: no keys to name). */
   phone?: boolean;
   /** VR: the info strip, lower centre of your view (hudcorner.ts). Tips show there instead of floating by the thing. */
@@ -78,6 +80,9 @@ export interface HintArcade {
 
 /** The phone's finger-fighting hint (touchfight.ts). */
 export const TOUCH_FIGHT_HINT = 'Swipe across someone to slap · tap their face to punch';
+/** The computer's mouse-fighting hints (mousefight.ts). */
+export const MOUSE_SLAP_HINT = 'Click someone to slap them';
+export const MOUSE_FIGHT_HINT = 'Click to jab · flick sideways + click to slap · flick up + click for an uppercut · hold right button to block';
 
 /** Tables where your fingertip carries the chip and the palm tray works. */
 const BET_TABLE = /^(roulette|craps|bj\d+s\d+)$/;
@@ -276,8 +281,9 @@ export class Hints {
     else if (d.drinkToGive?.()) this.ask('givedrink', 'Face someone and press Q to hand them your drink', 'palm');
     if (d.fighting()) {
       if (d.phone) this.ask('fightphone', 'Swipe across them to slap · tap the face to punch · flick up to uppercut · hold Block', 'fist');
-      else this.ask('fight', 'Click or F to punch · G to hook · Y to slap · hold H or right-click to block', 'fist');
+      else this.ask('fightmouse', MOUSE_FIGHT_HINT, 'fist');
     }
+    if (d.mouseFight?.()) this.ask('mouseslap', MOUSE_SLAP_HINT, 'palm');
     // A phone, someone within reach: fighting with your finger (touchfight.ts). Twice at most: again a while
     // after the first, if you still haven't tried it.
     if (d.touchFight?.()) {
